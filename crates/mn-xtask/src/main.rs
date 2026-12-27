@@ -230,6 +230,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
         "enroll-check",
         &["\"all_passed\":true", "\"reflection_attack_rejected\":true"],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "cert-check",
+        &[
+            "\"all_passed\":true",
+            "\"intermediate_crl_revocation_cascades_ok\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
@@ -366,6 +374,11 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(
         repo_root,
         "abi-check",
+        &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "ring-check",
         &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
     )?;
     run_mn_json_check(

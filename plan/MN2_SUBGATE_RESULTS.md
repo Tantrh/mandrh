@@ -35,6 +35,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `mn crl-check --json`: `round_trip_ok=true`, `rollback_rejected=true`, `revoked_key_rejected=true`, `stale_epoch_rejected=true`, `monotonic_union_ok=true`, `tamper_and_order_rejected=true`, `monotonic_epoch_enforced=true`, `all_passed=true`.
 * `mn quote-check --json`: `sev_snp_v2_verified=true`, `tdx_v4_verified=true`, `cca_realm_verified=true`, `debug_and_padding_tamper_rejected=true`, `tcb_rollback_and_crl_revocation_rejected=true`, `all_passed=true`.
 * `mn enroll-check --json`: `transcript_and_key_schedule_ok=true`, `mutual_confirmation_establishes_shared_key=true`, `reflection_attack_rejected=true`, `identity_swap_changes_transcript_and_sas=true`, `zero_share_and_bad_context_rejected=true`, `all_passed=true`.
+* `mn cert-check --json`: `der_codec_and_ber_malleability_rejected_ok=true`, `three_level_chain_verified_ok=true`, `non_ca_issuer_and_path_len_enforced=true`, `expired_and_untrusted_root_rejected=true`, `intermediate_crl_revocation_cascades_ok=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

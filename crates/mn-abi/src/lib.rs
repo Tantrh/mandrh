@@ -2,6 +2,7 @@
 
 #![no_std]
 
+pub mod cap_ring;
 pub mod codec;
 pub mod rpc;
 pub mod trace;

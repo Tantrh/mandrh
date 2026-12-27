@@ -137,6 +137,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "cert-check",
+        "mn-cert-check",
+        "--json",
+        "Verify strict DER X.509 attestation certificate chains, pathLenConstraint, and CRL cascades.",
+    ),
+    (
+        "mn",
         "cgroup-check",
         "mn-cgroup-check",
         "--json",
@@ -295,6 +302,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-quote-check",
         "--json",
         "Verify SEV-SNP v2, TDX v4, and ARM CCA quote codecs, policy bits, and CRL integration.",
+    ),
+    (
+        "mn",
+        "ring-check",
+        "mn-ring-check",
+        "--json",
+        "Verify #![no_std] zero-alloc MNRG SPSC capability ring buffer, rights, and backpressure.",
     ),
     (
         "mn",

@@ -8,7 +8,7 @@ pub mod boot;
 
 use mn_abi::{
     AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety,
-    codec::run_abi_codec_conformance,
+    cap_ring::run_cap_ring_conformance, codec::run_abi_codec_conformance,
 };
 use mn_attest::{
     AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
@@ -16,6 +16,7 @@ use mn_attest::{
     migration::run_migration_conformance, policy::run_policy_conformance,
     quote_format::run_quote_format_conformance, revocation::run_crl_conformance,
     run_mn2_attest_conformance, spake2_transcript::run_spake2_conformance, verify_quote,
+    x509_chain::run_cert_chain_conformance,
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, boot_entries::run_boot_entries_conformance,
@@ -466,6 +467,7 @@ impl CompartmentStudio {
     fn run_doctor(&mut self) -> u32 {
         let budget_ok = BranchBudget::laptop_16gib_default().validate();
         let abi_codec_ok = run_abi_codec_conformance().is_ok_and(|r| r.all_passed);
+        let cap_ring_ok = run_cap_ring_conformance().is_ok_and(|r| r.all_passed);
         let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
         let mut ratchet = Pcr11Ratchet::new();
         let locked_phase = ratchet.finish_mount_attempt(false);
@@ -500,6 +502,7 @@ impl CompartmentStudio {
         let crl_ok = run_crl_conformance().is_ok_and(|r| r.all_passed);
         let quote_ok = run_quote_format_conformance().is_ok_and(|r| r.all_passed);
         let enroll_ok = run_spake2_conformance().is_ok_and(|r| r.all_passed);
+        let cert_chain_ok = run_cert_chain_conformance().is_ok_and(|r| r.all_passed);
         let mn3_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
         let sched_ok = run_mn3_sched_conformance().is_ok_and(|r| r.all_passed);
         let timer_ok = run_mn3_timer_conformance().is_ok_and(|r| r.all_passed);
@@ -533,6 +536,7 @@ impl CompartmentStudio {
         let cgroup_ok = run_cgroup_conformance().is_ok_and(|r| r.all_passed);
         let ok = budget_ok
             && abi_codec_ok
+            && cap_ring_ok
             && pixman_ok
             && pcr11_ok
             && cuckoo_rejected
@@ -544,6 +548,7 @@ impl CompartmentStudio {
             && crl_ok
             && quote_ok
             && enroll_ok
+            && cert_chain_ok
             && mn3_ok
             && sched_ok
             && timer_ok
@@ -576,7 +581,7 @@ impl CompartmentStudio {
             && boot_entries_ok
             && cgroup_ok;
         let out = format!(
-            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"abi_codec_ok\": {abi_codec_ok},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"iommu_pt_ok\": {iommu_pt_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"crl_ok\": {crl_ok},\n  \"quote_ok\": {quote_ok},\n  \"enroll_ok\": {enroll_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"timer_ok\": {timer_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"vcpu_ok\": {vcpu_ok},\n  \"verity_ok\": {verity_ok},\n  \"erofs_ok\": {erofs_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"tpm_log_ok\": {tpm_log_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"vring_ok\": {vring_ok},\n  \"vsock_ok\": {vsock_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"seccomp_ok\": {seccomp_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"keywrap_ok\": {keywrap_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"pe_uki_ok\": {pe_uki_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"boot_entries_ok\": {boot_entries_ok},\n  \"cgroup_ok\": {cgroup_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
+            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"abi_codec_ok\": {abi_codec_ok},\n  \"cap_ring_ok\": {cap_ring_ok},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"iommu_pt_ok\": {iommu_pt_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"crl_ok\": {crl_ok},\n  \"quote_ok\": {quote_ok},\n  \"enroll_ok\": {enroll_ok},\n  \"cert_chain_ok\": {cert_chain_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"timer_ok\": {timer_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"vcpu_ok\": {vcpu_ok},\n  \"verity_ok\": {verity_ok},\n  \"erofs_ok\": {erofs_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"tpm_log_ok\": {tpm_log_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"vring_ok\": {vring_ok},\n  \"vsock_ok\": {vsock_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"seccomp_ok\": {seccomp_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"keywrap_ok\": {keywrap_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"pe_uki_ok\": {pe_uki_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"boot_entries_ok\": {boot_entries_ok},\n  \"cgroup_ok\": {cgroup_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
             AbiOp::ALL.len(),
             BranchBudget::laptop_16gib_default().max_branches,
             PixmanWaylandCaps::quarantined_default().max_compositor_ram_mib
@@ -614,6 +619,8 @@ mod tests {
         assert!(out.contains("\"ok\": true"));
         for key in [
             "\"abi_codec_ok\": true",
+            "\"cap_ring_ok\": true",
+            "\"cert_chain_ok\": true",
             "\"crl_ok\": true",
             "\"iommu_pt_ok\": true",
             "\"quote_ok\": true",
