@@ -224,6 +224,16 @@ pub fn prefs_js_sri() -> String {
     )
 }
 
+/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `prefs.js` cache-busting.
+pub fn prefs_js_version_hash() -> String {
+    let digest = sha256_digest(PREFS_JS.as_bytes());
+    let mut hex = String::with_capacity(12);
+    for byte in &digest[..6] {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
 /// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `site.css` cache-busting.
 pub fn site_css_version_hash() -> String {
     let mut css = String::with_capacity(BASE_CSS.len() + NX_CSS.len() + 1);
@@ -343,21 +353,21 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-vmm",
         anchor_rel: "crates/mn-vmm/src/lib.rs",
         gate: "MN-0.2..MN-0.3",
-        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19/virtio-mmio launch policy, AirgapLocal",
+        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, uffd watchdog, AirgapLocal",
         local_cmd: "cargo test -p mn-vmm",
     },
     CrateProofAnchor {
         crate_name: "mn-attest",
         anchor_rel: "crates/mn-attest/src/lib.rs",
         gate: "MN-2.1",
-        scope: "Pure-Rust BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, EXT_TAG_MANDRH_ATTEST",
+        scope: "Pure-Rust BLAKE3 MN-ATTEST-V1 quotes, PagedKvPool, audit hash chain, SAS pairing, peer ratchet, EXT_TAG_MANDRH_ATTEST",
         local_cmd: "cargo test -p mn-attest",
     },
     CrateProofAnchor {
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
         gate: "MN-1.1..MN-1.2",
-        scope: "Zero-SSH PID-1 boot, PCR 11 lock, dm-integrity, lockfile, allowed_signers, flash seed",
+        scope: "Zero-SSH PID-1 boot, pure-Rust UKI planner, PCR 11 lock, dm-integrity, lockfile, allowed_signers, flash seed",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {
@@ -423,6 +433,7 @@ fn render_page(
     let desc_esc = html_escape(description);
     let short_sha: String = opts.git_sha.chars().take(7).collect();
     let prefs_sri = prefs_js_sri();
+    let prefs_hash = prefs_js_version_hash();
     let arrow_icon = icon("arrow-right");
     let sun_icon = icon("sun");
     let sun_moon_icon = icon("sun-moon");
@@ -486,7 +497,7 @@ fn render_page(
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f4\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
 <input class=\"sr-only\" type=\"checkbox\" id=\"mn-cvd\">\n\
-<script src=\"{base}assets/prefs.js\" integrity=\"{prefs_sri}\" crossorigin=\"anonymous\"></script>\n\
+<script src=\"{base}assets/prefs.js?v={prefs_hash}\" integrity=\"{prefs_sri}\" crossorigin=\"anonymous\"></script>\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
@@ -2426,8 +2437,10 @@ fn rewrite_css_hash_in_html(dir: &Path, from: &str, to: &str) -> Result<(), Site
 }
 
 fn strip_authorized_prefs_script(html: &str, sri: &str) -> String {
-    let suffix =
-        format!("assets/prefs.js\" integrity=\"{sri}\" crossorigin=\"anonymous\"></script>");
+    let prefs_hash = prefs_js_version_hash();
+    let suffix = format!(
+        "assets/prefs.js?v={prefs_hash}\" integrity=\"{sri}\" crossorigin=\"anonymous\"></script>"
+    );
     let marker = "<script src=\"/";
     let mut out = String::with_capacity(html.len());
     let mut rest = html;
@@ -3179,6 +3192,11 @@ mod tests {
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
+        let expected_prefs_href = format!("assets/prefs.js?v={}", prefs_js_version_hash());
+        assert!(
+            html.contains(&expected_prefs_href),
+            "index.html missing cache-busted prefs.js href {expected_prefs_href}"
+        );
         assert!(PREFS_JS.contains("mn-cvd"));
         assert!(!html.contains("density-trigger"));
         assert!(!html.contains("density-pop"));
