@@ -778,6 +778,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
 <p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic pure-Rust tooling.</p>\n\
 <div class=\"btn-row\">\n\
 <a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">Read Master Design {arrow_icon}</a>\n\
+<a class=\"btn\" href=\"{base}learn/\">5-Min Quickstart</a>\n\
 <a class=\"btn\" href=\"{base}specs/abi/\">Inspect 12-Op ABI</a>\n\
 <a class=\"btn\" href=\"{base}gates/\">Stop-Loss Gates</a>\n\
 <a class=\"btn\" href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source {ext_icon}</a>\n\
@@ -1087,6 +1088,7 @@ fn render_vyuha_cross_links() -> &'static str {
 }
 
 fn render_learn_hub(base: &str, data: &RepoData) -> String {
+    let kata_count = data.katas.len();
     let mut role_cards = String::new();
     for doc in &data.learn_docs {
         role_cards.push_str(&format!(
@@ -1097,11 +1099,11 @@ fn render_learn_hub(base: &str, data: &RepoData) -> String {
         ));
     }
     format!(
-        "<div class=\"section-head\"><div class=\"eyebrow\">FIVE-MINUTE ONBOARDING &middot; VYUHA</div><h1>Learn Mandrh</h1><p class=\"lead\">Run <code>mn doctor --json</code> and <code>mn sim --json</code> offline, practice three local <code>rustc_test</code> katas, or open a DCO pull request.</p></div>\n\
+        "<div class=\"section-head\"><div class=\"eyebrow\">FIVE-MINUTE ONBOARDING &middot; VYUHA</div><h1>Learn Mandrh</h1><p class=\"lead\">Run <code>mn doctor --json</code> and <code>mn sim --json</code> offline, practice {kata_count} local <code>rustc_test</code> katas, or open a DCO pull request.</p></div>\n\
 <section class=\"section\"><h2>Three Entry Doors</h2>\n\
 <div class=\"grid-2\">\n\
 <a class=\"card\" href=\"{base}learn/quickstart/\"><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run offline MN-0 smoke checks with stable Rust 1.92.0+ and zero Docker or SSH setup.</p></a>\n\
-<a class=\"card\" href=\"{base}learn/katas/\"><div class=\"eyebrow\">DOOR 2 &middot; PRACTICE</div><h3>Onboarding Katas</h3><p class=\"muted\">Complete four rustc_test katas in gitignored .srx/learn-scratch/ (not an OS sandbox).</p></a>\n\
+<a class=\"card\" href=\"{base}learn/katas/\"><div class=\"eyebrow\">DOOR 2 &middot; PRACTICE</div><h3>Onboarding Katas</h3><p class=\"muted\">Complete {kata_count} rustc_test katas in gitignored .srx/learn-scratch/ (not an OS sandbox).</p></a>\n\
 <a class=\"card\" href=\"{base}play/\"><div class=\"eyebrow\">INTERACTIVE LABS</div><h3>Drills &amp; Compartment Studio</h3><p class=\"muted\">Six zero-JS OS invariant drills and the live #![no_std] WASM Compartment Studio.</p></a>\n\
 <a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/CONTRIBUTING.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">DOOR 3 &middot; CONTRIBUTE</div><h3>Fork &amp; DCO Policy</h3><p class=\"muted\">Open a standard fork PR with git commit -s and optional fork SSH signing.</p></a>\n\
 <a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/.agents/doors/onboard.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">AI DOOR</div><h3>/onboard Front-Door</h3><p class=\"muted\">Read-only tour of Mandrh crates, quickstart, and local katas.</p></a>\n\
@@ -2187,7 +2189,11 @@ mod tests {
         assert!(home.contains("nx-compare"));
         assert!(home.contains("nx-flow"));
         assert!(home.contains("SHARBH VYUHA ECOSYSTEM"));
+        assert!(home.contains("5-Min Quickstart"));
         assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
+        let learn_html = fs::read_to_string(out_a.join("learn/index.html"))?;
+        assert!(learn_html.contains("4 local <code>rustc_test</code> katas"));
+        assert!(learn_html.contains("Complete 4 rustc_test katas"));
         let llms = fs::read_to_string(out_a.join("llms.txt"))?;
         for url in [
             "https://sharbh.dev/",
