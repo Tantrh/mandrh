@@ -3,6 +3,7 @@
 pub mod boot_entries;
 pub mod breakglass;
 pub mod erofs;
+pub mod gpt_layout;
 pub mod lockfile;
 pub mod pairing;
 pub mod pe_uki;

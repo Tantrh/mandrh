@@ -186,6 +186,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "gpt-check",
+        "mn-gpt-check",
+        "--json",
+        "Verify protective MBR, UEFI GPT CRC32 headers, and Mandrh A/B zero-swap disk layout.",
+    ),
+    (
+        "mn",
         "gui-check",
         "mn-gui-check",
         "--json",
@@ -218,6 +225,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-ipc-check",
         "--json",
         "Verify #![no_std] capability IPC queues, attenuation, and BLAKE3 sealed blobs.",
+    ),
+    (
+        "mn",
+        "irq-check",
+        "mn-irq-check",
+        "--json",
+        "Verify #![no_std] Substrate-K MSI-X interrupt remapping, storm throttling, and domain quarantine.",
     ),
     (
         "mn",

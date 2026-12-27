@@ -160,6 +160,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "gpt-check",
+        &[
+            "\"all_passed\":true",
+            "\"swap_and_writable_rootfs_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -355,6 +363,15 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"quarantine_purges_armed_timers_ok\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "irq-check",
+        &[
+            "\"all_passed\":true",
+            "\"cross_domain_msi_spoof_blocked\":true",
+            "\"no_std_zero_alloc_verified\":true",
         ],
     )?;
     println!("OK: MN-3.1 measured sub-gate passed.");
