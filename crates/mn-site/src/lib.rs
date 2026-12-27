@@ -859,7 +859,7 @@ fn render_swatches(swatches: &[Swatch]) -> String {
         let hex_esc = html_escape(&s.hex);
         let _ = writeln!(
             out,
-            "<div class=\"swatch-card\"><div class=\"swatch-chip\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 54\" width=\"180\" height=\"54\" role=\"img\" aria-label=\"{hex_esc}\"><rect width=\"180\" height=\"54\" fill=\"{hex_esc}\"/></svg></div><div class=\"swatch-meta\"><strong>{}</strong><span>{hex_esc}</span></div></div>",
+            "<div class=\"swatch-card\"><div class=\"swatch-chip\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 54\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"{hex_esc}\"><rect width=\"180\" height=\"54\" fill=\"{hex_esc}\"/></svg></div><div class=\"swatch-meta\"><strong>{}</strong><span>{hex_esc}</span></div></div>",
             html_escape(&s.token),
         );
     }
@@ -1525,10 +1525,18 @@ mod tests {
             "#morph-f3:checked",
             "#morph-f4:checked",
             "#morph-f5:checked",
+            ".swatch-chip svg",
+            "td code { white-space: nowrap; }",
+            ".nx-flow-svg { min-width: 0; }",
         ] {
             assert!(css.contains(needle), "missing CSS token/rule: {needle}");
         }
         assert!(!css.contains(".density-trigger"));
+        let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
+        assert!(
+            brand_html.contains("preserveAspectRatio=\"none\""),
+            "swatch SVGs must stretch edge-to-edge"
+        );
         let html = fs::read_to_string(out.join("index.html"))?;
         for needle in [
             "mobile-menu-btn",

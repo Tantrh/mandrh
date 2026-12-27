@@ -782,6 +782,7 @@ table { width: 100%; border-collapse: collapse; font-size: 0.9rem; text-align: l
 th, td { padding: 0.68rem 0.88rem; border-bottom: 1px solid var(--mn-border); vertical-align: top; }
 tr:last-child td { border-bottom: none; }
 th { color: var(--mn-muted); font-weight: 600; background: var(--mn-band); white-space: nowrap; }
+td code { white-space: nowrap; }
 
 code {
   font-family: var(--mn-font-mono);
@@ -882,6 +883,7 @@ blockquote {
   background: var(--mn-panel);
 }
 .swatch-chip { height: 54px; border-bottom: 1px solid var(--mn-border); }
+.swatch-chip svg { width: 100%; height: 100%; display: block; }
 .swatch-meta {
   padding: 0.5rem 0.65rem;
   font-family: var(--mn-font-mono);
@@ -1094,3 +1096,4 @@ blockquote {
     padding-inline: 0.25rem;
   }
 }
+@media (max-width: 600px) { .nx-flow-svg { min-width: 0; } }
