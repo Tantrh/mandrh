@@ -39,6 +39,16 @@ cargo xtask uki-check
 * **Brand & Voice:** [brand/VOICE.md](./brand/VOICE.md) | [brand/DESIGN.md](./brand/DESIGN.md) | [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)
 * **Governance:** [LICENSE](./LICENSE) | [TRADEMARKS.md](./TRADEMARKS.md) | [SECURITY.md](./SECURITY.md) | [CONTRIBUTING.md](./CONTRIBUTING.md)
 
+<p align="center">
+  <img src="./brand/assets/social-preview.png" alt="Mandrh Register A social preview card" width="720" />
+</p>
+
+## Brand, Print Pack & Wallpapers
+
+* **Print Vector Pack (Register A):** [brand/print/README.md](./brand/print/README.md) — solid-fill dark, light, and die-cut sticker SVGs ([live gallery](https://mandrh.dev/brand/#print-pack)).
+* **Wallpapers (Alpenglow Rose):** [brand/wallpapers/README.md](./brand/wallpapers/README.md) — deterministic desktop (`2560x1440`), ultrawide (`3440x1440`), and mobile (`1290x2796`) wallpapers ([live gallery](https://mandrh.dev/brand/#wallpapers)).
+* **Social Kit:** [brand/social/README.md](./brand/social/README.md) — canonical Open Graph card and copy rules.
+
 ## Website & Mirror
 
 * **Primary Site (Cloudflare Pages, `0 B` JS/WASM):** [https://mandrh.dev/](https://mandrh.dev/) (`mandrh.com` and `www.*` redirect with `301` + HSTS)

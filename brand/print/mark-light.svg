@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Mandrh geometric emblem on light substrate">
+  <g>
+    <path d="M108 58 C111 72 119 80 128 80 C137 80 145 72 148 58 C147 75 138 86 128 86 C118 86 109 75 108 58 Z" fill="#1E1320" />
+    <path d="M40 194 L92 126 L128 96 L164 126 L216 194 Z" fill="#334155" />
+    <path d="M128 96 L96 142 L116 138 L128 118 Z" fill="#E2E8F0" />
+    <path d="M128 96 L160 142 L140 138 L128 118 Z" fill="#AE195B" />
+    <rect x="52" y="190" width="152" height="10" rx="5" fill="#AE195B" />
+  </g>
+</svg>

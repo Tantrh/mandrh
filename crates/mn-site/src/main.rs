@@ -1,6 +1,7 @@
-//! Pure-Rust CLI entrypoint for `mn-site build` and `mn-site deploy`.
+//! Pure-Rust CLI entrypoint for `mn-site build`, `mn-site deploy`, and `mn-site wallpapers`.
 
 use mn_site::pages_deploy::{DeployOptions, deploy_pages};
+use mn_site::wallpaper::render_all_wallpapers;
 use mn_site::{BuildOptions, SiteTarget, build, verify_output};
 use std::env;
 use std::path::PathBuf;
@@ -49,8 +50,16 @@ fn main() -> ExitCode {
                 );
             })
         }
+        Some("wallpapers") => {
+            let out = PathBuf::from(
+                arg_val(&args, "--out").unwrap_or_else(|| "dist/wallpapers".to_owned()),
+            );
+            render_all_wallpapers(&out).map(|()| {
+                println!("OK: mn-site wallpapers out={}", out.display());
+            })
+        }
         _ => {
-            eprintln!("Usage: mn-site <build|deploy> [flags]");
+            eprintln!("Usage: mn-site <build|deploy|wallpapers> [flags]");
             return ExitCode::from(2);
         }
     };

@@ -29,6 +29,14 @@ pub struct Swatch {
 }
 
 #[derive(Debug, Clone)]
+pub struct WallpaperEntry {
+    pub filename: String,
+    pub label: String,
+    pub device: String,
+    pub resolution: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct RepoData {
     pub version: String,
     pub design_docs: Vec<DocEntry>,
@@ -37,6 +45,7 @@ pub struct RepoData {
     pub gates: Vec<GateEntry>,
     pub dark_swatches: Vec<Swatch>,
     pub light_swatches: Vec<Swatch>,
+    pub wallpapers: Vec<WallpaperEntry>,
 }
 
 const DESIGN_SLUGS: &[(&str, &str)] = &[
@@ -212,6 +221,94 @@ fn parse_theme_swatches(raw: &str, section_name: &str) -> Vec<Swatch> {
     found
 }
 
+fn title_case_word(word: &str) -> String {
+    let mut chars = word.chars();
+    match chars.next() {
+        Some(first) => {
+            let mut out = String::new();
+            for ch in first.to_uppercase() {
+                out.push(ch);
+            }
+            out.push_str(chars.as_str());
+            out
+        }
+        None => String::new(),
+    }
+}
+
+fn parse_wallpaper_entry(filename: &str) -> Option<WallpaperEntry> {
+    let stem = filename
+        .strip_suffix(".jpg")
+        .or_else(|| filename.strip_suffix(".png"))?;
+    let parts: Vec<&str> = stem.split('-').collect();
+    if parts.len() < 3 {
+        return None;
+    }
+    let device = match parts[0] {
+        "desktop" => "Desktop",
+        "ultrawide" => "Ultrawide",
+        "mobile" => "Mobile",
+        _ => "Artwork",
+    }
+    .to_owned();
+    let resolution = parts
+        .last()
+        .filter(|s| s.contains('x') && s.bytes().all(|b| b.is_ascii_digit() || b == b'x'))
+        .map(|s| (*s).to_owned())
+        .unwrap_or_else(|| "Custom".to_owned());
+    let name_end = if resolution == "Custom" {
+        parts.len()
+    } else {
+        parts.len() - 1
+    };
+    let name_parts = if parts.len() > 2 && parts[1] == "mandrh" {
+        &parts[2..name_end]
+    } else {
+        &parts[1..name_end]
+    };
+    let label = if name_parts.is_empty() {
+        format!("{device} Mandrh")
+    } else {
+        name_parts
+            .iter()
+            .map(|w| title_case_word(w))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    Some(WallpaperEntry {
+        filename: filename.to_owned(),
+        label,
+        device,
+        resolution,
+    })
+}
+
+fn discover_wallpapers(repo: &Path) -> Result<Vec<WallpaperEntry>, SiteError> {
+    let dir = repo.join("brand/wallpapers");
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if name.ends_with(".jpg") || name.ends_with(".png") {
+            names.push(name.to_owned());
+        }
+    }
+    names.sort();
+    Ok(names
+        .iter()
+        .filter_map(|n| parse_wallpaper_entry(n))
+        .collect())
+}
+
 pub fn load_repo_data(repo: &Path) -> Result<RepoData, SiteError> {
     let version = fs::read_to_string(repo.join("VERSION"))
         .map(|s| s.trim().to_owned())
@@ -224,6 +321,7 @@ pub fn load_repo_data(repo: &Path) -> Result<RepoData, SiteError> {
     let theme_raw = fs::read_to_string(repo.join("brand/themes/mandrh.toml"))?;
     let dark_swatches = parse_theme_swatches(&theme_raw, "themes.mandrh-dark.chrome");
     let light_swatches = parse_theme_swatches(&theme_raw, "themes.mandrh-light.chrome");
+    let wallpapers = discover_wallpapers(repo)?;
     Ok(RepoData {
         version,
         design_docs,
@@ -232,5 +330,6 @@ pub fn load_repo_data(repo: &Path) -> Result<RepoData, SiteError> {
         gates,
         dark_swatches,
         light_swatches,
+        wallpapers,
     })
 }
