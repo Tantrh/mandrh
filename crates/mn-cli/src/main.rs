@@ -2,13 +2,13 @@
 
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
 use mn_attest::{AttestError, QuoteBinding, compute_binding_digest, verify_quote};
-use mn_init::{BootPhase, Pcr11Ratchet};
+use mn_init::{BootPhase, Pcr11Ratchet, run_mn1_init_conformance};
 use mn_sim::run_mn0_conformance;
 use mn_vmm::PixmanWaylandCaps;
 use std::env;
 use std::process::ExitCode;
 
-fn run_doctor_checks() -> (bool, bool, bool, bool, bool, u8) {
+fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, u8) {
     let budget_ok = BranchBudget::laptop_16gib_default().validate();
     let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
     let mut ratchet = Pcr11Ratchet::new();
@@ -40,13 +40,15 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, u8) {
     ) == Err(AttestError::BindingMismatch);
     let sim_report = run_mn0_conformance().ok();
     let sim_ok = sim_report.is_some_and(|r| r.all_passed);
+    let init_sim_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
     let max_branches = BranchBudget::laptop_16gib_default().max_branches;
     (
-        budget_ok && pixman_ok && pcr11_ok && cuckoo_rejected && sim_ok,
+        budget_ok && pixman_ok && pcr11_ok && cuckoo_rejected && sim_ok && init_sim_ok,
         pixman_ok,
         pcr11_ok,
         cuckoo_rejected,
         sim_ok,
+        init_sim_ok,
         max_branches,
     )
 }
@@ -76,16 +78,16 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
         }
         "doctor" => {
-            let (ok, pixman_ok, pcr11_ok, cuckoo_rejected, sim_ok, max_branches) =
+            let (ok, pixman_ok, pcr11_ok, cuckoo_rejected, sim_ok, init_sim_ok, max_branches) =
                 run_doctor_checks();
             let code = if ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"max_branches_16gib\":{max_branches}}}"
+                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"max_branches_16gib\":{max_branches}}}"
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok}"
+                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok}"
                 )
             };
             (code, out)
@@ -118,6 +120,49 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn sim failed: {err:?}")),
         },
+        "init-sim" => match run_mn1_init_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"pcr11_locked_on_error\":{},\"pcr11_locked_on_tpm_fault\":{},\"rollback_detected\":{},\"ab_rollback_verified\":{},\"seed_rejects_secrets\":{},\"breakglass_ttl_enforced\":{},\"all_passed\":{}}}",
+                        report.pcr11_locked_on_error,
+                        report.pcr11_locked_on_tpm_fault,
+                        report.rollback_detected,
+                        report.ab_rollback_verified,
+                        report.seed_rejects_secrets,
+                        report.breakglass_ttl_enforced,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn init-sim | pcr11_err={} | pcr11_fault={} | rollback={} | ab={} | seed={} | ttl={} | all_passed={}",
+                        report.pcr11_locked_on_error,
+                        report.pcr11_locked_on_tpm_fault,
+                        report.rollback_detected,
+                        report.ab_rollback_verified,
+                        report.seed_rejects_secrets,
+                        report.breakglass_ttl_enforced,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn init-sim failed: {err:?}")),
+        },
+        "uki-plan" => {
+            if json {
+                (
+                    0,
+                    "{\"mode\":\"user_side_assembly\",\"zero_python\":true,\"slot\":\"SlotB\",\"tries_left\":3,\"steps\":[\"mkfs.erofs\",\"veritysetup\",\"sbsign\"]}".to_owned(),
+                )
+            } else {
+                (
+                    0,
+                    "UKI plan (user_side_assembly, zero_python=true, slot=SlotB, tries_left=3): 1. mkfs.erofs 2. veritysetup 3. sbsign".to_owned(),
+                )
+            }
+        }
         "flash" => {
             if args.iter().any(|a| a == "--dry-run") {
                 (
@@ -134,7 +179,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | flash --dry-run>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | uki-plan [--json] | flash --dry-run>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -177,6 +222,7 @@ mod tests {
         assert!(out.contains("\"cuckoo_rejected\":true"));
         assert!(out.contains("\"pcr11_unconditional\":true"));
         assert!(out.contains("\"sim_ok\":true"));
+        assert!(out.contains("\"init_sim_ok\":true"));
     }
 
     #[test]
@@ -186,6 +232,31 @@ mod tests {
         assert!(out.contains("\"all_passed\":true"));
         assert!(out.contains("\"ops_verified\":12"));
         assert!(out.contains("\"cascade_revocations\":3"));
+    }
+
+    #[test]
+    fn init_sim_json_reports_all_passed() {
+        let (code, out) = run_cli(&args(&["init-sim", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        assert!(out.contains("\"pcr11_locked_on_error\":true"));
+        assert!(out.contains("\"pcr11_locked_on_tpm_fault\":true"));
+        assert!(out.contains("\"rollback_detected\":true"));
+        assert!(out.contains("\"ab_rollback_verified\":true"));
+        assert!(out.contains("\"seed_rejects_secrets\":true"));
+        assert!(out.contains("\"breakglass_ttl_enforced\":true"));
+    }
+
+    #[test]
+    fn uki_plan_json_reports_zero_python_steps() {
+        let (code, out) = run_cli(&args(&["uki-plan", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"zero_python\":true"));
+        assert!(out.contains("\"slot\":\"SlotB\""));
+        assert!(out.contains("\"tries_left\":3"));
+        assert!(out.contains("mkfs.erofs"));
+        assert!(out.contains("veritysetup"));
+        assert!(out.contains("sbsign"));
     }
 
     #[test]

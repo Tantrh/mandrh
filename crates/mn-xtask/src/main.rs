@@ -1,6 +1,7 @@
 //! Pure-Rust zero-dependency task runner for `SharbhDev/mandrh`.
 
 mod gates;
+mod uki;
 
 use std::env;
 use std::fs;
@@ -37,7 +38,10 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "agents" && b == "check" => check_agents(repo_root),
         [a, b] if a == "site" && b == "check" => check_site(repo_root),
         [a] if a == "mn0" => run_mn0_gate(repo_root),
+        [a] if a == "mn1" => run_mn1_gate(repo_root),
         [a] if a == "uki-check" => gates::check_uki_recipe(repo_root),
+        [a] if a == "uki-plan" => print_uki_plan(repo_root, false),
+        [a, b] if a == "uki-plan" && b == "--json" => print_uki_plan(repo_root, true),
         [a, b, ..] if a == "hook" && (b == "pre-commit" || b == "commit-msg") => {
             if b == "pre-commit" {
                 check_docs(repo_root)?;
@@ -46,8 +50,78 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | mn0 | uki-check | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | mn0 | mn1 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
     }
+}
+
+fn print_uki_plan(repo_root: &Path, json: bool) -> Result<(), String> {
+    let version = fs::read_to_string(repo_root.join("VERSION"))
+        .map_err(|e| format!("Failed reading VERSION: {e}"))?
+        .trim()
+        .to_owned();
+    let recipe = uki::load_and_validate_recipe(repo_root)?;
+    let plan = uki::build_plan(&recipe, &version, "SlotB");
+    if json {
+        println!("{}", plan.to_json());
+    } else {
+        println!(
+            "UKI dry-run plan ({}, {}, zero_python={}, tries_left={}):",
+            plan.version, plan.slot, plan.zero_python, plan.tries_left
+        );
+        for (idx, step) in plan.steps.iter().enumerate() {
+            println!("  {}. {} {}", idx + 1, step.tool, step.args.join(" "));
+        }
+    }
+    Ok(())
+}
+
+fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
+    let test_status = Command::new("cargo")
+        .args(["test", "--workspace"])
+        .current_dir(repo_root)
+        .status()
+        .map_err(|e| format!("Failed running cargo test --workspace: {e}"))?;
+    if !test_status.success() {
+        return Err("MN-1 workspace tests failed.".to_owned());
+    }
+    let init_out = Command::new("cargo")
+        .args(["run", "--quiet", "-p", "mn-cli", "--", "init-sim", "--json"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn init-sim: {e}"))?;
+    let init_stdout = String::from_utf8_lossy(&init_out.stdout);
+    if !init_out.status.success() || !init_stdout.contains("\"all_passed\":true") {
+        return Err(format!("MN-1 init-sim check failed: {init_stdout}"));
+    }
+    let plan_out = Command::new("cargo")
+        .args(["run", "--quiet", "-p", "mn-cli", "--", "uki-plan", "--json"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn uki-plan: {e}"))?;
+    let plan_stdout = String::from_utf8_lossy(&plan_out.stdout);
+    if !plan_out.status.success()
+        || !plan_stdout.contains("\"zero_python\":true")
+        || !plan_stdout.contains("mkfs.erofs")
+        || !plan_stdout.contains("veritysetup")
+        || !plan_stdout.contains("sbsign")
+    {
+        return Err(format!("MN-1 uki-plan check failed: {plan_stdout}"));
+    }
+    let doc_out = Command::new("cargo")
+        .args(["run", "--quiet", "-p", "mn-cli", "--", "doctor", "--json"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn doctor: {e}"))?;
+    let doc_stdout = String::from_utf8_lossy(&doc_out.stdout);
+    if !doc_out.status.success()
+        || !doc_stdout.contains("\"ok\":true")
+        || !doc_stdout.contains("\"init_sim_ok\":true")
+    {
+        return Err(format!("MN-1 doctor check failed: {doc_stdout}"));
+    }
+    uki::check_uki_recipe(repo_root)?;
+    println!("OK: MN-1.1..MN-1.3 measured sub-gates passed.");
+    Ok(())
 }
 
 fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {

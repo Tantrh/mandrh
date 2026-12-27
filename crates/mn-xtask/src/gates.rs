@@ -45,18 +45,7 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
 }
 
 pub fn check_uki_recipe(repo_root: &Path) -> Result<(), String> {
-    let raw = fs::read_to_string(repo_root.join(".srx/uki-recipe.yaml"))
-        .map_err(|e| format!("Failed reading .srx/uki-recipe.yaml: {e}"))?;
-    if !raw.contains("mode: \"user_side_assembly\"") {
-        return Err(
-            ".srx/uki-recipe.yaml must stay in user_side_assembly mode at 0.0.1.".to_owned(),
-        );
-    }
-    if !raw.contains("proprietary_firmware_default: false") {
-        return Err(".srx/uki-recipe.yaml must disable proprietary firmware defaults.".to_owned());
-    }
-    println!("OK: uki-check passed (user-side assembly, zero Python, zero proprietary firmware).");
-    Ok(())
+    crate::uki::check_uki_recipe(repo_root)
 }
 
 pub fn check_zero_entitlement_boundary(repo_root: &Path) -> Result<(), String> {

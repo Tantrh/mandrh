@@ -57,3 +57,5 @@ jobs:
           cargo xtask agents check
           cargo xtask site check
           cargo xtask uki-check
+          cargo xtask mn0
+          cargo xtask mn1
