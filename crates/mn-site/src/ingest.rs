@@ -168,6 +168,10 @@ const LEARN_SLUGS: &[(&str, &str)] = &[
         "Step-by-Step MN-3 Ring-0 IOMMU and Track-B Boundary Recipe",
     ),
     (
+        "cookbook-pr",
+        "Ship Your First Signed DCO Pull Request in 15 Minutes",
+    ),
+    (
         "troubleshooting",
         "Four-Part Recovery Cards for DCO, PCR 11, Flash, and Attestation",
     ),

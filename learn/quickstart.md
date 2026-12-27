@@ -36,7 +36,7 @@ cargo xtask learn list
 cargo xtask learn next
 ```
 
-See [katas.yaml](./katas.yaml), [cookbook-mn0.md](./cookbook-mn0.md), and [troubleshooting.md](./troubleshooting.md).
+See [katas.yaml](./katas.yaml), [cookbook-mn0.md](./cookbook-mn0.md), [cookbook-pr.md](./cookbook-pr.md), and [troubleshooting.md](./troubleshooting.md).
 
 ## 4. AI-Assisted Contributors {#ai-assisted-contributors}
 

@@ -1971,7 +1971,7 @@ fn render_reference_page(base: &str, data: &RepoData) -> String {
     let rf = &data.ref_facts;
     let mut s = format!(
         "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">SOURCE-VERIFIED &middot; .srx/reference-facts.yaml</div><h1>Mandrh Reference (v{})</h1><p class=\"lead\">Flat browser-searchable index (Ctrl+F / Cmd+F) of shipped CLI commands, workspace crates, gates, diagnostics, and environment variables.</p></div>\n\
-<p class=\"muted\"><a href=\"{base}learn/cookbook-mn0/\">Cookbook: MN-0</a> &middot; <a href=\"{base}learn/cookbook-mn1/\">MN-1</a> &middot; <a href=\"{base}learn/cookbook-mn2/\">MN-2</a> &middot; <a href=\"{base}learn/cookbook-mn3/\">MN-3</a> &middot; <a href=\"{base}learn/troubleshooting/\">Troubleshooting</a> &middot; <a href=\"{base}docs/search/\">Full Search Directory</a></p>\n",
+<p class=\"muted\"><a href=\"{base}learn/cookbook-mn0/\">Cookbook: MN-0</a> &middot; <a href=\"{base}learn/cookbook-mn1/\">MN-1</a> &middot; <a href=\"{base}learn/cookbook-mn2/\">MN-2</a> &middot; <a href=\"{base}learn/cookbook-mn3/\">MN-3</a> &middot; <a href=\"{base}learn/cookbook-pr/\">First PR</a> &middot; <a href=\"{base}learn/troubleshooting/\">Troubleshooting</a> &middot; <a href=\"{base}docs/search/\">Full Search Directory</a></p>\n",
         html_escape(&data.version),
     );
     s.push_str("<h2>CLI Commands</h2><div class=\"table-scroll\"><table><thead><tr><th>Command</th><th>Flags</th><th>Summary</th></tr></thead><tbody>\n");
@@ -3537,6 +3537,7 @@ pub fn verify_output_with_bundles(
         "learn/cookbook-mn1/index.html",
         "learn/cookbook-mn2/index.html",
         "learn/cookbook-mn3/index.html",
+        "learn/cookbook-pr/index.html",
         "play/index.html",
         "play/studio/index.html",
         "play/summit/index.html",
