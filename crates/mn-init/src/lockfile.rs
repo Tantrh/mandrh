@@ -30,7 +30,16 @@ pub struct SharbhBinariesLock {
     pub binaries: Vec<BinaryPin>,
 }
 
-/// Typed errors emitted while parsing or verifying `sharbh-binaries.lock`.
+/// One validated SSHSIG `allowed_signers` entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AllowedSigner {
+    pub principals: Vec<String>,
+    pub namespaces: Vec<String>,
+    pub key_type: String,
+    pub key_data: String,
+}
+
+/// Typed errors emitted while parsing or verifying `sharbh-binaries.lock` and `allowed_signers`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LockError {
     InvalidSchemaVersion(u32),
@@ -42,6 +51,12 @@ pub enum LockError {
     BinaryNotPinned,
     PendingBinaryBlocked,
     DigestMismatch,
+    EmptyAllowedSigners,
+    InvalidAllowedSignerLine,
+    WeakKeyType,
+    PrivateKeyForbidden,
+    MissingFileNamespace,
+    MissingMandrhPrincipal,
 }
 
 fn unquote(raw: &str) -> String {
@@ -226,9 +241,87 @@ pub fn lockfile_summary(lock: &SharbhBinariesLock) -> (usize, usize, usize) {
     (total, pending, pinned)
 }
 
+/// Parses and validates `.srx/allowed_signers` for SSHSIG `ssh-ed25519` binary verification.
+pub fn parse_and_validate_allowed_signers(raw: &str) -> Result<Vec<AllowedSigner>, LockError> {
+    let mut signers = Vec::new();
+    let mut has_mandrh_principal = false;
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.contains("PRIVATE KEY") {
+            return Err(LockError::PrivateKeyForbidden);
+        }
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let tokens: Vec<&str> = trimmed.split_ascii_whitespace().collect();
+        if tokens.len() < 3 {
+            return Err(LockError::InvalidAllowedSignerLine);
+        }
+        let principals: Vec<String> = tokens[0]
+            .split(',')
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if principals.is_empty() {
+            return Err(LockError::InvalidAllowedSignerLine);
+        }
+        if principals.iter().any(|p| p == "sarvex@mandrh") {
+            has_mandrh_principal = true;
+        }
+
+        let key_type = tokens[tokens.len() - 2];
+        let key_data = tokens[tokens.len() - 1];
+        if key_type != "ssh-ed25519" {
+            return Err(LockError::WeakKeyType);
+        }
+        if key_data.len() < 44
+            || !key_data.starts_with("AAAAC3NzaC1lZDI1NTE5")
+            || !key_data
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+        {
+            return Err(LockError::InvalidAllowedSignerLine);
+        }
+
+        let mut namespaces = Vec::new();
+        for opt in &tokens[1..tokens.len() - 2] {
+            if let Some(rest) = opt.strip_prefix("namespaces=") {
+                let ns_raw = rest
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .unwrap_or(rest);
+                for ns in ns_raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    namespaces.push(ns.to_owned());
+                }
+            }
+        }
+        if !namespaces.iter().any(|ns| ns == "file") {
+            return Err(LockError::MissingFileNamespace);
+        }
+
+        signers.push(AllowedSigner {
+            principals,
+            namespaces,
+            key_type: key_type.to_owned(),
+            key_data: key_data.to_owned(),
+        });
+    }
+
+    if signers.is_empty() {
+        return Err(LockError::EmptyAllowedSigners);
+    }
+    if !has_mandrh_principal {
+        return Err(LockError::MissingMandrhPrincipal);
+    }
+    Ok(signers)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SAMPLE_SIGNERS: &str = "# Authorized SSH signing keys\nsarvex@sharbh,sarvex@mandrh namespaces=\"file,git\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEho9NXaCEGrhxrVVn6V+h+SkdGWmdD835KFNn+YcHVp\nsarvex@prangri,sarvex@mandrh namespaces=\"file\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO6oLQQzoAkKedvVeYW6dK36F9UdaPZOJvqZ/GTLkWwu\n";
 
     const SAMPLE_LOCK: &str = r#"
 schema_version: 1
@@ -308,5 +401,46 @@ binaries:
             parse_and_validate_lockfile(&dup),
             Err(LockError::DuplicateBinary)
         );
+    }
+
+    #[test]
+    fn parses_valid_allowed_signers_and_rejects_policy_violations() -> Result<(), LockError> {
+        let signers = parse_and_validate_allowed_signers(SAMPLE_SIGNERS)?;
+        assert_eq!(signers.len(), 2);
+        assert!(signers[0].namespaces.iter().any(|ns| ns == "file"));
+        assert!(signers[0].principals.iter().any(|p| p == "sarvex@mandrh"));
+        assert_eq!(
+            parse_and_validate_allowed_signers("# only comments\n\n"),
+            Err(LockError::EmptyAllowedSigners)
+        );
+        assert_eq!(
+            parse_and_validate_allowed_signers("-----BEGIN OPENSSH PRIVATE KEY-----\n"),
+            Err(LockError::PrivateKeyForbidden)
+        );
+        assert_eq!(
+            parse_and_validate_allowed_signers(&SAMPLE_SIGNERS.replace("ssh-ed25519", "ssh-rsa")),
+            Err(LockError::WeakKeyType)
+        );
+        assert_eq!(
+            parse_and_validate_allowed_signers(
+                &SAMPLE_SIGNERS.replace("namespaces=\"file,git\"", "namespaces=\"git\"")
+            ),
+            Err(LockError::MissingFileNamespace)
+        );
+        assert_eq!(
+            parse_and_validate_allowed_signers(
+                &SAMPLE_SIGNERS.replace("sarvex@mandrh", "sarvex@other")
+            ),
+            Err(LockError::MissingMandrhPrincipal)
+        );
+        assert_eq!(
+            parse_and_validate_allowed_signers(&SAMPLE_SIGNERS.replace("AAAAIEho", "$$$$IEho")),
+            Err(LockError::InvalidAllowedSignerLine)
+        );
+        assert_eq!(
+            parse_and_validate_allowed_signers("sarvex@mandrh ssh-ed25519"),
+            Err(LockError::InvalidAllowedSignerLine)
+        );
+        Ok(())
     }
 }

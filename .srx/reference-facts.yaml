@@ -17,6 +17,7 @@ cmd: cargo|xtask uki-plan|cargo-xtask-uki-plan|shipped|--json|Print pure-Rust us
 cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.
 cmd: mn|doctor|mn-doctor|shipped|--json|Verify PCR 11, BranchBudget, pixman, cuckoo, sim, init-sim, attest-sim, and ring0-sim.
 cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit disk confirmation and seed policy (zero silent wipe).
+cmd: mn|hw-probe|mn-hw-probe|shipped|--json|Probe host KVM, TPM, and UKI tooling readiness for MN-1/MN-2/MN-3.
 cmd: mn|init-sim|mn-init-sim|shipped|--json|Simulate PCR 11 lock, rollback detection, A/B switch, and breakglass TTL.
 cmd: mn|lock-check|mn-lock-check|shipped|--json,--path|Validate sharbh-binaries.lock schema and fail-closed pending execution guard.
 cmd: mn|ring0-sim|mn-ring0-sim|shipped|--json|Simulate #![no_std] Substrate-K IOMMU isolation and fault quarantine.

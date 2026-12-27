@@ -72,6 +72,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "attest-sim"),
         ("mn", "doctor"),
         ("mn", "flash"),
+        ("mn", "hw-probe"),
         ("mn", "init-sim"),
         ("mn", "lock-check"),
         ("mn", "ring0-sim"),

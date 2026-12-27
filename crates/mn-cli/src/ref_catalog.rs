@@ -116,6 +116,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "hw-probe",
+        "mn-hw-probe",
+        "--json",
+        "Probe host KVM, TPM, and UKI tooling readiness for MN-1/MN-2/MN-3.",
+    ),
+    (
+        "mn",
         "init-sim",
         "mn-init-sim",
         "--json",

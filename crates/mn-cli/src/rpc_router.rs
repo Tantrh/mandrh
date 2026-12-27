@@ -1,6 +1,9 @@
 //! Unified `ADR-0033` Mandrh Host RPC router (`0x0D90..=0x0D96`).
 
-use mn_abi::rpc::{CAP_FLAG_MANDRH_HOST_V1, HostRpcOp, RpcWireError, negotiate_host_capability};
+use mn_abi::rpc::{
+    CAP_FLAG_MANDRH_HOST_V1, HostRpcFrameHeader, HostRpcOp, RPC_HEADER_BYTES, RpcWireError,
+    negotiate_host_capability,
+};
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, IntentPatch, MemSafety};
 use mn_attest::{
     ATTEST_TLV_FRAME_BYTES, AttestError, AttestWirePayload, PairedPeerLedger, QuoteBinding,
@@ -8,6 +11,22 @@ use mn_attest::{
 };
 use mn_init::{AbBootManager, InitError, Pcr11Ratchet, RollbackOutcome, UkSlot};
 use mn_vmm::{ForkTier, ForkWorldSession, PixmanWaylandCaps, VmmError};
+use std::io::{Cursor, Read, Write};
+
+/// Maximum permitted binary payload size for one `ADR-0033` Host RPC frame.
+pub const MAX_RPC_PAYLOAD_BYTES: usize = 64 * 1024;
+
+const HOST_STATUS_REPLY_BYTES: usize = 5;
+const WORLD_FORK_REQ_BYTES: usize = 9;
+const WORLD_FORK_REPLY_BYTES: usize = 1;
+const WORLD_COMMIT_REQ_BYTES: usize = 207;
+const WORLD_ABORT_REQ_BYTES: usize = 8;
+const WORLD_ABORT_REPLY_BYTES: usize = 1;
+const ATTEST_QUOTE_REQ_BYTES: usize = 131;
+const ATTEST_QUOTE_REPLY_BYTES: usize = 1 + ATTEST_TLV_FRAME_BYTES;
+const UKI_STATUS_REPLY_BYTES: usize = 5;
+const UKI_BLESS_FIXED_REQ_BYTES: usize = 6;
+const UKI_BLESS_REPLY_BYTES: usize = 2;
 
 /// Typed errors emitted while dispatching `ADR-0033` Host RPC calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +37,10 @@ pub enum HostRpcError {
     Init(InitError),
     Pcr11UnlockedForBless,
     InvalidRequest,
+    PayloadTooLarge(u32),
+    TruncatedPayload,
+    InvalidPayload,
+    IoError,
 }
 
 impl From<RpcWireError> for HostRpcError {
@@ -232,6 +255,515 @@ impl HostRpcRouter {
             }
         }
     }
+
+    /// Decodes one framed request, dispatches it, and returns the encoded reply frame.
+    pub fn dispatch_frame(&mut self, frame: &[u8]) -> Result<Vec<u8>, HostRpcError> {
+        let (seq, req) = decode_request_frame(frame)?;
+        let op = req.op();
+        let reply = self.dispatch(req)?;
+        encode_reply_frame(seq, op, &reply)
+    }
+
+    /// Reads one length-bounded request frame from `reader`, dispatches it, and writes the reply.
+    pub fn serve_one_stream<R: Read, W: Write>(
+        &mut self,
+        reader: &mut R,
+        writer: &mut W,
+    ) -> Result<HostRpcOp, HostRpcError> {
+        let mut header_bytes = [0u8; RPC_HEADER_BYTES];
+        reader
+            .read_exact(&mut header_bytes)
+            .map_err(|_| HostRpcError::Wire(RpcWireError::TruncatedHeader))?;
+        let header = HostRpcFrameHeader::decode(&header_bytes)?;
+        if header.payload_len as usize > MAX_RPC_PAYLOAD_BYTES {
+            return Err(HostRpcError::PayloadTooLarge(header.payload_len));
+        }
+        let payload_len = header.payload_len as usize;
+        let mut frame = Vec::with_capacity(RPC_HEADER_BYTES + payload_len);
+        frame.extend_from_slice(&header_bytes);
+        if payload_len > 0 {
+            let mut payload = vec![0u8; payload_len];
+            reader
+                .read_exact(&mut payload)
+                .map_err(|_| HostRpcError::TruncatedPayload)?;
+            frame.extend_from_slice(&payload);
+        }
+        let reply_frame = self.dispatch_frame(&frame)?;
+        writer
+            .write_all(&reply_frame)
+            .map_err(|_| HostRpcError::IoError)?;
+        writer.flush().map_err(|_| HostRpcError::IoError)?;
+        Ok(header.op)
+    }
+}
+
+struct Reader<'a> {
+    buf: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    const fn new(buf: &'a [u8]) -> Self {
+        Self { buf, pos: 0 }
+    }
+
+    fn take(&mut self, len: usize) -> Result<&'a [u8], HostRpcError> {
+        let end = self
+            .pos
+            .checked_add(len)
+            .ok_or(HostRpcError::TruncatedPayload)?;
+        let slice = self
+            .buf
+            .get(self.pos..end)
+            .ok_or(HostRpcError::TruncatedPayload)?;
+        self.pos = end;
+        Ok(slice)
+    }
+
+    fn read_u8(&mut self) -> Result<u8, HostRpcError> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn read_bool(&mut self) -> Result<bool, HostRpcError> {
+        match self.read_u8()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(HostRpcError::InvalidPayload),
+        }
+    }
+
+    fn read_u16(&mut self) -> Result<u16, HostRpcError> {
+        let b = self.take(2)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
+    }
+
+    fn read_u32(&mut self) -> Result<u32, HostRpcError> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn read_array<const N: usize>(&mut self) -> Result<[u8; N], HostRpcError> {
+        let b = self.take(N)?;
+        let mut out = [0u8; N];
+        out.copy_from_slice(b);
+        Ok(out)
+    }
+
+    fn read_opt_hash(&mut self) -> Result<Option<[u8; 32]>, HostRpcError> {
+        let present = self.read_bool()?;
+        let bytes = self.read_array::<32>()?;
+        if present {
+            Ok(Some(bytes))
+        } else if bytes == [0u8; 32] {
+            Ok(None)
+        } else {
+            Err(HostRpcError::InvalidPayload)
+        }
+    }
+
+    fn finish(&self) -> Result<(), HostRpcError> {
+        if self.pos == self.buf.len() {
+            Ok(())
+        } else {
+            Err(HostRpcError::InvalidPayload)
+        }
+    }
+}
+
+fn push_opt_hash(out: &mut Vec<u8>, value: Option<[u8; 32]>) {
+    match value {
+        Some(bytes) => {
+            out.push(1);
+            out.extend_from_slice(&bytes);
+        }
+        None => {
+            out.push(0);
+            out.extend_from_slice(&[0u8; 32]);
+        }
+    }
+}
+
+fn decode_attest_tier(byte: u8) -> Result<AttestTier, HostRpcError> {
+    match byte {
+        0 => Ok(AttestTier::None),
+        1 => Ok(AttestTier::MeasuredBoot),
+        2 => Ok(AttestTier::ConfidentialRam),
+        _ => Err(HostRpcError::InvalidPayload),
+    }
+}
+
+fn decode_mem_safety(byte: u8) -> Result<MemSafety, HostRpcError> {
+    match byte {
+        0 => Ok(MemSafety::None),
+        1 => Ok(MemSafety::ProbabilisticTag),
+        2 => Ok(MemSafety::HardwareCap),
+        _ => Err(HostRpcError::InvalidPayload),
+    }
+}
+
+const fn encode_uk_slot(slot: UkSlot) -> u8 {
+    match slot {
+        UkSlot::SlotA => 0,
+        UkSlot::SlotB => 1,
+    }
+}
+
+fn decode_uk_slot(byte: u8) -> Result<UkSlot, HostRpcError> {
+    match byte {
+        0 => Ok(UkSlot::SlotA),
+        1 => Ok(UkSlot::SlotB),
+        _ => Err(HostRpcError::InvalidPayload),
+    }
+}
+
+fn wrap_frame(seq: u32, op: HostRpcOp, payload: &[u8]) -> Result<Vec<u8>, HostRpcError> {
+    if payload.len() > MAX_RPC_PAYLOAD_BYTES {
+        let len_u32 = u32::try_from(payload.len()).unwrap_or(u32::MAX);
+        return Err(HostRpcError::PayloadTooLarge(len_u32));
+    }
+    let payload_len =
+        u32::try_from(payload.len()).map_err(|_| HostRpcError::PayloadTooLarge(u32::MAX))?;
+    let header = HostRpcFrameHeader {
+        op,
+        flags: 0,
+        seq,
+        payload_len,
+    };
+    let mut frame = Vec::with_capacity(RPC_HEADER_BYTES + payload.len());
+    frame.extend_from_slice(&header.encode());
+    frame.extend_from_slice(payload);
+    Ok(frame)
+}
+
+fn unwrap_frame(frame: &[u8]) -> Result<(HostRpcFrameHeader, &[u8]), HostRpcError> {
+    let header = HostRpcFrameHeader::decode(frame)?;
+    if header.payload_len as usize > MAX_RPC_PAYLOAD_BYTES {
+        return Err(HostRpcError::PayloadTooLarge(header.payload_len));
+    }
+    let payload = frame
+        .get(RPC_HEADER_BYTES..)
+        .ok_or(HostRpcError::TruncatedPayload)?;
+    if payload.len() != header.payload_len as usize {
+        return Err(if payload.len() < header.payload_len as usize {
+            HostRpcError::TruncatedPayload
+        } else {
+            HostRpcError::InvalidPayload
+        });
+    }
+    Ok((header, payload))
+}
+
+/// Encodes one [`HostRpcRequest`] into a framed canonical little-endian byte buffer.
+pub fn encode_request_frame(seq: u32, req: &HostRpcRequest) -> Result<Vec<u8>, HostRpcError> {
+    let op = req.op();
+    let mut payload = Vec::new();
+    match req {
+        HostRpcRequest::HostStatus | HostRpcRequest::UkiStatus => {}
+        HostRpcRequest::WorldFork {
+            depth,
+            dirty_ram_mib,
+            dirty_disk_mib,
+        } => {
+            payload.reserve(WORLD_FORK_REQ_BYTES);
+            payload.push(*depth);
+            payload.extend_from_slice(&dirty_ram_mib.to_le_bytes());
+            payload.extend_from_slice(&dirty_disk_mib.to_le_bytes());
+        }
+        HostRpcRequest::WorldCommit {
+            promote_winner,
+            patch,
+            current_tree_oid,
+            current_etag,
+        } => {
+            payload.reserve(WORLD_COMMIT_REQ_BYTES);
+            payload.push(u8::from(*promote_winner));
+            payload.extend_from_slice(&patch.branch_id);
+            payload.extend_from_slice(&patch.action_kind.to_le_bytes());
+            push_opt_hash(&mut payload, patch.expected_tree_oid);
+            push_opt_hash(&mut payload, patch.etag_digest);
+            payload.extend_from_slice(&patch.payload_cas);
+            payload.extend_from_slice(&patch.trace_ctx);
+            push_opt_hash(&mut payload, *current_tree_oid);
+            push_opt_hash(&mut payload, *current_etag);
+        }
+        HostRpcRequest::WorldAbort {
+            dirty_ram_mib,
+            dirty_disk_mib,
+        } => {
+            payload.reserve(WORLD_ABORT_REQ_BYTES);
+            payload.extend_from_slice(&dirty_ram_mib.to_le_bytes());
+            payload.extend_from_slice(&dirty_disk_mib.to_le_bytes());
+        }
+        HostRpcRequest::AttestQuote {
+            binding,
+            reported_digest,
+            attrs,
+            require_hw_cap,
+        } => {
+            payload.reserve(ATTEST_QUOTE_REQ_BYTES);
+            payload.extend_from_slice(&binding.verifier_nonce);
+            payload.extend_from_slice(&binding.peer_iroh_node_id);
+            payload.extend_from_slice(&binding.tls_exporter_key);
+            payload.extend_from_slice(reported_digest);
+            payload.push(attrs.attest as u8);
+            payload.push(attrs.mem_safety as u8);
+            payload.push(u8::from(*require_hw_cap));
+        }
+        HostRpcRequest::UkiBless {
+            srxd_healthy,
+            db_schema_ok,
+            slot_a_backup,
+        } => {
+            let backup_len = u32::try_from(slot_a_backup.len())
+                .map_err(|_| HostRpcError::PayloadTooLarge(u32::MAX))?;
+            if slot_a_backup.len() > MAX_RPC_PAYLOAD_BYTES.saturating_sub(UKI_BLESS_FIXED_REQ_BYTES)
+            {
+                return Err(HostRpcError::PayloadTooLarge(
+                    backup_len.saturating_add(UKI_BLESS_FIXED_REQ_BYTES as u32),
+                ));
+            }
+            payload.reserve(UKI_BLESS_FIXED_REQ_BYTES + slot_a_backup.len());
+            payload.push(u8::from(*srxd_healthy));
+            payload.push(u8::from(*db_schema_ok));
+            payload.extend_from_slice(&backup_len.to_le_bytes());
+            payload.extend_from_slice(slot_a_backup);
+        }
+    }
+    wrap_frame(seq, op, &payload)
+}
+
+/// Decodes one framed canonical little-endian buffer into `(seq, HostRpcRequest)`.
+pub fn decode_request_frame(frame: &[u8]) -> Result<(u32, HostRpcRequest), HostRpcError> {
+    let (header, payload) = unwrap_frame(frame)?;
+    let mut r = Reader::new(payload);
+    let req = match header.op {
+        HostRpcOp::HostStatus => HostRpcRequest::HostStatus,
+        HostRpcOp::WorldFork => {
+            let depth = r.read_u8()?;
+            let dirty_ram_mib = r.read_u32()?;
+            let dirty_disk_mib = r.read_u32()?;
+            HostRpcRequest::WorldFork {
+                depth,
+                dirty_ram_mib,
+                dirty_disk_mib,
+            }
+        }
+        HostRpcOp::WorldCommit => {
+            let promote_winner = r.read_bool()?;
+            let branch_id = r.read_array::<16>()?;
+            let action_kind = r.read_u16()?;
+            let expected_tree_oid = r.read_opt_hash()?;
+            let etag_digest = r.read_opt_hash()?;
+            let payload_cas = r.read_array::<32>()?;
+            let trace_ctx = r.read_array::<24>()?;
+            let current_tree_oid = r.read_opt_hash()?;
+            let current_etag = r.read_opt_hash()?;
+            HostRpcRequest::WorldCommit {
+                promote_winner,
+                patch: IntentPatch {
+                    branch_id,
+                    action_kind,
+                    expected_tree_oid,
+                    etag_digest,
+                    payload_cas,
+                    trace_ctx,
+                },
+                current_tree_oid,
+                current_etag,
+            }
+        }
+        HostRpcOp::WorldAbort => {
+            let dirty_ram_mib = r.read_u32()?;
+            let dirty_disk_mib = r.read_u32()?;
+            HostRpcRequest::WorldAbort {
+                dirty_ram_mib,
+                dirty_disk_mib,
+            }
+        }
+        HostRpcOp::AttestQuote => {
+            let verifier_nonce = r.read_array::<32>()?;
+            let peer_iroh_node_id = r.read_array::<32>()?;
+            let tls_exporter_key = r.read_array::<32>()?;
+            let reported_digest = r.read_array::<32>()?;
+            let attest = decode_attest_tier(r.read_u8()?)?;
+            let mem_safety = decode_mem_safety(r.read_u8()?)?;
+            let require_hw_cap = r.read_bool()?;
+            HostRpcRequest::AttestQuote {
+                binding: QuoteBinding {
+                    verifier_nonce,
+                    peer_iroh_node_id,
+                    tls_exporter_key,
+                },
+                reported_digest,
+                attrs: HardwareTrustAttrs { attest, mem_safety },
+                require_hw_cap,
+            }
+        }
+        HostRpcOp::UkiStatus => HostRpcRequest::UkiStatus,
+        HostRpcOp::UkiBless => {
+            let srxd_healthy = r.read_bool()?;
+            let db_schema_ok = r.read_bool()?;
+            let backup_len = r.read_u32()?;
+            if backup_len as usize > MAX_RPC_PAYLOAD_BYTES {
+                return Err(HostRpcError::PayloadTooLarge(backup_len));
+            }
+            let backup_bytes = r.take(backup_len as usize)?;
+            HostRpcRequest::UkiBless {
+                srxd_healthy,
+                db_schema_ok,
+                slot_a_backup: backup_bytes.to_vec(),
+            }
+        }
+    };
+    r.finish()?;
+    Ok((header.seq, req))
+}
+
+/// Encodes one [`HostRpcReply`] into a framed canonical little-endian byte buffer.
+pub fn encode_reply_frame(
+    seq: u32,
+    op: HostRpcOp,
+    reply: &HostRpcReply,
+) -> Result<Vec<u8>, HostRpcError> {
+    let mut payload = Vec::new();
+    match (op, reply) {
+        (
+            HostRpcOp::HostStatus,
+            HostRpcReply::HostStatus {
+                abi_ops,
+                pcr11_locked,
+                gui_max_ram_mib,
+                active_branches,
+            },
+        ) => {
+            payload.reserve(HOST_STATUS_REPLY_BYTES);
+            payload.push(*abi_ops);
+            payload.push(u8::from(*pcr11_locked));
+            payload.extend_from_slice(&gui_max_ram_mib.to_le_bytes());
+            payload.push(*active_branches);
+        }
+        (HostRpcOp::WorldFork, HostRpcReply::WorldForked { active_branches }) => {
+            payload.reserve(WORLD_FORK_REPLY_BYTES);
+            payload.push(*active_branches);
+        }
+        (HostRpcOp::WorldCommit, HostRpcReply::WorldCommitted) => {}
+        (HostRpcOp::WorldAbort, HostRpcReply::WorldAborted { active_branches }) => {
+            payload.reserve(WORLD_ABORT_REPLY_BYTES);
+            payload.push(*active_branches);
+        }
+        (
+            HostRpcOp::AttestQuote,
+            HostRpcReply::AttestQuoted {
+                next_tier,
+                ext_tlv_frame,
+            },
+        ) => {
+            payload.reserve(ATTEST_QUOTE_REPLY_BYTES);
+            payload.push(*next_tier as u8);
+            payload.extend_from_slice(ext_tlv_frame);
+        }
+        (
+            HostRpcOp::UkiStatus,
+            HostRpcReply::UkiStatus {
+                active_slot,
+                pending_slot,
+                tries_left,
+                pcr11_locked,
+            },
+        ) => {
+            payload.reserve(UKI_STATUS_REPLY_BYTES);
+            payload.push(encode_uk_slot(*active_slot));
+            match pending_slot {
+                Some(slot) => {
+                    payload.push(1);
+                    payload.push(encode_uk_slot(*slot));
+                }
+                None => {
+                    payload.push(0);
+                    payload.push(0);
+                }
+            }
+            payload.push(*tries_left);
+            payload.push(u8::from(*pcr11_locked));
+        }
+        (HostRpcOp::UkiBless, HostRpcReply::UkiBlessed { outcome }) => {
+            payload.reserve(UKI_BLESS_REPLY_BYTES);
+            match outcome {
+                RollbackOutcome::BlessedActiveSlot => {
+                    payload.push(0);
+                    payload.push(0);
+                }
+                RollbackOutcome::RetryNextBoot { tries_left } => {
+                    payload.push(1);
+                    payload.push(*tries_left);
+                }
+                RollbackOutcome::RollbackRestoreSlotADb => {
+                    payload.push(2);
+                    payload.push(0);
+                }
+            }
+        }
+        _ => return Err(HostRpcError::InvalidRequest),
+    }
+    wrap_frame(seq, op, &payload)
+}
+
+/// Decodes one framed canonical little-endian buffer into `(seq, op, HostRpcReply)`.
+pub fn decode_reply_frame(frame: &[u8]) -> Result<(u32, HostRpcOp, HostRpcReply), HostRpcError> {
+    let (header, payload) = unwrap_frame(frame)?;
+    let mut r = Reader::new(payload);
+    let reply = match header.op {
+        HostRpcOp::HostStatus => HostRpcReply::HostStatus {
+            abi_ops: r.read_u8()?,
+            pcr11_locked: r.read_bool()?,
+            gui_max_ram_mib: r.read_u16()?,
+            active_branches: r.read_u8()?,
+        },
+        HostRpcOp::WorldFork => HostRpcReply::WorldForked {
+            active_branches: r.read_u8()?,
+        },
+        HostRpcOp::WorldCommit => HostRpcReply::WorldCommitted,
+        HostRpcOp::WorldAbort => HostRpcReply::WorldAborted {
+            active_branches: r.read_u8()?,
+        },
+        HostRpcOp::AttestQuote => HostRpcReply::AttestQuoted {
+            next_tier: decode_attest_tier(r.read_u8()?)?,
+            ext_tlv_frame: r.read_array::<ATTEST_TLV_FRAME_BYTES>()?,
+        },
+        HostRpcOp::UkiStatus => {
+            let active_slot = decode_uk_slot(r.read_u8()?)?;
+            let has_pending = r.read_bool()?;
+            let pending_raw = r.read_u8()?;
+            let pending_slot = if has_pending {
+                Some(decode_uk_slot(pending_raw)?)
+            } else if pending_raw == 0 {
+                None
+            } else {
+                return Err(HostRpcError::InvalidPayload);
+            };
+            let tries_left = r.read_u8()?;
+            let pcr11_locked = r.read_bool()?;
+            HostRpcReply::UkiStatus {
+                active_slot,
+                pending_slot,
+                tries_left,
+                pcr11_locked,
+            }
+        }
+        HostRpcOp::UkiBless => {
+            let tag = r.read_u8()?;
+            let tries_left = r.read_u8()?;
+            let outcome = match tag {
+                0 if tries_left == 0 => RollbackOutcome::BlessedActiveSlot,
+                1 => RollbackOutcome::RetryNextBoot { tries_left },
+                2 if tries_left == 0 => RollbackOutcome::RollbackRestoreSlotADb,
+                _ => return Err(HostRpcError::InvalidPayload),
+            };
+            HostRpcReply::UkiBlessed { outcome }
+        }
+    };
+    r.finish()?;
+    Ok((header.seq, header.op, reply))
 }
 
 /// Measured conformance report covering all 7 `ADR-0033` Host RPC opcodes.
@@ -242,7 +774,132 @@ pub struct RpcConformanceReport {
     pub fork_commit_abort_ok: bool,
     pub attest_tlv_roundtrip_ok: bool,
     pub uki_bless_guard_ok: bool,
+    pub stream_frame_roundtrip_ok: bool,
     pub all_passed: bool,
+}
+
+fn roundtrip_stream(
+    router: &mut HostRpcRouter,
+    seq: u32,
+    req: &HostRpcRequest,
+) -> Result<(HostRpcOp, HostRpcReply), HostRpcError> {
+    let encoded = encode_request_frame(seq, req)?;
+    let mut reader = Cursor::new(encoded);
+    let mut writer = Vec::new();
+    let served_op = router.serve_one_stream(&mut reader, &mut writer)?;
+    let (reply_seq, reply_op, reply) = decode_reply_frame(&writer)?;
+    if reply_seq != seq || reply_op != served_op || reply_op != req.op() {
+        return Err(HostRpcError::InvalidPayload);
+    }
+    Ok((reply_op, reply))
+}
+
+fn verify_stream_frame_roundtrip() -> Result<bool, HostRpcError> {
+    let mut router = HostRpcRouter::new(
+        CAP_FLAG_MANDRH_HOST_V1,
+        ForkTier::TierAQuiescedUffd,
+        BranchBudget::laptop_16gib_default(),
+    );
+    let peer_id = [0x11u8; 32];
+    router
+        .ledger
+        .register_peer(peer_id, AttestTier::MeasuredBoot);
+    let slot_a_db = b"stream-slot-a-db";
+    router.ab_boot.stage_slot_b(slot_a_db);
+    let _ = router.pcr11.finish_mount_attempt(true);
+
+    let (_, r0) = roundtrip_stream(&mut router, 1, &HostRpcRequest::HostStatus)?;
+    let (_, r1) = roundtrip_stream(
+        &mut router,
+        2,
+        &HostRpcRequest::WorldFork {
+            depth: 1,
+            dirty_ram_mib: 128,
+            dirty_disk_mib: 64,
+        },
+    )?;
+    let patch = IntentPatch {
+        branch_id: [2u8; 16],
+        action_kind: 0x0027,
+        expected_tree_oid: Some([3u8; 32]),
+        etag_digest: Some([4u8; 32]),
+        payload_cas: [5u8; 32],
+        trace_ctx: [6u8; 24],
+    };
+    let (_, r2) = roundtrip_stream(
+        &mut router,
+        3,
+        &HostRpcRequest::WorldCommit {
+            promote_winner: true,
+            patch,
+            current_tree_oid: Some([3u8; 32]),
+            current_etag: Some([4u8; 32]),
+        },
+    )?;
+    let (_, r3) = roundtrip_stream(
+        &mut router,
+        4,
+        &HostRpcRequest::WorldAbort {
+            dirty_ram_mib: 128,
+            dirty_disk_mib: 64,
+        },
+    )?;
+    let binding = QuoteBinding {
+        verifier_nonce: [0x22u8; 32],
+        peer_iroh_node_id: peer_id,
+        tls_exporter_key: [0x33u8; 32],
+    };
+    let digest = compute_binding_digest(&binding);
+    let (_, r4) = roundtrip_stream(
+        &mut router,
+        5,
+        &HostRpcRequest::AttestQuote {
+            binding,
+            reported_digest: digest,
+            attrs: HardwareTrustAttrs {
+                attest: AttestTier::ConfidentialRam,
+                mem_safety: MemSafety::HardwareCap,
+            },
+            require_hw_cap: true,
+        },
+    )?;
+    let (_, r5) = roundtrip_stream(&mut router, 6, &HostRpcRequest::UkiStatus)?;
+    let (_, r6) = roundtrip_stream(
+        &mut router,
+        7,
+        &HostRpcRequest::UkiBless {
+            srxd_healthy: true,
+            db_schema_ok: true,
+            slot_a_backup: slot_a_db.to_vec(),
+        },
+    )?;
+
+    Ok(matches!(
+        r0,
+        HostRpcReply::HostStatus {
+            abi_ops: 12,
+            pcr11_locked: true,
+            ..
+        }
+    ) && matches!(r1, HostRpcReply::WorldForked { active_branches: 1 })
+        && matches!(r2, HostRpcReply::WorldCommitted)
+        && matches!(r3, HostRpcReply::WorldAborted { active_branches: 0 })
+        && matches!(r4, HostRpcReply::AttestQuoted { next_tier: AttestTier::ConfidentialRam, ext_tlv_frame } if AttestWirePayload::decode_ext_tlv(&ext_tlv_frame).is_ok_and(|p| p.report_data_blake3 == digest))
+        && matches!(
+            r5,
+            HostRpcReply::UkiStatus {
+                pending_slot: Some(UkSlot::SlotB),
+                tries_left: 3,
+                pcr11_locked: true,
+                ..
+            }
+        )
+        && matches!(
+            r6,
+            HostRpcReply::UkiBlessed {
+                outcome: RollbackOutcome::BlessedActiveSlot
+            }
+        ))
 }
 
 /// Executes the end-to-end `ADR-0033` Host RPC conformance suite (`0x0D90..=0x0D96`).
@@ -378,11 +1035,14 @@ pub fn run_rpc_conformance() -> Result<RpcConformanceReport, HostRpcError> {
     ops_dispatched = ops_dispatched.saturating_add(1);
     let uki_bless_guard_ok = uki_status_ok && unlocked_blocked && bless_ok;
 
+    let stream_frame_roundtrip_ok = verify_stream_frame_roundtrip()?;
+
     let all_passed = cap_negotiation_enforced
         && ops_dispatched == HostRpcOp::ALL.len() as u8
         && fork_commit_abort_ok
         && attest_tlv_roundtrip_ok
-        && uki_bless_guard_ok;
+        && uki_bless_guard_ok
+        && stream_frame_roundtrip_ok;
 
     Ok(RpcConformanceReport {
         cap_negotiation_enforced,
@@ -390,6 +1050,7 @@ pub fn run_rpc_conformance() -> Result<RpcConformanceReport, HostRpcError> {
         fork_commit_abort_ok,
         attest_tlv_roundtrip_ok,
         uki_bless_guard_ok,
+        stream_frame_roundtrip_ok,
         all_passed,
     })
 }
@@ -407,6 +1068,7 @@ mod tests {
         assert!(report.fork_commit_abort_ok);
         assert!(report.attest_tlv_roundtrip_ok);
         assert!(report.uki_bless_guard_ok);
+        assert!(report.stream_frame_roundtrip_ok);
         Ok(())
     }
 
@@ -431,5 +1093,174 @@ mod tests {
             HostRpcOp::WorldAbort
         );
         assert_eq!(HostRpcRequest::UkiStatus.op(), HostRpcOp::UkiStatus);
+    }
+
+    #[test]
+    fn frame_codec_rejects_truncation_oversized_and_bad_bytes() -> Result<(), HostRpcError> {
+        assert_eq!(
+            decode_request_frame(&[0u8; RPC_HEADER_BYTES - 1]).err(),
+            Some(HostRpcError::Wire(RpcWireError::TruncatedHeader))
+        );
+
+        let oversized_hdr = HostRpcFrameHeader {
+            op: HostRpcOp::UkiBless,
+            flags: 0,
+            seq: 9,
+            payload_len: (MAX_RPC_PAYLOAD_BYTES + 1) as u32,
+        };
+        let mut router = HostRpcRouter::new(
+            CAP_FLAG_MANDRH_HOST_V1,
+            ForkTier::TierAQuiescedUffd,
+            BranchBudget::laptop_16gib_default(),
+        );
+        let mut reader = Cursor::new(oversized_hdr.encode());
+        let mut writer = Vec::new();
+        assert_eq!(
+            router.serve_one_stream(&mut reader, &mut writer),
+            Err(HostRpcError::PayloadTooLarge(
+                (MAX_RPC_PAYLOAD_BYTES + 1) as u32
+            ))
+        );
+        assert!(writer.is_empty());
+
+        let mut fork_frame = encode_request_frame(
+            10,
+            &HostRpcRequest::WorldFork {
+                depth: 1,
+                dirty_ram_mib: 64,
+                dirty_disk_mib: 32,
+            },
+        )?;
+        assert_eq!(
+            decode_request_frame(&fork_frame[..fork_frame.len() - 1]).err(),
+            Some(HostRpcError::TruncatedPayload)
+        );
+        fork_frame.push(0xAA);
+        assert_eq!(
+            decode_request_frame(&fork_frame).err(),
+            Some(HostRpcError::InvalidPayload)
+        );
+
+        let mut attest_frame = encode_request_frame(
+            11,
+            &HostRpcRequest::AttestQuote {
+                binding: QuoteBinding {
+                    verifier_nonce: [1u8; 32],
+                    peer_iroh_node_id: [2u8; 32],
+                    tls_exporter_key: [3u8; 32],
+                },
+                reported_digest: [4u8; 32],
+                attrs: HardwareTrustAttrs {
+                    attest: AttestTier::MeasuredBoot,
+                    mem_safety: MemSafety::HardwareCap,
+                },
+                require_hw_cap: true,
+            },
+        )?;
+        let len = attest_frame.len();
+        attest_frame[len - 1] = 2;
+        assert_eq!(
+            decode_request_frame(&attest_frame).err(),
+            Some(HostRpcError::InvalidPayload)
+        );
+        attest_frame[len - 1] = 1;
+        attest_frame[len - 3] = 9;
+        assert_eq!(
+            decode_request_frame(&attest_frame).err(),
+            Some(HostRpcError::InvalidPayload)
+        );
+        attest_frame[len - 3] = 1;
+        attest_frame[len - 2] = 9;
+        assert_eq!(
+            decode_request_frame(&attest_frame).err(),
+            Some(HostRpcError::InvalidPayload)
+        );
+
+        let bad_reply_hdr = HostRpcFrameHeader {
+            op: HostRpcOp::UkiBless,
+            flags: 0,
+            seq: 12,
+            payload_len: 2,
+        };
+        let mut bad_reply = bad_reply_hdr.encode().to_vec();
+        bad_reply.extend_from_slice(&[0, 5]);
+        assert_eq!(
+            decode_reply_frame(&bad_reply),
+            Err(HostRpcError::InvalidPayload)
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_stream_pair_roundtrips_framed_status_and_attest_quote() -> Result<(), HostRpcError> {
+        use std::os::unix::net::UnixStream;
+
+        let (mut client, mut server) = UnixStream::pair().map_err(|_| HostRpcError::IoError)?;
+        let peer_id = [0x55u8; 32];
+        let mut router = HostRpcRouter::new(
+            CAP_FLAG_MANDRH_HOST_V1,
+            ForkTier::TierAQuiescedUffd,
+            BranchBudget::laptop_16gib_default(),
+        );
+        router
+            .ledger
+            .register_peer(peer_id, AttestTier::MeasuredBoot);
+
+        let status_req = encode_request_frame(101, &HostRpcRequest::HostStatus)?;
+        client
+            .write_all(&status_req)
+            .map_err(|_| HostRpcError::IoError)?;
+        client.flush().map_err(|_| HostRpcError::IoError)?;
+
+        let mut server_out = Vec::new();
+        let served = router.serve_one_stream(&mut server, &mut server_out)?;
+        assert_eq!(served, HostRpcOp::HostStatus);
+        let (seq, op, reply) = decode_reply_frame(&server_out)?;
+        assert_eq!(seq, 101);
+        assert_eq!(op, HostRpcOp::HostStatus);
+        assert!(matches!(
+            reply,
+            HostRpcReply::HostStatus { abi_ops: 12, .. }
+        ));
+
+        let binding = QuoteBinding {
+            verifier_nonce: [0x66u8; 32],
+            peer_iroh_node_id: peer_id,
+            tls_exporter_key: [0x77u8; 32],
+        };
+        let digest = compute_binding_digest(&binding);
+        let attest_req = encode_request_frame(
+            102,
+            &HostRpcRequest::AttestQuote {
+                binding,
+                reported_digest: digest,
+                attrs: HardwareTrustAttrs {
+                    attest: AttestTier::ConfidentialRam,
+                    mem_safety: MemSafety::HardwareCap,
+                },
+                require_hw_cap: true,
+            },
+        )?;
+        client
+            .write_all(&attest_req)
+            .map_err(|_| HostRpcError::IoError)?;
+        client.flush().map_err(|_| HostRpcError::IoError)?;
+
+        server_out.clear();
+        let served_attest = router.serve_one_stream(&mut server, &mut server_out)?;
+        assert_eq!(served_attest, HostRpcOp::AttestQuote);
+        let (aseq, aop, areply) = decode_reply_frame(&server_out)?;
+        assert_eq!(aseq, 102);
+        assert_eq!(aop, HostRpcOp::AttestQuote);
+        assert!(matches!(
+            areply,
+            HostRpcReply::AttestQuoted {
+                next_tier: AttestTier::ConfidentialRam,
+                ext_tlv_frame,
+            } if AttestWirePayload::decode_ext_tlv(&ext_tlv_frame)
+                .is_ok_and(|p| p.report_data_blake3 == digest)
+        ));
+        Ok(())
     }
 }

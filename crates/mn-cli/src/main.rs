@@ -7,8 +7,11 @@ use mn_attest::{
 use mn_cli::rpc_router::run_rpc_conformance;
 use mn_init::{
     BootPhase, Pcr11Ratchet,
-    lockfile::{LockError, lockfile_summary, parse_and_validate_lockfile, verify_binary_bytes},
-    run_mn1_init_conformance,
+    lockfile::{
+        LockError, lockfile_summary, parse_and_validate_allowed_signers,
+        parse_and_validate_lockfile, verify_binary_bytes,
+    },
+    run_mn1_init_conformance, validate_seed_yaml,
 };
 use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
 use mn_vmm::{PixmanWaylandCaps, run_vmm_launch_conformance};
@@ -17,19 +20,22 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-fn run_doctor_checks() -> (
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-    u8,
-) {
+struct DoctorReport {
+    ok: bool,
+    pixman_ok: bool,
+    pcr11_ok: bool,
+    cuckoo_rejected: bool,
+    sim_ok: bool,
+    init_sim_ok: bool,
+    attest_sim_ok: bool,
+    ring0_sim_ok: bool,
+    vmm_check_ok: bool,
+    rpc_sim_ok: bool,
+    rpc_stream_ok: bool,
+    max_branches: u8,
+}
+
+fn run_doctor_checks() -> DoctorReport {
     let budget_ok = BranchBudget::laptop_16gib_default().validate();
     let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
     let mut ratchet = Pcr11Ratchet::new();
@@ -65,19 +71,23 @@ fn run_doctor_checks() -> (
     let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
     let ring0_sim_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
     let vmm_check_ok = run_vmm_launch_conformance().all_passed;
-    let rpc_sim_ok = run_rpc_conformance().is_ok_and(|r| r.all_passed);
+    let rpc_report = run_rpc_conformance().ok();
+    let rpc_sim_ok = rpc_report.is_some_and(|r| r.all_passed);
+    let rpc_stream_ok = rpc_report.is_some_and(|r| r.stream_frame_roundtrip_ok);
     let max_branches = BranchBudget::laptop_16gib_default().max_branches;
-    (
-        budget_ok
-            && pixman_ok
-            && pcr11_ok
-            && cuckoo_rejected
-            && sim_ok
-            && init_sim_ok
-            && attest_sim_ok
-            && ring0_sim_ok
-            && vmm_check_ok
-            && rpc_sim_ok,
+    let ok = budget_ok
+        && pixman_ok
+        && pcr11_ok
+        && cuckoo_rejected
+        && sim_ok
+        && init_sim_ok
+        && attest_sim_ok
+        && ring0_sim_ok
+        && vmm_check_ok
+        && rpc_sim_ok
+        && rpc_stream_ok;
+    DoctorReport {
+        ok,
         pixman_ok,
         pcr11_ok,
         cuckoo_rejected,
@@ -87,8 +97,55 @@ fn run_doctor_checks() -> (
         ring0_sim_ok,
         vmm_check_ok,
         rpc_sim_ok,
+        rpc_stream_ok,
         max_branches,
-    )
+    }
+}
+
+fn flag_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+    args.windows(2)
+        .find(|w| w[0] == name)
+        .map(|w| w[1].as_str())
+}
+
+fn validate_confirm_disk(path: &str) -> Result<(), &'static str> {
+    let trimmed = path.trim();
+    if trimmed.is_empty()
+        || trimmed == "/"
+        || trimmed == "/dev"
+        || trimmed == "/dev/"
+        || trimmed.contains("..")
+        || trimmed.chars().any(char::is_whitespace)
+    {
+        return Err("ERR: invalid --confirm-disk target path.");
+    }
+    Ok(())
+}
+
+fn tool_in_path(name: &str) -> bool {
+    let Some(path_var) = env::var_os("PATH") else {
+        return false;
+    };
+    env::split_paths(&path_var).any(|dir| dir.join(name).is_file())
+}
+
+fn resolve_allowed_signers_path(lock_path: &Path, allowed_signers: &str) -> PathBuf {
+    let rel = Path::new(allowed_signers);
+    if rel.is_absolute() {
+        return rel.to_path_buf();
+    }
+    if let Some(parent) = lock_path.parent() {
+        let candidate = parent.join(rel);
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    if rel.is_file() {
+        return rel.to_path_buf();
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel)
 }
 
 pub fn run_cli(args: &[String]) -> (i32, String) {
@@ -116,27 +173,38 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
         }
         "doctor" => {
-            let (
-                ok,
-                pixman_ok,
-                pcr11_ok,
-                cuckoo_rejected,
-                sim_ok,
-                init_sim_ok,
-                attest_sim_ok,
-                ring0_sim_ok,
-                vmm_check_ok,
-                rpc_sim_ok,
-                max_branches,
-            ) = run_doctor_checks();
-            let code = if ok { 0 } else { 1 };
+            let report = run_doctor_checks();
+            let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"attest_sim_ok\":{attest_sim_ok},\"ring0_sim_ok\":{ring0_sim_ok},\"vmm_check_ok\":{vmm_check_ok},\"rpc_sim_ok\":{rpc_sim_ok},\"max_branches_16gib\":{max_branches}}}"
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    report.ok,
+                    report.pcr11_ok,
+                    report.pixman_ok,
+                    report.cuckoo_rejected,
+                    report.sim_ok,
+                    report.init_sim_ok,
+                    report.attest_sim_ok,
+                    report.ring0_sim_ok,
+                    report.vmm_check_ok,
+                    report.rpc_sim_ok,
+                    report.rpc_stream_ok,
+                    report.max_branches
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok} | attest_sim_ok={attest_sim_ok} | ring0_sim_ok={ring0_sim_ok} | vmm_check_ok={vmm_check_ok} | rpc_sim_ok={rpc_sim_ok}"
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    report.pcr11_ok,
+                    report.max_branches,
+                    report.pixman_ok,
+                    report.cuckoo_rejected,
+                    report.sim_ok,
+                    report.init_sim_ok,
+                    report.attest_sim_ok,
+                    report.ring0_sim_ok,
+                    report.vmm_check_ok,
+                    report.rpc_sim_ok,
+                    report.rpc_stream_ok
                 )
             };
             (code, out)
@@ -258,10 +326,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             Err(err) => (1, format!("ERR: mn ring0-sim failed: {err:?}")),
         },
         "lock-check" => {
-            let explicit_path = args
-                .windows(2)
-                .find(|w| w[0] == "--path")
-                .map(|w| PathBuf::from(&w[1]));
+            let explicit_path = flag_value(args, "--path").map(PathBuf::from);
             let lock_path = match explicit_path {
                 Some(p) => p,
                 None if Path::new("sharbh-binaries.lock").is_file() => {
@@ -282,14 +347,40 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                                     verify_binary_bytes(&lock, &p.name, b"probe")
                                         == Err(LockError::PendingBinaryBlocked)
                                 });
-                        let code = if fail_closed_pending { 0 } else { 1 };
+                        let signers_path =
+                            resolve_allowed_signers_path(&lock_path, &lock.allowed_signers);
+                        let (allowed_signers_ok, signers_count, signers_err) =
+                            match fs::read_to_string(&signers_path) {
+                                Ok(signers_raw) => {
+                                    match parse_and_validate_allowed_signers(&signers_raw) {
+                                        Ok(list) => (true, list.len(), None),
+                                        Err(err) => (
+                                            false,
+                                            0,
+                                            Some(format!("ERR: invalid allowed_signers: {err:?}")),
+                                        ),
+                                    }
+                                }
+                                Err(err) => (
+                                    false,
+                                    0,
+                                    Some(format!(
+                                        "ERR: failed reading {}: {err}",
+                                        signers_path.display()
+                                    )),
+                                ),
+                            };
+                        let ok = fail_closed_pending && allowed_signers_ok;
+                        let code = if ok { 0 } else { 1 };
                         let out = if json {
                             format!(
-                                "{{\"ok\":{fail_closed_pending},\"binaries\":{total},\"pending\":{pending},\"pinned\":{pinned},\"fail_closed_pending\":{fail_closed_pending}}}"
+                                "{{\"ok\":{ok},\"binaries\":{total},\"pending\":{pending},\"pinned\":{pinned},\"fail_closed_pending\":{fail_closed_pending},\"allowed_signers_ok\":{allowed_signers_ok},\"signers\":{signers_count}}}"
                             )
+                        } else if let Some(err) = signers_err {
+                            err
                         } else {
                             format!(
-                                "OK: mn lock-check | binaries={total} | pending={pending} | pinned={pinned} | fail_closed_pending={fail_closed_pending}"
+                                "OK: mn lock-check | binaries={total} | pending={pending} | pinned={pinned} | fail_closed_pending={fail_closed_pending} | allowed_signers_ok={allowed_signers_ok} | signers={signers_count}"
                             )
                         };
                         (code, out)
@@ -307,22 +398,24 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 let code = if report.all_passed { 0 } else { 1 };
                 let out = if json {
                     format!(
-                        "{{\"cap_negotiation_enforced\":{},\"ops_dispatched\":{},\"fork_commit_abort_ok\":{},\"attest_tlv_roundtrip_ok\":{},\"uki_bless_guard_ok\":{},\"all_passed\":{}}}",
+                        "{{\"cap_negotiation_enforced\":{},\"ops_dispatched\":{},\"fork_commit_abort_ok\":{},\"attest_tlv_roundtrip_ok\":{},\"uki_bless_guard_ok\":{},\"stream_frame_roundtrip_ok\":{},\"all_passed\":{}}}",
                         report.cap_negotiation_enforced,
                         report.ops_dispatched,
                         report.fork_commit_abort_ok,
                         report.attest_tlv_roundtrip_ok,
                         report.uki_bless_guard_ok,
+                        report.stream_frame_roundtrip_ok,
                         report.all_passed
                     )
                 } else {
                     format!(
-                        "OK: mn rpc-sim | cap_gate={} | ops={}/7 | fork_flow={} | tlv={} | uki_guard={} | all_passed={}",
+                        "OK: mn rpc-sim | cap_gate={} | ops={}/7 | fork_flow={} | tlv={} | uki_guard={} | stream={} | all_passed={}",
                         report.cap_negotiation_enforced,
                         report.ops_dispatched,
                         report.fork_commit_abort_ok,
                         report.attest_tlv_roundtrip_ok,
                         report.uki_bless_guard_ok,
+                        report.stream_frame_roundtrip_ok,
                         report.all_passed
                     )
                 };
@@ -330,6 +423,30 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn rpc-sim failed: {err:?}")),
         },
+        "hw-probe" => {
+            let os = env::consts::OS;
+            let arch = env::consts::ARCH;
+            let kvm = Path::new("/dev/kvm").exists();
+            let tpmrm0 = Path::new("/dev/tpmrm0").exists();
+            let firecracker = tool_in_path("firecracker");
+            let mkfs_erofs = tool_in_path("mkfs.erofs");
+            let veritysetup = tool_in_path("veritysetup");
+            let sbsign = tool_in_path("sbsign");
+            let swtpm = tool_in_path("swtpm");
+            let mn1_hw_ready = os == "linux" && kvm && firecracker && mkfs_erofs && veritysetup && sbsign;
+            let mn2_hw_ready = mn1_hw_ready && tpmrm0;
+            let mn3_hw_ready = false;
+            let out = if json {
+                format!(
+                    "{{\"os\":\"{os}\",\"arch\":\"{arch}\",\"kvm\":{kvm},\"tpmrm0\":{tpmrm0},\"firecracker\":{firecracker},\"mkfs_erofs\":{mkfs_erofs},\"veritysetup\":{veritysetup},\"sbsign\":{sbsign},\"swtpm\":{swtpm},\"mn1_hw_ready\":{mn1_hw_ready},\"mn2_hw_ready\":{mn2_hw_ready},\"mn3_hw_ready\":{mn3_hw_ready}}}"
+                )
+            } else {
+                format!(
+                    "OK: mn hw-probe | os={os} | arch={arch} | kvm={kvm} | tpmrm0={tpmrm0} | firecracker={firecracker} | mkfs_erofs={mkfs_erofs} | veritysetup={veritysetup} | sbsign={sbsign} | swtpm={swtpm} | mn1_hw_ready={mn1_hw_ready} | mn2_hw_ready={mn2_hw_ready} | mn3_hw_ready={mn3_hw_ready}"
+                )
+            };
+            (0, out)
+        }
         "vmm-check" => {
             let report = run_vmm_launch_conformance();
             let code = if report.all_passed { 0 } else { 1 };
@@ -370,10 +487,62 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
         }
         "flash" => {
-            if args.iter().any(|a| a == "--dry-run") {
+            let dry_run = args.iter().any(|a| a == "--dry-run");
+            let has_confirm_flag = args.iter().any(|a| a == "--confirm-disk");
+            let has_seed_flag = args.iter().any(|a| a == "--seed");
+            let confirm_disk = flag_value(args, "--confirm-disk");
+            let seed_path = flag_value(args, "--seed");
+
+            if has_confirm_flag && confirm_disk.is_none() {
+                return (2, "ERR: --confirm-disk requires a target path.".to_owned());
+            }
+            if has_seed_flag && seed_path.is_none() {
+                return (2, "ERR: --seed requires a mandrh-seed.yaml path.".to_owned());
+            }
+            if let Some(seed_file) = seed_path {
+                let raw = match fs::read_to_string(seed_file) {
+                    Ok(content) => content,
+                    Err(err) => {
+                        return (2, format!("ERR: failed reading seed {seed_file}: {err}"));
+                    }
+                };
+                if let Err(err) = validate_seed_yaml(&raw) {
+                    return (2, format!("ERR: invalid mandrh-seed.yaml: {err:?}"));
+                }
+            }
+            if let Some(disk) = confirm_disk {
+                if let Err(msg) = validate_confirm_disk(disk) {
+                    return (2, msg.to_owned());
+                }
+                if seed_path.is_none() {
+                    return (
+                        2,
+                        "ERR: --confirm-disk requires --seed mandrh-seed.yaml.".to_owned(),
+                    );
+                }
+                if dry_run {
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"dry_run\":true,\"disk\":\"{disk}\",\"seed_validated\":true,\"zero_silent_wipe\":true}}"
+                        )
+                    } else {
+                        format!(
+                            "DRY-RUN: validated disk={disk} and mandrh-seed.yaml policy (zero silent SSD wipe)."
+                        )
+                    };
+                    (0, out)
+                } else {
+                    (
+                        2,
+                        "ERR: pre-GA safeguard blocks raw disk write without --dry-run; validated disk and seed policy."
+                            .to_owned(),
+                    )
+                }
+            } else if dry_run {
                 (
                     0,
-                    "DRY-RUN: requires explicit disk confirmation and public-key/SPAKE2+ mandrh-seed.yaml (zero silent SSD wipe).".to_owned(),
+                    "DRY-RUN: requires explicit disk confirmation and public-key/SPAKE2+ mandrh-seed.yaml (zero silent SSD wipe)."
+                        .to_owned(),
                 )
             } else {
                 (
@@ -385,7 +554,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | ring0-sim [--json] | rpc-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | uki-plan [--json] | flash --dry-run>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | ring0-sim [--json] | rpc-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | hw-probe [--json] | uki-plan [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -433,6 +602,7 @@ mod tests {
         assert!(out.contains("\"ring0_sim_ok\":true"));
         assert!(out.contains("\"vmm_check_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
+        assert!(out.contains("\"rpc_stream_ok\":true"));
     }
 
     #[test]
@@ -444,6 +614,7 @@ mod tests {
         assert!(out.contains("\"cap_negotiation_enforced\":true"));
         assert!(out.contains("\"attest_tlv_roundtrip_ok\":true"));
         assert!(out.contains("\"uki_bless_guard_ok\":true"));
+        assert!(out.contains("\"stream_frame_roundtrip_ok\":true"));
     }
 
     #[test]
@@ -453,6 +624,19 @@ mod tests {
         assert!(out.contains("\"ok\":true"));
         assert!(out.contains("\"binaries\":3"));
         assert!(out.contains("\"fail_closed_pending\":true"));
+        assert!(out.contains("\"allowed_signers_ok\":true"));
+        assert!(out.contains("\"signers\":2"));
+    }
+
+    #[test]
+    fn hw_probe_json_reports_honest_host_readiness() {
+        let (code, out) = run_cli(&args(&["hw-probe", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"os\":"));
+        assert!(out.contains("\"arch\":"));
+        assert!(out.contains("\"mn1_hw_ready\":"));
+        assert!(out.contains("\"mn2_hw_ready\":"));
+        assert!(out.contains("\"mn3_hw_ready\":false"));
     }
 
     #[test]
@@ -532,6 +716,74 @@ mod tests {
         assert!(out.contains("DRY-RUN:"));
         let (bad_flash, _) = run_cli(&args(&["flash"]));
         assert_eq!(bad_flash, 2);
+        let (bad_disk, _) = run_cli(&args(&["flash", "--confirm-disk", "/", "--dry-run"]));
+        assert_eq!(bad_disk, 2);
+
+        let dir = std::env::temp_dir().join(format!("mn-flash-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let valid_seed = dir.join("valid-seed.yaml");
+        let bad_seed = dir.join("bad-seed.yaml");
+        let valid_body = "device_id: node-01\nspake2_verifier: spake2p-pub-demo\n";
+        let bad_body = "device_id: node-01\nspake2_verifier: spake2p-pub-demo\nsshd: true\n";
+        let wrote_valid = std::fs::write(&valid_seed, valid_body).is_ok();
+        let wrote_bad = std::fs::write(&bad_seed, bad_body).is_ok();
+        assert!(wrote_valid && wrote_bad);
+
+        let valid_str = valid_seed.to_string_lossy().into_owned();
+        let bad_str = bad_seed.to_string_lossy().into_owned();
+
+        let (ok_plan, plan_out) = run_cli(&args(&[
+            "flash",
+            "--confirm-disk",
+            "/dev/disk99",
+            "--seed",
+            &valid_str,
+            "--dry-run",
+            "--json",
+        ]));
+        assert_eq!(ok_plan, 0);
+        assert!(plan_out.contains("\"seed_validated\":true"));
+
+        let (blocked_write, write_out) = run_cli(&args(&[
+            "flash",
+            "--confirm-disk",
+            "/dev/disk99",
+            "--seed",
+            &valid_str,
+        ]));
+        assert_eq!(blocked_write, 2);
+        assert!(write_out.contains("pre-GA safeguard"));
+
+        let (rejected_seed, _) = run_cli(&args(&[
+            "flash",
+            "--confirm-disk",
+            "/dev/disk99",
+            "--seed",
+            &bad_str,
+            "--dry-run",
+        ]));
+        assert_eq!(rejected_seed, 2);
+
+        let (missing_seed, _) = run_cli(&args(&[
+            "flash",
+            "--confirm-disk",
+            "/dev/disk99",
+            "--dry-run",
+        ]));
+        assert_eq!(missing_seed, 2);
+
+        let (rejected_root, _) = run_cli(&args(&[
+            "flash",
+            "--confirm-disk",
+            "/",
+            "--seed",
+            &valid_str,
+            "--dry-run",
+        ]));
+        assert_eq!(rejected_root, 2);
+
+        let _ = std::fs::remove_dir_all(&dir);
+
         let (unknown, _) = run_cli(&args(&["bogus"]));
         assert_eq!(unknown, 2);
     }
