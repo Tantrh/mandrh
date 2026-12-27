@@ -1117,11 +1117,13 @@ pub fn serve_unix_listener(
     let _ = router.pcr11.finish_mount_attempt(true);
 
     let timeout = Some(Duration::from_secs(5));
+    let mut handled = 0usize;
     let mut served = 0usize;
     for incoming in listener.incoming() {
-        if max_requests > 0 && served >= max_requests {
+        if max_requests > 0 && handled >= max_requests {
             break;
         }
+        handled = handled.saturating_add(1);
         let mut stream = incoming.map_err(|_| HostRpcError::IoError)?;
         stream
             .set_read_timeout(timeout)
@@ -1130,9 +1132,10 @@ pub fn serve_unix_listener(
             .set_write_timeout(timeout)
             .map_err(|_| HostRpcError::IoError)?;
         let mut writer = stream.try_clone().map_err(|_| HostRpcError::IoError)?;
-        let _ = router.serve_one_stream(&mut stream, &mut writer)?;
-        served = served.saturating_add(1);
-        if max_requests > 0 && served >= max_requests {
+        if router.serve_one_stream(&mut stream, &mut writer).is_ok() {
+            served = served.saturating_add(1);
+        }
+        if max_requests > 0 && handled >= max_requests {
             break;
         }
     }

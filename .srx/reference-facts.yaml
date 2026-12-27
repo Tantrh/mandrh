@@ -29,7 +29,7 @@ cmd: mn|membrane-check|mn-membrane-check|shipped|--json|Verify four-lane AirgapL
 cmd: mn|migration-check|mn-migration-check|shipped|--json|Verify warm microVM key zeroize and cross-ISA semantic checkpoint migration.
 cmd: mn|pair-check|mn-pair-check|shipped|--json|Verify zero-TOFU SAS pairing, 3-strike lockout, and zero-LAN maintenance guards.
 cmd: mn|ring0-sim|mn-ring0-sim|shipped|--json|Simulate #![no_std] Substrate-K IOMMU isolation and fault quarantine.
-cmd: mn|rpc-call|mn-rpc-call|shipped|--json,--op,--seq,--socket|Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.
+cmd: mn|rpc-call|mn-rpc-call|shipped|--depth,--dirty-disk,--dirty-ram,--json,--op,--seq,--socket|Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.
 cmd: mn|rpc-serve|mn-rpc-serve|shipped|--json,--max-requests,--socket|Serve framed ADR-0033 Host RPC (0x0D90..=0x0D96) on an owner-only AF_UNIX socket.
 cmd: mn|rpc-sim|mn-rpc-sim|shipped|--json|Simulate ADR-0033 Host RPC opcodes 0x0D90..=0x0D96 and 1<<37 capability gating.
 cmd: mn|sim|mn-sim|shipped|--json|Run the 12-operation #![no_std] mn-abi-v1 conformance suite.

@@ -25,7 +25,7 @@ This receipt records the `MN-0` measured gate results for `SharbhDev/mandrh` wit
 * `mn vmm-check --json`: `firecracker_min_enforced=true`, `virtio_mmio_enforced=true`, `tier_a_reseed_enforced=true`, `tier_b_honest_fallback=true`, `all_passed=true`.
 * `mn vmm-plan --json`: emits hardened `Firecracker >= 1.19.0` `virtio-mmio` JSON with `is_read_only=true`, `pci=off`, and zero network interfaces.
 * `mn doctor --json`: reports `ok=true` across all simulator, policy, and codec checks.
-* Learning portal: ships four Diataxis cookbooks (`cookbook-mn0` through `cookbook-mn3`) and seven offline `rustc_test` katas.
+* Learning portal: ships four Diataxis cookbooks (`cookbook-mn0` through `cookbook-mn3`) and eight offline `rustc_test` katas.
 
 ## Reproduce Locally
 

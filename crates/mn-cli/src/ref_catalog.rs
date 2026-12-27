@@ -202,7 +202,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn",
         "rpc-call",
         "mn-rpc-call",
-        "--json,--op,--seq,--socket",
+        "--depth,--dirty-disk,--dirty-ram,--json,--op,--seq,--socket",
         "Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.",
     ),
     (

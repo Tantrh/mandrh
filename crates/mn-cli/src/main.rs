@@ -534,10 +534,68 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let req = match op_name {
                 "status" => HostRpcRequest::HostStatus,
                 "uki-status" => HostRpcRequest::UkiStatus,
+                "fork" => {
+                    let depth = match flag_value(args, "--depth") {
+                        Some(raw) => match raw.parse::<u8>() {
+                            Ok(v) => v,
+                            Err(_) => return (2, format!("ERR: invalid --depth value '{raw}'.")),
+                        },
+                        None => 1,
+                    };
+                    let dirty_ram_mib = match flag_value(args, "--dirty-ram") {
+                        Some(raw) => match raw.parse::<u32>() {
+                            Ok(v) => v,
+                            Err(_) => {
+                                return (2, format!("ERR: invalid --dirty-ram value '{raw}'."));
+                            }
+                        },
+                        None => 256,
+                    };
+                    let dirty_disk_mib = match flag_value(args, "--dirty-disk") {
+                        Some(raw) => match raw.parse::<u32>() {
+                            Ok(v) => v,
+                            Err(_) => {
+                                return (2, format!("ERR: invalid --dirty-disk value '{raw}'."));
+                            }
+                        },
+                        None => 128,
+                    };
+                    HostRpcRequest::WorldFork {
+                        depth,
+                        dirty_ram_mib,
+                        dirty_disk_mib,
+                    }
+                }
+                "abort" => {
+                    let dirty_ram_mib = match flag_value(args, "--dirty-ram") {
+                        Some(raw) => match raw.parse::<u32>() {
+                            Ok(v) => v,
+                            Err(_) => {
+                                return (2, format!("ERR: invalid --dirty-ram value '{raw}'."));
+                            }
+                        },
+                        None => 256,
+                    };
+                    let dirty_disk_mib = match flag_value(args, "--dirty-disk") {
+                        Some(raw) => match raw.parse::<u32>() {
+                            Ok(v) => v,
+                            Err(_) => {
+                                return (2, format!("ERR: invalid --dirty-disk value '{raw}'."));
+                            }
+                        },
+                        None => 128,
+                    };
+                    HostRpcRequest::WorldAbort {
+                        dirty_ram_mib,
+                        dirty_disk_mib,
+                    }
+                }
                 other => {
                     return (
                         2,
-                        format!("ERR: invalid --op value '{other}'; use status or uki-status."),
+                        format!(
+                            "ERR: invalid --op value '{other}'; use status, uki-status, fork, or abort."
+                        ),
                     );
                 }
             };
@@ -593,6 +651,26 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                         format!(
                             "OK: mn rpc-call | op=uki-status | active_slot={active_str} | pending_slot={pending_txt} | tries_left={tries_left} | pcr11_locked={pcr11_locked}"
                         )
+                    };
+                    (0, out)
+                }
+                Ok(HostRpcReply::WorldForked { active_branches }) => {
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"fork\",\"active_branches\":{active_branches}}}"
+                        )
+                    } else {
+                        format!("OK: mn rpc-call | op=fork | active_branches={active_branches}")
+                    };
+                    (0, out)
+                }
+                Ok(HostRpcReply::WorldAborted { active_branches }) => {
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"abort\",\"active_branches\":{active_branches}}}"
+                        )
+                    } else {
+                        format!("OK: mn rpc-call | op=abort | active_branches={active_branches}")
                     };
                     (0, out)
                 }
@@ -1114,7 +1192,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status>] [--seq <u32>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|abort>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1331,6 +1409,36 @@ mod tests {
             "status",
         ]));
         assert_eq!(missing_sock, 2);
+        let (bad_depth, _) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            "/tmp/mn-unused.sock",
+            "--op",
+            "fork",
+            "--depth",
+            "nope",
+        ]));
+        assert_eq!(bad_depth, 2);
+        let (bad_ram, _) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            "/tmp/mn-unused.sock",
+            "--op",
+            "fork",
+            "--dirty-ram",
+            "nope",
+        ]));
+        assert_eq!(bad_ram, 2);
+        let (bad_disk, _) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            "/tmp/mn-unused.sock",
+            "--op",
+            "abort",
+            "--dirty-disk",
+            "nope",
+        ]));
+        assert_eq!(bad_disk, 2);
     }
 
     #[cfg(unix)]
@@ -1347,7 +1455,7 @@ mod tests {
             Err(err) => panic!("bind_unix_socket failed: {err:?}"),
         };
         let sock_str = sock.to_string_lossy().into_owned();
-        let server = std::thread::spawn(move || serve_unix_listener(listener, 2));
+        let server = std::thread::spawn(move || serve_unix_listener(listener, 6));
 
         let (c1, o1) = run_cli(&args(&[
             "rpc-call", "--socket", &sock_str, "--op", "status", "--json",
@@ -1355,24 +1463,50 @@ mod tests {
         assert_eq!(c1, 0);
         assert!(o1.contains("\"abi_ops\":12"));
         assert!(o1.contains("\"pcr11_locked\":true"));
+        assert!(o1.contains("\"active_branches\":0"));
 
         let (c2, o2) = run_cli(&args(&[
+            "rpc-call", "--socket", &sock_str, "--op", "fork", "--seq", "2", "--json",
+        ]));
+        assert_eq!(c2, 0);
+        assert!(o2.contains("\"op\":\"fork\""));
+        assert!(o2.contains("\"active_branches\":1"));
+
+        let (c3, _) = run_cli(&args(&[
+            "rpc-call", "--socket", &sock_str, "--op", "fork", "--seq", "3", "--json",
+        ]));
+        assert_eq!(c3, 2);
+
+        let (c4, o4) = run_cli(&args(&[
+            "rpc-call", "--socket", &sock_str, "--op", "status", "--seq", "4", "--json",
+        ]));
+        assert_eq!(c4, 0);
+        assert!(o4.contains("\"active_branches\":1"));
+
+        let (c5, o5) = run_cli(&args(&[
+            "rpc-call", "--socket", &sock_str, "--op", "abort", "--seq", "5", "--json",
+        ]));
+        assert_eq!(c5, 0);
+        assert!(o5.contains("\"op\":\"abort\""));
+        assert!(o5.contains("\"active_branches\":0"));
+
+        let (c6, o6) = run_cli(&args(&[
             "rpc-call",
             "--socket",
             &sock_str,
             "--op",
             "uki-status",
             "--seq",
-            "2",
+            "6",
             "--json",
         ]));
-        assert_eq!(c2, 0);
-        assert!(o2.contains("\"active_slot\":\"SlotA\""));
-        assert!(o2.contains("\"pending_slot\":null"));
-        assert!(o2.contains("\"pcr11_locked\":true"));
+        assert_eq!(c6, 0);
+        assert!(o6.contains("\"active_slot\":\"SlotA\""));
+        assert!(o6.contains("\"pending_slot\":null"));
+        assert!(o6.contains("\"pcr11_locked\":true"));
 
         let joined = server.join();
-        assert!(matches!(joined, Ok(Ok(2))));
+        assert!(matches!(joined, Ok(Ok(5))));
         let _ = std::fs::remove_file(&sock);
     }
 

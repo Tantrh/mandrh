@@ -14,3 +14,5 @@ kata: 06-vfio-flr-guard|architect|intermediate|rustc_test|main.rs|enforces_vfio_
 hint: 06-vfio-flr-guard|Require host_driver_unbound && flr_reset_done && !allow_fork && !allow_live_migration.
 kata: 07-rpc-cap-gate|developer|beginner|rustc_test|main.rs|enforces_adr0033_rpc_capability_bit_and_opcode_range|Enforce ADR-0033 RPC Capability Gate|Require bit 37 on both client and host plus opcode in 0x0D90..=0x0D96.
 hint: 07-rpc-cap-gate|Check (client_caps & (1u64 << 37)) != 0 && (host_caps & (1u64 << 37)) != 0 && (0x0D90..=0x0D96).contains(&opcode).
+kata: 08-breakglass-ttl|intern|beginner|rustc_test|main.rs|enforces_breakglass_epoch_ttl_and_single_use_nonce|Enforce Break-Glass Epoch and TTL|Require key epoch >= min epoch, positive bounded TTL, and single-use nonce.
+hint: 08-breakglass-ttl|Check key_epoch >= min_key_epoch && ttl_secs > 0 && ttl_secs <= max_ttl_secs && !nonce_reused.

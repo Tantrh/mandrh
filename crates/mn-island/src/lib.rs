@@ -8,11 +8,19 @@ pub mod boot;
 
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
 use mn_attest::{
-    AttestError, QuoteBinding, compute_binding_digest, run_mn2_attest_conformance, verify_quote,
+    AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
+    kv_pool::run_kv_pool_conformance, migration::run_migration_conformance,
+    run_mn2_attest_conformance, verify_quote,
 };
-use mn_init::{BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, run_mn1_init_conformance};
+use mn_init::{
+    BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, breakglass::run_breakglass_conformance,
+    pairing::run_pairing_conformance, run_mn1_init_conformance,
+};
 use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
-use mn_vmm::PixmanWaylandCaps;
+use mn_vmm::{
+    PixmanWaylandCaps, gui_vfio::run_gui_vfio_conformance, membrane::run_membrane_conformance,
+    run_vmm_launch_conformance, watchdog::run_watchdog_conformance,
+};
 use std::collections::BTreeMap;
 
 /// Maximum UTF-8 parameter input buffer size accepted by the studio.
@@ -470,6 +478,15 @@ impl CompartmentStudio {
         let mn1_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
         let mn2_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
         let mn3_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
+        let vmm_check_ok = run_vmm_launch_conformance().all_passed;
+        let watchdog_ok = run_watchdog_conformance().all_passed;
+        let membrane_ok = run_membrane_conformance().all_passed;
+        let gui_vfio_ok = run_gui_vfio_conformance().all_passed;
+        let kv_pool_ok = run_kv_pool_conformance().all_passed;
+        let migration_ok = run_migration_conformance().all_passed;
+        let audit_chain_ok = run_audit_chain_conformance().all_passed;
+        let pairing_ok = run_pairing_conformance().all_passed;
+        let breakglass_ok = run_breakglass_conformance().is_ok_and(|r| r.all_passed);
         let ok = budget_ok
             && pixman_ok
             && pcr11_ok
@@ -477,9 +494,18 @@ impl CompartmentStudio {
             && mn0_ok
             && mn1_ok
             && mn2_ok
-            && mn3_ok;
+            && mn3_ok
+            && vmm_check_ok
+            && watchdog_ok
+            && membrane_ok
+            && gui_vfio_ok
+            && kv_pool_ok
+            && migration_ok
+            && audit_chain_ok
+            && pairing_ok
+            && breakglass_ok;
         let out = format!(
-            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
+            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
             AbiOp::ALL.len(),
             BranchBudget::laptop_16gib_default().max_branches,
             PixmanWaylandCaps::quarantined_default().max_compositor_ram_mib
@@ -515,6 +541,19 @@ mod tests {
         let (code, out, status) = s.eval_str("", 5);
         assert_eq!(code, 1);
         assert!(out.contains("\"ok\": true"));
+        for key in [
+            "\"vmm_check_ok\": true",
+            "\"watchdog_ok\": true",
+            "\"membrane_ok\": true",
+            "\"gui_vfio_ok\": true",
+            "\"kv_pool_ok\": true",
+            "\"migration_ok\": true",
+            "\"audit_chain_ok\": true",
+            "\"pairing_ok\": true",
+            "\"breakglass_ok\": true",
+        ] {
+            assert!(out.contains(key), "missing {key} in doctor output: {out}");
+        }
         assert!(status.contains("MN-0..MN-3"));
     }
 
