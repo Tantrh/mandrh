@@ -28,6 +28,7 @@ use mn_vmm::{
     firecracker::build_firecracker_config,
     gui_vfio::run_gui_vfio_conformance,
     membrane::run_membrane_conformance,
+    proxy_airlock::run_proxy_airlock_conformance,
     run_vmm_launch_conformance,
     scene::run_scene_conformance,
     tiles::run_tile_conformance,
@@ -57,6 +58,7 @@ struct DoctorReport {
     kv_pool_ok: bool,
     audit_chain_ok: bool,
     gui_vfio_ok: bool,
+    proxy_airlock_ok: bool,
     scene_ok: bool,
     tile_ok: bool,
     breakglass_ok: bool,
@@ -142,6 +144,7 @@ fn run_doctor_checks() -> DoctorReport {
     let kv_pool_ok = run_kv_pool_conformance().all_passed;
     let audit_chain_ok = run_audit_chain_conformance().all_passed;
     let gui_vfio_ok = run_gui_vfio_conformance().all_passed;
+    let proxy_airlock_ok = run_proxy_airlock_conformance().all_passed;
     let scene_ok = run_scene_conformance().all_passed;
     let tile_ok = run_tile_conformance().all_passed;
     let breakglass_ok = run_breakglass_conformance().is_ok_and(|r| r.all_passed);
@@ -167,6 +170,7 @@ fn run_doctor_checks() -> DoctorReport {
         && kv_pool_ok
         && audit_chain_ok
         && gui_vfio_ok
+        && proxy_airlock_ok
         && scene_ok
         && tile_ok
         && breakglass_ok
@@ -191,6 +195,7 @@ fn run_doctor_checks() -> DoctorReport {
         kv_pool_ok,
         audit_chain_ok,
         gui_vfio_ok,
+        proxy_airlock_ok,
         scene_ok,
         tile_ok,
         breakglass_ok,
@@ -275,7 +280,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"gui_vfio_ok\":{},\"scene_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.pcr11_ok,
                     report.pixman_ok,
@@ -294,6 +299,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.kv_pool_ok,
                     report.audit_chain_ok,
                     report.gui_vfio_ok,
+                    report.proxy_airlock_ok,
                     report.scene_ok,
                     report.tile_ok,
                     report.breakglass_ok,
@@ -303,7 +309,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | gui_vfio_ok={} | scene_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -322,6 +328,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.kv_pool_ok,
                     report.audit_chain_ok,
                     report.gui_vfio_ok,
+                    report.proxy_airlock_ok,
                     report.scene_ok,
                     report.tile_ok,
                     report.breakglass_ok,
@@ -952,6 +959,32 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn breakglass-check failed: {err:?}")),
         },
+        "proxy-check" => {
+            let report = run_proxy_airlock_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"ambient_env_blocked\":{},\"airgap_sealed_blocked\":{},\"ssrf_and_host_allowlist_enforced\":{},\"header_smuggling_blocked\":{},\"response_secret_redacted\":{},\"all_passed\":{}}}",
+                    report.ambient_env_blocked,
+                    report.airgap_sealed_blocked,
+                    report.ssrf_and_host_allowlist_enforced,
+                    report.header_smuggling_blocked,
+                    report.response_secret_redacted,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn proxy-check | env={} | sealed={} | ssrf={} | smuggle={} | redact={} | all_passed={}",
+                    report.ambient_env_blocked,
+                    report.airgap_sealed_blocked,
+                    report.ssrf_and_host_allowlist_enforced,
+                    report.header_smuggling_blocked,
+                    report.response_secret_redacted,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
         "scene-check" => {
             let report = run_scene_conformance();
             let code = if report.all_passed { 0 } else { 1 };
@@ -1256,7 +1289,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|abort>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | tile-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|abort>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | tile-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1312,6 +1345,7 @@ mod tests {
         assert!(out.contains("\"kv_pool_ok\":true"));
         assert!(out.contains("\"audit_chain_ok\":true"));
         assert!(out.contains("\"gui_vfio_ok\":true"));
+        assert!(out.contains("\"proxy_airlock_ok\":true"));
         assert!(out.contains("\"scene_ok\":true"));
         assert!(out.contains("\"tile_ok\":true"));
         assert!(out.contains("\"breakglass_ok\":true"));
@@ -1384,6 +1418,18 @@ mod tests {
         assert!(out.contains("\"replay_rejected\":true"));
         assert!(out.contains("\"revoked_epoch_rejected\":true"));
         assert!(out.contains("\"ttl_enforced\":true"));
+    }
+
+    #[test]
+    fn proxy_check_json_reports_all_passed() {
+        let (code, out) = run_cli(&args(&["proxy-check", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        assert!(out.contains("\"ambient_env_blocked\":true"));
+        assert!(out.contains("\"airgap_sealed_blocked\":true"));
+        assert!(out.contains("\"ssrf_and_host_allowlist_enforced\":true"));
+        assert!(out.contains("\"header_smuggling_blocked\":true"));
+        assert!(out.contains("\"response_secret_redacted\":true"));
     }
 
     #[test]

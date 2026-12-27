@@ -26,6 +26,7 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 * `mn lock-check --json` validates `sharbh-binaries.lock`, fail-closed pending execution, and SSHSIG `.srx/allowed_signers`.
 * `mn watchdog-check --json` verifies `VMGenID` `PRNG` reseed barriers and `userfaultfd` stall reaping with budget reclamation.
 * `mn membrane-check --json` verifies four-lane `AirgapLocal` egress sealing, hidden-ARIA prompt-injection blocking, and single-replay intents.
+* `mn proxy-check --json` verifies zero ambient env secrets, `AirgapLocal` blocking, SSRF host allowlists, header smuggling rejection, and response secret redaction.
 * `mn uki-plan --json` emits `zero_python=true`, `slot=SlotB`, `tries_left=3`, and steps `mkfs.erofs`, `veritysetup`, and `sbsign` from `.srx/uki-recipe.yaml`.
 * `mn hw-probe --json` reports host `KVM`, `TPM`, and `UKI` tool readiness honestly with `mn3_hw_ready=false`.
 * `cargo xtask uki-check` confirms zero `.py`, `.uki`, `.erofs`, `.iso`, `.img`, `.qcow2`, or `.vmlinuz` files and zero `ukify` or `mkosi` workflow commands.

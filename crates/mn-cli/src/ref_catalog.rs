@@ -193,6 +193,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "proxy-check",
+        "mn-proxy-check",
+        "--json",
+        "Verify virtio-vsock credential proxy airlock, SSRF guard, and secret redaction.",
+    ),
+    (
+        "mn",
         "ring0-sim",
         "mn-ring0-sim",
         "--json",

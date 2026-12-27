@@ -134,6 +134,11 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(repo_root, "membrane-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
         repo_root,
+        "proxy-check",
+        &["\"all_passed\":true", "\"response_secret_redacted\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "uki-plan",
         &["\"zero_python\":true", "mkfs.erofs", "veritysetup", "sbsign"],
     )?;
