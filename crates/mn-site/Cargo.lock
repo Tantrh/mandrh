@@ -115,6 +115,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mn-flagship"
+version = "0.0.1"
+
+[[package]]
 name = "mn-init"
 version = "0.0.1"
 
@@ -142,6 +146,7 @@ version = "0.0.1"
 dependencies = [
  "flate2",
  "mn-arcade",
+ "mn-flagship",
  "mn-island",
  "rustls",
  "rustls-native-certs",

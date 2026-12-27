@@ -200,6 +200,16 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
         "Host-OS lifecycle CLI binary (mn) and reference catalog.",
     ),
     (
+        "mn-flagship",
+        true,
+        "Pure-Rust 3D WebGL2 Summit Bastion tower defense engine.",
+    ),
+    (
+        "mn-flagship-sys",
+        true,
+        "Minimal cdylib C-ABI leaf exporting 6 mn-flagship WASM functions.",
+    ),
+    (
         "mn-init",
         true,
         "Unconditional TPM PCR 11 ratchet and A/B rollback logic.",

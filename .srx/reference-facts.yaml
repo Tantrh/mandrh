@@ -30,6 +30,8 @@ crate: mn-arcade|true|shipped|Pure-Rust procedural 3D WebGL2 arcade engine for M
 crate: mn-arcade-sys|true|shipped|Minimal cdylib C-ABI leaf exporting 6 mn-arcade WASM functions.
 crate: mn-attest|true|shipped|Channel-bound BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and JCS records.
 crate: mn-cli|true|shipped|Host-OS lifecycle CLI binary (mn) and reference catalog.
+crate: mn-flagship|true|shipped|Pure-Rust 3D WebGL2 Summit Bastion tower defense engine.
+crate: mn-flagship-sys|true|shipped|Minimal cdylib C-ABI leaf exporting 6 mn-flagship WASM functions.
 crate: mn-init|true|shipped|Unconditional TPM PCR 11 ratchet and A/B rollback logic.
 crate: mn-island|true|shipped|Pure-Rust event-driven WASM Mandrh OS Compartment Studio engine.
 crate: mn-island-sys|true|shipped|Minimal cdylib C-ABI leaf exporting 8 mn-island WASM functions.

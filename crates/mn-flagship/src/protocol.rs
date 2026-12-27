@@ -1,0 +1,142 @@
+//! Shared binary protocol and layout constants for `mn-flagship` (`Summit Bastion`).
+
+/// Magic constant (`"MNFL"`) at the start of every command buffer.
+pub const FLAGSHIP_MAGIC: u32 = 0x4D4E_464C;
+/// Command-buffer ABI version.
+pub const FLAGSHIP_ABI_VERSION: u32 = 1;
+
+/// ABI return code: success.
+pub const RC_OK: u32 = 0;
+/// ABI return code: unsupported `game_id`.
+pub const RC_INVALID_GAME: u32 = 1;
+/// ABI return code: engine not initialized.
+pub const RC_UNINIT: u32 = 2;
+/// ABI return code: output buffer overflow.
+pub const RC_OVERFLOW: u32 = 3;
+
+/// Supported game ID for `Summit Bastion` (3D Tower Defense).
+pub const GAME_ID_SUMMIT: u32 = 1;
+
+/// Size of the fixed input buffer exposed by `flagship_input_ptr`.
+pub const INPUT_BUF_LEN: usize = 64;
+/// Maximum capacity of the command buffer exposed by `flagship_cmd_ptr`.
+pub const CMD_BUF_CAP: usize = 256 * 1024;
+/// Maximum number of 1-byte audio cue events emitted per frame.
+pub const MAX_AUDIO_EVENTS: usize = 16;
+
+/// Header flags.
+pub const HDR_FLAG_XRAY: u32 = 1 << 0;
+pub const HDR_FLAG_OVERDRIVE: u32 = 1 << 1;
+pub const HDR_FLAG_GAME_OVER: u32 = 1 << 2;
+pub const HDR_FLAG_REDUCED_MOTION: u32 = 1 << 3;
+pub const HDR_FLAG_VICTORY: u32 = 1 << 4;
+
+/// Input action bitmask written to `input[0]`.
+pub const IN_PREV_PAD: u8 = 1 << 0;
+pub const IN_NEXT_PAD: u8 = 1 << 1;
+pub const IN_BUILD_PCR: u8 = 1 << 2;
+pub const IN_BUILD_SPIRE: u8 = 1 << 3;
+pub const IN_BUILD_RAIL: u8 = 1 << 4;
+pub const IN_UPGRADE: u8 = 1 << 5;
+pub const IN_OVERDRIVE: u8 = 1 << 6;
+pub const IN_XRAY: u8 = 1 << 7;
+
+/// Input options written to `input[3]`.
+pub const OPT_REDUCED_MOTION: u8 = 1 << 0;
+pub const OPT_CVD_SAFE: u8 = 1 << 1;
+pub const OPT_RESTART: u8 = 1 << 2;
+
+/// Turret build costs.
+pub const COST_PCR: u32 = 40;
+pub const COST_SPIRE: u32 = 60;
+pub const COST_RAIL: u32 = 90;
+
+/// One-byte WebAudio synth cue IDs emitted after [`FlagshipHeader`].
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioCue {
+    Build = 1,
+    Upgrade = 2,
+    FirePcr = 3,
+    FireSpire = 4,
+    FireRail = 5,
+    WaveClear = 6,
+    CoreHit = 7,
+    Victory = 8,
+}
+
+/// Draw command opcodes written into the command stream after audio cues.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CmdOp {
+    Clear = 1,
+    SetCamera = 2,
+    DrawMesh = 3,
+    UploadShaders = 4,
+    UploadMesh = 5,
+}
+
+/// Mesh identifiers shared between Rust geometry builder and WebGL2 VBO uploader.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeshId {
+    Tile = 0,
+    Core = 1,
+    TurretPcr = 2,
+    TurretSpire = 3,
+    TurretRail = 4,
+    Enemy = 5,
+    Beam = 6,
+    Boss = 7,
+}
+
+/// Fixed 64-byte header at offset `0` of the command buffer.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct FlagshipHeader {
+    pub magic: u32,
+    pub abi_version: u32,
+    pub width: u32,
+    pub height: u32,
+    pub flags: u32,
+    pub audio_event_count: u32,
+    pub cmd_bytes: u32,
+    pub hud_offset: u32,
+    pub hud_bytes: u32,
+    pub _reserved: [u32; 7],
+}
+
+/// Byte size of [`FlagshipHeader`].
+pub const HEADER_SIZE: usize = core::mem::size_of::<FlagshipHeader>();
+
+const _: () = assert!(HEADER_SIZE == 64);
+
+impl FlagshipHeader {
+    /// Serializes header fields into little-endian bytes.
+    pub fn to_le_bytes(self) -> [u8; HEADER_SIZE] {
+        let mut out = [0u8; HEADER_SIZE];
+        let words = [
+            self.magic,
+            self.abi_version,
+            self.width,
+            self.height,
+            self.flags,
+            self.audio_event_count,
+            self.cmd_bytes,
+            self.hud_offset,
+            self.hud_bytes,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ];
+        for (i, w) in words.into_iter().enumerate() {
+            let start = i * 4;
+            out[start..start + 4].copy_from_slice(&w.to_le_bytes());
+        }
+        out
+    }
+}

@@ -63,6 +63,13 @@ jobs:
           cargo clippy --manifest-path crates/mn-arcade-sys/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/mn-arcade-sys/Cargo.toml
           cargo build --release --target wasm32-unknown-unknown --manifest-path crates/mn-arcade-sys/Cargo.toml
+          cargo fmt --manifest-path crates/mn-flagship/Cargo.toml -- --check
+          cargo clippy --manifest-path crates/mn-flagship/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/mn-flagship/Cargo.toml
+          cargo fmt --manifest-path crates/mn-flagship-sys/Cargo.toml -- --check
+          cargo clippy --manifest-path crates/mn-flagship-sys/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/mn-flagship-sys/Cargo.toml
+          cargo build --release --target wasm32-unknown-unknown --manifest-path crates/mn-flagship-sys/Cargo.toml
           cargo fmt --manifest-path crates/mn-site/Cargo.toml -- --check
           cargo clippy --manifest-path crates/mn-site/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path crates/mn-site/Cargo.toml

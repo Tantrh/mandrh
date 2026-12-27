@@ -240,6 +240,8 @@ pub const MAX_ISLAND_WASM_BYTES: usize = 512 * 1024;
 pub const MAX_ISLAND_BOOT_JS_BYTES: usize = 4_096;
 pub const MAX_ARCADE_WASM_BYTES: usize = 512 * 1024;
 pub const MAX_ARCADE_BOOT_JS_BYTES: usize = 8_192;
+pub const MAX_FLAGSHIP_WASM_BYTES: usize = 512 * 1024;
+pub const MAX_FLAGSHIP_BOOT_JS_BYTES: usize = 8_192;
 
 pub const CF_HEADERS: &str = "\
 /*
@@ -288,6 +290,7 @@ pub struct BuildOptions {
     pub git_sha: String,
     pub island_dir: Option<PathBuf>,
     pub arcade_dir: Option<PathBuf>,
+    pub flagship_dir: Option<PathBuf>,
 }
 
 fn norm_base(base: &str) -> String {
@@ -1443,6 +1446,67 @@ fn render_arcade_game_page(
     )
 }
 
+fn render_flagship_page(base: &str, flagship_script: Option<&str>) -> String {
+    let drill = &OS_DRILLS[0];
+    let script_html = match flagship_script {
+        Some(tag) => format!("\n{tag}\n"),
+        None => "\n<p class=\"muted\">Zero-JS mirror mode: open <a href=\"https://mandrh.dev/play/summit/\" rel=\"noopener noreferrer\">mandrh.dev/play/summit/</a> for the live 3D Tower Defense flagship.</p>\n".to_owned(),
+    };
+    let mut drill_opts = String::new();
+    for (idx, (label, ok)) in drill.options.iter().enumerate() {
+        let id = format!("fs-cls-{idx}");
+        let ans = if *ok { "ok" } else { "bad" };
+        let _ = writeln!(
+            drill_opts,
+            "<input class=\"sr-only\" type=\"radio\" name=\"fs-cls\" id=\"{id}\" data-answer=\"{ans}\"><label class=\"drill-opt\" for=\"{id}\" data-for=\"{ans}\">{}</label>",
+            html_escape(label)
+        );
+    }
+    format!(
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{base}\">Home</a> / <a href=\"{base}play/\">Play</a> / Summit Bastion</p>\n\
+<div class=\"section-head\"><div class=\"eyebrow\">3D FLAGSHIP TOWER DEFENSE &middot; MN-1 / MN-2 / MN-3 &middot; SRI-PINNED WASM</div><h1>Summit Bastion</h1><p class=\"lead\">Defend Mandrh&rsquo;s terraced Ring-0 Core along an alpine canyon across six escalating waves. Deploy PCR-11 Locks, BLAKE3 Spires, and IOMMU Rail batteries to shatter the Wave 6 Siege Monolith.</p></div>\n\
+<section class=\"section\"><div id=\"flagship-stage\" class=\"card arcade-stage\">\n\
+<div class=\"arcade-hud\">\
+<div class=\"arcade-stat\"><span>Wave</span><strong id=\"fs-wave\">1</strong></div>\
+<div class=\"arcade-stat\"><span>Core HP</span><strong id=\"fs-hp\">100</strong></div>\
+<div class=\"arcade-stat\"><span>Budget</span><strong id=\"fs-budget\">140</strong></div>\
+<div class=\"arcade-stat\"><span>Score</span><strong id=\"fs-score\">0</strong></div>\
+<div class=\"arcade-stat\"><span>Turrets</span><strong id=\"fs-turrets\">1</strong></div>\
+<div class=\"arcade-stat\"><span>Pad</span><strong id=\"fs-pad\">1</strong></div>\
+<div class=\"arcade-stat\"><span>Overdrive</span><strong id=\"fs-overdrive\">READY</strong></div>\
+<div class=\"arcade-stat\"><span>Grade</span><strong id=\"fs-grade\">C</strong></div>\
+</div>\n\
+<div class=\"arcade-canvas-wrap\"><canvas id=\"flagship-canvas\" class=\"arcade-canvas\" width=\"960\" height=\"540\" aria-label=\"Summit Bastion 3D Tower Defense arena\"></canvas></div>\n\
+<div id=\"fs-status\" class=\"nx-studio-banner\" data-state=\"accent\">Wave 1 incoming! Place PCR-11 [1], BLAKE3 [2], or IOMMU [3].</div>\n\
+<p class=\"muted\">Keys: A/D or Arrows select pad, 1 PCR-11 (40), 2 BLAKE3 (60), 3 IOMMU (90), U Upgrade, Space Overdrive, Q/E Orbit Camera, X X-Ray, M Mute, R Restart.</p>\n\
+<div class=\"arcade-controls\">\
+<button type=\"button\" class=\"btn\" data-fs=\"1\">&larr; Prev Pad</button>\
+<button type=\"button\" class=\"btn\" data-fs=\"2\">Next Pad &rarr;</button>\
+<button type=\"button\" class=\"btn btn-primary\" data-fs=\"4\">1 PCR-11 (40)</button>\
+<button type=\"button\" class=\"btn\" data-fs=\"8\">2 BLAKE3 (60)</button>\
+<button type=\"button\" class=\"btn\" data-fs=\"16\">3 IOMMU (90)</button>\
+<button type=\"button\" class=\"btn\" data-fs=\"32\">U Upgrade</button>\
+<button type=\"button\" class=\"btn\" data-fs=\"64\">Overdrive</button>\
+<button type=\"button\" id=\"fs-orbit-l\" class=\"btn\">Orbit L</button>\
+<button type=\"button\" id=\"fs-orbit-r\" class=\"btn\">Orbit R</button>\
+<button type=\"button\" class=\"btn\" data-fs=\"128\">X-Ray</button>\
+<button type=\"button\" id=\"fs-mute\" class=\"btn\">Mute</button>\
+<button type=\"button\" id=\"fs-classic\" class=\"btn\">Classic Drill</button>\
+<button type=\"button\" id=\"fs-restart\" class=\"btn\">Restart</button>\
+<button type=\"button\" id=\"fs-copy\" class=\"btn\">Copy Summary</button>\
+</div>\n\
+<div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
+<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
+</div></section>\n\
+<section class=\"section\"><h2>Sharbh Vyuha 3D Tower Defense Quartet</h2>\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/beacon/\" rel=\"noopener noreferrer\">Prism Beacon (Prangri)</a> &middot; <strong>Summit Bastion (Mandrh)</strong></p></section>{script_html}<!--/email_off-->\n",
+        html_escape(drill.title),
+        html_escape(drill.prompt),
+        html_escape(drill.explain),
+        html_escape(drill.explain),
+    )
+}
+
 fn render_play_hub(base: &str) -> String {
     let mut game_cards = String::new();
     for g in ARCADE_GAMES {
@@ -1483,6 +1547,7 @@ fn render_play_hub(base: &str) -> String {
     }
     format!(
         "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS DRILLS &middot; 0 B WASM HUB</div><h1>Mandrh OS Labs &amp; Invariant Drills</h1><p class=\"lead\">Test capability isolation, unconditional PCR 11 locking, attestation binding, and Ring-0 IOMMU rules with zero JavaScript. Launch the airlocked WASM studio when ready.</p></div>\n\
+<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">3D FLAGSHIP TOWER DEFENSE &middot; VYUHA QUARTET</div><h2>Summit Bastion</h2><p class=\"muted\">Defend Mandrh&rsquo;s terraced Ring-0 Core across 6 escalating waves with PCR-11 Locks, BLAKE3 Spires, and IOMMU Rail batteries. Pure-Rust WebGL2, SRI-pinned, zero external deps.</p><p><a class=\"btn btn-primary\" href=\"{base}play/summit/\">Launch Summit Bastion</a></p></div></section>\n\
 <section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">REAL #![NO_STD] RUST &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h2>Mandrh Live Compartment Studio</h2><p class=\"muted\">Run real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> conformance checks in your browser. Zero ambient timers, zero network calls, static fallback when JS is disabled.</p><p><a class=\"btn btn-primary\" href=\"{base}play/studio/\">Open Compartment Studio</a></p></div></section>\n\
 <section class=\"section\"><h2>Six Playable 3D Mandrh OS Games</h2>\n<div class=\"grid-2\">\n{game_cards}</div></section>\n\
 <section class=\"section\"><h2>Six Zero-JS OS Invariant Drills</h2>\n<div class=\"grid-2\">\n{drills}</div></section>\n\
@@ -2010,6 +2075,51 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             body_html: &render_play_studio(&base, island_script_tag.as_deref()),
         },
     )?;
+    let mut flagship_wasm_bytes: usize = 0;
+    let mut flagship_boot_bytes: Option<Vec<u8>> = None;
+    let mut flagship_script_tag: Option<String> = None;
+    if matches!(opts.target, SiteTarget::Website)
+        && let Some(dir) = &opts.flagship_dir
+    {
+        let wasm_bytes = fs::read(dir.join("mn_flagship.wasm"))?;
+        if wasm_bytes.len() > MAX_FLAGSHIP_WASM_BYTES || !wasm_bytes.starts_with(b"\0asm") {
+            return Err(SiteError::SecurityViolation(format!(
+                "Invalid or oversized mn_flagship.wasm ({} B).",
+                wasm_bytes.len()
+            )));
+        }
+        let boot_bytes = fs::read(dir.join("boot.js"))?;
+        if boot_bytes.is_empty() || boot_bytes.len() > MAX_FLAGSHIP_BOOT_JS_BYTES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "Invalid or oversized flagship boot.js ({} B).",
+                boot_bytes.len()
+            )));
+        }
+        let flagship_dst = assets_dir.join("flagship");
+        fs::create_dir_all(&flagship_dst)?;
+        fs::write(flagship_dst.join("mn_flagship.wasm"), &wasm_bytes)?;
+        fs::write(flagship_dst.join("boot.js"), &boot_bytes)?;
+        let wasm_sri = format!("sha256-{}", base64_encode(&sha256_digest(&wasm_bytes)));
+        let boot_sri = format!("sha256-{}", base64_encode(&sha256_digest(&boot_bytes)));
+        flagship_wasm_bytes = wasm_bytes.len();
+        flagship_boot_bytes = Some(boot_bytes);
+        flagship_script_tag = Some(format!(
+            "<script type=\"module\" src=\"{base}assets/flagship/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-flagship=\"summit\" data-wasm-url=\"{base}assets/flagship/mn_flagship.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
+        ));
+    }
+
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/play/summit/",
+            section: "play",
+            title: "Summit Bastion — Mandrh 3D Flagship Tower Defense",
+            desc: "Defend Mandrh's Ring-0 Core with PCR-11 Locks, BLAKE3 Spires, and IOMMU Rail batteries in pure-Rust WebGL2.",
+            body_html: &render_flagship_page(&base, flagship_script_tag.as_deref()),
+        },
+    )?;
     for game in ARCADE_GAMES {
         let route = format!("/play/{}/", game.slug);
         let title = format!("{} — Mandrh 3D Arcade", game.title);
@@ -2086,7 +2196,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{}}}\n",
+            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{}}}\n",
             data.version,
             opts.git_sha,
             routes.len(),
@@ -2094,10 +2204,12 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             data.ref_facts.diags.len(),
             PREFS_JS.len()
                 + island_boot_bytes.as_ref().map_or(0, Vec::len)
-                + arcade_boot_bytes.as_ref().map_or(0, Vec::len),
-            island_wasm_bytes + arcade_wasm_bytes,
+                + arcade_boot_bytes.as_ref().map_or(0, Vec::len)
+                + flagship_boot_bytes.as_ref().map_or(0, Vec::len),
+            island_wasm_bytes + arcade_wasm_bytes + flagship_wasm_bytes,
             island_wasm_bytes,
-            arcade_wasm_bytes
+            arcade_wasm_bytes,
+            flagship_wasm_bytes
         ),
     )?;
 
@@ -2107,6 +2219,9 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             if island_wasm_bytes > 0 {
                 headers.push('\n');
                 headers.push_str(CF_HEADERS_ISLAND);
+            }
+            if flagship_wasm_bytes > 0 {
+                headers.push_str("\n/play/summit/*\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n");
             }
             if arcade_wasm_bytes > 0 {
                 for game in ARCADE_GAMES {
@@ -2174,23 +2289,44 @@ fn strip_authorized_arcade_script(
     html.replace(&tag, "")
 }
 
+fn strip_authorized_flagship_script(html: &str, boot_sri: &str, wasm_sri: &str) -> String {
+    let tag = format!(
+        "<script type=\"module\" src=\"/assets/flagship/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-flagship=\"summit\" data-wasm-url=\"/assets/flagship/mn_flagship.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
+    );
+    html.replace(&tag, "")
+}
+
 fn verify_tree(
     root: &Path,
     dir: &Path,
     prefs_sri: &str,
     island_sris: Option<(&str, &str)>,
     arcade_sris: Option<(&str, &str)>,
+    flagship_sris: Option<(&str, &str)>,
 ) -> Result<(), SiteError> {
     let allowed_js = root.join("assets").join("prefs.js");
     let allowed_island_js = root.join("assets").join("island").join("boot.js");
     let allowed_island_wasm = root.join("assets").join("island").join("mn_island.wasm");
     let allowed_arcade_js = root.join("assets").join("arcade").join("boot.js");
     let allowed_arcade_wasm = root.join("assets").join("arcade").join("mn_arcade.wasm");
+    let allowed_flagship_js = root.join("assets").join("flagship").join("boot.js");
+    let allowed_flagship_wasm = root
+        .join("assets")
+        .join("flagship")
+        .join("mn_flagship.wasm");
     let studio_html = root.join("play").join("studio").join("index.html");
+    let summit_html = root.join("play").join("summit").join("index.html");
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
-            verify_tree(root, &path, prefs_sri, island_sris, arcade_sris)?;
+            verify_tree(
+                root,
+                &path,
+                prefs_sri,
+                island_sris,
+                arcade_sris,
+                flagship_sris,
+            )?;
             continue;
         }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -2201,7 +2337,10 @@ fn verify_tree(
             let ok_arcade = arcade_sris.is_some()
                 && path == allowed_arcade_wasm
                 && fs::metadata(&path)?.len() <= MAX_ARCADE_WASM_BYTES as u64;
-            if !ok_island && !ok_arcade {
+            let ok_flagship = flagship_sris.is_some()
+                && path == allowed_flagship_wasm
+                && fs::metadata(&path)?.len() <= MAX_FLAGSHIP_WASM_BYTES as u64;
+            if !ok_island && !ok_arcade && !ok_flagship {
                 return Err(SiteError::SecurityViolation(format!(
                     "Unexpected wasm artifact: {}",
                     path.display()
@@ -2219,7 +2358,10 @@ fn verify_tree(
             let is_arcade_boot = arcade_sris.is_some()
                 && path == allowed_arcade_js
                 && meta.len() <= MAX_ARCADE_BOOT_JS_BYTES as u64;
-            if !is_prefs && !is_island_boot && !is_arcade_boot {
+            let is_flagship_boot = flagship_sris.is_some()
+                && path == allowed_flagship_js
+                && meta.len() <= MAX_FLAGSHIP_BOOT_JS_BYTES as u64;
+            if !is_prefs && !is_island_boot && !is_arcade_boot && !is_flagship_boot {
                 return Err(SiteError::SecurityViolation(format!(
                     "Unauthorized or tampered script artifact: {}",
                     path.display()
@@ -2240,6 +2382,11 @@ fn verify_tree(
                 && let Some((boot_sri, wasm_sri)) = island_sris
             {
                 stripped = strip_authorized_island_script(&stripped, boot_sri, wasm_sri);
+            }
+            if path == summit_html
+                && let Some((boot_sri, wasm_sri)) = flagship_sris
+            {
+                stripped = strip_authorized_flagship_script(&stripped, boot_sri, wasm_sri);
             }
             if let Some((boot_sri, wasm_sri)) = arcade_sris {
                 for game in ARCADE_GAMES {
@@ -2262,20 +2409,30 @@ fn verify_tree(
 
 /// Recursively verifies zero-WASM static builds (fail-closed if any `.wasm` appears).
 pub fn verify_output(out: &Path) -> Result<(), SiteError> {
-    verify_output_with_assets(out, false, false)
+    verify_output_with_bundles(out, false, false, false)
 }
 
-/// Recursively verifies optional airlocked `mn-island` build with zero arcade WASM.
+/// Recursively verifies optional airlocked `mn-island` build with zero arcade/flagship WASM.
 pub fn verify_output_with_island(out: &Path, expect_island: bool) -> Result<(), SiteError> {
-    verify_output_with_assets(out, expect_island, false)
+    verify_output_with_bundles(out, expect_island, false, false)
 }
 
-/// Recursively verifies SRI-pinned `prefs.js`, optional `mn-island` and `mn-arcade` WASM bundles,
-/// no unauthorized `<script>`, page caps, and required routes.
+/// Recursively verifies optional airlocked `mn-island` and `mn-arcade` builds.
 pub fn verify_output_with_assets(
     out: &Path,
     expect_island: bool,
     expect_arcade: bool,
+) -> Result<(), SiteError> {
+    verify_output_with_bundles(out, expect_island, expect_arcade, false)
+}
+
+/// Recursively verifies SRI-pinned `prefs.js`, optional `mn-island`, `mn-arcade`, and `mn-flagship`
+/// WASM bundles, no unauthorized `<script>`, page caps, and required routes.
+pub fn verify_output_with_bundles(
+    out: &Path,
+    expect_island: bool,
+    expect_arcade: bool,
+    expect_flagship: bool,
 ) -> Result<(), SiteError> {
     let sri = prefs_js_sri();
     let island_owned = if expect_island {
@@ -2317,9 +2474,32 @@ pub fn verify_output_with_assets(
     } else {
         None
     };
+    let flagship_owned = if expect_flagship {
+        let boot_bytes = fs::read(out.join("assets/flagship/boot.js"))?;
+        let wasm_bytes = fs::read(out.join("assets/flagship/mn_flagship.wasm"))?;
+        if !wasm_bytes.starts_with(b"\0asm") || wasm_bytes.len() > MAX_FLAGSHIP_WASM_BYTES {
+            return Err(SiteError::SecurityViolation(
+                "Invalid or oversized assets/flagship/mn_flagship.wasm.".to_owned(),
+            ));
+        }
+        let expected_boot = mn_flagship::boot::render_boot_js();
+        if boot_bytes != expected_boot.as_bytes() {
+            return Err(SiteError::SecurityViolation(
+                "Tampered assets/flagship/boot.js.".to_owned(),
+            ));
+        }
+        let boot_sri = format!("sha256-{}", base64_encode(&sha256_digest(&boot_bytes)));
+        let wasm_sri = format!("sha256-{}", base64_encode(&sha256_digest(&wasm_bytes)));
+        Some((boot_sri, wasm_sri))
+    } else {
+        None
+    };
     let island_sris = island_owned.as_ref().map(|(b, w)| (b.as_str(), w.as_str()));
     let arcade_sris = arcade_owned.as_ref().map(|(b, w)| (b.as_str(), w.as_str()));
-    verify_tree(out, out, &sri, island_sris, arcade_sris)?;
+    let flagship_sris = flagship_owned
+        .as_ref()
+        .map(|(b, w)| (b.as_str(), w.as_str()));
+    verify_tree(out, out, &sri, island_sris, arcade_sris, flagship_sris)?;
     for rel in [
         "index.html",
         "docs/index.html",
@@ -2336,6 +2516,7 @@ pub fn verify_output_with_assets(
         "learn/cookbook-mn0/index.html",
         "play/index.html",
         "play/studio/index.html",
+        "play/summit/index.html",
         "play/ratchet/index.html",
         "play/cuckoo/index.html",
         "play/budget/index.html",
@@ -2468,6 +2649,7 @@ mod tests {
             git_sha: "abc123".to_owned(),
             island_dir: None,
             arcade_dir: None,
+            flagship_dir: None,
         };
         let opts_b = BuildOptions {
             out: out_b.clone(),
@@ -2546,6 +2728,7 @@ mod tests {
             git_sha: "def456".to_owned(),
             island_dir: None,
             arcade_dir: None,
+            flagship_dir: None,
         };
         build(&opts)?;
         verify_output(&out)?;
@@ -2597,6 +2780,7 @@ mod tests {
             git_sha: "badjs1".to_owned(),
             island_dir: None,
             arcade_dir: None,
+            flagship_dir: None,
         })?;
         fs::write(out.join("assets/evil.js"), "console.log(1);")?;
         assert!(verify_output(&out).is_err());
@@ -2618,6 +2802,7 @@ mod tests {
             git_sha: "parity2".to_owned(),
             island_dir: None,
             arcade_dir: None,
+            flagship_dir: None,
         })?;
         verify_output(&out)?;
         let css = fs::read_to_string(out.join("assets/site.css"))?;
@@ -2750,6 +2935,7 @@ mod tests {
             git_sha: "island1".to_owned(),
             island_dir: Some(island_dir.clone()),
             arcade_dir: None,
+            flagship_dir: None,
         })?;
         verify_output_with_island(&out, true)?;
         assert!(verify_output(&out).is_err());
@@ -2793,6 +2979,7 @@ mod tests {
             git_sha: "arcade1".to_owned(),
             island_dir: None,
             arcade_dir: Some(arcade_dir.clone()),
+            flagship_dir: None,
         })?;
         verify_output_with_assets(&out, false, true)?;
         assert!(verify_output(&out).is_err());
@@ -2812,6 +2999,52 @@ mod tests {
         assert!(verify_output_with_assets(&out, false, true).is_err());
 
         let _ = fs::remove_dir_all(&arcade_dir);
+        let _ = fs::remove_dir_all(&out);
+        Ok(())
+    }
+
+    #[test]
+    fn flagship_airlock_pins_sri_and_blocks_tampering() -> Result<(), SiteError> {
+        let flagship_dir = tmp_dir("flagship-src");
+        let out = tmp_dir("flagship-site");
+        fs::create_dir_all(&flagship_dir)?;
+        fs::write(
+            flagship_dir.join("mn_flagship.wasm"),
+            b"\0asm\x01\x00\x00\x00",
+        )?;
+        fs::write(
+            flagship_dir.join("boot.js"),
+            mn_flagship::boot::render_boot_js().as_bytes(),
+        )?;
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "summit1".to_owned(),
+            island_dir: None,
+            arcade_dir: None,
+            flagship_dir: Some(flagship_dir.clone()),
+        })?;
+        verify_output_with_bundles(&out, false, false, true)?;
+        assert!(verify_output(&out).is_err());
+
+        let headers = fs::read_to_string(out.join("_headers"))?;
+        assert!(headers.contains("/play/summit/*"));
+        let summit_html = fs::read_to_string(out.join("play/summit/index.html"))?;
+        assert!(summit_html.contains("Summit Bastion"));
+        assert!(summit_html.contains("data-flagship=\"summit\""));
+        assert!(summit_html.contains("data-wasm-integrity=\"sha256-"));
+        let play_html = fs::read_to_string(out.join("play/index.html"))?;
+        assert!(play_html.contains("play/summit/"));
+        assert!(!play_html.contains("assets/flagship/boot.js"));
+
+        fs::write(out.join("assets/flagship/boot.js"), b"console.log(1);")?;
+        assert!(verify_output_with_bundles(&out, false, false, true).is_err());
+
+        let _ = fs::remove_dir_all(&flagship_dir);
         let _ = fs::remove_dir_all(&out);
         Ok(())
     }
