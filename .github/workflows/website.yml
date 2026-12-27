@@ -10,6 +10,7 @@ on:
       - "specs/**"
       - "adr/**"
       - "brand/**"
+      - ".srx/gates.yaml"
       - "crates/mn-site/**"
       - ".github/workflows/website.yml"
   workflow_dispatch:
