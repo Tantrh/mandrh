@@ -914,6 +914,14 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         let _ = writeln!(llms, "- https://mandrh.dev{r}");
     }
     sitemap.push_str("</urlset>\n");
+    llms.push_str(
+        "\n## Sharbh Vyuha\n\
+- [Sharbh (sharbh.dev)](https://sharbh.dev/) — Local-first pure-Rust ADE runtime (`sr`/`srx`)\n\
+- [Shulni (shulni.dev)](https://shulni.dev/) — Explicit-effect systems language (`sn`/`.sn`)\n\
+- [Prangri (prangri.dev)](https://prangri.dev/) — Security-hardened UI toolkit (`pn`)\n\
+- [Mandrh (mandrh.dev)](https://mandrh.dev/) — Capability-isolated Agentic OS substrate (`mn`)\n\
+- [ADR-0033 (Sharbh Vyuha Boundary)](https://sharbh.dev/docs/adr/0033-mandrh/)\n",
+    );
     fs::write(opts.out.join("sitemap.xml"), sitemap)?;
     fs::write(opts.out.join("llms.txt"), llms)?;
     fs::write(
@@ -1041,7 +1049,17 @@ mod tests {
         assert!(home.contains("nx-bento"));
         assert!(home.contains("nx-compare"));
         assert!(home.contains("nx-flow"));
+        assert!(home.contains("SHARBH VYUHA ECOSYSTEM"));
         assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
+        let llms = fs::read_to_string(out_a.join("llms.txt"))?;
+        for url in [
+            "https://sharbh.dev/",
+            "https://shulni.dev/",
+            "https://prangri.dev/",
+            "https://mandrh.dev/",
+        ] {
+            assert!(llms.contains(url), "llms.txt missing {url}");
+        }
         let brand = fs::read_to_string(out_a.join("brand/index.html"))?;
         assert!(brand.contains("#F472B6"));
         assert!(brand.contains("#AE195B"));

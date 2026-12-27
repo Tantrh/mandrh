@@ -41,6 +41,6 @@ cargo xtask uki-check
 
 ## Website & Mirror
 
-* **Primary Site (Cloudflare Pages, `0 B` JS/WASM):** `https://mandrh.dev/` (`mandrh.com` and `www.*` redirect with `301` + HSTS)
-* **Engineering Mirror (GitHub Pages):** `https://sharbhdev.github.io/mandrh/`
-* **Sharbh Ecosystem:** https://sharbh.dev/
+* **Primary Site (Cloudflare Pages, `0 B` JS/WASM):** [https://mandrh.dev/](https://mandrh.dev/) (`mandrh.com` and `www.*` redirect with `301` + HSTS)
+* **Engineering Mirror (GitHub Pages):** [https://sharbhdev.github.io/mandrh/](https://sharbhdev.github.io/mandrh/)
+* **Sharbh Vyuha (four repositories):** [Sharbh](https://sharbh.dev/) (`sr`/`srx` ADE, [GitHub](https://github.com/SharbhDev/sharbh)) · [Shulni](https://shulni.dev/) (`sn`/`.sn` language, [GitHub](https://github.com/SharbhDev/shulni)) · [Prangri](https://prangri.dev/) (`pn` GUI toolkit, [GitHub](https://github.com/SharbhDev/prangri)) · [Mandrh](https://mandrh.dev/) (`mn` OS substrate, [ADR-0033](https://sharbh.dev/docs/adr/0033-mandrh/))
