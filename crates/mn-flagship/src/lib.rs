@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
-//! Pure-Rust zero-dependency 3D WebGL2 engine for the 9-game Mandrh Flagship Suite.
+//! Pure-Rust zero-dependency 3D WebGL2 engine for the 10-game Mandrh Flagship Suite.
 
 pub mod boot;
+pub mod bowl;
 pub mod breaker;
 pub mod cue;
 pub mod green;
@@ -16,6 +17,7 @@ pub mod summit;
 pub mod vault;
 pub mod vector;
 
+use bowl::BowlGame;
 use breaker::BreakerGame;
 use cue::CueGame;
 use green::GreenGame;
@@ -24,11 +26,11 @@ use math::Mat4;
 use mesh::all_meshes;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
-    GAME_ID_BREAKER, GAME_ID_CUE, GAME_ID_GREEN, GAME_ID_LATCH, GAME_ID_RIDGE, GAME_ID_SENTINEL,
-    GAME_ID_SUMMIT, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE,
-    HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY,
-    INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART,
-    RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CUE, GAME_ID_GREEN, GAME_ID_LATCH, GAME_ID_RIDGE,
+    GAME_ID_SENTINEL, GAME_ID_SUMMIT, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER,
+    HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
+    IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
+    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use ridge::RidgeGame;
 use sentinel::SentinelGame;
@@ -53,8 +55,8 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 9 Mandrh 3D WebGL2 Flagship games (Vyuha 9-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 9] = [
+/// Canonical catalog of all 10 Mandrh 3D WebGL2 Flagship games (Vyuha 10-Genre Suite).
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 10] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -271,6 +273,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 9] = [
         ],
         drill_idx: 5,
     },
+    FlagshipMeta {
+        id: GAME_ID_BOWL,
+        slug: "bowl",
+        title: "Summit Bowl",
+        genre: "Bowling (3D)",
+        eyebrow: "VYUHA BOWL QUARTET · BOWLING (3D)",
+        card_desc: "3D ten-pin bowling across 10 frames with Capability Spare bonus, Fork-Undo, Fine-Aim, and X-Ray pocket guide.",
+        lead: "Roll ten regulation frames down Mandrh's basalt lane with hook spin, domino pin scatter, Fork-Undo recovery, and X-Ray pocket guidance.",
+        controls_hint: "Keys: A/D aim & hook, 1/2 power, Space bowl, 3 Fork-Undo (1/game), U Fine-Aim toggle, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: ["Frame", "Pins", "Score", "Power", "Hook", "Undo", "Mode"],
+        hud_defaults: ["1/10", "10", "0", "78%", "+0.0", "READY", "AIM"],
+        buttons: [
+            ("Aim L [A]", 1),
+            ("Aim R [D]", 2),
+            ("[1] Pow +", 4),
+            ("[2] Pow -", 8),
+            ("[3] Undo", 16),
+            ("[U] Fine-Aim", 32),
+            ("[Space] Bowl", 64),
+        ],
+        drill_idx: 5,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -406,6 +430,7 @@ enum GameState {
     Sentinel(SentinelGame),
     Green(GreenGame),
     Cue(CueGame),
+    Bowl(Box<BowlGame>),
 }
 
 impl GameState {
@@ -420,6 +445,7 @@ impl GameState {
             GAME_ID_BREAKER => Ok(Self::Breaker(BreakerGame::new(utc_day))),
             GAME_ID_GREEN => Ok(Self::Green(GreenGame::new(utc_day))),
             GAME_ID_CUE => Ok(Self::Cue(CueGame::new(utc_day))),
+            GAME_ID_BOWL => Ok(Self::Bowl(Box::new(BowlGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -548,6 +574,7 @@ impl FlagshipEngine {
             GameState::Sentinel(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Green(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Cue(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Bowl(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -628,6 +655,7 @@ impl FlagshipEngine {
             GameState::Sentinel(g) => g.render(&mut ctx),
             GameState::Green(g) => g.render(&mut ctx),
             GameState::Cue(g) => g.render(&mut ctx),
+            GameState::Bowl(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -708,13 +736,13 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(10, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(11, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
 
     #[test]
-    fn all_nine_flagship_games_init_tick_render_and_restart() {
+    fn all_ten_flagship_games_init_tick_render_and_restart() {
         for meta in FLAGSHIP_GAMES {
             let mut eng = match FlagshipEngine::new(meta.id, 20261227, 960, 540, 0) {
                 Ok(e) => e,
