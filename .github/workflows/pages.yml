@@ -39,7 +39,7 @@ jobs:
       - name: Checkout Sharbh font generator (sparse)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: SharbhDev/sharbh
+          repository: Tantrh/sharbh
           ref: main
           path: .sharbh-fonts
           sparse-checkout: |
@@ -57,7 +57,7 @@ jobs:
             --target gh-pages \
             --repo . \
             --out dist/gh-pages \
-            --origin https://sharbhdev.github.io \
+            --origin https://tantrh.github.io \
             --base-path /mandrh \
             --fonts-dir target/web-fonts
 

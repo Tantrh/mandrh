@@ -47,7 +47,7 @@ pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 pub const INDEX_HTML_GZIP_HARD_CAP: usize = 150 * 1024;
 
 /// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, `mn-density`, and `mn-cvd`.
-pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"srx_morph\"],[\"mn-theme\",\"srx_theme\"],[\"mn-density\",\"srx_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"srx_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"srx_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
+pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"mn_morph\"],[\"mn-theme\",\"mn_theme\"],[\"mn-density\",\"mn_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"mn_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"mn_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
 
 const SHA256_K: [u32; 64] = [
     0x428a_2f98,
@@ -427,6 +427,86 @@ fn nav_attr(active_section: &str, candidate: &str) -> &'static str {
     }
 }
 
+/// Maximum allowed byte size for local architectural hero SVG backdrops (`3 KiB`).
+pub const MAX_HERO_SVG_BYTES: usize = 3_072;
+
+fn json_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '<' => out.push_str("\\u003c"),
+            '>' => out.push_str("\\u003e"),
+            '&' => out.push_str("\\u0026"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(&mut out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn render_json_ld(
+    canonical_origin: &str,
+    route: &str,
+    active_section: &str,
+    version: &str,
+    title: &str,
+    description: &str,
+    is_detail: bool,
+) -> String {
+    let url = format!("{canonical_origin}{route}");
+    let app_id = format!("{canonical_origin}/#app");
+    let ver_esc = json_escape(version);
+    let desc_esc = json_escape(description);
+    let title_esc = json_escape(title);
+    let url_esc = json_escape(&url);
+    let app_id_esc = json_escape(&app_id);
+    let origin_esc = json_escape(&format!("{canonical_origin}/"));
+
+    let mut graph = format!(
+        "{{\"@type\":\"Organization\",\"@id\":\"https://tantrh.com/#org\",\"name\":\"Tantrh\",\"url\":\"https://tantrh.com/\",\"sameAs\":[\"https://github.com/Tantrh\",\"https://sharbh.dev/\",\"https://shulni.dev/\",\"https://prangri.dev/\",\"https://mandrh.dev/\"]}},\
+{{\"@type\":\"SoftwareApplication\",\"@id\":\"{app_id_esc}\",\"name\":\"Mandrh\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Linux\",\"softwareVersion\":\"{ver_esc}\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"url\":\"{origin_esc}\",\"codeRepository\":\"https://github.com/Tantrh/mandrh\",\"publisher\":{{\"@id\":\"https://tantrh.com/#org\"}},\"description\":\"{desc_esc}\"}}"
+    );
+
+    if is_detail {
+        let section_name = match active_section {
+            "docs" => "Docs",
+            "specs" => "Specs",
+            "adr" => "ADRs",
+            "learn" => "Learn",
+            other => other,
+        };
+        let section_url = json_escape(&format!("{canonical_origin}/{active_section}/"));
+        let _ = write!(
+            &mut graph,
+            ",{{\"@type\":\"TechArticle\",\"headline\":\"{title_esc}\",\"description\":\"{desc_esc}\",\"url\":\"{url_esc}\",\"mainEntityOfPage\":\"{url_esc}\",\"isPartOf\":{{\"@id\":\"{app_id_esc}\"}},\"publisher\":{{\"@id\":\"https://tantrh.com/#org\"}}}},\
+{{\"@type\":\"BreadcrumbList\",\"itemListElement\":[{{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Mandrh\",\"item\":\"{origin_esc}\"}},{{\"@type\":\"ListItem\",\"position\":2,\"name\":\"{}\",\"item\":\"{section_url}\"}},{{\"@type\":\"ListItem\",\"position\":3,\"name\":\"{title_esc}\",\"item\":\"{url_esc}\"}}]}}",
+            json_escape(section_name),
+        );
+    }
+
+    format!(
+        "<script type=\"application/ld+json\">{{\"@context\":\"https://schema.org\",\"@graph\":[{graph}]}}</script>"
+    )
+}
+
+fn is_detail_route(route: &str, active_section: &str) -> bool {
+    let trimmed = route.trim_matches('/');
+    let parts: Vec<&str> = trimmed.split('/').filter(|p| !p.is_empty()).collect();
+    parts.len() == 2
+        && matches!(active_section, "docs" | "specs" | "adr" | "learn")
+        && trimmed != "docs/search"
+        && trimmed != "learn/katas"
+}
+
 fn render_page(
     opts: &BuildOptions,
     data: &RepoData,
@@ -437,11 +517,19 @@ fn render_page(
     body_html: &str,
 ) -> String {
     let base = norm_base(&opts.base_path);
-    let canonical = format!("https://mandrh.dev{route}");
+    let canonical_origin = if matches!(opts.target, SiteTarget::GhPages) {
+        "https://mandrh.dev"
+    } else {
+        opts.origin.trim_end_matches('/')
+    };
+    let canonical = format!("{canonical_origin}{route}");
     let og_slug = og::og_slug_for_section(active_section);
-    let og_image = format!("https://mandrh.dev/assets/og/{og_slug}.png");
+    let og_image = format!("{canonical_origin}/assets/og/{og_slug}.png");
+    let is_detail = is_detail_route(route, active_section);
+    let og_type = if is_detail { "article" } else { "website" };
     let title_esc = html_escape(title);
     let desc_esc = html_escape(description);
+    let og_alt_esc = html_escape(&format!("{title} — Mandrh Open Graph preview card"));
     let short_sha: String = opts.git_sha.chars().take(7).collect();
     let prefs_sri = prefs_js_sri();
     let prefs_hash = prefs_js_version_hash();
@@ -460,24 +548,44 @@ fn render_page(
     let nav_play = nav_attr(active_section, "play");
     let nav_ref = nav_attr(active_section, "reference");
     let nav_brand = nav_attr(active_section, "brand");
-    let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
+    let json_ld = render_json_ld(
+        canonical_origin,
+        route,
+        active_section,
+        &data.version,
+        title,
+        description,
+        is_detail,
+    );
+    let hero_preload = if route == "/" {
         format!(
-            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'\">\n<meta name=\"robots\" content=\"noindex\">\n<link rel=\"canonical\" href=\"{canonical}\">"
+            "\n<link rel=\"preload\" as=\"image\" href=\"{base}assets/brand/foundry-hero.jpg\" media=\"(min-width: 720px) and (prefers-color-scheme: dark)\">"
         )
     } else {
-        format!("<link rel=\"canonical\" href=\"{canonical}\">")
+        String::new()
+    };
+    let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
+        format!(
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'\">\n<meta name=\"robots\" content=\"noindex,follow\">\n<link rel=\"canonical\" href=\"{canonical}\">"
+        )
+    } else {
+        format!(
+            "<meta name=\"robots\" content=\"index,follow,max-image-preview:large,max-snippet:-1\">\n<link rel=\"canonical\" href=\"{canonical}\">"
+        )
     };
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n\
 <meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n\
 <title>{title_esc}</title>\n\
 <meta name=\"description\" content=\"{desc_esc}\">\n\
-<meta property=\"og:type\" content=\"website\">\n\
+<meta property=\"og:type\" content=\"{og_type}\">\n\
+<meta property=\"og:locale\" content=\"en_US\">\n\
 <meta property=\"og:site_name\" content=\"Mandrh\">\n\
 <meta property=\"og:title\" content=\"{title_esc}\">\n\
 <meta property=\"og:description\" content=\"{desc_esc}\">\n\
 <meta property=\"og:url\" content=\"{canonical}\">\n\
 <meta property=\"og:image\" content=\"{og_image}\">\n\
+<meta property=\"og:image:alt\" content=\"{og_alt_esc}\">\n\
 <meta property=\"og:image:width\" content=\"1200\">\n\
 <meta property=\"og:image:height\" content=\"630\">\n\
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
@@ -485,6 +593,7 @@ fn render_page(
 <meta name=\"twitter:description\" content=\"{desc_esc}\">\n\
 <meta name=\"twitter:image\" content=\"{og_image}\">\n\
 {mirror_meta}\n\
+<link rel=\"alternate\" type=\"application/rss+xml\" title=\"Mandrh Releases\" href=\"{base}rss.xml\">{hero_preload}\n\
 <meta name=\"color-scheme\" content=\"dark light\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#181021\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#F6E5F0\">\n\
@@ -493,6 +602,7 @@ fn render_page(
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{base}assets/favicon-32x32.png\">\n\
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{base}assets/apple-touch-icon.png\">\n\
 <link rel=\"stylesheet\" href=\"{base}assets/site.css?v={css_hash}\">\n\
+{json_ld}\n\
 </head>\n<body>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-auto\" checked>\n\
@@ -512,31 +622,29 @@ fn render_page(
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
-<a class=\"brand-link\" href=\"{base}\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh mark\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
-<nav class=\"top-nav\" aria-label=\"Primary\">\n\
+<a class=\"brand-link\" href=\"{base}\"><img src=\"{base}assets/mark.svg\" alt=\"\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
+<nav class=\"nav-primary\" aria-label=\"Primary\">\n\
 <a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
 <a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
-<a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
 <a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
 <a href=\"{base}learn/\"{nav_learn}>Learn</a>\n\
 <a href=\"{base}play/\"{nav_play}>Play</a>\n\
-<a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
-<a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
 </nav>\n\
 <div class=\"nav-actions\">\n\
-<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-pop\" aria-label=\"Visual fidelity and density\"><span class=\"morph-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
+<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" aria-label=\"Visual effects fidelity\"><span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
+<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" aria-label=\"Spacing density\"><span>Spacing</span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\n\
 <label class=\"mode-opt\" for=\"mn-theme-light\" title=\"Light mode\">{sun_icon}<span class=\"sr-only\">Light</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-auto\" title=\"Follow OS color mode\">{sun_moon_icon}<span class=\"sr-only\">Auto</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-dark\" title=\"Dark mode\">{moon_icon}<span class=\"sr-only\">Dark</span></label>\n\
 </div>\n\
-<label class=\"cvd-toggle\" for=\"mn-cvd\" title=\"Colorblind-safe palette\">{eye_icon}<span>CVD</span></label>\n\
+<label class=\"cvd-toggle\" for=\"mn-cvd\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{eye_icon}<span>Vision</span></label>\n\
 <a class=\"nav-icon-btn\" href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{github_icon}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div>\n\
 </div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
-<div id=\"morph-pop\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\n\
-<div class=\"pop-head\"><strong>Morph Fidelity</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-pop\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div id=\"morph-popover\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\n\
+<div class=\"pop-head\"><strong>Effects Fidelity</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
 <div class=\"morph-auto-row\">\n\
 <label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
 <span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
@@ -559,18 +667,21 @@ fn render_page(
 <span class=\"morph-cap morph-cap--f4\">F4 Layered enables Display-P3 border tint, frosted glass cards, and layered elevation.</span>\n\
 <span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks deep frosted glass, specular rim highlights, radiant auras, and a finite 280 ms settle pass.</span>\n\
 </p>\n\
-<div class=\"density-head\"><strong>Density</strong></div>\n\
+<p class=\"pop-note\">Persists across pages with one SRI-pinned script ({} B). Zero WASM.</p>\n\
+<a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
+</div>\n\
+<div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\n\
+<div class=\"pop-head\"><strong>Spacing Density</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
-<p class=\"pop-note\">Persists across pages with one SRI-pinned script ({} B). Zero WASM.</p>\n\
-<a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
+<p class=\"pop-note\">Adjusts card padding, grid gaps, and vertical section rhythm.</p>\n\
 </div>\n\
-<div id=\"mobile-nav\" popover=\"auto\">\n\
+<nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile navigation\">\n\
 <div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
-<nav class=\"mobile-nav-list\" aria-label=\"Mobile navigation\">\n\
+<div class=\"mobile-nav-list\">\n\
 <a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
 <a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
 <a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
@@ -580,21 +691,35 @@ fn render_page(
 <a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
 <a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
 <a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a>\n\
-</nav>\n\
+</div>\n\
 <div class=\"mobile-section-lbl\">Color Theme</div>\n\
 <div class=\"mobile-mode-row\" role=\"group\" aria-label=\"Color mode\">\n\
 <label class=\"mode-opt\" for=\"mn-theme-light\">{sun_icon}<span>Light</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-auto\">{sun_moon_icon}<span>Auto</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-dark\">{moon_icon}<span>Dark</span></label>\n\
 </div>\n\
-<label class=\"mobile-cvd-opt\" for=\"mn-cvd\">{eye_icon}<span>CVD-Safe Palette</span></label>\n\
+<label class=\"mobile-cvd-opt\" for=\"mn-cvd\">{eye_icon}<span>Color Vision Palette</span></label>\n\
+<div class=\"mobile-section-lbl\">Effects Fidelity (FX)</div>\n\
+<div class=\"morph-auto-row\">\n\
+<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
+<span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
+</div>\n\
+<div class=\"morph-slider\" role=\"group\" aria-label=\"Mobile effects fidelity\">\n\
+<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Plain\">F0</label>\n\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Solid\">F1</label>\n\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\n\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\n\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Layered\">F4</label>\n\
+<label class=\"morph-opt\" for=\"morph-f5\" title=\"F5 Optical\">F5</label>\n\
+</div>\n\
 <div class=\"mobile-section-lbl\">Spacing Density</div>\n\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
-</div>\n\
+</nav>\n\
 <main id=\"main\" class=\"container\">\n{body_html}\n</main>\n\
 <footer class=\"site-footer\">\n<div class=\"footer-inner-wrap\">\n\
 <div class=\"footer-cols\">\n\
@@ -602,6 +727,7 @@ fn render_page(
 <li><a href=\"{base}\">Overview</a></li>\
 <li><a href=\"{base}docs/\">Design Docs</a></li>\
 <li><a href=\"{base}gates/\">Stop-Loss Gates</a></li>\
+<li><a href=\"{base}reference/\">Ref &amp; Symbols</a></li>\
 <li><a href=\"{base}brand/\">Brand &amp; Swatches</a></li>\
 </ul></div>\n\
 <div class=\"footer-col\"><h4>Specifications</h4><ul>\
@@ -616,17 +742,20 @@ fn render_page(
 <li><a href=\"{base}adr/0002-fork-world-membrane/\">ADR-0002 fork_world()</a></li>\
 <li><a href=\"{base}adr/0003-uki-hardening-and-legal/\">ADR-0003 UKI &amp; Legal</a></li>\
 </ul></div>\n\
-<div class=\"footer-col\"><h4>Sharbh Vyuha</h4><ul>\
+<div class=\"footer-col\"><h4>Tantrh</h4><ul>\
+<li><a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Built by Tantrh</a></li>\
+<li><a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a></li>\
 <li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (ADE)</a></li>\
-<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn Language)</a></li>\
+<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (Language)</a></li>\
 <li><a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI Toolkit)</a></li>\
 <li><a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
+<li><a href=\"{base}rss.xml\">rss.xml</a></li>\
 <li><a href=\"{base}llms.txt\">llms.txt</a></li>\
 <li><a href=\"{base}build-manifest.json\">build-manifest.json</a></li>\
 </ul></div>\n\
 </div>\n\
 <div class=\"footer-bottom\">\n\
-<span><strong>MANDRH</strong> (MAHN-dr) &middot; Apache-2.0 &middot; Alpenglow Rose (345&deg;)</span>\n\
+<span><strong>MANDRH</strong> (MAHN-dr) &middot; Apache-2.0 &middot; Built by <a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Tantrh</a></span>\n\
 <span>{} B JS / 0 B WASM &middot; v{} &middot; Commit <code>{}</code></span>\n\
 </div>\n\
 </div></footer>\n</body>\n</html>\n",
@@ -844,7 +973,8 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
     let play_icon = icon("play");
     let ver = html_escape(&data.version);
     format!(
-        "<section id=\"overview\" class=\"home-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
+        "<section id=\"overview\" class=\"home-band hero-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
+<div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
 <div class=\"hero-center\">\n\
 <img class=\"hero-mark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"76\" height=\"76\">\n\
 <div class=\"hero-pills\"><span class=\"eyebrow\">MANDRH &middot; CAPABILITY-ISOLATED AGENTIC OS</span><span class=\"status-pill status-pill--ok\"><span class=\"beacon-dot\"></span>v{ver} Pre-GA &middot; Apache-2.0</span></div>\n\
@@ -2000,6 +2130,18 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         fs::write(print_dst.join(pfile), bytes)?;
     }
 
+    let brand_dst = assets_dir.join("brand");
+    fs::create_dir_all(&brand_dst)?;
+    for bfile in [
+        "foundry-hero.jpg",
+        "hero-grid-dark.svg",
+        "hero-grid-light.svg",
+    ] {
+        let src = opts.repo.join("brand/assets").join(bfile);
+        let bytes = fs::read(&src)?;
+        fs::write(brand_dst.join(bfile), bytes)?;
+    }
+
     let data = load_repo_data(&opts.repo)?;
     if !data.wallpapers.is_empty() {
         let wp_dst = assets_dir.join("wallpapers");
@@ -2403,36 +2545,59 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         },
     )?;
 
-    fs::write(
-        opts.out.join("robots.txt"),
-        "User-agent: *\nAllow: /\nSitemap: https://mandrh.dev/sitemap.xml\n",
-    )?;
+    let origin = opts.origin.trim_end_matches('/');
+    let canonical_origin = if matches!(opts.target, SiteTarget::GhPages) {
+        "https://mandrh.dev"
+    } else {
+        origin
+    };
+    let robots_txt = if matches!(opts.target, SiteTarget::GhPages) {
+        "User-agent: *\nAllow: /\n".to_owned()
+    } else {
+        format!("User-agent: *\nAllow: /\nSitemap: {canonical_origin}/sitemap.xml\n")
+    };
+    fs::write(opts.out.join("robots.txt"), robots_txt)?;
+    let (lastmod, lastmod_source) = resolve_lastmod(&opts.repo);
     let mut sitemap = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
     );
     let mut llms = format!(
-        "# Mandrh\n\n> Capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Apache-2.0. v{} Pre-GA.\n\n",
+        "# Mandrh\n\n> Capability-isolated Agentic Operating System substrate built by Tantrh. Apache-2.0. v{} Pre-GA.\n\n",
         data.version
     );
     for r in &routes {
-        let _ = writeln!(sitemap, "<url><loc>https://mandrh.dev{r}</loc></url>");
-        let _ = writeln!(llms, "- https://mandrh.dev{r}");
+        let _ = writeln!(
+            sitemap,
+            "<url><loc>{canonical_origin}{r}</loc><lastmod>{lastmod}</lastmod></url>"
+        );
+        let _ = writeln!(llms, "- {canonical_origin}{r}");
     }
     sitemap.push_str("</urlset>\n");
     llms.push_str(
-        "\n## Sharbh Vyuha\n\
+        "\n## Tantrh\n\
+- [Tantrh (tantrh.com)](https://tantrh.com/) — Company hub (`https://tantrh.com/llms.txt`)\n\
 - [Sharbh (sharbh.dev)](https://sharbh.dev/) — Local-first pure-Rust ADE runtime (`sr`/`srx`)\n\
 - [Shulni (shulni.dev)](https://shulni.dev/) — Explicit-effect systems language (`sn`/`.sn`)\n\
 - [Prangri (prangri.dev)](https://prangri.dev/) — Security-hardened UI toolkit (`pn`)\n\
 - [Mandrh (mandrh.dev)](https://mandrh.dev/) — Capability-isolated Agentic OS substrate (`mn`)\n\
-- [ADR-0033 (Sharbh Vyuha Boundary)](https://sharbh.dev/docs/adr/0033-mandrh/)\n",
+- [ADR-0033 (Ecosystem Boundary)](https://sharbh.dev/docs/adr/0033-mandrh/)\n",
     );
-    fs::write(opts.out.join("sitemap.xml"), sitemap)?;
+    fs::write(opts.out.join("sitemap.xml"), &sitemap)?;
+    let rss = render_rss(&opts.repo, canonical_origin, &data.version)?;
+    fs::write(opts.out.join("rss.xml"), &rss)?;
     fs::write(opts.out.join("llms.txt"), llms)?;
+    let site_css_gzip_bytes = gzip_len(css.as_bytes())?;
+    let site_css_headroom_bytes = SITE_CSS_GZIP_HARD_CAP as isize - site_css_gzip_bytes as isize;
+    let (json_ld_block_count, json_ld_bytes_total) = count_json_ld_stats(&opts.out)?;
+    let noindex_page_count = if matches!(opts.target, SiteTarget::GhPages) {
+        routes.len()
+    } else {
+        0
+    };
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{}}}\n",
+            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{},\"site_css_gzip_bytes\":{},\"site_css_headroom_bytes\":{},\"json_ld_block_count\":{},\"json_ld_bytes_total\":{},\"sitemap_url_count\":{},\"lastmod_source\":\"{}\",\"noindex_page_count\":{}}}\n",
             data.version,
             opts.git_sha,
             routes.len(),
@@ -2445,7 +2610,14 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             island_wasm_bytes + arcade_wasm_bytes + flagship_wasm_bytes,
             island_wasm_bytes,
             arcade_wasm_bytes,
-            flagship_wasm_bytes
+            flagship_wasm_bytes,
+            site_css_gzip_bytes,
+            site_css_headroom_bytes,
+            json_ld_block_count,
+            json_ld_bytes_total,
+            routes.len(),
+            lastmod_source,
+            noindex_page_count
         ),
     )?;
 
@@ -2500,6 +2672,544 @@ fn rewrite_css_hash_in_html(dir: &Path, from: &str, to: &str) -> Result<(), Site
                 fs::write(&path, html.replace(from, to))?;
             }
         }
+    }
+    Ok(())
+}
+
+fn unix_secs_to_iso_date(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}")
+}
+
+fn is_iso_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b[..4].iter().all(u8::is_ascii_digit)
+        && b[5..7].iter().all(u8::is_ascii_digit)
+        && b[8..10].iter().all(u8::is_ascii_digit)
+}
+
+fn latest_changelog_date(repo: &Path) -> Option<String> {
+    let text = fs::read_to_string(repo.join("CHANGELOG.md")).ok()?;
+    let mut best: Option<String> = None;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("## ") {
+            for token in rest.split_whitespace() {
+                let candidate = token.trim_matches(|c: char| !c.is_ascii_digit() && c != '-');
+                if is_iso_date(candidate) && best.as_deref().is_none_or(|prev| candidate > prev) {
+                    best = Some(candidate.to_owned());
+                }
+            }
+        }
+    }
+    best
+}
+
+fn resolve_lastmod(repo: &Path) -> (String, &'static str) {
+    if let Ok(val) = std::env::var("SOURCE_DATE_EPOCH")
+        && let Ok(secs) = val.trim().parse::<u64>()
+    {
+        return (unix_secs_to_iso_date(secs), "source_date_epoch");
+    }
+    if let Ok(out) = std::process::Command::new("git")
+        .current_dir(repo)
+        .args(["show", "-s", "--format=%cs", "HEAD"])
+        .output()
+        && out.status.success()
+        && let Ok(s) = std::str::from_utf8(&out.stdout)
+    {
+        let trimmed = s.trim();
+        if is_iso_date(trimmed) {
+            return (trimmed.to_owned(), "git_head");
+        }
+    }
+    if let Some(date) = latest_changelog_date(repo) {
+        return (date, "changelog");
+    }
+    ("2026-12-26".to_owned(), "static_fallback")
+}
+
+fn xml_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn render_rss(repo: &Path, origin: &str, version: &str) -> Result<String, SiteError> {
+    let changelog = fs::read_to_string(repo.join("CHANGELOG.md")).unwrap_or_default();
+    let mut items: Vec<(String, String, String)> = Vec::new();
+    let mut cur_ver = String::new();
+    let mut cur_date = String::new();
+    let mut cur_notes: Vec<String> = Vec::new();
+    for line in changelog.lines() {
+        if let Some(rest) = line.strip_prefix("## ") {
+            if !cur_ver.is_empty() {
+                items.push((
+                    std::mem::take(&mut cur_ver),
+                    std::mem::take(&mut cur_date),
+                    cur_notes.join(" "),
+                ));
+                cur_notes.clear();
+            }
+            let parts: Vec<&str> = rest.split_whitespace().collect();
+            if let Some(first) = parts.first() {
+                cur_ver = first.trim_matches('`').to_owned();
+            }
+            for token in &parts[1..] {
+                let candidate = token.trim_matches(|c: char| !c.is_ascii_digit() && c != '-');
+                if is_iso_date(candidate) {
+                    cur_date = candidate.to_owned();
+                    break;
+                }
+            }
+        } else if !cur_ver.is_empty()
+            && let Some(note) = line
+                .trim()
+                .strip_prefix("* ")
+                .or_else(|| line.trim().strip_prefix("- "))
+        {
+            cur_notes.push(note.replace('`', ""));
+        }
+    }
+    if !cur_ver.is_empty() {
+        items.push((cur_ver, cur_date, cur_notes.join(" ")));
+    }
+    let mut xml = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\">\n<channel>\n\
+<title>Mandrh Releases</title>\n\
+<link>{}/</link>\n\
+<description>Release notes for Mandrh (v{}).</description>\n\
+<language>en-us</language>\n",
+        xml_escape(origin),
+        xml_escape(version)
+    );
+    for (ver, date, desc) in &items {
+        let link = format!("{origin}/#release-{}", xml_escape(ver));
+        let date_tag = if date.is_empty() {
+            String::new()
+        } else {
+            format!("<pubDate>{date}T00:00:00Z</pubDate>")
+        };
+        let _ = writeln!(
+            xml,
+            "<item><title>Mandrh v{}</title><link>{link}</link><guid isPermaLink=\"false\">mandrh-v{}</guid>{date_tag}<description>{}</description></item>",
+            xml_escape(ver),
+            xml_escape(ver),
+            xml_escape(desc)
+        );
+    }
+    xml.push_str("</channel>\n</rss>\n");
+    Ok(xml)
+}
+
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+    depth: usize,
+}
+
+impl<'a> JsonParser<'a> {
+    fn skip_ws(&mut self) {
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if matches!(b, b' ' | b'\t' | b'\r' | b'\n') {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn parse_value(&mut self) -> Result<(), SiteError> {
+        self.skip_ws();
+        let &b = self
+            .bytes
+            .get(self.pos)
+            .ok_or_else(|| SiteError::SecurityViolation("Unexpected EOF in JSON-LD.".to_owned()))?;
+        match b {
+            b'{' => self.parse_object(),
+            b'[' => self.parse_array(),
+            b'"' => self.parse_string(),
+            b't' => self.expect_lit(b"true"),
+            b'f' => self.expect_lit(b"false"),
+            b'n' => self.expect_lit(b"null"),
+            b'-' | b'0'..=b'9' => self.parse_number(),
+            _ => Err(SiteError::SecurityViolation(format!(
+                "Invalid JSON-LD token at byte {}.",
+                self.pos
+            ))),
+        }
+    }
+
+    fn expect_lit(&mut self, lit: &[u8]) -> Result<(), SiteError> {
+        if self.bytes.get(self.pos..self.pos + lit.len()) == Some(lit) {
+            self.pos += lit.len();
+            Ok(())
+        } else {
+            Err(SiteError::SecurityViolation(format!(
+                "Invalid JSON-LD literal at byte {}.",
+                self.pos
+            )))
+        }
+    }
+
+    fn parse_string(&mut self) -> Result<(), SiteError> {
+        self.pos += 1; // opening '"'
+        while let Some(&b) = self.bytes.get(self.pos) {
+            match b {
+                b'"' => {
+                    self.pos += 1;
+                    return Ok(());
+                }
+                b'\\' => {
+                    self.pos += 1;
+                    let &esc = self.bytes.get(self.pos).ok_or_else(|| {
+                        SiteError::SecurityViolation("Truncated JSON-LD escape.".to_owned())
+                    })?;
+                    match esc {
+                        b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => self.pos += 1,
+                        b'u' => {
+                            let hex =
+                                self.bytes.get(self.pos + 1..self.pos + 5).ok_or_else(|| {
+                                    SiteError::SecurityViolation(
+                                        "Truncated JSON-LD unicode escape.".to_owned(),
+                                    )
+                                })?;
+                            if !hex.iter().all(u8::is_ascii_hexdigit) {
+                                return Err(SiteError::SecurityViolation(
+                                    "Invalid JSON-LD unicode escape.".to_owned(),
+                                ));
+                            }
+                            self.pos += 5;
+                        }
+                        _ => {
+                            return Err(SiteError::SecurityViolation(
+                                "Invalid JSON-LD escape sequence.".to_owned(),
+                            ));
+                        }
+                    }
+                }
+                0x00..=0x1F => {
+                    return Err(SiteError::SecurityViolation(
+                        "Unescaped control character in JSON-LD string.".to_owned(),
+                    ));
+                }
+                _ => self.pos += 1,
+            }
+        }
+        Err(SiteError::SecurityViolation(
+            "Unterminated JSON-LD string.".to_owned(),
+        ))
+    }
+
+    fn parse_number(&mut self) -> Result<(), SiteError> {
+        if self.bytes.get(self.pos) == Some(&b'-') {
+            self.pos += 1;
+        }
+        match self.bytes.get(self.pos) {
+            Some(b'0') => self.pos += 1,
+            Some(b'1'..=b'9') => {
+                self.pos += 1;
+                while matches!(self.bytes.get(self.pos), Some(b'0'..=b'9')) {
+                    self.pos += 1;
+                }
+            }
+            _ => {
+                return Err(SiteError::SecurityViolation(
+                    "Invalid JSON-LD number.".to_owned(),
+                ));
+            }
+        }
+        if self.bytes.get(self.pos) == Some(&b'.') {
+            self.pos += 1;
+            if !matches!(self.bytes.get(self.pos), Some(b'0'..=b'9')) {
+                return Err(SiteError::SecurityViolation(
+                    "Invalid JSON-LD fraction.".to_owned(),
+                ));
+            }
+            while matches!(self.bytes.get(self.pos), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        if matches!(self.bytes.get(self.pos), Some(b'e' | b'E')) {
+            self.pos += 1;
+            if matches!(self.bytes.get(self.pos), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            if !matches!(self.bytes.get(self.pos), Some(b'0'..=b'9')) {
+                return Err(SiteError::SecurityViolation(
+                    "Invalid JSON-LD exponent.".to_owned(),
+                ));
+            }
+            while matches!(self.bytes.get(self.pos), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn parse_array(&mut self) -> Result<(), SiteError> {
+        self.depth += 1;
+        if self.depth > 32 {
+            return Err(SiteError::SecurityViolation(
+                "JSON-LD nesting exceeds depth limit.".to_owned(),
+            ));
+        }
+        self.pos += 1;
+        self.skip_ws();
+        if self.bytes.get(self.pos) == Some(&b']') {
+            self.pos += 1;
+            self.depth -= 1;
+            return Ok(());
+        }
+        loop {
+            self.parse_value()?;
+            self.skip_ws();
+            match self.bytes.get(self.pos) {
+                Some(b',') => self.pos += 1,
+                Some(b']') => {
+                    self.pos += 1;
+                    self.depth -= 1;
+                    return Ok(());
+                }
+                _ => {
+                    return Err(SiteError::SecurityViolation(
+                        "Expected ',' or ']' in JSON-LD array.".to_owned(),
+                    ));
+                }
+            }
+        }
+    }
+
+    fn parse_object(&mut self) -> Result<(), SiteError> {
+        self.depth += 1;
+        if self.depth > 32 {
+            return Err(SiteError::SecurityViolation(
+                "JSON-LD nesting exceeds depth limit.".to_owned(),
+            ));
+        }
+        self.pos += 1;
+        self.skip_ws();
+        if self.bytes.get(self.pos) == Some(&b'}') {
+            self.pos += 1;
+            self.depth -= 1;
+            return Ok(());
+        }
+        loop {
+            self.skip_ws();
+            if self.bytes.get(self.pos) != Some(&b'"') {
+                return Err(SiteError::SecurityViolation(
+                    "Expected string key in JSON-LD object.".to_owned(),
+                ));
+            }
+            self.parse_string()?;
+            self.skip_ws();
+            if self.bytes.get(self.pos) != Some(&b':') {
+                return Err(SiteError::SecurityViolation(
+                    "Expected ':' in JSON-LD object.".to_owned(),
+                ));
+            }
+            self.pos += 1;
+            self.parse_value()?;
+            self.skip_ws();
+            match self.bytes.get(self.pos) {
+                Some(b',') => self.pos += 1,
+                Some(b'}') => {
+                    self.pos += 1;
+                    self.depth -= 1;
+                    return Ok(());
+                }
+                _ => {
+                    return Err(SiteError::SecurityViolation(
+                        "Expected ',' or '}' in JSON-LD object.".to_owned(),
+                    ));
+                }
+            }
+        }
+    }
+}
+
+fn validate_json_ld_payload(payload: &str) -> Result<(), SiteError> {
+    if payload.contains('<')
+        || payload.contains('>')
+        || payload.contains('&')
+        || payload.contains('\u{2028}')
+        || payload.contains('\u{2029}')
+    {
+        return Err(SiteError::SecurityViolation(
+            "JSON-LD payload contains unescaped HTML or line-separator character.".to_owned(),
+        ));
+    }
+    if payload.contains("FAQPage") {
+        return Err(SiteError::SecurityViolation(
+            "Forbidden FAQPage schema inside JSON-LD payload.".to_owned(),
+        ));
+    }
+    let mut parser = JsonParser {
+        bytes: payload.as_bytes(),
+        pos: 0,
+        depth: 0,
+    };
+    parser.parse_value()?;
+    parser.skip_ws();
+    if parser.pos != parser.bytes.len() {
+        return Err(SiteError::SecurityViolation(
+            "Trailing garbage in JSON-LD payload.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// Validates and strips inert `<script type="application/ld+json">` blocks strictly inside `<head>`.
+pub fn strip_and_verify_json_ld(html: &str) -> Result<(String, usize, usize), SiteError> {
+    const OPEN: &str = "<script type=\"application/ld+json\">";
+    const CLOSE: &str = "</script>";
+    let lower = html.to_ascii_lowercase();
+    let head_end = lower.find("</head>");
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    let mut offset = 0usize;
+    let mut count = 0usize;
+    let mut total_bytes = 0usize;
+
+    while let Some(rel_start) = rest.find(OPEN) {
+        let abs_start = offset + rel_start;
+        if let Some(end_idx) = head_end
+            && abs_start >= end_idx
+        {
+            return Err(SiteError::SecurityViolation(
+                "JSON-LD <script> block must appear strictly inside <head>.".to_owned(),
+            ));
+        }
+        out.push_str(&rest[..rel_start]);
+        let after_open = &rest[rel_start + OPEN.len()..];
+        let Some(rel_end) = after_open.find(CLOSE) else {
+            return Err(SiteError::SecurityViolation(
+                "Unterminated JSON-LD <script> block.".to_owned(),
+            ));
+        };
+        let payload = &after_open[..rel_end];
+        validate_json_ld_payload(payload)?;
+        count += 1;
+        total_bytes += payload.len();
+        let consumed = rel_start + OPEN.len() + rel_end + CLOSE.len();
+        rest = &rest[consumed..];
+        offset += consumed;
+    }
+    out.push_str(rest);
+    Ok((out, count, total_bytes))
+}
+
+fn count_json_ld_stats(dir: &Path) -> Result<(usize, usize), SiteError> {
+    let mut count = 0usize;
+    let mut bytes = 0usize;
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            let (c, b) = count_json_ld_stats(&path)?;
+            count += c;
+            bytes += b;
+        } else if path.extension().and_then(|e| e.to_str()) == Some("html") {
+            let html = fs::read_to_string(&path)?;
+            let (_stripped, c, b) = strip_and_verify_json_ld(&html)?;
+            count += c;
+            bytes += b;
+        }
+    }
+    Ok((count, bytes))
+}
+
+fn verify_no_legacy_org_refs(path: &Path, text: &str) -> Result<(), SiteError> {
+    let lower = text.to_ascii_lowercase();
+    for forbidden in ["sharbhdev.github.io", "github.com/sharbhdev"] {
+        if lower.contains(forbidden) {
+            return Err(SiteError::SecurityViolation(format!(
+                "Legacy organization URL '{forbidden}' leaked into {}",
+                path.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn verify_hero_brand_assets_and_css_urls(out: &Path, css: &str) -> Result<(), SiteError> {
+    let brand_dir = out.join("assets/brand");
+    for svg_name in ["hero-grid-dark.svg", "hero-grid-light.svg"] {
+        let svg_path = brand_dir.join(svg_name);
+        let bytes = fs::read(&svg_path).map_err(|_| {
+            SiteError::SecurityViolation(format!("Required hero SVG missing: {svg_name}"))
+        })?;
+        if bytes.is_empty() || bytes.len() > MAX_HERO_SVG_BYTES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "Hero SVG '{svg_name}' size {} B out of range (1..={MAX_HERO_SVG_BYTES} B).",
+                bytes.len()
+            )));
+        }
+        let text = std::str::from_utf8(&bytes).map_err(|_| {
+            SiteError::SecurityViolation(format!("Hero SVG '{svg_name}' is not valid UTF-8."))
+        })?;
+        let lower = text
+            .to_ascii_lowercase()
+            .replace("xmlns=\"http://www.w3.org/2000/svg\"", "");
+        for bad in ["<script", "data:", "http://", "https://"] {
+            if lower.contains(bad) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Forbidden token '{bad}' in hero SVG '{svg_name}'."
+                )));
+            }
+        }
+    }
+    let hero_jpg = brand_dir.join("foundry-hero.jpg");
+    let meta = fs::metadata(&hero_jpg).map_err(|_| {
+        SiteError::SecurityViolation("Required hero image missing: foundry-hero.jpg".to_owned())
+    })?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Err(SiteError::SecurityViolation(
+            "Hero image foundry-hero.jpg is empty or invalid.".to_owned(),
+        ));
+    }
+
+    let mut rest = css;
+    while let Some(idx) = rest.find("url(\"brand/") {
+        let after = &rest[idx + "url(\"brand/".len()..];
+        let Some(end) = after.find("\")") else {
+            return Err(SiteError::SecurityViolation(
+                "Unterminated CSS url(\"brand/...\").".to_owned(),
+            ));
+        };
+        let rel = &after[..end];
+        if rel.is_empty() || rel.contains('/') || rel.contains('\\') || rel.contains("..") {
+            return Err(SiteError::SecurityViolation(format!(
+                "Unsafe CSS brand asset URL '{rel}'."
+            )));
+        }
+        let target = brand_dir.join(rel);
+        if !target.is_file() {
+            return Err(SiteError::SecurityViolation(format!(
+                "CSS references missing brand asset 'assets/brand/{rel}'."
+            )));
+        }
+        rest = &after[end + 2..];
     }
     Ok(())
 }
@@ -2636,6 +3346,10 @@ fn verify_tree(
                 )));
             }
         }
+        if matches!(ext, "xml" | "txt" | "svg") {
+            let text = fs::read_to_string(&path)?;
+            verify_no_legacy_org_refs(&path, &text)?;
+        }
         if ext == "html" {
             let meta = fs::metadata(&path)?;
             if meta.len() > HTML_RAW_HARD_CAP {
@@ -2645,7 +3359,9 @@ fn verify_tree(
                 )));
             }
             let html = fs::read_to_string(&path)?;
-            let mut stripped = strip_authorized_prefs_script(&html, prefs_sri);
+            verify_no_legacy_org_refs(&path, &html)?;
+            let (json_ld_stripped, _cnt, _bytes) = strip_and_verify_json_ld(&html)?;
+            let mut stripped = strip_authorized_prefs_script(&json_ld_stripped, prefs_sri);
             if path == studio_html
                 && let Some((boot_sri, wasm_sri)) = island_sris
             {
@@ -2780,6 +3496,7 @@ pub fn verify_output_with_bundles(
         SiteError::SecurityViolation("assets/site.css is not valid UTF-8.".to_owned())
     })?;
     verify_no_duplicate_keyframes(css_text)?;
+    verify_hero_brand_assets_and_css_urls(out, css_text)?;
     webfont::verify_webfonts_and_css_urls(out, css_text)?;
     for rel in [
         "index.html",
@@ -2814,6 +3531,13 @@ pub fn verify_output_with_bundles(
         "assets/site.css",
         "assets/prefs.js",
         "assets/mark.svg",
+        "assets/brand/foundry-hero.jpg",
+        "assets/brand/hero-grid-dark.svg",
+        "assets/brand/hero-grid-light.svg",
+        "rss.xml",
+        "sitemap.xml",
+        "robots.txt",
+        "llms.txt",
         "favicon.ico",
         "assets/favicon-32x32.png",
         "assets/apple-touch-icon.png",
@@ -3037,6 +3761,22 @@ mod tests {
             fs::read(out_a.join("index.html"))?,
             fs::read(out_b.join("index.html"))?
         );
+        assert_eq!(
+            fs::read(out_a.join("sitemap.xml"))?,
+            fs::read(out_b.join("sitemap.xml"))?
+        );
+        assert_eq!(
+            fs::read(out_a.join("rss.xml"))?,
+            fs::read(out_b.join("rss.xml"))?
+        );
+        let robots = fs::read_to_string(out_a.join("robots.txt"))?;
+        assert!(robots.contains("Allow: /"));
+        assert!(robots.contains("Sitemap: https://mandrh.dev/sitemap.xml"));
+        let sitemap = fs::read_to_string(out_a.join("sitemap.xml"))?;
+        assert!(sitemap.contains("<lastmod>"));
+        let rss = fs::read_to_string(out_a.join("rss.xml"))?;
+        assert!(rss.contains("<rss version=\"2.0\">"));
+        assert!(rss.contains("Mandrh v0.0.1"));
         let headers = fs::read_to_string(out_a.join("_headers"))?;
         assert!(headers.contains("script-src 'self'"));
         assert!(PREFS_JS.len() <= PREFS_JS_CAP_BYTES);
@@ -3053,6 +3793,18 @@ mod tests {
         assert!(showcase.contains("#FF00FF"));
         let home = fs::read_to_string(out_a.join("index.html"))?;
         assert!(home.contains("og:image"));
+        assert!(home.contains("og:image:alt"));
+        assert!(home.contains("og:locale\" content=\"en_US\""));
+        assert!(home.contains("index,follow,max-image-preview:large,max-snippet:-1"));
+        assert!(home.contains("application/ld+json"));
+        assert!(home.contains("https://tantrh.com/#org"));
+        assert!(home.contains("https://github.com/Tantrh/mandrh"));
+        assert!(!home.contains("FAQPage"));
+        assert!(home.contains("application/rss+xml"));
+        assert!(home.contains("hero-bg"));
+        assert!(home.contains("assets/brand/foundry-hero.jpg"));
+        assert!(home.contains("Built by Tantrh"));
+        assert!(home.contains("https://tantrh.com/investors/"));
         assert!(home.contains("class=\"icon\""));
         assert!(home.contains("twitter:card"));
         assert!(out_a.join("assets/og/home.png").is_file());
@@ -3069,6 +3821,7 @@ mod tests {
         assert!(learn_html.contains("Complete 10 rustc_test katas"));
         let llms = fs::read_to_string(out_a.join("llms.txt"))?;
         for url in [
+            "https://tantrh.com/llms.txt",
             "https://sharbh.dev/",
             "https://shulni.dev/",
             "https://prangri.dev/",
@@ -3109,8 +3862,11 @@ mod tests {
         build(&opts)?;
         verify_output(&out)?;
         assert!(out.join(".nojekyll").is_file());
+        let robots = fs::read_to_string(out.join("robots.txt"))?;
+        assert!(robots.contains("Allow: /"));
+        assert!(!robots.contains("Sitemap:"));
         let html = fs::read_to_string(out.join("index.html"))?;
-        assert!(html.contains("noindex"));
+        assert!(html.contains("content=\"noindex,follow\""));
         assert!(html.contains("https://mandrh.dev/"));
         assert!(html.contains("/mandrh/assets/site.css"));
         let _ = fs::remove_dir_all(&out);
@@ -3191,9 +3947,17 @@ mod tests {
             "--mn-r-lg: 14px;",
             "--nx-r-ctrl: var(--mn-r-ctrl);",
             "max-width: 1280px;",
-            "@media (min-width: 1120px)",
+            "@media (min-width: 1080px)",
+            "@media (min-width: 1361px)",
+            "(max-width: 760px) and (pointer: coarse)",
+            ".site-header::before",
+            ".nav-primary",
+            ".morph-trigger-dot",
+            ".density-trigger",
+            ".hero-band",
+            ".hero-bg",
             "min-height: 44px;",
-            "@media (max-width: 640px), (pointer: coarse)",
+            "@media (max-width: 640px)",
             ".showcase-stage",
             ".zone-0-demo",
             "#density-compact:checked",
@@ -3211,7 +3975,9 @@ mod tests {
         ] {
             assert!(css.contains(needle), "missing CSS token/rule: {needle}");
         }
-        assert!(!css.contains(".density-trigger"));
+        assert!(css.contains("content: \"Auto\";"));
+        assert!(!css.contains(".top-nav"));
+        assert!(!css.contains(".morph-dot "));
         assert!(BASE_CSS.contains("clip-path: inset(50%);"));
         assert!(!BASE_CSS.contains("clip: rect(0, 0, 0, 0);"));
         assert!(css.contains("user-select: all;"));
@@ -3254,15 +4020,22 @@ mod tests {
             "mobile-menu-btn",
             "mode-switch",
             "cvd-toggle",
+            "nav-primary",
+            "morph-trigger-dot",
+            "density-trigger",
+            "density-popover",
+            "Color vision palette",
+            "Vision",
             "nav-icon-btn",
             "read-progress",
-            "morph-pop",
+            "morph-popover",
             "morph-pop-link",
             "morph-slider",
             "morph-thumb",
             "morph-caption",
-            "density-head",
             "density-slider",
+            "hero-band",
+            "hero-bg",
             "hero-center",
             "hero-mark",
             "hero-pills",
@@ -3287,16 +4060,31 @@ mod tests {
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
+        let nav_start = html.find("<nav class=\"nav-primary\"").unwrap_or(0);
+        let nav_end = html[nav_start..].find("</nav>").unwrap_or(0);
+        let nav_slice = &html[nav_start..nav_start + nav_end];
+        assert_eq!(
+            nav_slice.matches("<a ").count(),
+            5,
+            "primary nav must contain exactly 5 pure-product links"
+        );
         let expected_prefs_href = format!("assets/prefs.js?v={}", prefs_js_version_hash());
         assert!(
             html.contains(&expected_prefs_href),
             "index.html missing cache-busted prefs.js href {expected_prefs_href}"
         );
         assert!(PREFS_JS.contains("mn-cvd"));
-        assert!(!html.contains("density-trigger"));
-        assert!(!html.contains("density-pop"));
+        assert!(PREFS_JS.contains("mn_morph"));
+        assert!(PREFS_JS.contains("mn_theme"));
+        assert!(PREFS_JS.contains("mn_density"));
+        assert!(PREFS_JS.contains("mn_cvd"));
+        assert!(!PREFS_JS.contains("srx_"));
+        assert!(!html.contains("<span>CVD</span>"));
+        assert!(!html.contains("alt=\"Mandrh mark\""));
         let sri = prefs_js_sri();
-        let stripped = strip_authorized_prefs_script(&html, &sri);
+        let (no_json_ld, ld_cnt, _ld_bytes) = strip_and_verify_json_ld(&html)?;
+        assert_eq!(ld_cnt, 1);
+        let stripped = strip_authorized_prefs_script(&no_json_ld, &sri);
         let lower = stripped.to_ascii_lowercase();
         assert!(!lower.contains("<script"));
         assert!(!html.to_ascii_lowercase().contains("style=\""));
@@ -3497,6 +4285,82 @@ mod tests {
             })
             .collect();
         assert!(verify_site_css_gzip_cap(&big).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn json_ld_validator_rejects_bad_faq_and_body_blocks() {
+        let ok = "<html><head><script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Organization\"}]}</script></head><body></body></html>";
+        assert!(strip_and_verify_json_ld(ok).is_ok());
+
+        let in_body = "<html><head></head><body><script type=\"application/ld+json\">{\"@type\":\"Organization\"}</script></body></html>";
+        assert!(strip_and_verify_json_ld(in_body).is_err());
+
+        let bad_json = "<html><head><script type=\"application/ld+json\">{bad:1,}</script></head><body></body></html>";
+        assert!(strip_and_verify_json_ld(bad_json).is_err());
+
+        let faq = "<html><head><script type=\"application/ld+json\">{\"@type\":\"FAQPage\"}</script></head><body></body></html>";
+        assert!(strip_and_verify_json_ld(faq).is_err());
+
+        let raw_lt = "<html><head><script type=\"application/ld+json\">{\"a\":\"<\"}</script></head><body></body></html>";
+        assert!(strip_and_verify_json_ld(raw_lt).is_err());
+    }
+
+    #[test]
+    fn verify_output_rejects_legacy_sharbhdev_refs() -> Result<(), SiteError> {
+        let out = tmp_dir("legacy-org");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "legacy1".to_owned(),
+            island_dir: None,
+            arcade_dir: None,
+            flagship_dir: None,
+            fonts_dir: None,
+        })?;
+        fs::write(
+            out.join("llms.txt"),
+            "legacy https://github.com/sharbhdev/mandrh\n",
+        )?;
+        assert!(verify_output(&out).is_err());
+        fs::write(
+            out.join("llms.txt"),
+            "legacy https://sharbhdev.github.io/\n",
+        )?;
+        assert!(verify_output(&out).is_err());
+        let _ = fs::remove_dir_all(&out);
+        Ok(())
+    }
+
+    #[test]
+    fn website_canonical_respects_origin() -> Result<(), SiteError> {
+        let out = tmp_dir("origin");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out.clone(),
+            origin: "https://staging.mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "orig1".to_owned(),
+            island_dir: None,
+            arcade_dir: None,
+            flagship_dir: None,
+            fonts_dir: None,
+        })?;
+        let html = fs::read_to_string(out.join("index.html"))?;
+        assert!(html.contains("<link rel=\"canonical\" href=\"https://staging.mandrh.dev/\">"));
+        let robots = fs::read_to_string(out.join("robots.txt"))?;
+        assert!(robots.contains("Sitemap: https://staging.mandrh.dev/sitemap.xml"));
+        let detail = fs::read_to_string(out.join("specs/abi/index.html"))?;
+        assert!(detail.contains("\"@type\":\"TechArticle\""));
+        assert!(detail.contains("\"@type\":\"BreadcrumbList\""));
+        assert!(detail.contains("property=\"og:type\" content=\"article\""));
+        let _ = fs::remove_dir_all(&out);
         Ok(())
     }
 
