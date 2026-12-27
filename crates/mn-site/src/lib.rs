@@ -5,6 +5,8 @@ pub mod http;
 pub mod ingest;
 pub mod markdown;
 pub mod nx;
+pub mod og;
+pub mod og_card;
 pub mod pages_deploy;
 
 use error::SiteError;
@@ -353,6 +355,10 @@ fn render_page(
 ) -> String {
     let base = norm_base(&opts.base_path);
     let canonical = format!("https://mandrh.dev{route}");
+    let og_slug = og::og_slug_for_section(active_section);
+    let og_image = format!("https://mandrh.dev/assets/og/{og_slug}.png");
+    let title_esc = html_escape(title);
+    let desc_esc = html_escape(description);
     let short_sha: String = opts.git_sha.chars().take(7).collect();
     let prefs_sri = prefs_js_sri();
     let nav_docs = nav_attr(active_section, "docs");
@@ -370,8 +376,20 @@ fn render_page(
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n\
 <meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n\
-<title>{}</title>\n\
-<meta name=\"description\" content=\"{}\">\n\
+<title>{title_esc}</title>\n\
+<meta name=\"description\" content=\"{desc_esc}\">\n\
+<meta property=\"og:type\" content=\"website\">\n\
+<meta property=\"og:site_name\" content=\"Mandrh\">\n\
+<meta property=\"og:title\" content=\"{title_esc}\">\n\
+<meta property=\"og:description\" content=\"{desc_esc}\">\n\
+<meta property=\"og:url\" content=\"{canonical}\">\n\
+<meta property=\"og:image\" content=\"{og_image}\">\n\
+<meta property=\"og:image:width\" content=\"1200\">\n\
+<meta property=\"og:image:height\" content=\"630\">\n\
+<meta name=\"twitter:card\" content=\"summary_large_image\">\n\
+<meta name=\"twitter:title\" content=\"{title_esc}\">\n\
+<meta name=\"twitter:description\" content=\"{desc_esc}\">\n\
+<meta name=\"twitter:image\" content=\"{og_image}\">\n\
 {mirror_meta}\n\
 <link rel=\"stylesheet\" href=\"{base}assets/site.css\">\n\
 </head>\n<body>\n\
@@ -489,8 +507,6 @@ fn render_page(
 <span>{} B JS / 0 B WASM &middot; v{} &middot; Commit <code>{}</code></span>\n\
 </div>\n\
 </div></footer>\n</body>\n</html>\n",
-        html_escape(title),
-        html_escape(description),
         html_escape(&data.version),
         PREFS_JS.len(),
         PREFS_JS.len(),
@@ -991,6 +1007,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     }
 
     let data = load_repo_data(&opts.repo)?;
+    og::write_route_og_cards(&opts.out, &data.version)?;
     let base = norm_base(&opts.base_path);
     let crate_proofs = render_crate_proofs_section(&opts.repo)?;
     let mut routes = Vec::new();
@@ -1303,6 +1320,28 @@ pub fn verify_output(out: &Path) -> Result<(), SiteError> {
             )));
         }
     }
+    for &slug in og::ROUTE_OG_SLUGS {
+        let rel = format!("assets/og/{slug}.png");
+        let path = out.join(&rel);
+        if !path.is_file() {
+            return Err(SiteError::SecurityViolation(format!(
+                "Required OG card missing: {rel}"
+            )));
+        }
+        let bytes = fs::read(&path)?;
+        if bytes.is_empty() || bytes.len() > og::OG_CARD_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "OG card '{rel}' size {} B out of range (1..={} B).",
+                bytes.len(),
+                og::OG_CARD_HARD_CAP
+            )));
+        }
+        if !bytes.starts_with(&og_card::PNG_SIGNATURE) {
+            return Err(SiteError::InvalidManifest(format!(
+                "OG card '{rel}' missing PNG signature."
+            )));
+        }
+    }
     Ok(())
 }
 
@@ -1358,6 +1397,9 @@ mod tests {
         assert!(showcase.contains("#FFFFFF"));
         assert!(showcase.contains("#FF00FF"));
         let home = fs::read_to_string(out_a.join("index.html"))?;
+        assert!(home.contains("og:image"));
+        assert!(home.contains("twitter:card"));
+        assert!(out_a.join("assets/og/home.png").is_file());
         assert!(home.contains("nx-stepper"));
         assert!(home.contains("nx-bento"));
         assert!(home.contains("nx-compare"));
