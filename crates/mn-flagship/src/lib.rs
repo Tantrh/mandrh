@@ -1,29 +1,35 @@
 #![forbid(unsafe_code)]
-//! Pure-Rust zero-dependency 3D WebGL2 engine for the 4-game Mandrh Flagship Quartet.
+//! Pure-Rust zero-dependency 3D WebGL2 engine for the 7-game Mandrh Flagship Suite.
 
 pub mod boot;
+pub mod breaker;
 pub mod latch;
 pub mod math;
 pub mod mesh;
 pub mod protocol;
+pub mod ridge;
 pub mod sentinel;
 pub mod shaders;
 pub mod summit;
+pub mod vault;
 pub mod vector;
 
+use breaker::BreakerGame;
 use latch::LatchGame;
 use math::Mat4;
 use mesh::all_meshes;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
-    GAME_ID_LATCH, GAME_ID_SENTINEL, GAME_ID_SUMMIT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER,
-    HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
-    IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
-    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_BREAKER, GAME_ID_LATCH, GAME_ID_RIDGE, GAME_ID_SENTINEL, GAME_ID_SUMMIT, GAME_ID_VAULT,
+    GAME_ID_VECTOR, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
+    MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
+use ridge::RidgeGame;
 use sentinel::SentinelGame;
 use shaders::{FRAG_SRC, VERT_SRC};
 use summit::SummitGame;
+use vault::VaultGame;
 use vector::VectorGame;
 
 /// Static page & catalog metadata shared between `mn-flagship` and `mn-site`.
@@ -42,8 +48,80 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 4 Mandrh 3D WebGL2 Flagship games (Vyuha Quartet).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 4] = [
+/// Canonical catalog of all 7 Mandrh 3D WebGL2 Flagship games (Vyuha 7-Genre Suite).
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 7] = [
+    FlagshipMeta {
+        id: GAME_ID_RIDGE,
+        slug: "ridge",
+        title: "Summit Ridge",
+        genre: "Runner (3D)",
+        eyebrow: "VYUHA RUNNER · ALPINE CORRIDOR (3D)",
+        card_desc: "Race 1500m across Mandrh's 3-lane alpine rail corridor dodging DMA monoliths with Phase Shield, Sprint, and Shard Magnet.",
+        lead: "Sprint 1,500 meters through Mandrh's high-altitude rail corridor. Switch lanes, jump DMA monoliths, and trigger Phase Shield to deliver the core.",
+        controls_hint: "Keys: A/D switch lanes, Space jump, 1 Phase Shield, 2 Overdrive Sprint, 3 Shard Magnet, U Repair (300 pts), Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: [
+            "Dist", "Shield", "Score", "Shards", "Lane", "Phase", "Sprint",
+        ],
+        hud_defaults: ["0m", "100", "0", "0", "C", "READY", "1X"],
+        buttons: [
+            ("Lane L [A]", 1),
+            ("Lane R [D]", 2),
+            ("[1] Phase", 4),
+            ("[2] Sprint", 8),
+            ("[3] Magnet", 16),
+            ("[U] Repair", 32),
+            ("[Space] Jump", 64),
+        ],
+        drill_idx: 0,
+    },
+    FlagshipMeta {
+        id: GAME_ID_VAULT,
+        slug: "vault",
+        title: "Summit Vault",
+        genre: "Match-3 (3D)",
+        eyebrow: "VYUHA MATCH-3 · CONTAINMENT PUZZLE (3D)",
+        card_desc: "Match 3D capability crystals across a 6x6 matrix to break 8 TPM seals within 24 moves with Row Purge and Reshuffle.",
+        lead: "Clear eight TPM containment seals inside a 6x6 3D crystal matrix. Chain adjacent matches before your 24-move budget expires.",
+        controls_hint: "Keys: A/D column, 1/2 row, Space select/swap adjacent crystal, 3 Row Purge (250 pts), U Reshuffle, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: [
+            "Moves", "Seals", "Score", "Combo", "Cursor", "Select", "Purge",
+        ],
+        hud_defaults: ["24", "8", "0", "0x", "2,2", "NO", "LOW"],
+        buttons: [
+            ("Col L [A]", 1),
+            ("Col R [D]", 2),
+            ("[1] Row Up", 4),
+            ("[2] Row Dn", 8),
+            ("[3] Purge", 16),
+            ("[U] Shuffle", 32),
+            ("[Space] Swap", 64),
+        ],
+        drill_idx: 1,
+    },
+    FlagshipMeta {
+        id: GAME_ID_BREAKER,
+        slug: "breaker",
+        title: "Summit Breaker",
+        genre: "Brick-Breaker (3D)",
+        eyebrow: "VYUHA BREAKER · BRICK-BREAKER (3D)",
+        card_desc: "Shatter 3 levels of armored PCR bricks with twin lasers, Wide Paddle, Multi-Ball split, Slow-Field, and Catch Shield.",
+        lead: "Breach three reinforced hypervisor brick walls with kinetic spheres, twin paddle lasers, and multi-ball splits.",
+        controls_hint: "Keys: A/D steer paddle, Space fire laser, 1 Wide Paddle, 2 Multi-Ball Split, 3 Slow-Field, U Catch Shield, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: [
+            "Level", "Lives", "Score", "Bricks", "Combo", "Balls", "Laser",
+        ],
+        hud_defaults: ["1/3", "3", "0", "24", "0x", "1", "READY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[1] Wide", 4),
+            ("[2] Split", 8),
+            ("[3] Slow", 16),
+            ("[U] Catch", 32),
+            ("[Space] Laser", 64),
+        ],
+        drill_idx: 2,
+    },
     FlagshipMeta {
         id: GAME_ID_SUMMIT,
         slug: "summit",
@@ -270,6 +348,9 @@ impl<'a> DrawCtx<'a> {
 }
 
 enum GameState {
+    Ridge(RidgeGame),
+    Vault(VaultGame),
+    Breaker(BreakerGame),
     Summit(SummitGame),
     Latch(LatchGame),
     Vector(VectorGame),
@@ -283,6 +364,9 @@ impl GameState {
             GAME_ID_LATCH => Ok(Self::Latch(LatchGame::new(utc_day))),
             GAME_ID_VECTOR => Ok(Self::Vector(VectorGame::new(utc_day))),
             GAME_ID_SENTINEL => Ok(Self::Sentinel(SentinelGame::new(utc_day))),
+            GAME_ID_RIDGE => Ok(Self::Ridge(RidgeGame::new(utc_day))),
+            GAME_ID_VAULT => Ok(Self::Vault(VaultGame::new(utc_day))),
+            GAME_ID_BREAKER => Ok(Self::Breaker(BreakerGame::new(utc_day))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -402,6 +486,9 @@ impl FlagshipEngine {
             dt,
         };
         match &mut self.game {
+            GameState::Ridge(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Vault(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Breaker(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Summit(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Latch(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Vector(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
@@ -477,6 +564,9 @@ impl FlagshipEngine {
             pulse: self.pulse,
         };
         let hud_res = match &self.game {
+            GameState::Ridge(g) => g.render(&mut ctx),
+            GameState::Vault(g) => g.render(&mut ctx),
+            GameState::Breaker(g) => g.render(&mut ctx),
             GameState::Summit(g) => g.render(&mut ctx),
             GameState::Latch(g) => g.render(&mut ctx),
             GameState::Vector(g) => g.render(&mut ctx),
@@ -561,13 +651,13 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(5, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(8, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
 
     #[test]
-    fn all_four_flagship_games_init_tick_render_and_restart() {
+    fn all_seven_flagship_games_init_tick_render_and_restart() {
         for meta in FLAGSHIP_GAMES {
             let mut eng = match FlagshipEngine::new(meta.id, 20261227, 960, 540, 0) {
                 Ok(e) => e,

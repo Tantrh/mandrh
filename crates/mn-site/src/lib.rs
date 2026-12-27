@@ -1447,6 +1447,18 @@ fn render_arcade_game_page(
     )
 }
 
+fn render_vyuha_flagship_directory(base: &str) -> String {
+    format!(
+        "<p class=\"muted\"><strong>Runner:</strong> <a href=\"https://sharbh.dev/learn/play/metro/\" rel=\"noopener noreferrer\">Metro Rail (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/forge/\" rel=\"noopener noreferrer\">Forge Runner (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/skyrail/\" rel=\"noopener noreferrer\">Skyrail (Prangri)</a> &middot; <a href=\"{base}play/ridge/\">Summit Ridge (Mandrh)</a></p>\n\
+<p class=\"muted\"><strong>Match-3:</strong> <a href=\"https://sharbh.dev/learn/play/vault/\" rel=\"noopener noreferrer\">Obsidian Vault (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/crucible/\" rel=\"noopener noreferrer\">Crucible Match (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prism/\" rel=\"noopener noreferrer\">Prism Match (Prangri)</a> &middot; <a href=\"{base}play/vault/\">Summit Vault (Mandrh)</a></p>\n\
+<p class=\"muted\"><strong>Brick-Breaker:</strong> <a href=\"https://sharbh.dev/learn/play/breaker/\" rel=\"noopener noreferrer\">Vault Breaker (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/anvil/\" rel=\"noopener noreferrer\">Anvil Breaker (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/shatter/\" rel=\"noopener noreferrer\">Prism Shatter (Prangri)</a> &middot; <a href=\"{base}play/breaker/\">Summit Breaker (Mandrh)</a></p>\n\
+<p class=\"muted\"><strong>Tower Defense:</strong> <a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/beacon/\" rel=\"noopener noreferrer\">Prism Beacon (Prangri)</a> &middot; <a href=\"{base}play/summit/\">Summit Bastion (Mandrh)</a></p>\n\
+<p class=\"muted\"><strong>Pinball:</strong> <a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/ricochet/\" rel=\"noopener noreferrer\">Prism Ricochet (Prangri)</a> &middot; <a href=\"{base}play/latch/\">Summit Latch (Mandrh)</a></p>\n\
+<p class=\"muted\"><strong>Drift Racer:</strong> <a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/apex/\" rel=\"noopener noreferrer\">Prism Apex (Prangri)</a> &middot; <a href=\"{base}play/vector/\">Summit Vector (Mandrh)</a></p>\n\
+<p class=\"muted\"><strong>Space Rail-Shooter:</strong> <a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/pulsar/\" rel=\"noopener noreferrer\">Prism Pulsar (Prangri)</a> &middot; <a href=\"{base}play/sentinel/\">Summit Sentinel (Mandrh)</a></p>"
+    )
+}
+
 fn render_flagship_page(
     base: &str,
     game: &mn_flagship::FlagshipMeta,
@@ -1512,11 +1524,7 @@ fn render_flagship_page(
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
 <p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
-<section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Quartet</h2>\
-<p class=\"muted\"><strong>Tower Defense:</strong> <a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/beacon/\" rel=\"noopener noreferrer\">Prism Beacon (Prangri)</a> &middot; <a href=\"{base}play/summit/\">Summit Bastion (Mandrh)</a></p>\
-<p class=\"muted\"><strong>Pinball:</strong> <a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/ricochet/\" rel=\"noopener noreferrer\">Prism Ricochet (Prangri)</a> &middot; <a href=\"{base}play/latch/\">Summit Latch (Mandrh)</a></p>\
-<p class=\"muted\"><strong>Drift Racer:</strong> <a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/apex/\" rel=\"noopener noreferrer\">Prism Apex (Prangri)</a> &middot; <a href=\"{base}play/vector/\">Summit Vector (Mandrh)</a></p>\
-<p class=\"muted\"><strong>Space Rail-Shooter:</strong> <a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/pulsar/\" rel=\"noopener noreferrer\">Prism Pulsar (Prangri)</a> &middot; <a href=\"{base}play/sentinel/\">Summit Sentinel (Mandrh)</a></p></section>{script_html}<!--/email_off-->\n",
+<section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Directory (28 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
         html_escape(game.title),
         html_escape(game.eyebrow),
         html_escape(game.title),
@@ -1529,6 +1537,7 @@ fn render_flagship_page(
         html_escape(drill.prompt),
         html_escape(drill.explain),
         html_escape(drill.explain),
+        render_vyuha_flagship_directory(base),
     )
 }
 
@@ -1583,12 +1592,8 @@ fn render_play_hub(base: &str) -> String {
     }
     format!(
         "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS DRILLS &middot; 0 B WASM HUB</div><h1>Mandrh OS Labs &amp; Invariant Drills</h1><p class=\"lead\">Test capability isolation, unconditional PCR 11 locking, attestation binding, and Ring-0 IOMMU rules with zero JavaScript. Launch the airlocked WASM studio when ready.</p></div>\n\
-<section class=\"section\"><h2>Four Flagship 3D Games (Vyuha Quartet)</h2>\n<div class=\"grid-2\">\n{flagship_cards}</div></section>\n\
-<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">VYUHA 3D FLAGSHIP QUARTET &middot; 16 GAMES ACROSS 4 REPOS</div><h2>Cross-Repository Flagship Directory</h2>\
-<p class=\"muted\"><strong>Tower Defense:</strong> <a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/beacon/\" rel=\"noopener noreferrer\">Prism Beacon (Prangri)</a> &middot; <a href=\"{base}play/summit/\">Summit Bastion (Mandrh)</a></p>\
-<p class=\"muted\"><strong>Pinball:</strong> <a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/ricochet/\" rel=\"noopener noreferrer\">Prism Ricochet (Prangri)</a> &middot; <a href=\"{base}play/latch/\">Summit Latch (Mandrh)</a></p>\
-<p class=\"muted\"><strong>Drift Racer:</strong> <a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/apex/\" rel=\"noopener noreferrer\">Prism Apex (Prangri)</a> &middot; <a href=\"{base}play/vector/\">Summit Vector (Mandrh)</a></p>\
-<p class=\"muted\"><strong>Space Rail-Shooter:</strong> <a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/pulsar/\" rel=\"noopener noreferrer\">Prism Pulsar (Prangri)</a> &middot; <a href=\"{base}play/sentinel/\">Summit Sentinel (Mandrh)</a></p></div></section>\n\
+<section class=\"section\"><h2>Seven Flagship 3D Games (Vyuha 7-Genre Suite)</h2>\n<div class=\"grid-2\">\n{flagship_cards}</div></section>\n\
+<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">VYUHA 3D FLAGSHIP SUITE &middot; 28 GAMES ACROSS 4 REPOS</div><h2>Cross-Repository Flagship Directory</h2>\n{}</div></section>\n\
 <section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">REAL #![NO_STD] RUST &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h2>Mandrh Live Compartment Studio</h2><p class=\"muted\">Run real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> conformance checks in your browser. Zero ambient timers, zero network calls, static fallback when JS is disabled.</p><p><a class=\"btn btn-primary\" href=\"{base}play/studio/\">Open Compartment Studio</a></p></div></section>\n\
 <section class=\"section\"><h2>Six Playable 3D Mandrh OS Games</h2>\n<div class=\"grid-2\">\n{game_cards}</div></section>\n\
 <section class=\"section\"><h2>Six Zero-JS OS Invariant Drills</h2>\n<div class=\"grid-2\">\n{drills}</div></section>\n\
@@ -1596,7 +1601,8 @@ fn render_play_hub(base: &str) -> String {
 <a class=\"card\" href=\"https://sharbh.dev/learn/play/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>Sharbh Arcade &amp; Proof Studio</h3><p class=\"muted\">Play ADE defense games and inspect Cedar/Undo proofs at sharbh.dev/learn/studio/.</p></a>\n\
 <a class=\"card\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">SHULNI LANGUAGE &middot; sn / .sn</div><h3>Shulni Arcade &amp; Compiler Studio</h3><p class=\"muted\">Run effect-checker drills and live C11 emission at shulni.dev/learn/studio/.</p></a>\n\
 <a class=\"card\" href=\"https://prangri.dev/play/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pn</div><h3>Prangri Arcade &amp; SBC Studio</h3><p class=\"muted\">Explore capsule occlusion games and software framebuffer studio at prangri.dev/play/studio/.</p></a>\n\
-</div></section>\n<!--/email_off-->\n"
+</div></section>\n<!--/email_off-->\n",
+        render_vyuha_flagship_directory(base),
     )
 }
 

@@ -16,7 +16,7 @@ Mandrh (`MAHN-dr`, `/ˈmɑːndr/`) is a capability-isolated Agentic Operating Sy
 | :--- | :--- | :--- |
 | **1. First Run** | Run `mn doctor --json` and `mn sim --json` offline in under 5 minutes. | [learn/quickstart.md](./learn/quickstart.md) |
 | **2. Practice Katas** | Run 4 `rustc_test` katas in `.srx/learn-scratch/` (not an OS sandbox). | [learn/katas.yaml](./learn/katas.yaml) · `cargo xtask learn list` |
-| **3. Interactive Labs** | Play 4 Flagship 3D games (Summit Bastion, Latch, Vector, Sentinel), 6 OS arcade games, 6 drills, and WASM studio. | [mandrh.dev/play/](https://mandrh.dev/play/) · [mandrh.dev/play/summit/](https://mandrh.dev/play/summit/) |
+| **3. Interactive Labs** | Play 7 Flagship 3D games (Ridge, Vault, Breaker, Bastion, Latch, Vector, Sentinel), 6 OS arcade games, 6 drills, and WASM studio. | [mandrh.dev/play/](https://mandrh.dev/play/) |
 | **4. First PR** | Fork, install hooks, and commit with DCO 1.1 (`git commit -s`). | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | **5. AI Tour** | Open a read-only onboarding tour across the repository. | [.agents/doors/onboard.md](./.agents/doors/onboard.md) · [mandrh.dev/learn/](https://mandrh.dev/learn/) |
 
@@ -25,7 +25,7 @@ Mandrh (`MAHN-dr`, `/ˈmɑːndr/`) is a capability-isolated Agentic Operating Sy
 * **Two-Ring Capability ABI:** Freezes a `12`-operation transport-free micro-core (`mn-abi-v1`) verified on `#![no_std]` `mn-sim`, with higher services versioned via `mandrh:abi@0.1.0-preview`.
 * **Speculative World Branching:** Splits `fork_world()` into Tier A (`Linux KVM` + `Firecracker >= 1.19.0`, quiesced `userfaultfd`, `VMGenID` + `PRNG` reseed barrier) and Tier B (storage + capability `CoW`). Unmerged branches stay sealed at `AirgapLocal` and emit declarative `IntentPatch` proposals.
 * **Hardened Zero-SSH Appliances:** Replaces passwordless host `sudo` and silent disk wipes with public-key/`SPAKE2+` USB seeds, unconditional `TPM PCR 11` locking, `dm-crypt` + `dm-integrity` bound to a `TPM` NV counter, and atomic A/B `VACUUM INTO` database rollback.
-* **Attested Fleet & Static Web:** Binds hardware quotes to channel state (`MN-ATTEST-V1`), enforces one-way `mandrh -> sharbh` consumption with the `sharbh-binaries.lock` verifier and `Firecracker >= 1.19.0` / `virtio-mmio` launch policy (`7b57d56`), keeps `mandrh.dev` core routes at SRI-pinned `prefs.js` (`script-src 'self'`, `0 B` WASM, `srx-icons` IR `a169c65`) with opt-in scoped-CSP `/play/studio/` (`mn-island`, `bda26f9`) and 6-game 3D WebGL2 `/play/` arcade (`a16254d`), and keeps `sharbhdev.github.io/mandrh` at `0 B` JS and `0 B` WASM.
+* **Attested Fleet & Static Web:** Binds hardware quotes to channel state (`MN-ATTEST-V1`), enforces one-way `mandrh -> sharbh` consumption with the `sharbh-binaries.lock` verifier and `Firecracker >= 1.19.0` / `virtio-mmio` launch policy (`7b57d56`), keeps `mandrh.dev` core routes at SRI-pinned `prefs.js` (`script-src 'self'`, `0 B` WASM, `srx-icons` IR `a169c65`) with opt-in detached-CSP `/play/studio/` (`mn-island`), 6-game 3D OS arcade (`mn-arcade`), and 7-game 3D Flagship Suite (`mn-flagship`: Ridge, Vault, Breaker, Bastion, Latch, Vector, Sentinel), and keeps `sharbhdev.github.io/mandrh` at `0 B` JS and `0 B` WASM.
 
 ## Verify Locally
 

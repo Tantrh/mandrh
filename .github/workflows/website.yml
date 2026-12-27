@@ -93,6 +93,9 @@ jobs:
           test -f dist/website/play/index.html
           test -f dist/website/play/studio/index.html
           test -f dist/website/play/ratchet/index.html
+          test -f dist/website/play/ridge/index.html
+          test -f dist/website/play/vault/index.html
+          test -f dist/website/play/breaker/index.html
           test -f dist/website/play/summit/index.html
           test -f dist/website/play/latch/index.html
           test -f dist/website/play/vector/index.html
@@ -101,6 +104,9 @@ jobs:
           grep -q "script-src 'self'" dist/website/_headers
           grep -q "/play/studio/\*" dist/website/_headers
           grep -q "/play/ratchet/\*" dist/website/_headers
+          grep -q "/play/ridge/\*" dist/website/_headers
+          grep -q "/play/vault/\*" dist/website/_headers
+          grep -q "/play/breaker/\*" dist/website/_headers
           grep -q "/play/summit/\*" dist/website/_headers
           grep -q "/play/latch/\*" dist/website/_headers
           grep -q "/play/vector/\*" dist/website/_headers
