@@ -3,6 +3,7 @@
 #![no_std]
 
 pub mod ring0;
+pub mod sched;
 
 use mn_abi::trace::{TRACE_TLV_FRAME_BYTES, TraceContext};
 use mn_abi::{

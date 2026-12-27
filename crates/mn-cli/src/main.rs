@@ -20,8 +20,11 @@ use mn_init::{
     run_mn1_init_conformance,
     uki::{build_uki_plan, parse_and_validate_uki_recipe},
     validate_seed_yaml,
+    verity::run_verity_conformance,
 };
-use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
+use mn_sim::{
+    ring0::run_mn3_ring0_conformance, run_mn0_conformance, sched::run_mn3_sched_conformance,
+};
 use mn_vmm::{
     MIN_FIRECRACKER_VERSION, MicroVmLaunchSpec, PixmanWaylandCaps, VirtioTransport,
     cloud_hypervisor::{CloudHypervisorVfioSpec, build_cloud_hypervisor_vfio_plan, parse_pci_bdf},
@@ -48,6 +51,8 @@ struct DoctorReport {
     init_sim_ok: bool,
     attest_sim_ok: bool,
     ring0_sim_ok: bool,
+    sched_ok: bool,
+    verity_ok: bool,
     vmm_check_ok: bool,
     vmm_plan_ok: bool,
     vfio_plan_ok: bool,
@@ -103,6 +108,8 @@ fn run_doctor_checks() -> DoctorReport {
     let init_sim_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
     let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
     let ring0_sim_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
+    let sched_ok = run_mn3_sched_conformance().is_ok_and(|r| r.all_passed);
+    let verity_ok = run_verity_conformance().is_ok_and(|r| r.all_passed);
     let vmm_check_ok = run_vmm_launch_conformance().all_passed;
     let default_spec = MicroVmLaunchSpec {
         firecracker_version: MIN_FIRECRACKER_VERSION,
@@ -162,6 +169,8 @@ fn run_doctor_checks() -> DoctorReport {
         && init_sim_ok
         && attest_sim_ok
         && ring0_sim_ok
+        && sched_ok
+        && verity_ok
         && vmm_check_ok
         && vmm_plan_ok
         && vfio_plan_ok
@@ -188,6 +197,8 @@ fn run_doctor_checks() -> DoctorReport {
         init_sim_ok,
         attest_sim_ok,
         ring0_sim_ok,
+        sched_ok,
+        verity_ok,
         vmm_check_ok,
         vmm_plan_ok,
         vfio_plan_ok,
@@ -284,7 +295,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"verity_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.pcr11_ok,
                     report.pixman_ok,
@@ -293,6 +304,8 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.init_sim_ok,
                     report.attest_sim_ok,
                     report.ring0_sim_ok,
+                    report.sched_ok,
+                    report.verity_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
                     report.vfio_plan_ok,
@@ -314,7 +327,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | policy_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | sched_ok={} | verity_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | policy_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -323,6 +336,8 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.init_sim_ok,
                     report.attest_sim_ok,
                     report.ring0_sim_ok,
+                    report.sched_ok,
+                    report.verity_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
                     report.vfio_plan_ok,
@@ -1017,6 +1032,60 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             };
             (code, out)
         }
+        "sched-check" => match run_mn3_sched_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"irq_exclusivity_enforced\":{},\"quantum_fairness_enforced\":{},\"quarantine_deschedules_ok\":{},\"no_std_zero_alloc_verified\":{},\"all_passed\":{}}}",
+                        report.irq_exclusivity_enforced,
+                        report.quantum_fairness_enforced,
+                        report.quarantine_deschedules_ok,
+                        report.no_std_zero_alloc_verified,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn sched-check | irq={} | quantum={} | quarantine={} | no_std={} | all_passed={}",
+                        report.irq_exclusivity_enforced,
+                        report.quantum_fairness_enforced,
+                        report.quarantine_deschedules_ok,
+                        report.no_std_zero_alloc_verified,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn sched-check failed: {err:?}")),
+        },
+        "verity-check" => match run_verity_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"merkle_root_deterministic\":{},\"all_blocks_verified\":{},\"single_bit_tamper_rejected\":{},\"salt_mismatch_rejected\":{},\"odd_block_count_verified\":{},\"all_passed\":{}}}",
+                        report.merkle_root_deterministic,
+                        report.all_blocks_verified,
+                        report.single_bit_tamper_rejected,
+                        report.salt_mismatch_rejected,
+                        report.odd_block_count_verified,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn verity-check | det={} | blocks={} | tamper={} | salt={} | odd={} | all_passed={}",
+                        report.merkle_root_deterministic,
+                        report.all_blocks_verified,
+                        report.single_bit_tamper_rejected,
+                        report.salt_mismatch_rejected,
+                        report.odd_block_count_verified,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn verity-check failed: {err:?}")),
+        },
         "scene-check" => {
             let report = run_scene_conformance();
             let code = if report.all_passed { 0 } else { 1 };
@@ -1321,7 +1390,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|abort>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | tile-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|abort>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | tile-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1367,6 +1436,8 @@ mod tests {
         assert!(out.contains("\"init_sim_ok\":true"));
         assert!(out.contains("\"attest_sim_ok\":true"));
         assert!(out.contains("\"ring0_sim_ok\":true"));
+        assert!(out.contains("\"sched_ok\":true"));
+        assert!(out.contains("\"verity_ok\":true"));
         assert!(out.contains("\"vmm_check_ok\":true"));
         assert!(out.contains("\"vmm_plan_ok\":true"));
         assert!(out.contains("\"vfio_plan_ok\":true"));
@@ -1451,6 +1522,26 @@ mod tests {
         assert!(out.contains("\"replay_rejected\":true"));
         assert!(out.contains("\"revoked_epoch_rejected\":true"));
         assert!(out.contains("\"ttl_enforced\":true"));
+    }
+
+    #[test]
+    fn sched_check_and_verity_check_report_all_passed() {
+        let (sc, so) = run_cli(&args(&["sched-check", "--json"]));
+        assert_eq!(sc, 0);
+        assert!(so.contains("\"all_passed\":true"));
+        assert!(so.contains("\"irq_exclusivity_enforced\":true"));
+        assert!(so.contains("\"quantum_fairness_enforced\":true"));
+        assert!(so.contains("\"quarantine_deschedules_ok\":true"));
+        assert!(so.contains("\"no_std_zero_alloc_verified\":true"));
+
+        let (vc, vo) = run_cli(&args(&["verity-check", "--json"]));
+        assert_eq!(vc, 0);
+        assert!(vo.contains("\"all_passed\":true"));
+        assert!(vo.contains("\"merkle_root_deterministic\":true"));
+        assert!(vo.contains("\"all_blocks_verified\":true"));
+        assert!(vo.contains("\"single_bit_tamper_rejected\":true"));
+        assert!(vo.contains("\"salt_mismatch_rejected\":true"));
+        assert!(vo.contains("\"odd_block_count_verified\":true"));
     }
 
     #[test]

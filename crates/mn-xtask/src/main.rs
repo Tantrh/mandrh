@@ -123,6 +123,11 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
         return Err("MN-1 workspace tests failed.".to_owned());
     }
     run_mn_json_check(repo_root, "init-sim", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "verity-check",
+        &["\"all_passed\":true", "\"single_bit_tamper_rejected\":true"],
+    )?;
     run_mn_json_check(repo_root, "breakglass-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "pair-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
@@ -228,6 +233,11 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         return Err(format!("MN-3 doctor check failed: {doc_stdout}"));
     }
     ring0::check_ring0_boundary(repo_root)?;
+    run_mn_json_check(
+        repo_root,
+        "sched-check",
+        &["\"all_passed\":true", "\"irq_exclusivity_enforced\":true"],
+    )?;
     println!("OK: MN-3.1 measured sub-gate passed.");
     Ok(())
 }

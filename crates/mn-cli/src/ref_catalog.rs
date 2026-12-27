@@ -242,6 +242,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "sched-check",
+        "mn-sched-check",
+        "--json",
+        "Verify #![no_std] Substrate-K IRQ remapping and quantum scheduler fairness.",
+    ),
+    (
+        "mn",
         "sim",
         "mn-sim",
         "--json",
@@ -267,6 +274,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-uki-plan",
         "--json,--path,--slot",
         "Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.",
+    ),
+    (
+        "mn",
+        "verity-check",
+        "mn-verity-check",
+        "--json",
+        "Verify pure-Rust dm-verity SHA-256 Merkle proofs and tamper rejection.",
     ),
     (
         "mn",

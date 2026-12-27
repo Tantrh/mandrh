@@ -22,6 +22,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * Fault injection revokes a crashed driver VM capability handle, restarts up to `3` times with higher-generation handles, preserves sibling driver VMs, and quarantines repeated failures.
 * `crates/mn-xtask/src/ring0.rs` confirms stable Rust (zero nightly attributes), zero `.sn` Shulni sources under `crates/`, `Apache-2.0` licensing, `unsafe_code = "forbid"`, and zero Track A dependency edges.
 * `mn ring0-sim --json` and `mn doctor --json` both report `all_passed=true` and `ring0_sim_ok=true`.
+* `mn sched-check --json` verifies `#![no_std]` zero-alloc IRQ domain exclusivity, bounded-quantum fairness, and fault quarantine descheduling.
 
 ## Primary Gate Status
 
