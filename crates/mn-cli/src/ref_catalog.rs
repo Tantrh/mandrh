@@ -237,7 +237,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn",
         "rpc-call",
         "mn-rpc-call",
-        "--depth,--dirty-disk,--dirty-ram,--json,--op,--seq,--socket",
+        "--depth,--dirty-disk,--dirty-ram,--healthy,--json,--op,--promote,--schema-ok,--seq,--socket,--tier",
         "Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.",
     ),
     (
@@ -274,6 +274,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-sim",
         "--json",
         "Run the 12-operation #![no_std] mn-abi-v1 conformance suite.",
+    ),
+    (
+        "mn",
+        "snap-check",
+        "mn-snap-check",
+        "--json",
+        "Verify quiesced microVM snapshot frames, VMGenID reseed barriers, and CoW deltas.",
     ),
     (
         "mn",

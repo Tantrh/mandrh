@@ -95,6 +95,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "scene-check"),
         ("mn", "sched-check"),
         ("mn", "sim"),
+        ("mn", "snap-check"),
         ("mn", "state-check"),
         ("mn", "status"),
         ("mn", "tile-check"),

@@ -25,7 +25,8 @@ use mn_sim::{
 use mn_vmm::{
     PixmanWaylandCaps, gui_vfio::run_gui_vfio_conformance, membrane::run_membrane_conformance,
     run_vmm_launch_conformance, proxy_airlock::run_proxy_airlock_conformance,
-    scene::run_scene_conformance, tiles::run_tile_conformance,
+    scene::run_scene_conformance, snapshot::run_snapshot_conformance,
+    tiles::run_tile_conformance,
     watchdog::run_watchdog_conformance,
 };
 use std::collections::BTreeMap;
@@ -496,6 +497,7 @@ impl CompartmentStudio {
         let gui_vfio_ok = run_gui_vfio_conformance().all_passed;
         let proxy_airlock_ok = run_proxy_airlock_conformance().all_passed;
         let scene_ok = run_scene_conformance().all_passed;
+        let snapshot_ok = run_snapshot_conformance().is_ok_and(|r| r.all_passed);
         let tile_ok = run_tile_conformance().all_passed;
         let kv_pool_ok = run_kv_pool_conformance().all_passed;
         let migration_ok = run_migration_conformance().all_passed;
@@ -523,6 +525,7 @@ impl CompartmentStudio {
             && gui_vfio_ok
             && proxy_airlock_ok
             && scene_ok
+            && snapshot_ok
             && tile_ok
             && kv_pool_ok
             && migration_ok
@@ -532,7 +535,7 @@ impl CompartmentStudio {
             && pairing_ok
             && breakglass_ok;
         let out = format!(
-            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"verity_ok\": {verity_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
+            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"verity_ok\": {verity_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
             AbiOp::ALL.len(),
             BranchBudget::laptop_16gib_default().max_branches,
             PixmanWaylandCaps::quarantined_default().max_compositor_ram_mib
@@ -580,6 +583,7 @@ mod tests {
             "\"gui_vfio_ok\": true",
             "\"proxy_airlock_ok\": true",
             "\"scene_ok\": true",
+            "\"snapshot_ok\": true",
             "\"tile_ok\": true",
             "\"kv_pool_ok\": true",
             "\"migration_ok\": true",

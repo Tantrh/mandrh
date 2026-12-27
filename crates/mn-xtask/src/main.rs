@@ -286,6 +286,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "snap-check",
+        &[
+            "\"all_passed\":true",
+            "\"single_bit_frame_tamper_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "tile-check",
         &["\"all_passed\":true", "\"qoi_roundtrip_verified\":true"],
     )?;

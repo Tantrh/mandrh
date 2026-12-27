@@ -17,6 +17,12 @@ use std::path::{Component, Path};
 /// Maximum permitted binary payload size for one `ADR-0033` Host RPC frame.
 pub const MAX_RPC_PAYLOAD_BYTES: usize = 64 * 1024;
 
+/// Default local peer ID pre-registered on [`serve_unix_listener`] for `AttestQuote` round-trips.
+pub const DEFAULT_LOCAL_RPC_PEER_ID: [u8; 32] = [0x11u8; 32];
+
+/// Default Slot-A `VACUUM INTO` snapshot label accepted by local `mn rpc-call --op uki-bless`.
+pub const DEFAULT_SLOT_A_BACKUP: &[u8] = b"mandrh-slot-a-vacuum-v1";
+
 const HOST_STATUS_REPLY_BYTES: usize = 5;
 const WORLD_FORK_REQ_BYTES: usize = 9;
 const WORLD_FORK_REPLY_BYTES: usize = 1;
@@ -1114,6 +1120,9 @@ pub fn serve_unix_listener(
         ForkTier::TierAQuiescedUffd,
         BranchBudget::laptop_16gib_default(),
     );
+    router
+        .ledger
+        .register_peer(DEFAULT_LOCAL_RPC_PEER_ID, AttestTier::MeasuredBoot);
     let _ = router.pcr11.finish_mount_attempt(true);
 
     let timeout = Some(Duration::from_secs(5));
@@ -1498,6 +1507,122 @@ mod tests {
 
         let served = server.join().map_err(|_| HostRpcError::IoError)??;
         assert_eq!(served, 2);
+        let _ = std::fs::remove_file(&sock);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_socket_listener_roundtrips_all_seven_adr0033_opcodes() -> Result<(), HostRpcError> {
+        let sock = std::env::temp_dir().join(format!("mn-rpc-7op-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&sock);
+        let listener = bind_unix_socket(&sock)?;
+        let server = std::thread::spawn(move || serve_unix_listener(listener, 7));
+
+        assert!(matches!(
+            call_unix_socket(&sock, 1, &HostRpcRequest::HostStatus)?,
+            HostRpcReply::HostStatus {
+                abi_ops: 12,
+                pcr11_locked: true,
+                active_branches: 0,
+                ..
+            }
+        ));
+        assert!(matches!(
+            call_unix_socket(
+                &sock,
+                2,
+                &HostRpcRequest::WorldFork {
+                    depth: 1,
+                    dirty_ram_mib: 256,
+                    dirty_disk_mib: 128,
+                }
+            )?,
+            HostRpcReply::WorldForked { active_branches: 1 }
+        ));
+        let patch = IntentPatch {
+            branch_id: [1u8; 16],
+            action_kind: 0x0027,
+            expected_tree_oid: Some([7u8; 32]),
+            etag_digest: Some([8u8; 32]),
+            payload_cas: [9u8; 32],
+            trace_ctx: [0u8; 24],
+        };
+        assert_eq!(
+            call_unix_socket(
+                &sock,
+                3,
+                &HostRpcRequest::WorldCommit {
+                    promote_winner: true,
+                    patch,
+                    current_tree_oid: Some([7u8; 32]),
+                    current_etag: Some([8u8; 32]),
+                }
+            )?,
+            HostRpcReply::WorldCommitted
+        );
+        assert!(matches!(
+            call_unix_socket(
+                &sock,
+                4,
+                &HostRpcRequest::WorldAbort {
+                    dirty_ram_mib: 256,
+                    dirty_disk_mib: 128,
+                }
+            )?,
+            HostRpcReply::WorldAborted { active_branches: 0 }
+        ));
+        let binding = QuoteBinding {
+            verifier_nonce: [0x22u8; 32],
+            peer_iroh_node_id: DEFAULT_LOCAL_RPC_PEER_ID,
+            tls_exporter_key: [0x33u8; 32],
+        };
+        let digest = compute_binding_digest(&binding);
+        assert!(matches!(
+            call_unix_socket(
+                &sock,
+                5,
+                &HostRpcRequest::AttestQuote {
+                    binding,
+                    reported_digest: digest,
+                    attrs: HardwareTrustAttrs {
+                        attest: AttestTier::ConfidentialRam,
+                        mem_safety: MemSafety::HardwareCap,
+                    },
+                    require_hw_cap: true,
+                }
+            )?,
+            HostRpcReply::AttestQuoted {
+                next_tier: AttestTier::ConfidentialRam,
+                ..
+            }
+        ));
+        assert_eq!(
+            call_unix_socket(&sock, 6, &HostRpcRequest::UkiStatus)?,
+            HostRpcReply::UkiStatus {
+                active_slot: UkSlot::SlotA,
+                pending_slot: None,
+                tries_left: 0,
+                pcr11_locked: true,
+            }
+        );
+        assert_eq!(
+            call_unix_socket(
+                &sock,
+                7,
+                &HostRpcRequest::UkiBless {
+                    srxd_healthy: true,
+                    db_schema_ok: true,
+                    slot_a_backup: DEFAULT_SLOT_A_BACKUP.to_vec(),
+                }
+            )?,
+            HostRpcReply::UkiBlessed {
+                outcome: RollbackOutcome::BlessedActiveSlot,
+            }
+        );
+
+        let served = server.join().map_err(|_| HostRpcError::IoError)??;
+        assert_eq!(served, 7);
         let _ = std::fs::remove_file(&sock);
         Ok(())
     }

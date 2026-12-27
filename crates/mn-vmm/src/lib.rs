@@ -6,6 +6,7 @@ pub mod gui_vfio;
 pub mod membrane;
 pub mod proxy_airlock;
 pub mod scene;
+pub mod snapshot;
 pub mod tiles;
 pub mod watchdog;
 

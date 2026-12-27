@@ -22,10 +22,11 @@ This receipt records the `MN-0` measured gate results for `Tantrh/mandrh` with z
 * `mn sim --json`: `ops_verified=12`, `slots_tested=32`, `generation_reuse_ok=true`, `cascade_revocations=3`, `reseed_barrier_enforced=true`, `tlv_entries_walked=2`, `all_passed=true`.
 * `mn ipc-check --json`: `blob_seal_and_ro_map_ok=true`, `cap_send_recv_fifo_ok=true`, `cap_transfer_attenuated_and_revoked_ok=true`, `backpressure_and_poll_deadline_ok=true`, `endpoint_revoke_purges_queue_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn rpc-sim --json`: `ops_dispatched=7`, `cap_negotiation_enforced=true`, `attest_tlv_roundtrip_ok=true`, `uki_bless_guard_ok=true`, `stream_frame_roundtrip_ok=true`, `all_passed=true`.
-* `mn rpc-serve` and `mn rpc-call`: serve and call framed `ADR-0033` Host RPC (`0x0D90..=0x0D96`) over an owner-only (`0o600`) local `AF_UNIX` socket.
+* `mn rpc-serve` and `mn rpc-call`: serve and call all seven framed `ADR-0033` Host RPC opcodes (`0x0D90..=0x0D96`) over an owner-only (`0o600`) local `AF_UNIX` socket.
 * `mn vmm-check --json`: `firecracker_min_enforced=true`, `virtio_mmio_enforced=true`, `tier_a_reseed_enforced=true`, `tier_b_honest_fallback=true`, `all_passed=true`.
 * `mn vmm-plan --json`: emits hardened `Firecracker >= 1.19.0` `virtio-mmio` JSON with `is_read_only=true`, `pci=off`, and zero network interfaces.
 * `mn scene-check --json`: `zero_pixel_snapshot_ok=true`, `hidden_aria_blocked=true`, `bidi_injection_blocked=true`, `depth_and_bounds_enforced=true`, `untrusted_action_gated=true`, `all_passed=true`.
+* `mn snap-check --json`: `quiesce_and_reseed_barriers_ok=true`, `sparse_cow_delta_roundtrip_ok=true`, `single_bit_frame_tamper_rejected=true`, `dirty_budget_and_base_immutability_ok=true`, `all_passed=true`.
 * `mn tile-check --json`: `qoi_roundtrip_verified=true`, `caps_bounds_enforced=true`, `idle_zero_fps_enforced=true`, `malformed_header_rejected=true`, `all_passed=true`.
 * `mn doctor --json`: reports `ok=true` across all simulator, policy, and codec checks.
 * Learning portal: ships four Diataxis cookbooks (`cookbook-mn0` through `cookbook-mn3`) and ten offline `rustc_test` katas.

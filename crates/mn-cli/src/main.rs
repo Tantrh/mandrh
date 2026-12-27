@@ -1,6 +1,6 @@
 //! Mandrh host-OS lifecycle CLI (`mn`).
 
-use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
+use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, IntentPatch, MemSafety};
 use mn_attest::{
     AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
     kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
@@ -8,10 +8,11 @@ use mn_attest::{
     run_mn2_attest_conformance, verify_quote,
 };
 use mn_cli::rpc_router::{
-    HostRpcReply, HostRpcRequest, call_unix_socket, run_rpc_conformance, serve_unix_socket,
+    DEFAULT_LOCAL_RPC_PEER_ID, DEFAULT_SLOT_A_BACKUP, HostRpcReply, HostRpcRequest,
+    call_unix_socket, run_rpc_conformance, serve_unix_socket,
 };
 use mn_init::{
-    BootPhase, Pcr11Ratchet, UkSlot,
+    BootPhase, Pcr11Ratchet, RollbackOutcome, UkSlot,
     breakglass::run_breakglass_conformance,
     lockfile::{
         LockError, lockfile_summary, parse_and_validate_allowed_signers,
@@ -37,6 +38,7 @@ use mn_vmm::{
     proxy_airlock::run_proxy_airlock_conformance,
     run_vmm_launch_conformance,
     scene::run_scene_conformance,
+    snapshot::run_snapshot_conformance,
     tiles::run_tile_conformance,
     watchdog::run_watchdog_conformance,
 };
@@ -73,6 +75,7 @@ struct DoctorReport {
     gui_vfio_ok: bool,
     proxy_airlock_ok: bool,
     scene_ok: bool,
+    snapshot_ok: bool,
     tile_ok: bool,
     breakglass_ok: bool,
     rpc_sim_ok: bool,
@@ -166,6 +169,7 @@ fn run_doctor_checks() -> DoctorReport {
     let gui_vfio_ok = run_gui_vfio_conformance().all_passed;
     let proxy_airlock_ok = run_proxy_airlock_conformance().all_passed;
     let scene_ok = run_scene_conformance().all_passed;
+    let snapshot_ok = run_snapshot_conformance().is_ok_and(|r| r.all_passed);
     let tile_ok = run_tile_conformance().all_passed;
     let breakglass_ok = run_breakglass_conformance().is_ok_and(|r| r.all_passed);
     let rpc_report = run_rpc_conformance().ok();
@@ -199,6 +203,7 @@ fn run_doctor_checks() -> DoctorReport {
         && gui_vfio_ok
         && proxy_airlock_ok
         && scene_ok
+        && snapshot_ok
         && tile_ok
         && breakglass_ok
         && rpc_sim_ok
@@ -231,6 +236,7 @@ fn run_doctor_checks() -> DoctorReport {
         gui_vfio_ok,
         proxy_airlock_ok,
         scene_ok,
+        snapshot_ok,
         tile_ok,
         breakglass_ok,
         rpc_sim_ok,
@@ -314,7 +320,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"mmio_ok\":{},\"verity_ok\":{},\"state_aead_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"mmio_ok\":{},\"verity_ok\":{},\"state_aead_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.pcr11_ok,
                     report.pixman_ok,
@@ -342,6 +348,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.gui_vfio_ok,
                     report.proxy_airlock_ok,
                     report.scene_ok,
+                    report.snapshot_ok,
                     report.tile_ok,
                     report.breakglass_ok,
                     report.rpc_sim_ok,
@@ -350,7 +357,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | sched_ok={} | mmio_ok={} | verity_ok={} | state_aead_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | sched_ok={} | mmio_ok={} | verity_ok={} | state_aead_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -378,6 +385,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.gui_vfio_ok,
                     report.proxy_airlock_ok,
                     report.scene_ok,
+                    report.snapshot_ok,
                     report.tile_ok,
                     report.breakglass_ok,
                     report.rpc_sim_ok,
@@ -635,6 +643,72 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                         dirty_disk_mib,
                     }
                 }
+                "commit" => {
+                    let promote_winner = args.iter().any(|a| a == "--promote");
+                    HostRpcRequest::WorldCommit {
+                        promote_winner,
+                        patch: IntentPatch {
+                            branch_id: [1u8; 16],
+                            action_kind: 0x0027,
+                            expected_tree_oid: Some([7u8; 32]),
+                            etag_digest: Some([8u8; 32]),
+                            payload_cas: [9u8; 32],
+                            trace_ctx: [0u8; 24],
+                        },
+                        current_tree_oid: Some([7u8; 32]),
+                        current_etag: Some([8u8; 32]),
+                    }
+                }
+                "attest" => {
+                    let (attest, require_hw_cap, mem_safety) = match flag_value(args, "--tier") {
+                        Some("measured") => (AttestTier::MeasuredBoot, false, MemSafety::None),
+                        Some("tee") | None => {
+                            (AttestTier::ConfidentialRam, true, MemSafety::HardwareCap)
+                        }
+                        Some(other) => {
+                            return (
+                                2,
+                                format!("ERR: invalid --tier value '{other}'; use measured or tee."),
+                            );
+                        }
+                    };
+                    let binding = QuoteBinding {
+                        verifier_nonce: [0x22u8; 32],
+                        peer_iroh_node_id: DEFAULT_LOCAL_RPC_PEER_ID,
+                        tls_exporter_key: [0x33u8; 32],
+                    };
+                    let reported_digest = compute_binding_digest(&binding);
+                    HostRpcRequest::AttestQuote {
+                        binding,
+                        reported_digest,
+                        attrs: HardwareTrustAttrs { attest, mem_safety },
+                        require_hw_cap,
+                    }
+                }
+                "uki-bless" => {
+                    let parse_bool = |name: &str| -> Result<bool, String> {
+                        match flag_value(args, name) {
+                            Some("true") | None => Ok(true),
+                            Some("false") => Ok(false),
+                            Some(other) => Err(format!(
+                                "ERR: invalid {name} value '{other}'; use true or false."
+                            )),
+                        }
+                    };
+                    let srxd_healthy = match parse_bool("--healthy") {
+                        Ok(v) => v,
+                        Err(msg) => return (2, msg),
+                    };
+                    let db_schema_ok = match parse_bool("--schema-ok") {
+                        Ok(v) => v,
+                        Err(msg) => return (2, msg),
+                    };
+                    HostRpcRequest::UkiBless {
+                        srxd_healthy,
+                        db_schema_ok,
+                        slot_a_backup: DEFAULT_SLOT_A_BACKUP.to_vec(),
+                    }
+                }
                 "abort" => {
                     let dirty_ram_mib = match flag_value(args, "--dirty-ram") {
                         Some(raw) => match raw.parse::<u32>() {
@@ -663,7 +737,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     return (
                         2,
                         format!(
-                            "ERR: invalid --op value '{other}'; use status, uki-status, fork, or abort."
+                            "ERR: invalid --op value '{other}'; use status, uki-status, fork, commit, abort, attest, or uki-bless."
                         ),
                     );
                 }
@@ -733,6 +807,56 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     };
                     (0, out)
                 }
+                Ok(HostRpcReply::WorldCommitted) => {
+                    let out = if json {
+                        "{\"ok\":true,\"op\":\"commit\",\"committed\":true}".to_owned()
+                    } else {
+                        "OK: mn rpc-call | op=commit | committed=true".to_owned()
+                    };
+                    (0, out)
+                }
+                Ok(HostRpcReply::AttestQuoted {
+                    next_tier,
+                    ext_tlv_frame,
+                }) => {
+                    let tier_str = match next_tier {
+                        AttestTier::None => "none",
+                        AttestTier::MeasuredBoot => "measured_boot",
+                        AttestTier::ConfidentialRam => "confidential_ram",
+                    };
+                    let tlv_bytes = ext_tlv_frame.len();
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"attest\",\"next_tier\":\"{tier_str}\",\"tlv_bytes\":{tlv_bytes}}}"
+                        )
+                    } else {
+                        format!(
+                            "OK: mn rpc-call | op=attest | next_tier={tier_str} | tlv_bytes={tlv_bytes}"
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(HostRpcReply::UkiBlessed { outcome }) => {
+                    let (outcome_str, tries_left) = match outcome {
+                        RollbackOutcome::BlessedActiveSlot => ("blessed_active_slot", 0),
+                        RollbackOutcome::RollbackRestoreSlotADb => {
+                            ("rollback_restore_slot_a_db", 0)
+                        }
+                        RollbackOutcome::RetryNextBoot { tries_left } => {
+                            ("retry_next_boot", tries_left)
+                        }
+                    };
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"uki-bless\",\"outcome\":\"{outcome_str}\",\"tries_left\":{tries_left}}}"
+                        )
+                    } else {
+                        format!(
+                            "OK: mn rpc-call | op=uki-bless | outcome={outcome_str} | tries_left={tries_left}"
+                        )
+                    };
+                    (0, out)
+                }
                 Ok(HostRpcReply::WorldAborted { active_branches }) => {
                     let out = if json {
                         format!(
@@ -743,7 +867,6 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     };
                     (0, out)
                 }
-                Ok(_) => (2, "ERR: unexpected Host RPC reply variant.".to_owned()),
                 Err(err) => (2, format!("ERR: mn rpc-call failed: {err:?}")),
             }
         }
@@ -1225,6 +1348,32 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn verity-check failed: {err:?}")),
         },
+        "snap-check" => match run_snapshot_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"quiesce_and_reseed_barriers_ok\":{},\"sparse_cow_delta_roundtrip_ok\":{},\"single_bit_frame_tamper_rejected\":{},\"dirty_budget_and_base_immutability_ok\":{},\"all_passed\":{}}}",
+                        report.quiesce_and_reseed_barriers_ok,
+                        report.sparse_cow_delta_roundtrip_ok,
+                        report.single_bit_frame_tamper_rejected,
+                        report.dirty_budget_and_base_immutability_ok,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn snap-check | barriers={} | cow_rt={} | tamper={} | budget_immut={} | all_passed={}",
+                        report.quiesce_and_reseed_barriers_ok,
+                        report.sparse_cow_delta_roundtrip_ok,
+                        report.single_bit_frame_tamper_rejected,
+                        report.dirty_budget_and_base_immutability_ok,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn snap-check failed: {err:?}")),
+        },
         "scene-check" => {
             let report = run_scene_conformance();
             let code = if report.all_passed { 0 } else { 1 };
@@ -1529,7 +1678,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | ipc-check [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|abort>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | state-check [--json] | tile-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | ipc-check [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | snap-check [--json] | state-check [--json] | tile-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1594,6 +1743,7 @@ mod tests {
         assert!(out.contains("\"gui_vfio_ok\":true"));
         assert!(out.contains("\"proxy_airlock_ok\":true"));
         assert!(out.contains("\"scene_ok\":true"));
+        assert!(out.contains("\"snapshot_ok\":true"));
         assert!(out.contains("\"tile_ok\":true"));
         assert!(out.contains("\"breakglass_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
@@ -2152,5 +2302,79 @@ mod tests {
 
         let (unknown, _) = run_cli(&args(&["bogus"]));
         assert_eq!(unknown, 2);
+    }
+
+    #[test]
+    fn snap_check_json_reports_all_passed() {
+        let (code, out) = run_cli(&args(&["snap-check", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        assert!(out.contains("\"quiesce_and_reseed_barriers_ok\":true"));
+        assert!(out.contains("\"single_bit_frame_tamper_rejected\":true"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rpc_call_cli_executes_commit_attest_and_uki_bless_live() {
+        let sock = std::env::temp_dir().join(format!("mn-cli-rpc-7op-{}.sock", std::process::id()));
+        let sock_str = sock.to_string_lossy().into_owned();
+        let _ = std::fs::remove_file(&sock);
+        let Ok(listener) = mn_cli::rpc_router::bind_unix_socket(&sock) else {
+            panic!("bind failed")
+        };
+        let server =
+            std::thread::spawn(move || mn_cli::rpc_router::serve_unix_listener(listener, 5));
+
+        let (c1, o1) = run_cli(&args(&[
+            "rpc-call", "--socket", &sock_str, "--op", "fork", "--json",
+        ]));
+        assert_eq!(c1, 0);
+        assert!(o1.contains("\"active_branches\":1"));
+
+        let (c2, o2) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "commit",
+            "--promote",
+            "--json",
+        ]));
+        assert_eq!(c2, 0);
+        assert!(o2.contains("\"committed\":true"));
+
+        let (c3, o3) = run_cli(&args(&[
+            "rpc-call", "--socket", &sock_str, "--op", "abort", "--json",
+        ]));
+        assert_eq!(c3, 0);
+        assert!(o3.contains("\"active_branches\":0"));
+
+        let (c4, o4) = run_cli(&args(&[
+            "rpc-call", "--socket", &sock_str, "--op", "attest", "--tier", "tee", "--json",
+        ]));
+        assert_eq!(c4, 0);
+        assert!(o4.contains("\"next_tier\":\"confidential_ram\""));
+        assert!(o4.contains("\"tlv_bytes\":45"));
+
+        let (c5, o5) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "uki-bless",
+            "--healthy",
+            "true",
+            "--schema-ok",
+            "true",
+            "--json",
+        ]));
+        assert_eq!(c5, 0);
+        assert!(o5.contains("\"outcome\":\"blessed_active_slot\""));
+
+        let Ok(Ok(served)) = server.join() else {
+            panic!("server thread failed")
+        };
+        assert_eq!(served, 5);
+        let _ = std::fs::remove_file(&sock);
     }
 }
