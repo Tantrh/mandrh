@@ -19,11 +19,13 @@ cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quo
 cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 JCS audit hash chain and tamper detection.
 cmd: mn|breakglass-check|mn-breakglass-check|shipped|--json|Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.
 cmd: mn|doctor|mn-doctor|shipped|--json|Verify PCR 11, BranchBudget, pixman, cuckoo, sim, init-sim, attest-sim, and ring0-sim.
+cmd: mn|erofs-check|mn-erofs-check|shipped|--json|Verify Linux EROFS superblock CRC32C, 4 KiB layout, and dm-verity pairing.
 cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit disk confirmation and seed policy (zero silent wipe).
 cmd: mn|gui-check|mn-gui-check|shipped|--json|Verify 1-app-per-XWayland pixman caps and pinned VFIO GPU FLR isolation.
 cmd: mn|hw-probe|mn-hw-probe|shipped|--json|Probe host KVM, TPM, and UKI tooling readiness for MN-1/MN-2/MN-3.
 cmd: mn|init-sim|mn-init-sim|shipped|--json|Simulate PCR 11 lock, rollback detection, A/B switch, and breakglass TTL.
 cmd: mn|ipc-check|mn-ipc-check|shipped|--json|Verify #![no_std] capability IPC queues, attenuation, and BLAKE3 sealed blobs.
+cmd: mn|keywrap-check|mn-keywrap-check|shipped|--json|Verify destination-bound BLAKE3 K_comp key-wrap and origin zeroization.
 cmd: mn|kv-check|mn-kv-check|shipped|--json|Verify Lineage+IFC PagedKvPool isolation, lattice rules, and epoch pinning.
 cmd: mn|lock-check|mn-lock-check|shipped|--json,--path|Validate sharbh-binaries.lock schema and fail-closed pending execution guard.
 cmd: mn|membrane-check|mn-membrane-check|shipped|--json|Verify four-lane AirgapLocal egress blocking, ARIA guard, and single-replay intents.

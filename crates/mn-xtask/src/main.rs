@@ -105,9 +105,7 @@ fn run_mn_json_check(repo_root: &Path, subcmd: &str, required: &[&str]) -> Resul
     }
     for token in required {
         if !stdout.contains(token) {
-            return Err(format!(
-                "mn {subcmd} output missing '{token}': {stdout}"
-            ));
+            return Err(format!("mn {subcmd} output missing '{token}': {stdout}"));
         }
     }
     Ok(())
@@ -136,6 +134,11 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
             "\"epoch_rollback_and_replay_rejected\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "erofs-check",
+        &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
+    )?;
     run_mn_json_check(repo_root, "breakglass-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "pair-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
@@ -153,10 +156,19 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(
         repo_root,
         "uki-plan",
-        &["\"zero_python\":true", "mkfs.erofs", "veritysetup", "sbsign"],
+        &[
+            "\"zero_python\":true",
+            "mkfs.erofs",
+            "veritysetup",
+            "sbsign",
+        ],
     )?;
     run_mn_json_check(repo_root, "hw-probe", &["\"mn3_hw_ready\":false"])?;
-    run_mn_json_check(repo_root, "doctor", &["\"ok\":true", "\"init_sim_ok\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "doctor",
+        &["\"ok\":true", "\"init_sim_ok\":true"],
+    )?;
     uki::check_uki_recipe(repo_root)?;
     println!("OK: MN-1.1..MN-1.3 measured sub-gates passed.");
     Ok(())
@@ -192,11 +204,23 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
             "\"vfio_non_forkable_placement_enforced\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "keywrap-check",
+        &[
+            "\"all_passed\":true",
+            "\"wrap_unwrap_roundtrip_and_zeroize_ok\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "gui-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
         repo_root,
         "vfio-plan",
-        &["\"forkable\":false", "\"migratable\":false", "\"iommu\":true"],
+        &[
+            "\"forkable\":false",
+            "\"migratable\":false",
+            "\"iommu\":true",
+        ],
     )?;
     run_mn_json_check(
         repo_root,
@@ -298,11 +322,7 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &["\"all_passed\":true", "\"qoi_roundtrip_verified\":true"],
     )?;
     run_mn_json_check(repo_root, "vmm-check", &["\"all_passed\":true"])?;
-    run_mn_json_check(
-        repo_root,
-        "vmm-plan",
-        &["\"is_read_only\":true", "pci=off"],
-    )?;
+    run_mn_json_check(repo_root, "vmm-plan", &["\"is_read_only\":true", "pci=off"])?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;
     println!("OK: MN-0 measured gate passed.");
     Ok(())

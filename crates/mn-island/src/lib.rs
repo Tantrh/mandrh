@@ -9,24 +9,23 @@ pub mod boot;
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
 use mn_attest::{
     AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
-    kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
+    keywrap::run_keywrap_conformance, kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
     migration::run_migration_conformance, policy::run_policy_conformance,
     run_mn2_attest_conformance, verify_quote,
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, breakglass::run_breakglass_conformance,
-    pairing::run_pairing_conformance, run_mn1_init_conformance,
+    erofs::run_erofs_conformance, pairing::run_pairing_conformance, run_mn1_init_conformance,
     state_aead::run_state_aead_conformance, verity::run_verity_conformance,
 };
 use mn_sim::{
-    ipc::run_mn0_ipc_conformance, mmio::run_mn3_mmio_conformance,
-    ring0::run_mn3_ring0_conformance, run_mn0_conformance, sched::run_mn3_sched_conformance,
+    ipc::run_mn0_ipc_conformance, mmio::run_mn3_mmio_conformance, ring0::run_mn3_ring0_conformance,
+    run_mn0_conformance, sched::run_mn3_sched_conformance,
 };
 use mn_vmm::{
     PixmanWaylandCaps, gui_vfio::run_gui_vfio_conformance, membrane::run_membrane_conformance,
-    run_vmm_launch_conformance, proxy_airlock::run_proxy_airlock_conformance,
-    scene::run_scene_conformance, snapshot::run_snapshot_conformance,
-    tiles::run_tile_conformance,
+    proxy_airlock::run_proxy_airlock_conformance, run_vmm_launch_conformance,
+    scene::run_scene_conformance, snapshot::run_snapshot_conformance, tiles::run_tile_conformance,
     watchdog::run_watchdog_conformance,
 };
 use std::collections::BTreeMap;
@@ -490,6 +489,7 @@ impl CompartmentStudio {
         let sched_ok = run_mn3_sched_conformance().is_ok_and(|r| r.all_passed);
         let mmio_ok = run_mn3_mmio_conformance().is_ok_and(|r| r.all_passed);
         let verity_ok = run_verity_conformance().is_ok_and(|r| r.all_passed);
+        let erofs_ok = run_erofs_conformance().is_ok_and(|r| r.all_passed);
         let state_aead_ok = run_state_aead_conformance().is_ok_and(|r| r.all_passed);
         let vmm_check_ok = run_vmm_launch_conformance().all_passed;
         let watchdog_ok = run_watchdog_conformance().all_passed;
@@ -500,6 +500,7 @@ impl CompartmentStudio {
         let snapshot_ok = run_snapshot_conformance().is_ok_and(|r| r.all_passed);
         let tile_ok = run_tile_conformance().all_passed;
         let kv_pool_ok = run_kv_pool_conformance().all_passed;
+        let keywrap_ok = run_keywrap_conformance().is_ok_and(|r| r.all_passed);
         let migration_ok = run_migration_conformance().all_passed;
         let audit_chain_ok = run_audit_chain_conformance().all_passed;
         let policy_ok = run_policy_conformance().all_passed;
@@ -518,6 +519,7 @@ impl CompartmentStudio {
             && sched_ok
             && mmio_ok
             && verity_ok
+            && erofs_ok
             && state_aead_ok
             && vmm_check_ok
             && watchdog_ok
@@ -528,6 +530,7 @@ impl CompartmentStudio {
             && snapshot_ok
             && tile_ok
             && kv_pool_ok
+            && keywrap_ok
             && migration_ok
             && audit_chain_ok
             && policy_ok
@@ -535,7 +538,7 @@ impl CompartmentStudio {
             && pairing_ok
             && breakglass_ok;
         let out = format!(
-            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"verity_ok\": {verity_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
+            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"verity_ok\": {verity_ok},\n  \"erofs_ok\": {erofs_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"keywrap_ok\": {keywrap_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
             AbiOp::ALL.len(),
             BranchBudget::laptop_16gib_default().max_branches,
             PixmanWaylandCaps::quarantined_default().max_compositor_ram_mib
@@ -576,6 +579,7 @@ mod tests {
             "\"sched_ok\": true",
             "\"mmio_ok\": true",
             "\"verity_ok\": true",
+            "\"erofs_ok\": true",
             "\"state_aead_ok\": true",
             "\"vmm_check_ok\": true",
             "\"watchdog_ok\": true",
@@ -586,6 +590,7 @@ mod tests {
             "\"snapshot_ok\": true",
             "\"tile_ok\": true",
             "\"kv_pool_ok\": true",
+            "\"keywrap_ok\": true",
             "\"migration_ok\": true",
             "\"audit_chain_ok\": true",
             "\"policy_ok\": true",

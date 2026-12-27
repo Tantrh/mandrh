@@ -130,6 +130,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "erofs-check",
+        "mn-erofs-check",
+        "--json",
+        "Verify Linux EROFS superblock CRC32C, 4 KiB layout, and dm-verity pairing.",
+    ),
+    (
+        "mn",
         "flash",
         "mn-flash",
         "--confirm-disk,--dry-run,--seed",
@@ -162,6 +169,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-ipc-check",
         "--json",
         "Verify #![no_std] capability IPC queues, attenuation, and BLAKE3 sealed blobs.",
+    ),
+    (
+        "mn",
+        "keywrap-check",
+        "mn-keywrap-check",
+        "--json",
+        "Verify destination-bound BLAKE3 K_comp key-wrap and origin zeroization.",
     ),
     (
         "mn",

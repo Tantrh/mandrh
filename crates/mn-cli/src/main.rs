@@ -3,7 +3,7 @@
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, IntentPatch, MemSafety};
 use mn_attest::{
     AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
-    kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
+    keywrap::run_keywrap_conformance, kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
     migration::run_migration_conformance, policy::run_policy_conformance,
     run_mn2_attest_conformance, verify_quote,
 };
@@ -14,6 +14,7 @@ use mn_cli::rpc_router::{
 use mn_init::{
     BootPhase, Pcr11Ratchet, RollbackOutcome, UkSlot,
     breakglass::run_breakglass_conformance,
+    erofs::run_erofs_conformance,
     lockfile::{
         LockError, lockfile_summary, parse_and_validate_allowed_signers,
         parse_and_validate_lockfile, verify_binary_bytes,
@@ -60,6 +61,7 @@ struct DoctorReport {
     sched_ok: bool,
     mmio_ok: bool,
     verity_ok: bool,
+    erofs_ok: bool,
     state_aead_ok: bool,
     vmm_check_ok: bool,
     vmm_plan_ok: bool,
@@ -69,6 +71,7 @@ struct DoctorReport {
     migration_ok: bool,
     pairing_ok: bool,
     kv_pool_ok: bool,
+    keywrap_ok: bool,
     audit_chain_ok: bool,
     policy_ok: bool,
     mesh_ok: bool,
@@ -122,6 +125,7 @@ fn run_doctor_checks() -> DoctorReport {
     let sched_ok = run_mn3_sched_conformance().is_ok_and(|r| r.all_passed);
     let mmio_ok = run_mn3_mmio_conformance().is_ok_and(|r| r.all_passed);
     let verity_ok = run_verity_conformance().is_ok_and(|r| r.all_passed);
+    let erofs_ok = run_erofs_conformance().is_ok_and(|r| r.all_passed);
     let state_aead_ok = run_state_aead_conformance().is_ok_and(|r| r.all_passed);
     let vmm_check_ok = run_vmm_launch_conformance().all_passed;
     let default_spec = MicroVmLaunchSpec {
@@ -163,6 +167,7 @@ fn run_doctor_checks() -> DoctorReport {
     let migration_ok = run_migration_conformance().all_passed;
     let pairing_ok = run_pairing_conformance().all_passed;
     let kv_pool_ok = run_kv_pool_conformance().all_passed;
+    let keywrap_ok = run_keywrap_conformance().is_ok_and(|r| r.all_passed);
     let audit_chain_ok = run_audit_chain_conformance().all_passed;
     let policy_ok = run_policy_conformance().all_passed;
     let mesh_ok = run_mesh_conformance().is_ok_and(|r| r.all_passed);
@@ -188,6 +193,7 @@ fn run_doctor_checks() -> DoctorReport {
         && sched_ok
         && mmio_ok
         && verity_ok
+        && erofs_ok
         && state_aead_ok
         && vmm_check_ok
         && vmm_plan_ok
@@ -197,6 +203,7 @@ fn run_doctor_checks() -> DoctorReport {
         && migration_ok
         && pairing_ok
         && kv_pool_ok
+        && keywrap_ok
         && audit_chain_ok
         && policy_ok
         && mesh_ok
@@ -221,6 +228,7 @@ fn run_doctor_checks() -> DoctorReport {
         sched_ok,
         mmio_ok,
         verity_ok,
+        erofs_ok,
         state_aead_ok,
         vmm_check_ok,
         vmm_plan_ok,
@@ -230,6 +238,7 @@ fn run_doctor_checks() -> DoctorReport {
         migration_ok,
         pairing_ok,
         kv_pool_ok,
+        keywrap_ok,
         audit_chain_ok,
         policy_ok,
         mesh_ok,
@@ -320,7 +329,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"mmio_ok\":{},\"verity_ok\":{},\"state_aead_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"mmio_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.pcr11_ok,
                     report.pixman_ok,
@@ -333,6 +342,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.sched_ok,
                     report.mmio_ok,
                     report.verity_ok,
+                    report.erofs_ok,
                     report.state_aead_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
@@ -342,6 +352,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.migration_ok,
                     report.pairing_ok,
                     report.kv_pool_ok,
+                    report.keywrap_ok,
                     report.audit_chain_ok,
                     report.policy_ok,
                     report.mesh_ok,
@@ -357,7 +368,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | sched_ok={} | mmio_ok={} | verity_ok={} | state_aead_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | sched_ok={} | mmio_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -370,6 +381,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.sched_ok,
                     report.mmio_ok,
                     report.verity_ok,
+                    report.erofs_ok,
                     report.state_aead_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
@@ -379,6 +391,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.migration_ok,
                     report.pairing_ok,
                     report.kv_pool_ok,
+                    report.keywrap_ok,
                     report.audit_chain_ok,
                     report.policy_ok,
                     report.mesh_ok,
@@ -1320,6 +1333,60 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn state-check failed: {err:?}")),
         },
+        "erofs-check" => match run_erofs_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"magic_and_crc32c_verified\":{},\"block_size_4k_enforced\":{},\"reproducible_zero_timestamp_enforced\":{},\"tampered_superblock_rejected\":{},\"verity_pairing_verified\":{},\"all_passed\":{}}}",
+                        report.magic_and_crc32c_verified,
+                        report.block_size_4k_enforced,
+                        report.reproducible_zero_timestamp_enforced,
+                        report.tampered_superblock_rejected,
+                        report.verity_pairing_verified,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn erofs-check | crc32c={} | blk4k={} | zero_ts={} | tamper={} | verity={} | all_passed={}",
+                        report.magic_and_crc32c_verified,
+                        report.block_size_4k_enforced,
+                        report.reproducible_zero_timestamp_enforced,
+                        report.tampered_superblock_rejected,
+                        report.verity_pairing_verified,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn erofs-check failed: {err:?}")),
+        },
+        "keywrap-check" => match run_keywrap_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"wrap_unwrap_roundtrip_and_zeroize_ok\":{},\"wrong_destination_and_quote_rejected\":{},\"single_bit_tamper_rejected\":{},\"wire_frame_codec_verified\":{},\"all_passed\":{}}}",
+                        report.wrap_unwrap_roundtrip_and_zeroize_ok,
+                        report.wrong_destination_and_quote_rejected,
+                        report.single_bit_tamper_rejected,
+                        report.wire_frame_codec_verified,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn keywrap-check | rt_zeroize={} | dst_quote={} | tamper={} | codec={} | all_passed={}",
+                        report.wrap_unwrap_roundtrip_and_zeroize_ok,
+                        report.wrong_destination_and_quote_rejected,
+                        report.single_bit_tamper_rejected,
+                        report.wire_frame_codec_verified,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn keywrap-check failed: {err:?}")),
+        },
         "verity-check" => match run_verity_conformance() {
             Ok(report) => {
                 let code = if report.all_passed { 0 } else { 1 };
@@ -1678,7 +1745,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | ipc-check [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | snap-check [--json] | state-check [--json] | tile-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | erofs-check [--json] | sim [--json] | init-sim [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | snap-check [--json] | state-check [--json] | tile-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1728,6 +1795,7 @@ mod tests {
         assert!(out.contains("\"sched_ok\":true"));
         assert!(out.contains("\"mmio_ok\":true"));
         assert!(out.contains("\"verity_ok\":true"));
+        assert!(out.contains("\"erofs_ok\":true"));
         assert!(out.contains("\"state_aead_ok\":true"));
         assert!(out.contains("\"vmm_check_ok\":true"));
         assert!(out.contains("\"vmm_plan_ok\":true"));
@@ -1737,6 +1805,7 @@ mod tests {
         assert!(out.contains("\"migration_ok\":true"));
         assert!(out.contains("\"pairing_ok\":true"));
         assert!(out.contains("\"kv_pool_ok\":true"));
+        assert!(out.contains("\"keywrap_ok\":true"));
         assert!(out.contains("\"audit_chain_ok\":true"));
         assert!(out.contains("\"policy_ok\":true"));
         assert!(out.contains("\"mesh_ok\":true"));
@@ -1748,6 +1817,21 @@ mod tests {
         assert!(out.contains("\"breakglass_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
         assert!(out.contains("\"rpc_stream_ok\":true"));
+    }
+
+    #[test]
+    fn erofs_check_and_keywrap_check_json_report_all_passed() {
+        let (ec, eo) = run_cli(&args(&["erofs-check", "--json"]));
+        assert_eq!(ec, 0);
+        assert!(eo.contains("\"all_passed\":true"));
+        assert!(eo.contains("\"verity_pairing_verified\":true"));
+        assert!(eo.contains("\"reproducible_zero_timestamp_enforced\":true"));
+
+        let (kc, ko) = run_cli(&args(&["keywrap-check", "--json"]));
+        assert_eq!(kc, 0);
+        assert!(ko.contains("\"all_passed\":true"));
+        assert!(ko.contains("\"wrap_unwrap_roundtrip_and_zeroize_ok\":true"));
+        assert!(ko.contains("\"single_bit_tamper_rejected\":true"));
     }
 
     #[test]

@@ -313,7 +313,11 @@ fn sample_mandrh_mark(u: f64, v: f64) -> Rgb {
     }
     // Mount Mandara twin-shoulder base peak
     if in_tri(u, v, (128.0, 96.0), (40.0, 194.0), (216.0, 194.0)) {
-        col = lerp_rgb([0x31, 0x35, 0x4F], [0x15, 0x17, 0x24], ((v - 96.0) / 98.0).clamp(0.0, 1.0));
+        col = lerp_rgb(
+            [0x31, 0x35, 0x4F],
+            [0x15, 0x17, 0x24],
+            ((v - 96.0) / 98.0).clamp(0.0, 1.0),
+        );
     }
     // Snow-crystal left sunlit facet
     if in_tri(u, v, (128.0, 96.0), (92.0, 146.0), (128.0, 126.0)) {
@@ -384,7 +388,10 @@ pub fn write_favicons(out_dir: &Path) -> Result<(), SiteError> {
     let png_32 = render_favicon_rgb8_png(32)?;
     let png_180 = render_favicon_rgb8_png(180)?;
     let ico = wrap_png_as_ico(&png_32)?;
-    if ico.len() > FAVICON_HARD_CAP || png_32.len() > FAVICON_HARD_CAP || png_180.len() > FAVICON_HARD_CAP {
+    if ico.len() > FAVICON_HARD_CAP
+        || png_32.len() > FAVICON_HARD_CAP
+        || png_180.len() > FAVICON_HARD_CAP
+    {
         return Err(SiteError::BudgetExceeded(
             "Generated favicon asset exceeds 32 KiB cap.".to_owned(),
         ));

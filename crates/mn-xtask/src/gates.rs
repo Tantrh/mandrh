@@ -67,10 +67,7 @@ fn validate_allowed_signers_text(raw: &str) -> Result<(), String> {
         if tokens.len() < 3 {
             return Err(".srx/allowed_signers contains a malformed entry.".to_owned());
         }
-        let principals: Vec<&str> = tokens[0]
-            .split(',')
-            .filter(|p| !p.is_empty())
-            .collect();
+        let principals: Vec<&str> = tokens[0].split(',').filter(|p| !p.is_empty()).collect();
         if principals.is_empty() {
             return Err(".srx/allowed_signers entry has empty principals.".to_owned());
         }
@@ -105,7 +102,9 @@ fn validate_allowed_signers_text(raw: &str) -> Result<(), String> {
             }
         }
         if !has_file_ns {
-            return Err(".srx/allowed_signers entry missing namespaces containing 'file'.".to_owned());
+            return Err(
+                ".srx/allowed_signers entry missing namespaces containing 'file'.".to_owned(),
+            );
         }
         entry_count += 1;
     }
