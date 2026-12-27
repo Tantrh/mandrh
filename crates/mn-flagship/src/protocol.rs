@@ -38,6 +38,8 @@ pub const GAME_ID_BOWL: u32 = 10;
 pub const GAME_ID_RINK: u32 = 11;
 /// Supported game ID for `Summit Stack` (3D Tetromino Stacker).
 pub const GAME_ID_STACK: u32 = 12;
+/// Supported game ID for `Summit Maze` (3D Neon Maze).
+pub const GAME_ID_MAZE: u32 = 13;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
