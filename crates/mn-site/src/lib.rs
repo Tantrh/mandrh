@@ -41,6 +41,10 @@ const NX_CSS: &str = include_str!("../assets/nx.css");
 pub const PREFS_JS_CAP_BYTES: usize = 1_024;
 /// Hard gzip byte cap for combined `assets/site.css`.
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
+/// Hard raw byte cap for any emitted HTML page (`128 KiB`).
+pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
+/// Hard gzip byte cap for landing page `index.html` (`150 KiB`).
+pub const INDEX_HTML_GZIP_HARD_CAP: usize = 150 * 1024;
 
 /// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, `mn-density`, and `mn-cvd`.
 pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"srx_morph\"],[\"mn-theme\",\"srx_theme\"],[\"mn-density\",\"srx_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"srx_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"srx_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
@@ -379,8 +383,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
     },
 ];
 
-/// Renders the build-verified workspace crate table and fails closed if any anchor is missing.
-pub fn render_crate_proofs_section(repo_root: &Path) -> Result<String, SiteError> {
+fn render_crate_proofs_table(repo_root: &Path) -> Result<String, SiteError> {
     let mut rows = String::new();
     for entry in CRATE_PROOF_ANCHORS {
         let abs = repo_root.join(entry.anchor_rel);
@@ -401,9 +404,17 @@ pub fn render_crate_proofs_section(repo_root: &Path) -> Result<String, SiteError
         );
     }
     Ok(format!(
+        "<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Crate</th><th>Source Anchor</th><th>Gate</th><th>Scope</th><th>Local Command</th></tr></thead><tbody>{rows}</tbody></table></div>"
+    ))
+}
+
+/// Renders the build-verified workspace crate table and fails closed if any anchor is missing.
+pub fn render_crate_proofs_section(repo_root: &Path) -> Result<String, SiteError> {
+    let table = render_crate_proofs_table(repo_root)?;
+    Ok(format!(
         "<section class=\"section\" aria-label=\"Workspace Crate Proofs\">\n\
 <div class=\"section-head\"><div class=\"eyebrow\">BUILD-VERIFIED SOURCE ANCHORS</div><h2>Workspace Crate Matrix</h2><p class=\"muted\">Each row is verified against <code>SharbhDev/mandrh</code> at site build time. Run the local command to execute tests.</p></div>\n\
-<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Crate</th><th>Source Anchor</th><th>Gate</th><th>Scope</th><th>Local Command</th></tr></thead><tbody>{rows}</tbody></table></div>\n\
+{table}\n\
 </section>\n"
     ))
 }
@@ -627,7 +638,7 @@ fn render_page(
     )
 }
 
-fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
+fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String {
     let stepper = render_stepper(&NxStepper {
         id: "mn-lifecycle",
         aria_label: "Mandrh execution lifecycle",
@@ -831,17 +842,23 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
     let book_icon = icon("book-open");
     let terminal_icon = icon("terminal");
     let play_icon = icon("play");
+    let ver = html_escape(&data.version);
     format!(
-        "<section class=\"home-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
+        "<section id=\"overview\" class=\"home-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
 <div class=\"hero-center\">\n\
 <img class=\"hero-mark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"76\" height=\"76\">\n\
-<div class=\"hero-pills\"><span class=\"eyebrow\">MANDRH &middot; CAPABILITY-ISOLATED AGENTIC OS</span><span class=\"status-pill status-pill--ok\"><span class=\"beacon-dot\"></span>v{} Pre-GA &middot; Apache-2.0</span></div>\n\
+<div class=\"hero-pills\"><span class=\"eyebrow\">MANDRH &middot; CAPABILITY-ISOLATED AGENTIC OS</span><span class=\"status-pill status-pill--ok\"><span class=\"beacon-dot\"></span>v{ver} Pre-GA &middot; Apache-2.0</span></div>\n\
 <h1 class=\"gradient-text\">Isolate autonomous agents in hardware-verified compartments.</h1>\n\
 <p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic pure-Rust tooling.</p>\n\
 <div class=\"btn-row\">\n\
 <a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">{book_icon} Read Master Design {arrow_icon}</a>\n\
 <a class=\"btn\" href=\"{base}learn/\">{terminal_icon} 5-Min Quickstart</a>\n\
 <a class=\"btn\" href=\"{base}play/studio/\">{play_icon} Live Studio</a>\n\
+</div>\n\
+<div class=\"cli-strip\" aria-label=\"Source build verification command\">\n\
+<span class=\"cli-label\">Select command</span>\n\
+<pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre>\n\
+<span class=\"cli-note\">Source build: stable Rust 1.92.0+ in repository root.</span>\n\
 </div>\n\
 <p class=\"hero-lanes\"><strong>Inspect:</strong> <a href=\"{base}specs/abi/\">12-Op ABI</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}play/\">3D Flagship Arcade</a> &middot; <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></p>\n\
 <div class=\"forge-beam\"><div class=\"stage-card\">\n\
@@ -850,7 +867,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
 <input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-3\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-4\">\n\
 <div class=\"stage-bar\">\n\
-<div class=\"stage-dots\"><span class=\"stage-dot stage-dot--a\"></span><span class=\"stage-dot stage-dot--b\"></span><span class=\"stage-dot stage-dot--c\"></span></div>\n\
+<div class=\"stage-meta\"><div class=\"stage-dots\"><span class=\"stage-dot stage-dot--a\"></span><span class=\"stage-dot stage-dot--b\"></span><span class=\"stage-dot stage-dot--c\"></span></div><span class=\"status-pill status-pill--accent\">Spec + Build-Verified &middot; v{ver} Pre-GA</span></div>\n\
 <div class=\"stage-tabs\" role=\"group\" aria-label=\"Mandrh substrate preview\">\n\
 <label class=\"stage-tab\" for=\"hs-1\">12-Op ABI</label>\n\
 <label class=\"stage-tab\" for=\"hs-2\">fork_world()</label>\n\
@@ -875,7 +892,7 @@ slot_b.rollback_sqlite_vacuum_into()?;   // zero ambient SSH surface</code></pre
 suite:   ML-DSA-65 + Ed25519 hybrid signature\n\
 binding: TLS exporter nonce + guest measurement digest\n\
 verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></div>\n\
-<p class=\"stage-note\">Zero-JS verified architecture snapshot. Hardware-attested compartments with zero ambient SSH.</p>\n\
+<p class=\"stage-note\">Zero-JS build-verified specification snapshot. Hardware-attested compartments with zero ambient SSH.</p>\n\
 </div></div>\n\
 </div>\n\
 <div class=\"telemetry-rail\"><div class=\"rail-grid\">\n\
@@ -887,31 +904,81 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <div class=\"rail-cell\"><span class=\"rail-num\">Apache-2.0</span><span class=\"rail-lbl\">Zero Royalties</span></div>\n\
 </div></div>\n\
 </section>\n\
-<section class=\"home-band section\" aria-label=\"Execution Lifecycle\">\n\
-<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS INTERACTIVE TRACE</div><h2>From Attested Host to Verified IntentPatch</h2><p class=\"muted\">Click each stage to trace how Mandrh isolates autonomous coding turns.</p></div>\n\
-{stepper}\n</section>\n\
-<section class=\"home-band section\" aria-label=\"Architecture Pillars\">\n\
-<div class=\"section-head\"><div class=\"eyebrow\">CORE ARCHITECTURE</div><h2>Four Hardened Substrate Boundaries</h2></div>\n\
-{bento}\n</section>\n\
-<section class=\"home-band section\" aria-label=\"Comparison\">\n\
-<div class=\"section-head\"><div class=\"eyebrow\">SECURITY POSTURE</div><h2>Mandrh vs. Traditional Agent Hosts</h2></div>\n\
-{compare}\n</section>\n\
-<section class=\"home-band section\" aria-label=\"Pipeline Diagram\">\n\
-<div class=\"section-head\"><div class=\"eyebrow\">ONE-WAY FLOW</div><h2>Sharbh Vyuha Isolation Pipeline</h2></div>\n\
-{flow}\n</section>\n\
-{crate_proofs}\n\
-<section class=\"home-band section\" aria-label=\"Sharbh Ecosystem\">\n\
+<section id=\"story-lifecycle\" class=\"home-band section chapter-reveal\" data-band=\"2\" aria-label=\"Execution Lifecycle\">\n\
+<div class=\"chapter-stack\">\n\
+<div class=\"story-grid\">\n\
+<div class=\"story-visual\">{stepper}</div>\n\
+<div class=\"story-narrative\">\n\
+<div class=\"eyebrow\">CHAPTER 02 &middot; ZERO-JS TRACE</div>\n\
+<h2>From Attested Host to Verified IntentPatch</h2>\n\
+<p class=\"muted\">Trace each turn across four strict capability steps. Mandrh binds hardware identity before it opens a guest branch and discards losing forks with zero side effects.</p>\n\
+<details class=\"proof-receipt\">\n\
+<summary>Receipt: Two-Ring ABI &amp; Branch Membrane</summary>\n\
+<div class=\"proof-receipt-body\">\n\
+<p>Pure-Rust crates verify the 12-op ABI and Tier A/B fork policies offline via <code>cargo xtask mn0</code>.</p>\n\
+<div class=\"proof-receipt-links\">\n\
+<a href=\"{base}specs/abi/\">/specs/abi/ &rarr;</a>\n\
+<a href=\"{base}adr/0001-two-ring-abi/\">/adr/0001/ &rarr;</a>\n\
+<a href=\"{base}adr/0002-fork-world-membrane/\">/adr/0002/ &rarr;</a>\n\
+</div></div></details>\n\
+</div></div>\n\
+<div><div class=\"section-head\"><div class=\"eyebrow\">ONE-WAY FLOW</div><h3>Sharbh Vyuha Isolation Pipeline</h3></div>{flow}</div>\n\
+</div></section>\n\
+<section id=\"story-boundaries\" class=\"home-band section chapter-reveal\" data-band=\"3\" aria-label=\"Architecture Pillars\">\n\
+<div class=\"story-grid story-grid--rev\">\n\
+<div class=\"story-visual\">{bento}</div>\n\
+<div class=\"story-narrative\">\n\
+<div class=\"eyebrow\">CHAPTER 03 &middot; HARDENED BOUNDARIES</div>\n\
+<h2>Four Substrate Invariants</h2>\n\
+<p class=\"muted\">Each boundary isolates failure before untrusted agent actions reach host storage, network interfaces, or fleet credentials.</p>\n\
+<details class=\"proof-receipt\">\n\
+<summary>Receipt: UKI Hardening &amp; Attestation Specs</summary>\n\
+<div class=\"proof-receipt-body\">\n\
+<p>PCR 11 locks on both success and failure boot paths. Channel-bound attestation rejects tier downgrades.</p>\n\
+<div class=\"proof-receipt-links\">\n\
+<a href=\"{base}docs/mandrh/\">/docs/mandrh/ &rarr;</a>\n\
+<a href=\"{base}specs/uki/\">/specs/uki/ &rarr;</a>\n\
+<a href=\"{base}specs/mesh/\">/specs/mesh/ &rarr;</a>\n\
+<a href=\"{base}adr/0003-uki-hardening-and-legal/\">/adr/0003/ &rarr;</a>\n\
+</div></div></details>\n\
+</div></div></section>\n\
+<section id=\"evidence\" class=\"home-band section chapter-reveal\" data-band=\"4\" aria-label=\"Evidence Summary\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">CHAPTER 04 &middot; SECURITY POSTURE</div><h2>Mandrh vs. Traditional Agent Hosts</h2></div>\n\
+{compare}\n\
+<details class=\"proof-receipt\">\n\
+<summary>Build-Verified: Workspace Crate Matrix (6 Source Anchors)</summary>\n\
+<div class=\"proof-receipt-body\">\n\
+<p>Each row is checked against <code>SharbhDev/mandrh</code> at site build time. Run the local command in your checkout to reproduce tests.</p>\n\
+{crate_proofs_table}\n\
+<div class=\"proof-receipt-links\">\n\
+<a href=\"{base}gates/\">/gates/ Stop-Loss Gates &rarr;</a>\n\
+<a href=\"{base}specs/\">/specs/ All Specs &rarr;</a>\n\
+<a href=\"{base}adr/\">/adr/ All ADRs &rarr;</a>\n\
+<a href=\"{base}docs/\">/docs/ Design Docs &rarr;</a>\n\
+</div></div></details>\n\
+</section>\n\
+<section id=\"quickstart\" class=\"home-band section chapter-reveal\" data-band=\"5\" aria-label=\"Quickstart, Ecosystem, and FAQ\">\n\
+<div class=\"quickstart-band\">\n\
+<div class=\"quickstart-copy\">\n\
+<div class=\"eyebrow\">CHAPTER 05 &middot; QUICKSTART</div>\n\
+<h3>Verify MN-0 Locally</h3>\n\
+<p class=\"muted\">Run offline checks inside the repository root with zero Docker or SSH setup.</p>\n\
+</div>\n\
+<div class=\"cli-strip\" aria-label=\"Quickstart verification command\">\n\
+<span class=\"cli-label\">Select command</span>\n\
+<pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre>\n\
+<span class=\"cli-note\">Requires stable Rust 1.92.0+.</span>\n\
+</div>\n\
+</div>\n\
 <div class=\"section-head\"><div class=\"eyebrow\">SHARBH VYUHA ECOSYSTEM</div><h2>Independent Repositories, One Boundary</h2></div>\n\
 <div class=\"grid-4\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-1 &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Five monotonic Rust layers with CoW worktrees, secret-injecting srx-proxy, Cedar policies, and instant /undo rollback.</p></div><span class=\"card-foot\">sharbh.dev &rarr;</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Explicit effects, lexical arenas, Stage 2 self-host, opaque secrets, and contracts compiling to ISO C11 and WASI 0.3.</p></div><span class=\"card-foot\">shulni.dev &rarr;</span></a>\n\
 <a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; pn</div><h3>Prangri</h3><p class=\"muted\">F0&ndash;F5 Optical adaptive fidelity, 44-state CVD contrast audits, and Safety Capsules behind StranglerSeam.</p></div><span class=\"card-foot\">prangri.dev &rarr;</span></a>\n\
 <div class=\"card\"><div><div class=\"eyebrow\">ACT-2 &middot; mn</div><h3>Mandrh</h3><p class=\"muted\">12-op capability ABI, sealed fork_world(), zero-SSH hardened Linux UKI, and channel-bound MN-ATTEST-V1 attestation.</p></div><span class=\"card-foot\">mandrh.dev (current)</span></div>\n\
-</div>\n</section>\n\
-<section class=\"home-band section\" aria-label=\"FAQ\">\n\
+</div>\n\
 <div class=\"section-head\"><div class=\"eyebrow\">TECHNICAL FAQ</div><h2>Boundaries and Legal Posture</h2></div>\n\
 {faq}\n</section>\n",
-        html_escape(&data.version),
     )
 }
 
@@ -1946,6 +2013,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     og::write_route_og_cards(&opts.out, &data.version)?;
     og::write_favicons(&opts.out)?;
     let base = norm_base(&opts.base_path);
+    let crate_proofs_table = render_crate_proofs_table(&opts.repo)?;
     let crate_proofs = render_crate_proofs_section(&opts.repo)?;
     let mut routes = Vec::new();
 
@@ -1958,7 +2026,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             section: "home",
             title: "Mandrh — Capability-Isolated Agentic OS",
             desc: "Mandrh isolates autonomous agents in hardware-verified microVMs with sealed speculative forks, zero-SSH hardened boot, and hardware attestation. Apache-2.0.",
-            body_html: &render_home(&base, &data, &crate_proofs),
+            body_html: &render_home(&base, &data, &crate_proofs_table),
         },
     )?;
 
@@ -2570,7 +2638,7 @@ fn verify_tree(
         }
         if ext == "html" {
             let meta = fs::metadata(&path)?;
-            if meta.len() > 128 * 1024 {
+            if meta.len() > HTML_RAW_HARD_CAP {
                 return Err(SiteError::BudgetExceeded(format!(
                     "Page exceeds 128 KiB cap: {}",
                     path.display()
@@ -2704,6 +2772,8 @@ pub fn verify_output_with_bundles(
         .as_ref()
         .map(|(b, w)| (b.as_str(), w.as_str()));
     verify_tree(out, out, &sri, island_sris, arcade_sris, flagship_sris)?;
+    let index_html_bytes = fs::read(out.join("index.html"))?;
+    verify_index_html_gzip_cap(&index_html_bytes)?;
     let css_bytes = fs::read(out.join("assets/site.css"))?;
     verify_site_css_gzip_cap(&css_bytes)?;
     let css_text = std::str::from_utf8(&css_bytes).map_err(|_| {
@@ -2820,7 +2890,7 @@ pub fn verify_output_with_bundles(
     Ok(())
 }
 
-fn verify_site_css_gzip_cap(bytes: &[u8]) -> Result<(), SiteError> {
+fn gzip_len(bytes: &[u8]) -> Result<usize, SiteError> {
     let mut out = Vec::new();
     {
         use std::io::Write as _;
@@ -2828,10 +2898,24 @@ fn verify_site_css_gzip_cap(bytes: &[u8]) -> Result<(), SiteError> {
         enc.write_all(bytes)?;
         enc.finish()?;
     }
-    if out.len() > SITE_CSS_GZIP_HARD_CAP {
+    Ok(out.len())
+}
+
+fn verify_index_html_gzip_cap(bytes: &[u8]) -> Result<(), SiteError> {
+    let out_len = gzip_len(bytes)?;
+    if out_len > INDEX_HTML_GZIP_HARD_CAP {
         return Err(SiteError::BudgetExceeded(format!(
-            "assets/site.css gzip size {} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap.",
-            out.len()
+            "index.html gzip size {out_len} B exceeds {INDEX_HTML_GZIP_HARD_CAP} B cap."
+        )));
+    }
+    Ok(())
+}
+
+fn verify_site_css_gzip_cap(bytes: &[u8]) -> Result<(), SiteError> {
+    let out_len = gzip_len(bytes)?;
+    if out_len > SITE_CSS_GZIP_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(format!(
+            "assets/site.css gzip size {out_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
         )));
     }
     Ok(())
@@ -3128,6 +3212,12 @@ mod tests {
             assert!(css.contains(needle), "missing CSS token/rule: {needle}");
         }
         assert!(!css.contains(".density-trigger"));
+        assert!(BASE_CSS.contains("clip-path: inset(50%);"));
+        assert!(!BASE_CSS.contains("clip: rect(0, 0, 0, 0);"));
+        assert!(css.contains("user-select: all;"));
+        assert!(css.contains("scroll-snap-type: x proximity;"));
+        assert!(css.contains(".cli-strip"));
+        assert!(css.contains(".proof-receipt"));
         let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
         assert!(
             brand_html.contains("preserveAspectRatio=\"none\""),
@@ -3189,6 +3279,11 @@ mod tests {
             "assets/favicon-32x32.png",
             "assets/apple-touch-icon.png",
             "showcase/",
+            "cli-strip",
+            "Select command",
+            "cargo xtask mn0",
+            "Spec + Build-Verified",
+            "proof-receipt",
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
@@ -3403,5 +3498,20 @@ mod tests {
             .collect();
         assert!(verify_site_css_gzip_cap(&big).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn index_html_gzip_verifier_enforces_150_kib_cap() {
+        assert!(verify_index_html_gzip_cap(b"<!doctype html><html></html>").is_ok());
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let big: Vec<u8> = (0..(INDEX_HTML_GZIP_HARD_CAP + 4096))
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state & 0xff) as u8
+            })
+            .collect();
+        assert!(verify_index_html_gzip_cap(&big).is_err());
     }
 }
