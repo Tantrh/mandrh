@@ -1,0 +1,12 @@
+[package]
+name = "mn-abi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Transport-free #![no_std] capability micro-core (mn-abi-v1) and preview TLV envelopes."
+
+[lints]
+workspace = true

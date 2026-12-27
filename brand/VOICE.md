@@ -1,0 +1,31 @@
+# Mandrh Verbal Identity Kit
+
+* **Author:** Sarvex Jatasra
+* **Date:** 2026-12-26
+* **Version:** `0.0.1`
+* **Status:** Active
+* **Standard:** ASD-STE100 Issue 9
+* **References:** [Design System](./DESIGN.md) | [Iconography](./ICONOGRAPHY.md) | [Social Kit](./social/README.md) | [Trademark Policy](../TRADEMARKS.md) | [Upstream Voice Kit](https://github.com/SharbhDev/sharbh/blob/main/brand/VOICE.md)
+
+> **License precedence:** All first-party `Mandrh` code uses sole `Apache-2.0` per [LICENSE](../LICENSE). External OS images and kernels stay outside core source archives.
+
+## Active Surface Copy
+
+| Surface | Max Chars | Register | Copy |
+| :--- | :--- | :--- | :--- |
+| `og_title` | `60` | `Register A` | `Mandrh — Capability-Isolated Agentic OS` |
+| `slogan_readme` | `60` | `Register A` | `Isolate autonomous agents in hardware-verified compartments.` |
+| `og_description` | `155` | `Register A` | `Mandrh runs autonomous agents inside capability-isolated microVMs with sealed speculative forks, zero-SSH hardened boot, and hardware attestation. Apache-2.0.` |
+| `bio_x` | `160` weighted | `Register A` | `Mandrh: capability-isolated OS substrate for AI agents. Sealed forks, zero-SSH boot, hardware attestation. Apache-2.0.` |
+| `bio_linkedin_co` | `120` | `Register A` | `Capability-isolated OS substrate for autonomous agents with sealed forks and zero-SSH boot. Apache-2.0.` |
+| `bio_linkedin_about` | `250` words | `Register A` | `Mandrh is a capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. It gives autonomous agents hardware-isolated compartments, sealed speculative world branching, lineage-bound prefix KV-Cache reuse, and zero-SSH hardened appliances without passwordless host sudo or silent disk wipes. First-party code uses Apache-2.0. External Linux kernels and firmware stay outside core source archives. Status (v0.0.1): Pure-Rust capability core, conformance harness, and specifications are published in SharbhDev/mandrh.` |
+| `bio_github` | `350` | `Register A` | `Mandrh runs autonomous agents inside capability-isolated microVMs with sealed speculative forks, zero-SSH hardened boot, and hardware attestation. Apache-2.0.` |
+
+## Pronunciation, Spelling, and Guardrails
+
+* **Pronunciation:** `MAHN-dr` (`/ˈmɑːndr/`).
+* **Spelling:** Write `Mandrh`, not `Mandr`, `Mandri`, or `Mandru`.
+* **Prefixes:** Keep `srx`, `sn`, `pn`, and `mn` out of brand-layer copy. Never use `prx` or `mnx`.
+* **Author string:** Use plain ASCII `Sarvex Jatasra` in public, legal, and brand docs. Keep `Sarvex ☠ Jatasra` for Git commits only.
+* **Zone-1 plain English:** Write `"Alpenglow Rose"` and `"Sharbh ecosystem"` on public front doors. Keep `Padmaraga`, `Sphatika`, `Manikya`, and `Sharbh Vyuha` in Zone-2 docs.
+* **Style:** Follow `ASD-STE100 Issue 9` (no contractions, no filler verbs, no hype adjectives).

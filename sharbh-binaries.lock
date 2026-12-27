@@ -1,0 +1,20 @@
+# One-way pinned Sharbh headless binary manifest (SSHSIG-verified before execution).
+# Zero reverse Cargo edges from SharbhDev/sharbh into SharbhDev/mandrh.
+schema_version: 1
+sharbh_repo: "https://github.com/SharbhDev/sharbh"
+sharbh_version: "0.0.1"
+channel: "pre_ga_source_lock"
+allowed_signers: ".srx/allowed_signers"
+binaries:
+  - name: "srxd"
+    role: "headless-daemon"
+    status: "pending_sharbh_0b"
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+  - name: "srx-proxy"
+    role: "credential-injecting-egress-proxy"
+    status: "pending_sharbh_0b"
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+  - name: "srx-llm"
+    role: "host-kv-cache-and-inference-router"
+    status: "pending_sharbh_local_infer_soak"
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"

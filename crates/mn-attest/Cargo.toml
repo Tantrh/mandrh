@@ -1,0 +1,15 @@
+[package]
+name = "mn-attest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Channel-bound MN-ATTEST-V1 quote binding, monotonic min_hw_tier, and JCS record formatting."
+
+[dependencies]
+mn-abi = { path = "../mn-abi", version = "0.0.1" }
+
+[lints]
+workspace = true

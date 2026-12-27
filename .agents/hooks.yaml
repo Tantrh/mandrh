@@ -1,0 +1,6 @@
+# Canonical Mandrh hooks manifest.
+version: 1
+pre_commit:
+  - cargo xtask hook pre-commit
+commit_msg:
+  - cargo xtask hook commit-msg

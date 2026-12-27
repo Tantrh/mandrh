@@ -1,0 +1,17 @@
+# Mandrh Release Roadmap
+
+* **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
+* **Status:** Active
+* **Standard:** ASD-STE100 Issue 9
+
+`SharbhDev/mandrh` holds `VERSION = 0.0.1` until prerequisite `Sharbh` checkpoints (`0B`–`0J`) ship and `MN-0`/`MN-1` pass measured gates.
+
+| Gate | Target | Exit Criteria |
+| :--- | :--- | :--- |
+| **`MN-0`** | `0.0.1` | `#![no_std]` `mn-abi-v1` (`12` ops) passes `mn-sim`; `mn-vmm`, `mn-attest`, `mn-init`, `mn-cli`, `mn-xtask`, `mn-site` tests pass. |
+| **`MN-1`** | `0.1.0` | Live `Firecracker >= 1.19.0` `userfaultfd` + `VMGenID`/`PRNG` reseed, `PCR 11` error-path lock, `dm-integrity` + `TPM` NV counter, Slot-B `VACUUM INTO` rollback. |
+| **`MN-2`** | `0.2.0` | Channel-bound `MN-ATTEST-V1` over `iroh`, Homogeneous Warm vs Heterogeneous Semantic migration, pinned `VFIO` GPU lane. |
+| **`MN-3`** | Track B | `#![no_std]` stable-Rust `Substrate-K` hypervisor running Linux/FreeBSD as unprivileged IOMMU-isolated `VFIO` driver VMs. |
+
+FreeBSD `amd64` `ZFS clone` + `Capsicum` + `bhyve` stays deferred behind a measured gate.

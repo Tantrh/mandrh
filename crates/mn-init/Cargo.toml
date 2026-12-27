@@ -1,0 +1,12 @@
+[package]
+name = "mn-init"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Out-of-process host supervisor state machine: PCR 11 ratchet, dm-integrity, break-glass, and A/B rollback."
+
+[lints]
+workspace = true

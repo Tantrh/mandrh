@@ -1,0 +1,45 @@
+# Mandrh Alpenglow Rose Brand Token Manifest (schema_version = 1).
+# Keep brand/themes/mandrh.toml strictly flat TOML 1.0.
+
+[meta]
+schema_version = 1
+version = "0.0.1"
+pillar = "mandrh"
+code = "mn"
+wing = "bedrock-mandara"
+ui_theme_file = "brand/themes/mandrh.toml"
+default_dark = "mandrh-dark"
+default_light = "mandrh-light"
+
+[emblem]
+alpenglow_rose = "#F472B6"
+dawn_glow = "#FDA4AF"
+snow_crystal = "#F8FAFC"
+alpine_shadow = "#12141E"
+granite_slate = "#94A3B8"
+
+[editorial_summary]
+dark_canvas = "#12141E"
+dark_accent = "#F472B6"
+dark_info = "#7DD3FC"
+light_canvas = "#FDF7FA"
+light_accent = "#AE195B"
+light_info = "#0E6BA8"
+
+[diagnostics]
+pass_marker = "[PASS]"
+err_marker = "[ERR]"
+stale_marker = "[STALE]"
+pqc_marker = "[PQC-SEAL]"
+hold_marker = "[HOLD]"
+
+[motion]
+fast_ms = 120
+normal_ms = 200
+reduced_motion_ms = 0
+max_flash_hz = 3
+
+[accessibility]
+text_contrast_floor = 4.5
+graphics_contrast_floor = 3.0
+min_delta_e_ok = 0.12

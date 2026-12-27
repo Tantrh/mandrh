@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/mn-abi",
+    "crates/mn-sim",
+    "crates/mn-vmm",
+    "crates/mn-attest",
+    "crates/mn-init",
+    "crates/mn-cli",
+]
+exclude = [
+    "crates/mn-xtask",
+    "crates/mn-site",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "Apache-2.0"
+repository = "https://github.com/SharbhDev/mandrh"
+authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[workspace.lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

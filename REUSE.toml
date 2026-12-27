@@ -1,0 +1,21 @@
+# Explicit REUSE 3.3 licensing map for Mandrh (zero bare '**' catch-all).
+version = 1
+SPDX-PackageName = "mandrh"
+SPDX-PackageSupplier = "Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-PackageDownloadLocation = "https://github.com/SharbhDev/mandrh"
+
+[[annotations]]
+path = [
+  "Cargo.toml", "REUSE.toml", "LICENSES/**", "Cargo.lock", "VERSION", "deny.toml", "about.toml", "rust-toolchain.toml", "rustfmt.toml",
+  ".gitattributes", ".gitignore", ".cargo/**", ".githooks/**", ".github/**", ".srx/**", ".agents/**",
+  "AGENTS.md", "GEMINI.md", "README.md", "CONTRIBUTING.md", "GOVERNANCE.md", "MAINTAINERS.md",
+  "SECURITY.md", "SUPPORT.md", "CONDUCT.md", "CHANGELOG.md", "DEFERRED.md",
+  "LICENSE", "NOTICE", "DCO", "TRADEMARKS.md", "sharbh-binaries.lock",
+  "crates/mn-abi/**", "crates/mn-sim/**", "crates/mn-vmm/**", "crates/mn-attest/**", "crates/mn-init/**", "crates/mn-cli/**",
+  "crates/mn-xtask/**", "crates/mn-site/**",
+  "adr/**", "brand/**", "design/**", "dossiers/**", "features/**", "learn/**",
+  "plan/**", "principles/**", "research/**", "specs/**"
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-License-Identifier = "Apache-2.0"

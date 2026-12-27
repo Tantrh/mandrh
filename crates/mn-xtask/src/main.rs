@@ -1,0 +1,176 @@
+//! Pure-Rust zero-dependency task runner for `SharbhDev/mandrh`.
+
+mod gates;
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+const BANNED_HYPE: &[&str] = &[
+    "next-gen",
+    "next-generation",
+    "seamless",
+    "seamlessly",
+    "blazingly",
+    "effortlessly",
+];
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let repo_root = find_repo_root().unwrap_or_else(|_| PathBuf::from("."));
+    let result = dispatch(&repo_root, &args);
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("ERR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    match args {
+        [a, b] if a == "docs" && b == "check" => check_docs(repo_root),
+        [a, b] if a == "gates" && b == "check" => gates::check(repo_root),
+        [a, b] if a == "plan" && b == "check" => check_file_header(repo_root, "plan/README.md"),
+        [a, b] if a == "agents" && b == "check" => check_agents(repo_root),
+        [a, b] if a == "site" && b == "check" => check_site(repo_root),
+        [a] if a == "uki-check" => gates::check_uki_recipe(repo_root),
+        [a, b, ..] if a == "hook" && (b == "pre-commit" || b == "commit-msg") => {
+            if b == "pre-commit" {
+                check_docs(repo_root)?;
+                gates::check(repo_root)?;
+            }
+            Ok(())
+        }
+        [a] if a == "install-hooks" => install_hooks(repo_root),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | uki-check | install-hooks>".to_owned()),
+    }
+}
+
+fn find_repo_root() -> Result<PathBuf, String> {
+    let mut cur = env::current_dir().map_err(|e| format!("current_dir failed: {e}"))?;
+    loop {
+        if cur.join("VERSION").is_file() && cur.join(".srx/gates.yaml").is_file() {
+            return Ok(cur);
+        }
+        if !cur.pop() {
+            return Err("Could not locate Mandrh repository root.".to_owned());
+        }
+    }
+}
+
+fn check_docs(repo_root: &Path) -> Result<(), String> {
+    let version = fs::read_to_string(repo_root.join("VERSION"))
+        .map_err(|e| format!("Failed reading VERSION: {e}"))?
+        .trim()
+        .to_owned();
+    let dirs = [
+        "design",
+        "specs",
+        "adr",
+        "principles",
+        "features",
+        "dossiers",
+        "research",
+        "plan",
+        "learn",
+    ];
+    for dir in dirs {
+        let path = repo_root.join(dir);
+        let entries = fs::read_dir(&path).map_err(|e| format!("Failed reading {dir}: {e}"))?;
+        for entry in entries.flatten() {
+            let file = entry.path();
+            if file.extension().and_then(|e| e.to_str()) != Some("md") {
+                continue;
+            }
+            let rel = file
+                .strip_prefix(repo_root)
+                .unwrap_or(&file)
+                .to_string_lossy();
+            let text =
+                fs::read_to_string(&file).map_err(|e| format!("Failed reading {rel}: {e}"))?;
+            let top: String = text.lines().take(20).collect::<Vec<_>>().join("\n");
+            if !top.contains("ASD-STE100 Issue 9") {
+                return Err(format!("{rel} missing 'ASD-STE100 Issue 9' header."));
+            }
+            if !top.contains(&format!("`{version}`")) {
+                return Err(format!("{rel} version does not match VERSION `{version}`."));
+            }
+            let lower = text.to_lowercase();
+            for term in BANNED_HYPE {
+                if lower.contains(term) {
+                    return Err(format!("{rel} contains banned hype term '{term}'."));
+                }
+            }
+        }
+    }
+    println!("OK: docs check passed (VERSION `{version}`, ASD-STE100 headers, zero banned terms).");
+    Ok(())
+}
+
+fn check_file_header(repo_root: &Path, rel: &str) -> Result<(), String> {
+    let text = fs::read_to_string(repo_root.join(rel))
+        .map_err(|e| format!("Failed reading {rel}: {e}"))?;
+    if !text.contains("ASD-STE100 Issue 9") {
+        return Err(format!("{rel} missing ASD-STE100 Issue 9 header."));
+    }
+    println!("OK: plan check passed.");
+    Ok(())
+}
+
+fn check_agents(repo_root: &Path) -> Result<(), String> {
+    let a = fs::read_to_string(repo_root.join("AGENTS.md"))
+        .map_err(|e| format!("Failed reading AGENTS.md: {e}"))?;
+    let g = fs::read_to_string(repo_root.join("GEMINI.md"))
+        .map_err(|e| format!("Failed reading GEMINI.md: {e}"))?;
+    if a != g {
+        return Err("AGENTS.md and GEMINI.md have drifted.".to_owned());
+    }
+    if !repo_root.join(".agents/rules/mandrh.md").is_file() {
+        return Err("Missing .agents/rules/mandrh.md.".to_owned());
+    }
+    println!("OK: agents check passed (AGENTS.md == GEMINI.md).");
+    Ok(())
+}
+
+fn check_site(repo_root: &Path) -> Result<(), String> {
+    for rel in [
+        "crates/mn-site/Cargo.toml",
+        "crates/mn-site/assets/nx.css",
+        "crates/mn-site/src/nx.rs",
+        "brand/assets/mark.svg",
+        "brand/themes/mandrh.toml",
+    ] {
+        if !repo_root.join(rel).is_file() {
+            return Err(format!("Missing required site asset '{rel}'."));
+        }
+    }
+    println!("OK: site check passed.");
+    Ok(())
+}
+
+fn install_hooks(repo_root: &Path) -> Result<(), String> {
+    let status = Command::new("git")
+        .args(["config", "core.hooksPath", ".githooks"])
+        .current_dir(repo_root)
+        .status()
+        .map_err(|e| format!("Failed running git config: {e}"))?;
+    if !status.success() {
+        return Err("git config core.hooksPath .githooks failed.".to_owned());
+    }
+    println!("OK: installed .githooks.");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gates_module_rejects_empty_root() {
+        let missing = Path::new("/nonexistent-mandrh-test-root");
+        assert!(gates::check(missing).is_err());
+    }
+}

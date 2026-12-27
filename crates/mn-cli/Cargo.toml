@@ -1,0 +1,20 @@
+[package]
+name = "mn-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Mandrh host-OS lifecycle CLI (mn)."
+
+[[bin]]
+name = "mn"
+path = "src/main.rs"
+
+[dependencies]
+mn-abi = { path = "../mn-abi", version = "0.0.1" }
+mn-vmm = { path = "../mn-vmm", version = "0.0.1" }
+
+[lints]
+workspace = true

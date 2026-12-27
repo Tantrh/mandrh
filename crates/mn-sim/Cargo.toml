@@ -1,0 +1,15 @@
+[package]
+name = "mn-sim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Pure #![no_std] mock capability microkernel conformance oracle for mn-abi-v1 (MN-0)."
+
+[dependencies]
+mn-abi = { path = "../mn-abi", version = "0.0.1" }
+
+[lints]
+workspace = true

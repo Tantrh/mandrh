@@ -1,0 +1,10 @@
+Mandrh — Capability-Isolated Agentic Operating System
+Copyright 2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>
+
+This product includes software developed in the SharbhDev ecosystem
+(https://github.com/SharbhDev/mandrh), licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+Zero external crate dependencies are linked in v0.0.1 workspace crates.
+Linux kernel, systemd, Firecracker, and firmware images are external Interop
+targets only and are never vendored into core Apache-2.0 source archives.

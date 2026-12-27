@@ -1,0 +1,23 @@
+# Pure-Rust Mandrh UKI assembly recipe (zero Python ukify or mkosi).
+# User-side assembly only at VERSION 0.0.1 (Sharbh ADR-0008 / ADR-0032 posture).
+schema_version: 1
+mode: "user_side_assembly"
+forbidden_tools:
+  - "ukify"
+  - "mkosi"
+  - "python"
+  - "python3"
+interop_tools:
+  - name: "mkfs.erofs"
+    license: "GPL-2.0-or-later"
+    role: "read-only rootfs image builder (external host tool)"
+  - name: "veritysetup"
+    license: "GPL-2.0-or-later"
+    role: "dm-verity hash tree generator (external host tool)"
+  - name: "sbsign"
+    license: "GPL-3.0-or-later"
+    role: "UEFI Secure Boot UKI signer (external host tool)"
+proprietary_firmware_default: false
+pre_boot_pcr11_lock: "unconditional_success_and_error"
+state_protection: "dm-crypt+dm-integrity+tpm-nv-monotonic"
+ab_rollback: "systemd-boot tries-left=3 + vacuum-into-slot-a-db"

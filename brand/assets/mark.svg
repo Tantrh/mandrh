@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Mandrh geometric mark: snow-clad mountain peak with Alpenglow Rose sunrise rim and upright crescent moon">
+  <defs>
+    <linearGradient id="mn-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#191B2A" />
+      <stop offset="100%" stop-color="#0B0D14" />
+    </linearGradient>
+    <linearGradient id="mn-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F9A8D4" stop-opacity="0.78" />
+      <stop offset="50%" stop-color="#AE195B" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#12141E" stop-opacity="0.65" />
+    </linearGradient>
+    <radialGradient id="mn-dawn" cx="56%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#FDA4AF" stop-opacity="0.46" />
+      <stop offset="48%" stop-color="#F472B6" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#12141E" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="mn-peak-shadow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#31354F" />
+      <stop offset="100%" stop-color="#151724" />
+    </linearGradient>
+    <linearGradient id="mn-alpenglow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="52%" stop-color="#FDA4AF" />
+      <stop offset="100%" stop-color="#F472B6" />
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#mn-bg)" stroke="url(#mn-rim)" stroke-width="2" />
+  <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#mn-dawn)" />
+  <path d="M66 15 H190" stroke="#F9A8D4" stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round" />
+  <!-- Upright crescent moon centered above peak -->
+  <path d="M108 58 C111 72 119 80 128 80 C137 80 145 72 148 58 C147 75 138 86 128 86 C118 86 109 75 108 58 Z" fill="#F8FAFC" />
+  <!-- Twin shoulder ridge and central Mount Mandara peak -->
+  <path d="M40 194 L92 126 L128 96 L164 126 L216 194 Z" fill="url(#mn-peak-shadow)" />
+  <!-- Sunlit snow-crystal left shadow and Alpenglow Rose right face -->
+  <path d="M128 96 L96 142 L116 138 L128 118 Z" fill="#F8FAFC" opacity="0.92" />
+  <path d="M128 96 L160 142 L140 138 L128 118 Z" fill="url(#mn-alpenglow)" />
+  <!-- Bedrock plinth bar -->
+  <rect x="52" y="190" width="152" height="10" rx="5" fill="#F472B6" opacity="0.88" />
+</svg>

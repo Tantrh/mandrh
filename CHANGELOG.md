@@ -1,0 +1,13 @@
+# Changelog
+
+* **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
+* **Status:** Active
+* **Standard:** ASD-STE100 Issue 9
+
+## `0.0.1` — 2026-12-26
+
+* Bootstrapped `SharbhDev/mandrh` under sole `Apache-2.0` licensing inside Sharbh `ADR-0020` Act-2 stop-loss gates (`MN-0` to `MN-3`).
+* Added pure-Rust zero-dependency workspace crates: `mn-abi`, `mn-sim`, `mn-vmm`, `mn-attest`, `mn-init`, and `mn-cli`.
+* Added pure-Rust standalone tooling crates: `mn-xtask` (`docs`, `gates`, `plan`, `agents`, `site`, `uki-check`) and `mn-site` (`mandrh.dev` and `gh-pages` mirror).
+* Added finalized Mandrh design, specs (`abi`, `uki`, `mesh`, `hypervisor`), ADRs (`0001`–`0005`), and brand system (`Alpenglow Rose` `345°`, Zone-2 `Padmaraga` + `Sphatika`).

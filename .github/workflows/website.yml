@@ -1,0 +1,146 @@
+name: website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "README.md"
+      - "VERSION"
+      - "design/**"
+      - "specs/**"
+      - "adr/**"
+      - "brand/**"
+      - "crates/mn-site/**"
+      - ".github/workflows/website.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Run mn-site tests
+        run: cargo test --manifest-path crates/mn-site/Cargo.toml
+
+      - name: Build Mandrh website (mandrh.dev)
+        env:
+          SRX_GIT_SHA: ${{ github.sha }}
+        run: |
+          cargo run --release --manifest-path crates/mn-site/Cargo.toml -- build \
+            --target website \
+            --repo . \
+            --out dist/website \
+            --origin https://mandrh.dev \
+            --base-path /
+
+      - name: Verify emitted Cloudflare config files
+        run: |
+          test -f dist/website/_headers
+          test -f dist/website/_redirects
+          test -f dist/website/build-manifest.json
+          grep -q "script-src 'none'" dist/website/_headers
+          grep -q "Strict-Transport-Security: max-age=31536000" dist/website/_headers
+
+      - name: Upload website artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mandrh-website
+          path: dist/website
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload mn-site deployer binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mn-site-bin
+          path: crates/mn-site/target/release/mn-site
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: website
+      url: https://mandrh.dev/
+    permissions:
+      contents: read
+    steps:
+      - name: Download website artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mandrh-website
+          path: dist/website
+
+      - name: Download mn-site deployer binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mn-site-bin
+          path: .
+
+      - name: Check Cloudflare Pages credentials
+        id: cf
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Missing CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID; skipping live Cloudflare Pages deploy to mandrh.dev."
+          fi
+
+      - name: Deploy to Cloudflare Pages (mandrh-web, zero-Node pure Rust)
+        if: steps.cf.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          chmod +x ./mn-site
+          ./mn-site deploy \
+            --dir dist/website \
+            --project mandrh-web \
+            --branch main \
+            --commit-hash "${GITHUB_SHA}"
+
+      - name: Verify deployed mandrh.dev git_sha, CSP, zero /cdn-cgi/, and 301 aliases
+        if: steps.cf.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          base="https://mandrh.dev"
+          matched=false
+          for attempt in $(seq 1 18); do
+            manifest=$(curl -fsSL -H "Cache-Control: no-cache" --retry 5 --retry-delay 2 --retry-all-errors "${base}/build-manifest.json?t=${GITHUB_SHA}-${attempt}")
+            if echo "$manifest" | grep -q "\"git_sha\": \"${GITHUB_SHA}\""; then
+              matched=true
+              break
+            fi
+            sleep 5
+          done
+          test "$matched" = "true"
+          headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
+          echo "$headers" | grep -iq "script-src 'none'"
+          html=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
+          if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|email-decode\.min\.js|beacon\.min\.js'; then
+            echo "ERROR: Cloudflare script injection leaked into ${base}/"
+            exit 1
+          fi
+          for alias in "https://www.mandrh.dev" "https://mandrh.com" "https://www.mandrh.com"; do
+            resp=$(curl -sSI --max-time 15 --retry 3 --retry-delay 2 "${alias}/")
+            echo "$resp" | head -n 1 | grep -q "301"
+            echo "$resp" | grep -iq "^location: https://mandrh\.dev/"
+          done

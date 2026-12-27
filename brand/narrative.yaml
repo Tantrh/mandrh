@@ -1,0 +1,31 @@
+# Canonical Mandrh narrative state (zero messaging.yaml).
+schema_version: 1
+version: "0.0.1"
+pillar: "mandrh"
+code: "mn"
+maturity:
+  stage: "pre_ga"
+  packaged_release: false
+  prebuilt_uki: false
+palette:
+  zone1_name: "Alpenglow Rose"
+  hue_deg: 345
+  dark_canvas: "#12141E"
+  dark_accent: "#F472B6"
+  light_canvas: "#FDF7FA"
+  light_accent: "#AE195B"
+origins:
+  primary: "https://mandrh.dev"
+  redirects:
+    - "https://www.mandrh.dev"
+    - "https://mandrh.com"
+    - "https://www.mandrh.com"
+  mirror: "https://sharbhdev.github.io/mandrh"
+lint_rules:
+  banned_hype_terms:
+    - "next-gen"
+    - "next-generation"
+    - "seamless"
+    - "robust"
+    - "blazingly"
+    - "effortlessly"

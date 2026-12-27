@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128" role="img" aria-label="Mandrh light wordmark lockup">
+  <rect width="520" height="128" rx="16" fill="#FDF7FA" stroke="#E5CCD9" />
+  <g transform="translate(24,16) scale(0.375)">
+    <rect x="12" y="12" width="232" height="232" rx="54" fill="#FFFFFF" stroke="#AE195B" stroke-width="4" />
+    <path d="M108 58 C111 72 119 80 128 80 C137 80 145 72 148 58 C147 75 138 86 128 86 C118 86 109 75 108 58 Z" fill="#1E1320" />
+    <path d="M40 194 L92 126 L128 96 L164 126 L216 194 Z" fill="#5E4861" />
+    <path d="M128 96 L160 142 L140 138 L128 118 Z" fill="#AE195B" />
+    <rect x="52" y="190" width="152" height="10" rx="5" fill="#AE195B" />
+  </g>
+  <text x="140" y="72" fill="#1E1320" font-family="ui-sans-serif, system-ui, sans-serif" font-size="44" font-weight="700">Mandrh</text>
+  <text x="140" y="98" fill="#AE195B" font-family="ui-monospace, monospace" font-size="14">CAPABILITY-ISOLATED AGENTIC OS</text>
+</svg>
