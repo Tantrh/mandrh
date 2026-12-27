@@ -12,5 +12,5 @@
 | [roadmap.md](./roadmap.md) | Stop-loss gates `MN-0`–`MN-3` and prerequisite alignment with `Sharbh` `0A`–`0J`. |
 | [business.md](./business.md) | Zero-entitlement `Apache-2.0` boundary, Act-2 stop-loss rule (`ADR-0020`), and two-stage `UKI` legal posture. |
 | [gtm.md](./gtm.md) | Headless appliance wedge, `pingdotgg/t3os` displacement, and adoption path. |
-| [portal.md](./portal.md) | `https://mandrh.dev/` Cloudflare Pages, `mandrh.com` canonical `301`, and `sharbhdev.github.io/mandrh/` mirror. |
+| [portal.md](./portal.md) | `https://mandrh.dev/` Cloudflare Pages, `mandrh.com` canonical `301`, and `tantrh.github.io/mandrh/` mirror. |
 | [workflows.md](./workflows.md) | Dedicated worktree, SSH-signed DCO commits, and pure-Rust `cargo xtask` checks. |

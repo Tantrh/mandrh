@@ -1,4 +1,4 @@
-//! Pure-Rust zero-JS static site generator for `mandrh.dev` and `sharbhdev.github.io/mandrh`.
+//! Pure-Rust zero-JS static site generator for `mandrh.dev` and `tantrh.github.io/mandrh`.
 
 pub mod error;
 #[allow(dead_code)]
@@ -413,7 +413,7 @@ pub fn render_crate_proofs_section(repo_root: &Path) -> Result<String, SiteError
     let table = render_crate_proofs_table(repo_root)?;
     Ok(format!(
         "<section class=\"section\" aria-label=\"Workspace Crate Proofs\">\n\
-<div class=\"section-head\"><div class=\"eyebrow\">BUILD-VERIFIED SOURCE ANCHORS</div><h2>Workspace Crate Matrix</h2><p class=\"muted\">Each row is verified against <code>SharbhDev/mandrh</code> at site build time. Run the local command to execute tests.</p></div>\n\
+<div class=\"section-head\"><div class=\"eyebrow\">BUILD-VERIFIED SOURCE ANCHORS</div><h2>Workspace Crate Matrix</h2><p class=\"muted\">Each row is verified against <code>Tantrh/mandrh</code> at site build time. Run the local command to execute tests.</p></div>\n\
 {table}\n\
 </section>\n"
     ))
@@ -531,7 +531,7 @@ fn render_page(
 <label class=\"mode-opt\" for=\"mn-theme-dark\" title=\"Dark mode\">{moon_icon}<span class=\"sr-only\">Dark</span></label>\n\
 </div>\n\
 <label class=\"cvd-toggle\" for=\"mn-cvd\" title=\"Colorblind-safe palette\">{eye_icon}<span>CVD</span></label>\n\
-<a class=\"nav-icon-btn\" href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{github_icon}</a>\n\
+<a class=\"nav-icon-btn\" href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{github_icon}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div>\n\
 </div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
@@ -579,7 +579,7 @@ fn render_page(
 <a href=\"{base}play/\"{nav_play}>Play</a>\n\
 <a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
 <a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
-<a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a>\n\
+<a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a>\n\
 </nav>\n\
 <div class=\"mobile-section-lbl\">Color Theme</div>\n\
 <div class=\"mobile-mode-row\" role=\"group\" aria-label=\"Color mode\">\n\
@@ -620,7 +620,7 @@ fn render_page(
 <li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (ADE)</a></li>\
 <li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn Language)</a></li>\
 <li><a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI Toolkit)</a></li>\
-<li><a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
+<li><a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
 <li><a href=\"{base}llms.txt\">llms.txt</a></li>\
 <li><a href=\"{base}build-manifest.json\">build-manifest.json</a></li>\
 </ul></div>\n\
@@ -860,7 +860,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
 <pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre>\n\
 <span class=\"cli-note\">Source build: stable Rust 1.92.0+ in repository root.</span>\n\
 </div>\n\
-<p class=\"hero-lanes\"><strong>Inspect:</strong> <a href=\"{base}specs/abi/\">12-Op ABI</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}play/\">3D Flagship Arcade</a> &middot; <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></p>\n\
+<p class=\"hero-lanes\"><strong>Inspect:</strong> <a href=\"{base}specs/abi/\">12-Op ABI</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}play/\">3D Flagship Arcade</a> &middot; <a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></p>\n\
 <div class=\"forge-beam\"><div class=\"stage-card\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-1\" checked>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-2\">\n\
@@ -948,7 +948,7 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <details class=\"proof-receipt\">\n\
 <summary>Build-Verified: Workspace Crate Matrix (6 Source Anchors)</summary>\n\
 <div class=\"proof-receipt-body\">\n\
-<p>Each row is checked against <code>SharbhDev/mandrh</code> at site build time. Run the local command in your checkout to reproduce tests.</p>\n\
+<p>Each row is checked against <code>Tantrh/mandrh</code> at site build time. Run the local command in your checkout to reproduce tests.</p>\n\
 {crate_proofs_table}\n\
 <div class=\"proof-receipt-links\">\n\
 <a href=\"{base}gates/\">/gates/ Stop-Loss Gates &rarr;</a>\n\
@@ -1194,7 +1194,7 @@ fn render_brand(base: &str, data: &RepoData) -> String {
 <div class=\"card\"><div class=\"lockup-stage lockup-stage--light\"><img src=\"{base}assets/lockup-light.svg\" alt=\"Mandrh light horizontal lockup\" width=\"360\" height=\"88\"></div><div class=\"card-foot\"><span>lockup-light.svg</span> &middot; <a href=\"{base}assets/lockup-light.svg\" download=\"mandrh-lockup-light.svg\">Download SVG</a></div></div>\n\
 </div></section>\n\
 <section class=\"section\" id=\"print-pack\"><h2>Print &amp; Sticker Vector Pack</h2>\n\
-<p class=\"muted\">Print-flattened Register A vector masters with solid opaque fills (zero gradients) for personal laptop stickers and free non-profit meetups under <a href=\"https://github.com/SharbhDev/mandrh/blob/main/TRADEMARKS.md\" rel=\"noopener noreferrer\">TRADEMARKS.md</a>.</p>\n\
+<p class=\"muted\">Print-flattened Register A vector masters with solid opaque fills (zero gradients) for personal laptop stickers and free non-profit meetups under <a href=\"https://github.com/Tantrh/mandrh/blob/main/TRADEMARKS.md\" rel=\"noopener noreferrer\">TRADEMARKS.md</a>.</p>\n\
 <div class=\"grid-3 print-pack-grid\">\n\
 <figure class=\"gallery-card\"><div class=\"print-media print-media--dark\"><img src=\"{base}assets/print/mark-dark.svg\" alt=\"Mandrh dark-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Dark Substrate Mark</span><a class=\"btn-link\" href=\"{base}assets/print/mark-dark.svg\" download=\"mandrh-mark-dark.svg\">{dl_icon} Download SVG</a></figcaption></figure>\n\
 <figure class=\"gallery-card\"><div class=\"print-media print-media--light\"><img src=\"{base}assets/print/mark-light.svg\" alt=\"Mandrh light-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Light Substrate Mark</span><a class=\"btn-link\" href=\"{base}assets/print/mark-light.svg\" download=\"mandrh-mark-light.svg\">{dl_icon} Download SVG</a></figcaption></figure>\n\
@@ -1206,7 +1206,7 @@ fn render_brand(base: &str, data: &RepoData) -> String {
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Device</th><th>Resolution</th><th>Artwork</th><th>Download</th></tr></thead><tbody>\n{wp_rows}</tbody></table></div>\n\
 </section>\n\
 <section class=\"section\"><h2>Typography &amp; Sharbh Nerd Font Suite</h2>\n\
-<p class=\"muted\"><code>mandrh.dev</code> serves self-hosted, subsetted <code>Apache-2.0</code> WOFF 1.0 webfonts built automatically from <code>SharbhDev/sharbh</code> (<code>0 B</code> font binaries in Git, <code>font-src 'self'</code>). Body prose promotes <code>&quot;Sharbh Nerd Font&quot;</code> via <code>--mn-font-sans</code>, while code blocks and diagnostics promote <code>&quot;Sharbh Mono Nerd Font&quot;</code> and <code>&quot;Sharbh Symbols Nerd Font&quot;</code> via <code>--mn-font-mono</code>.</p>\n\
+<p class=\"muted\"><code>mandrh.dev</code> serves self-hosted, subsetted <code>Apache-2.0</code> WOFF 1.0 webfonts built automatically from <code>Tantrh/sharbh</code> (<code>0 B</code> font binaries in Git, <code>font-src 'self'</code>). Body prose promotes <code>&quot;Sharbh Nerd Font&quot;</code> via <code>--mn-font-sans</code>, while code blocks and diagnostics promote <code>&quot;Sharbh Mono Nerd Font&quot;</code> and <code>&quot;Sharbh Symbols Nerd Font&quot;</code> via <code>--mn-font-mono</code>.</p>\n\
 <p><a class=\"btn btn-primary\" href=\"https://sharbh.dev/fonts/\" rel=\"noopener noreferrer\">Open Sharbh Live Font Specimen</a></p>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>CSS Token</th><th>Family Stack</th><th>License</th><th>Role</th></tr></thead><tbody>\n\
 <tr><td><code>--mn-font-mono</code></td><td><code>&quot;Sharbh Mono Nerd Font&quot;, &quot;Sharbh Symbols Nerd Font&quot;, ui-monospace</code></td><td><code>Apache-2.0</code></td><td>Code blocks, ABI listings, telemetry, and PUA icons</td></tr>\n\
@@ -1281,8 +1281,8 @@ fn render_learn_hub(base: &str, data: &RepoData) -> String {
 <a class=\"card\" href=\"{base}learn/quickstart/\"><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run offline MN-0 smoke checks with stable Rust 1.92.0+ and zero Docker or SSH setup.</p></a>\n\
 <a class=\"card\" href=\"{base}learn/katas/\"><div class=\"eyebrow\">DOOR 2 &middot; PRACTICE</div><h3>Onboarding Katas</h3><p class=\"muted\">Complete {kata_count} rustc_test katas in gitignored .srx/learn-scratch/ (not an OS sandbox).</p></a>\n\
 <a class=\"card\" href=\"{base}play/\"><div class=\"eyebrow\">INTERACTIVE LABS</div><h3>Drills &amp; Compartment Studio</h3><p class=\"muted\">Nine 3D flagship games, six 3D OS arcade games, six zero-JS invariant drills, and the live #![no_std] WASM Compartment Studio.</p></a>\n\
-<a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/CONTRIBUTING.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">DOOR 3 &middot; CONTRIBUTE</div><h3>Fork &amp; DCO Policy</h3><p class=\"muted\">Open a standard fork PR with git commit -s and optional fork SSH signing.</p></a>\n\
-<a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/.agents/doors/onboard.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">AI DOOR</div><h3>/onboard Front-Door</h3><p class=\"muted\">Read-only tour of Mandrh crates, quickstart, and local katas.</p></a>\n\
+<a class=\"card\" href=\"https://github.com/Tantrh/mandrh/blob/main/CONTRIBUTING.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">DOOR 3 &middot; CONTRIBUTE</div><h3>Fork &amp; DCO Policy</h3><p class=\"muted\">Open a standard fork PR with git commit -s and optional fork SSH signing.</p></a>\n\
+<a class=\"card\" href=\"https://github.com/Tantrh/mandrh/blob/main/.agents/doors/onboard.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">AI DOOR</div><h3>/onboard Front-Door</h3><p class=\"muted\">Read-only tour of Mandrh crates, quickstart, and local katas.</p></a>\n\
 </div></section>\n\
 <section class=\"section\"><h2>Handbooks, Cookbooks &amp; Recovery</h2>\n\
 <div class=\"grid-2\">\n{role_cards}</div></section>\n\
@@ -2044,7 +2044,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                 "docs",
                 "DESIGN DOCUMENTATION",
                 "Mandrh Design Hub",
-                "Every design document is rendered directly from SharbhDev/mandrh with zero JavaScript.",
+                "Every design document is rendered directly from Tantrh/mandrh with zero JavaScript.",
                 &data.design_docs,
             ),
         },
@@ -3098,7 +3098,7 @@ mod tests {
             target: SiteTarget::GhPages,
             repo,
             out: out.clone(),
-            origin: "https://sharbhdev.github.io".to_owned(),
+            origin: "https://tantrh.github.io".to_owned(),
             base_path: "/mandrh".to_owned(),
             git_sha: "def456".to_owned(),
             island_dir: None,

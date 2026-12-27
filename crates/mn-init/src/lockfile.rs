@@ -3,7 +3,7 @@
 use crate::sha256::{ct_eq_32, sha256};
 
 /// Canonical upstream repository permitted in `sharbh-binaries.lock`.
-pub const EXPECTED_SHARBH_REPO: &str = "https://github.com/SharbhDev/sharbh";
+pub const EXPECTED_SHARBH_REPO: &str = "https://github.com/Tantrh/sharbh";
 
 /// Headless Sharbh binaries required in every `sharbh-binaries.lock` manifest.
 pub const REQUIRED_BINARIES: &[&str] = &["srxd", "srx-proxy", "srx-llm"];
@@ -325,7 +325,7 @@ mod tests {
 
     const SAMPLE_LOCK: &str = r#"
 schema_version: 1
-sharbh_repo: "https://github.com/SharbhDev/sharbh"
+sharbh_repo: "https://github.com/Tantrh/sharbh"
 sharbh_version: "0.0.1"
 channel: "pre_ga_source_lock"
 allowed_signers: ".srx/allowed_signers"
@@ -377,7 +377,7 @@ binaries:
     #[test]
     fn rejects_bad_repo_hex_duplicate_and_missing_required() {
         assert_eq!(
-            parse_and_validate_lockfile(&SAMPLE_LOCK.replace("SharbhDev/sharbh", "evil/fork")),
+            parse_and_validate_lockfile(&SAMPLE_LOCK.replace("Tantrh/sharbh", "evil/fork")),
             Err(LockError::InvalidRepoUrl)
         );
         assert_eq!(

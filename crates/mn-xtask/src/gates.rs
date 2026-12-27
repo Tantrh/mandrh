@@ -128,8 +128,8 @@ fn validate_lockfile_text(raw: &str) -> Result<(), String> {
     if !raw.contains("schema_version: 1") {
         return Err("sharbh-binaries.lock must declare schema_version: 1.".to_owned());
     }
-    if !raw.contains("sharbh_repo: \"https://github.com/SharbhDev/sharbh\"") {
-        return Err("sharbh-binaries.lock must point strictly to SharbhDev/sharbh.".to_owned());
+    if !raw.contains("sharbh_repo: \"https://github.com/Tantrh/sharbh\"") {
+        return Err("sharbh-binaries.lock must point strictly to Tantrh/sharbh.".to_owned());
     }
     if !raw.contains("allowed_signers:") {
         return Err("sharbh-binaries.lock must declare allowed_signers.".to_owned());
@@ -253,9 +253,9 @@ mod lockfile_tests {
 
     #[test]
     fn validates_lockfile_schema_and_rejects_bad_repo_or_hex() {
-        let ok = "schema_version: 1\nsharbh_repo: \"https://github.com/SharbhDev/sharbh\"\nallowed_signers: \".srx/allowed_signers\"\n  - name: \"srxd\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n  - name: \"srx-proxy\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n  - name: \"srx-llm\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n";
+        let ok = "schema_version: 1\nsharbh_repo: \"https://github.com/Tantrh/sharbh\"\nallowed_signers: \".srx/allowed_signers\"\n  - name: \"srxd\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n  - name: \"srx-proxy\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n  - name: \"srx-llm\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n";
         assert!(validate_lockfile_text(ok).is_ok());
-        assert!(validate_lockfile_text(&ok.replace("SharbhDev/sharbh", "other/repo")).is_err());
+        assert!(validate_lockfile_text(&ok.replace("Tantrh/sharbh", "other/repo")).is_err());
         assert!(validate_lockfile_text(&ok.replace("00000000", "ZZZZZZZZ")).is_err());
     }
 

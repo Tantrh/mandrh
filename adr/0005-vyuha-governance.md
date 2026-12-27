@@ -8,8 +8,8 @@
 
 ## Context
 
-`SharbhDev/sharbh` freezes its root workspace at `44` crates and protects Act-1 focus under `ADR-0020`.
+`Tantrh/sharbh` freezes its root workspace at `44` crates and protects Act-1 focus under `ADR-0020`.
 
 ## Decision
 
-Maintain `SharbhDev/mandrh` as an excluded sibling repository consuming `sharbh` one-way via `sharbh-binaries.lock`. Adopt Himalayan Alpenglow Rose (`345°`, Zone-2 `Padmaraga` + `Sphatika`) beside `Sharbh` (`Manikya`), `Shulni` (`Marakata`), and `Prangri` (`Indranila`). Use plain English in Zone-1 front doors and `Sharbh Vyuha` in Zone-2 taxonomy while preserving internal `trinity` YAML keys.
+Maintain `Tantrh/mandrh` as an excluded sibling repository consuming `sharbh` one-way via `sharbh-binaries.lock`. Adopt Himalayan Alpenglow Rose (`345°`, Zone-2 `Padmaraga` + `Sphatika`) beside `Sharbh` (`Manikya`), `Shulni` (`Marakata`), and `Prangri` (`Indranila`). Use plain English in Zone-1 front doors and `Sharbh Vyuha` in Zone-2 taxonomy while preserving internal `trinity` YAML keys.

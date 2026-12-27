@@ -5,7 +5,7 @@
 * **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
 
-`SharbhDev/mandrh` holds `VERSION = 0.0.1` until the `Sharbh` `v0.1.0` `18`-crate `L0`–`L1` core ([ADR-0034](https://github.com/Tantrh/sharbh/blob/main/adr/0034-rings.md)) ships and `MN-0`/`MN-1` pass measured gates.
+`Tantrh/mandrh` holds `VERSION = 0.0.1` until the `Sharbh` `v0.1.0` `18`-crate `L0`–`L1` core ([ADR-0034](https://github.com/Tantrh/sharbh/blob/main/adr/0034-rings.md)) ships and `MN-0`/`MN-1` pass measured gates.
 
 | Gate | Target | Exit Criteria |
 | :--- | :--- | :--- |

@@ -19,7 +19,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 ## Key Terms
 
-* **Vyuha:** Four sibling repositories under `SharbhDev`: `sharbh` (ADE), `shulni` (language), `prangri` (UI toolkit), and `mandrh` (OS substrate).
+* **Vyuha:** Four sibling repositories under `Tantrh`: `sharbh` (ADE), `shulni` (language), `prangri` (UI toolkit), and `mandrh` (OS substrate).
 * **`mn-abi-v1`:** Frozen `12`-operation transport-free capability micro-core verified on `mn-sim`.
 * **`PCR 11`:** Unconditional `TPM` extend-and-lock ratchet that blocks `srxd` startup after failed mounts.
 * **`MN-ATTEST-V1`:** Channel-bound attestation quote tying verifier nonce, node ID, and TLS exporter key.
@@ -43,7 +43,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 
 ## Vyuha Learning Portals
 
-* **Sharbh ADE (`sr` / `srx`):** [sharbh.dev/learn/](https://sharbh.dev/learn/) · [SharbhDev/sharbh](https://github.com/SharbhDev/sharbh)
-* **Shulni Language (`sn` / `.sn`):** [shulni.dev/learn/](https://shulni.dev/learn/) · [SharbhDev/shulni](https://github.com/SharbhDev/shulni)
-* **Prangri Toolkit (`pn`):** [prangri.dev/learn/](https://prangri.dev/learn/) · [SharbhDev/prangri](https://github.com/SharbhDev/prangri)
+* **Sharbh ADE (`sr` / `srx`):** [sharbh.dev/learn/](https://sharbh.dev/learn/) · [Tantrh/sharbh](https://github.com/Tantrh/sharbh)
+* **Shulni Language (`sn` / `.sn`):** [shulni.dev/learn/](https://shulni.dev/learn/) · [Tantrh/shulni](https://github.com/Tantrh/shulni)
+* **Prangri Toolkit (`pn`):** [prangri.dev/learn/](https://prangri.dev/learn/) · [Tantrh/prangri](https://github.com/Tantrh/prangri)
 * **Contributing Policy:** [CONTRIBUTING.md](../CONTRIBUTING.md)

@@ -1,4 +1,4 @@
-//! Canonical shipped-only reference catalog for `SharbhDev/mandrh`.
+//! Canonical shipped-only reference catalog for `Tantrh/mandrh`.
 
 /// Shipped CLI subcommands (`mn` and `cargo xtask`).
 pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[

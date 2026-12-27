@@ -1,6 +1,6 @@
 //! `#![no_std]` `ADR-0033` Mandrh Host RPC wire constants and frame header codec.
 
-/// Negotiated capability flag mirroring `SharbhDev/sharbh` `CapFlags::MANDRH_HOST_V1`.
+/// Negotiated capability flag mirroring `Tantrh/sharbh` `CapFlags::MANDRH_HOST_V1`.
 pub const CAP_FLAG_MANDRH_HOST_V1: u64 = 1 << 37;
 
 /// Additive non-critical Ring-1 TLV tag mirroring `EXT_TAG_MANDRH_ATTEST`.
@@ -15,7 +15,7 @@ pub const MANDRH_RPC_RANGE_END: u16 = 0x0D9F;
 /// Fixed byte width of an encoded [`HostRpcFrameHeader`].
 pub const RPC_HEADER_BYTES: usize = 12;
 
-/// Reserved `ADR-0033` Host RPC opcodes shared with `SharbhDev/sharbh`.
+/// Reserved `ADR-0033` Host RPC opcodes shared with `Tantrh/sharbh`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u16)]
 pub enum HostRpcOp {

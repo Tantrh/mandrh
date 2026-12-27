@@ -1,4 +1,4 @@
-//! Pure-Rust zero-dependency task runner for `SharbhDev/mandrh`.
+//! Pure-Rust zero-dependency task runner for `Tantrh/mandrh`.
 
 mod gates;
 mod learn;
@@ -457,7 +457,7 @@ fn sync_site(repo_root: &Path, args: &[String]) -> Result<(), String> {
         (
             "gh-pages",
             &gh_pages_out,
-            "https://sharbhdev.github.io",
+            "https://tantrh.github.io",
             "/mandrh/",
         ),
     ];

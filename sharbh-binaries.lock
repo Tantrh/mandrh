@@ -1,7 +1,7 @@
 # One-way pinned Sharbh headless binary manifest (SSHSIG-verified before execution).
-# Zero reverse Cargo edges from SharbhDev/sharbh into SharbhDev/mandrh.
+# Zero reverse Cargo edges from Tantrh/sharbh into Tantrh/mandrh.
 schema_version: 1
-sharbh_repo: "https://github.com/SharbhDev/sharbh"
+sharbh_repo: "https://github.com/Tantrh/sharbh"
 sharbh_version: "0.0.1"
 channel: "pre_ga_source_lock"
 allowed_signers: ".srx/allowed_signers"

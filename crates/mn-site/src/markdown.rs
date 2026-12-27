@@ -94,7 +94,7 @@ fn rewrite_link(raw: &str, base: &str, section: &str) -> Option<String> {
                 _ if rest.starts_with("adr/") => {
                     format!("{base}adr/{}/", rest.trim_start_matches("adr/"))
                 }
-                _ => format!("https://github.com/SharbhDev/mandrh/blob/main/{clean}"),
+                _ => format!("https://github.com/Tantrh/mandrh/blob/main/{clean}"),
             }
         } else if stem == "README" {
             format!("{base}{section}/")
@@ -107,7 +107,7 @@ fn rewrite_link(raw: &str, base: &str, section: &str) -> Option<String> {
         });
     }
     Some(format!(
-        "https://github.com/SharbhDev/mandrh/blob/main/{section}/{clean}"
+        "https://github.com/Tantrh/mandrh/blob/main/{section}/{clean}"
     ))
 }
 

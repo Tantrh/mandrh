@@ -2,7 +2,7 @@
 
 use crate::blake3::{blake3_hash, ct_eq_32};
 
-/// Frozen SQLite `PRAGMA user_version` shared with `SharbhDev/sharbh` (`srx-audit.db`).
+/// Frozen SQLite `PRAGMA user_version` shared with `Tantrh/sharbh` (`srx-audit.db`).
 pub const AUDIT_SCHEMA_USER_VERSION: u32 = 1;
 
 /// Domain separator prefixed to every chained `BLAKE3` audit entry digest.

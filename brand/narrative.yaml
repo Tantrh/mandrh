@@ -13,7 +13,7 @@ origins:
     - "https://www.mandrh.dev"
     - "https://mandrh.com"
     - "https://www.mandrh.com"
-  mirror: "https://sharbhdev.github.io/mandrh"
+  mirror: "https://tantrh.github.io/mandrh"
 positioning:
   headline: "Isolate autonomous agents in hardware-verified compartments."
   tagline: "Mandrh runs autonomous agents inside capability-isolated microVMs with sealed speculative forks, zero-SSH hardened boot, and hardware attestation. Apache-2.0."

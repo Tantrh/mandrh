@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 /// Domain separation prefix for channel-bound attestation quotes.
 pub const ATTEST_DOMAIN_TAG: &[u8] = b"MN-ATTEST-V1";
 
-/// Additive Ring-1 TLV tag reserved by `SharbhDev/sharbh` (`ADR-0033`).
+/// Additive Ring-1 TLV tag reserved by `Tantrh/sharbh` (`ADR-0033`).
 pub const EXT_TAG_MANDRH_ATTEST: u16 = 0x0007;
 
 /// Fixed payload byte width of [`AttestWirePayload`].

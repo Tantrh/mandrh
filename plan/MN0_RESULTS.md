@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-27`
 
-This receipt records the `MN-0` measured gate results for `SharbhDev/mandrh` with zero external runtime dependencies.
+This receipt records the `MN-0` measured gate results for `Tantrh/mandrh` with zero external runtime dependencies.
 
 ## Gate Results
 

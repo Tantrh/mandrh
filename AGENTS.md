@@ -8,7 +8,7 @@
 ## 1. Product Posture and One-Way Boundary
 
 * Build **Mandrh (`mn`)** in pure stable Rust (`Edition 2024`, Cargo resolver `3`, MSRV `1.92.0+`) as the capability-isolated Agentic Operating System substrate beneath `Sharbh`, `Shulni`, and `Prangri`.
-* Keep `SharbhDev/mandrh` inside Sharbh `ADR-0020` Act-2 stop-loss gates (`MN-0` to `MN-3`) with `VERSION = 0.0.1` until prerequisite `sharbh` checkpoints ship.
+* Keep `Tantrh/mandrh` inside Sharbh `ADR-0020` Act-2 stop-loss gates (`MN-0` to `MN-3`) with `VERSION = 0.0.1` until prerequisite `sharbh` checkpoints ship.
 * Enforce a strict one-way dependency: `mandrh -> sharbh` via SSH-signature-verified `sharbh-binaries.lock`. Never add reverse Cargo edges from `sharbh` into `mandrh`.
 * Keep all first-party crates under sole `Apache-2.0` (`LICENSE`) with DCO 1.1 `Signed-off-by:` trailers and zero relicensing CLA.
 * Allow only permissive Cargo dependencies (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`).
@@ -22,7 +22,7 @@
 * **Host-side `KV-Cache` isolation:** Key `PagedKvPool` slabs by `BLAKE3(model_sha256 || kv_quant || backend_abi || label_root || HMAC(lineage_or_tenant_key, token_ids))`. Suppress `cache_hit` and `prefill_ms` for untrusted guests.
 * **Hardened zero-SSH boot:** Extend and lock `TPM PCR 11` unconditionally on both mount success and mount error. Protect `STATE` with `dm-crypt` plus `dm-integrity` bound to a `TPM` NV monotonic counter. Ban LAN and IPv6 maintenance listeners.
 * **No Python image scripts:** Drive pinned C `Interop` tools (`mkfs.erofs`, `veritysetup`, PE/COFF packer, `sbsign`) strictly from pure-Rust `crates/mn-xtask`. Never add `ukify`, `mkosi`, `.sh`, `.bash`, or `.ps1` build scripts.
-* **Site parity:** Keep `crates/mn-site/assets/nx.css` and `crates/mn-site/src/nx.rs` byte-identical to `SharbhDev/sharbh`. Ship `0 B` JS and `0 B` WASM on `https://mandrh.dev/`.
+* **Site parity:** Keep `crates/mn-site/assets/nx.css` and `crates/mn-site/src/nx.rs` byte-identical to `Tantrh/sharbh`. Ship `0 B` JS and `0 B` WASM on `https://mandrh.dev/`.
 
 ## 3. Writing Standard (ASD-STE100 Issue 9)
 

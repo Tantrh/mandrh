@@ -5,6 +5,6 @@
 * **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
 
-* Architecture and specification questions: open a GitHub issue at `https://github.com/SharbhDev/mandrh/issues`.
+* Architecture and specification questions: open a GitHub issue at `https://github.com/Tantrh/mandrh/issues`.
 * Security disclosures: see [SECURITY.md](./SECURITY.md).
 * Trademark questions: see [TRADEMARKS.md](./TRADEMARKS.md).

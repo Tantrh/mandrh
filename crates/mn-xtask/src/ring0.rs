@@ -236,7 +236,7 @@ mod tests {
         fs::create_dir_all(root.join("crates/mn-sim/src")).map_err(|e| e.to_string())?;
         fs::write(
             root.join("Cargo.toml"),
-            "[workspace.package]\nlicense = \"Apache-2.0\"\nrepository = \"https://github.com/SharbhDev/mandrh\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n",
+            "[workspace.package]\nlicense = \"Apache-2.0\"\nrepository = \"https://github.com/Tantrh/mandrh\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n",
         )
         .map_err(|e| e.to_string())?;
         fs::write(
