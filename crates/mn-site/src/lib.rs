@@ -536,6 +536,8 @@ fn render_page(
     let prefs_sri = prefs_js_sri();
     let prefs_hash = prefs_js_version_hash();
     let arrow_icon = icon("arrow-right");
+    let layers_icon = icon("layers");
+    let rows_icon = icon("rows");
     let sun_icon = icon("sun");
     let sun_moon_icon = icon("sun-moon");
     let moon_icon = icon("moon");
@@ -596,7 +598,7 @@ fn render_page(
 <meta name=\"twitter:image\" content=\"{og_image}\">\n\
 {mirror_meta}\n\
 <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Mandrh Releases\" href=\"{base}rss.xml\">{hero_preload}\n\
-<meta name=\"color-scheme\" content=\"dark light\">\n\
+<meta name=\"color-scheme\" content=\"light dark\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#181021\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#F6E5F0\">\n\
 <link rel=\"icon\" href=\"{base}favicon.ico\" sizes=\"32x32\">\n\
@@ -633,14 +635,14 @@ fn render_page(
 <a href=\"{base}play/\"{nav_play}>Play</a>\n\
 </nav>\n\
 <div class=\"nav-actions\">\n\
-<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" aria-label=\"Visual effects fidelity\"><span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
-<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" aria-label=\"Spacing density\"><span>Spacing</span></button>\n\
+<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" title=\"Visual effects fidelity\" aria-label=\"Visual effects fidelity\">{layers_icon}<span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">FX</span><span class=\"sr-only morph-trigger-val\"></span></button>\n\
+<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" title=\"Spacing density\" aria-label=\"Spacing density\">{rows_icon}<span class=\"sr-only\">Spacing</span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\n\
 <label class=\"mode-opt\" for=\"mn-theme-light\" title=\"Light mode\">{sun_icon}<span class=\"sr-only\">Light</span></label>\n\
-<label class=\"mode-opt\" for=\"mn-theme-auto\" title=\"Follow OS color mode\">{sun_moon_icon}<span class=\"sr-only\">Auto</span></label>\n\
+<label class=\"mode-opt\" for=\"mn-theme-auto\" title=\"Follow system theme\">{sun_moon_icon}<span class=\"sr-only\">System</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-dark\" title=\"Dark mode\">{moon_icon}<span class=\"sr-only\">Dark</span></label>\n\
 </div>\n\
-<label class=\"cvd-toggle\" for=\"mn-cvd\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{eye_icon}<span>Vision</span></label>\n\
+<label class=\"cvd-toggle\" for=\"mn-cvd\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{eye_icon}<span class=\"sr-only\">Vision</span></label>\n\
 <a class=\"nav-icon-btn\" href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{github_icon}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div>\n\
@@ -697,7 +699,7 @@ fn render_page(
 <div class=\"mobile-section-lbl\">Color Theme</div>\n\
 <div class=\"mobile-mode-row\" role=\"group\" aria-label=\"Color mode\">\n\
 <label class=\"mode-opt\" for=\"mn-theme-light\">{sun_icon}<span>Light</span></label>\n\
-<label class=\"mode-opt\" for=\"mn-theme-auto\">{sun_moon_icon}<span>Auto</span></label>\n\
+<label class=\"mode-opt\" for=\"mn-theme-auto\">{sun_moon_icon}<span>System</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-dark\">{moon_icon}<span>Dark</span></label>\n\
 </div>\n\
 <label class=\"mobile-cvd-opt\" for=\"mn-cvd\">{eye_icon}<span>Color Vision Palette</span></label>\n\
@@ -3777,6 +3779,7 @@ pub fn icon(name: &str) -> &'static str {
         "book-open",
         "cpu",
         "layers",
+        "rows",
     ];
     static CACHE: OnceLock<HashMap<&'static str, String>> = OnceLock::new();
 
@@ -4148,6 +4151,12 @@ mod tests {
             "cargo xtask mn0",
             "Spec + Build-Verified",
             "proof-receipt",
+            "<meta name=\"color-scheme\" content=\"light dark\">",
+            "title=\"Follow system theme\"",
+            "<span class=\"sr-only\">FX</span>",
+            "<span class=\"sr-only\">Spacing</span>",
+            "<span class=\"sr-only\">System</span>",
+            "<span class=\"sr-only\">Vision</span>",
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
@@ -4194,6 +4203,8 @@ mod tests {
             "terminal",
             "check",
             "download",
+            "layers",
+            "rows",
         ] {
             let svg = icon(name);
             assert!(svg.starts_with("<svg "), "icon {name} missing svg tag");

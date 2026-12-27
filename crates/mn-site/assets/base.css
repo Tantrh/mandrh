@@ -359,33 +359,36 @@ body {
 
 .morph-trigger,
 .density-trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.32rem;
+  justify-content: center;
+  width: 34px;
   height: 34px;
-  padding: 0 0.62rem;
+  padding: 0;
   border-radius: var(--mn-r-ctrl);
   border: 1px solid var(--mn-border);
   background: var(--mn-band);
   color: var(--mn-prose);
-  font-family: var(--mn-font-mono);
-  font-size: 0.76rem;
-  font-weight: 650;
   cursor: pointer;
-  white-space: nowrap;
 }
-.density-trigger { display: none; font-family: var(--mn-font-sans); font-size: 0.74rem; font-weight: 700; }
+.density-trigger { display: none; }
+.morph-trigger .icon,
+.density-trigger .icon { width: 16px; height: 16px; }
 .morph-trigger:hover,
 .density-trigger:hover {
   color: var(--mn-ink);
   border-color: var(--mn-accent);
 }
 .morph-trigger-dot {
-  width: 7px;
-  height: 7px;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--mn-accent);
-  flex-shrink: 0;
+  pointer-events: none;
 }
 .morph-trigger-val::after { content: "Auto"; color: var(--mn-accent); }
 
@@ -439,19 +442,17 @@ body {
 .cvd-toggle {
   display: none;
   align-items: center;
-  gap: 0.3rem;
+  justify-content: center;
+  width: 34px;
   height: 34px;
-  padding: 0 0.65rem;
+  padding: 0;
   border-radius: var(--mn-r-ctrl);
   border: 1px solid var(--mn-border);
   background: var(--mn-band);
   color: var(--mn-prose);
-  font-size: 0.74rem;
-  font-weight: 700;
   cursor: pointer;
-  white-space: nowrap;
 }
-.cvd-toggle .icon { width: 14px; height: 14px; }
+.cvd-toggle .icon { width: 16px; height: 16px; }
 .cvd-toggle:hover { border-color: var(--mn-accent); color: var(--mn-ink); }
 :root:has(#mn-cvd:checked) .cvd-toggle {
   background: var(--mn-info-soft);
@@ -2079,7 +2080,11 @@ main :is(.nx-bento-card, .nx-step-pane, .nx-island-stage) {
   }
 }
 @media (max-width: 640px), (max-width: 760px) and (pointer: coarse), (pointer: coarse) {
-  .morph-trigger, .density-trigger, .morph-auto-btn, .morph-auto-pill, .morph-pop-link, .mobile-mode-row .mode-opt {
+  .morph-trigger, .density-trigger, .cvd-toggle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .morph-auto-btn, .morph-auto-pill, .morph-pop-link, .mobile-mode-row .mode-opt {
     min-height: 44px;
   }
   .stage-tab {
