@@ -1,6 +1,7 @@
 //! MicroVM policy, two-tier `fork_world()`, `AirgapLocal` membrane, and headless Wayland caps.
 
 pub mod firecracker;
+pub mod membrane;
 pub mod watchdog;
 
 use mn_abi::{BranchBudget, IntentPatch};

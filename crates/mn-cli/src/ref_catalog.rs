@@ -151,6 +151,27 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "membrane-check",
+        "mn-membrane-check",
+        "--json",
+        "Verify four-lane AirgapLocal egress blocking, ARIA guard, and single-replay intents.",
+    ),
+    (
+        "mn",
+        "migration-check",
+        "mn-migration-check",
+        "--json",
+        "Verify warm microVM key zeroize and cross-ISA semantic checkpoint migration.",
+    ),
+    (
+        "mn",
+        "pair-check",
+        "mn-pair-check",
+        "--json",
+        "Verify zero-TOFU SAS pairing, 3-strike lockout, and zero-LAN maintenance guards.",
+    ),
+    (
+        "mn",
         "ring0-sim",
         "mn-ring0-sim",
         "--json",
