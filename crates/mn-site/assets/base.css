@@ -357,8 +357,7 @@ body {
   flex-shrink: 0;
 }
 
-.morph-trigger,
-.density-trigger {
+.morph-trigger {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -372,13 +371,15 @@ body {
   color: var(--mn-prose);
   cursor: pointer;
 }
-.density-trigger { display: none; }
-.morph-trigger .icon,
-.density-trigger .icon { width: 16px; height: 16px; }
-.morph-trigger:hover,
-.density-trigger:hover {
+.morph-trigger .icon { width: 16px; height: 16px; }
+.morph-trigger:hover {
   color: var(--mn-ink);
   border-color: var(--mn-accent);
+}
+.morph-density-row {
+  margin-top: 0.65rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--mn-border);
 }
 .morph-trigger-dot {
   position: absolute;
@@ -584,7 +585,7 @@ body {
     gap: 0.75rem;
   }
   .nav-primary { display: inline-flex; }
-  .density-trigger, .theme-toggle, .mode-switch, .cvd-toggle, .nav-icon-btn { display: inline-flex; }
+  .theme-toggle, .mode-switch, .cvd-toggle, .nav-icon-btn { display: inline-flex; }
   .mobile-menu-btn { display: none; }
 }
 @media (min-width: 1440px) {
@@ -2080,7 +2081,7 @@ main :is(.nx-bento-card, .nx-step-pane, .nx-island-stage) {
   }
 }
 @media (max-width: 640px), (max-width: 760px) and (pointer: coarse), (pointer: coarse) {
-  .morph-trigger, .density-trigger, .cvd-toggle {
+  .morph-trigger, .cvd-toggle {
     min-width: 44px;
     min-height: 44px;
   }

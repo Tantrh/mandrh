@@ -537,7 +537,6 @@ fn render_page(
     let prefs_hash = prefs_js_version_hash();
     let arrow_icon = icon("arrow-right");
     let layers_icon = icon("layers");
-    let rows_icon = icon("rows");
     let sun_icon = icon("sun");
     let sun_moon_icon = icon("sun-moon");
     let moon_icon = icon("moon");
@@ -636,7 +635,6 @@ fn render_page(
 </nav>\n\
 <div class=\"nav-actions\">\n\
 <button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" title=\"Visual effects fidelity\" aria-label=\"Visual effects fidelity\">{layers_icon}<span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">FX</span><span class=\"sr-only morph-trigger-val\"></span></button>\n\
-<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" title=\"Spacing density\" aria-label=\"Spacing density\">{rows_icon}<span class=\"sr-only\">Spacing</span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\n\
 <label class=\"mode-opt\" for=\"mn-theme-light\" title=\"Light mode\">{sun_icon}<span class=\"sr-only\">Light</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-auto\" title=\"Follow system theme\">{sun_moon_icon}<span class=\"sr-only\">System</span></label>\n\
@@ -671,17 +669,16 @@ fn render_page(
 <span class=\"morph-cap morph-cap--f4\">F4 Layered enables Display-P3 border tint, frosted glass cards, and layered elevation.</span>\n\
 <span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks deep frosted glass, specular rim highlights, radiant auras, and a finite 280 ms settle pass.</span>\n\
 </p>\n\
-<p class=\"pop-note\">Persists across pages with one SRI-pinned script ({} B). Zero WASM.</p>\n\
-<a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
-</div>\n\
-<div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\n\
-<div class=\"pop-head\"><strong>Spacing Density</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"morph-density-row\">\n\
+<div class=\"theme-section-lbl\">Spacing</div>\n\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
-<p class=\"pop-note\">Adjusts card padding, grid gaps, and vertical section rhythm.</p>\n\
+</div>\n\
+<p class=\"pop-note\">Persists across pages with one SRI-pinned script ({} B). Zero WASM.</p>\n\
+<a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
 </div>\n\
 <nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile navigation\">\n\
 <div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
@@ -4060,7 +4057,7 @@ mod tests {
             ".site-header::before",
             ".nav-primary",
             ".morph-trigger-dot",
-            ".density-trigger",
+            ".morph-density-row",
             ".hero-band",
             ".hero-bg",
             "min-height: 44px;",
@@ -4129,8 +4126,7 @@ mod tests {
             "cvd-toggle",
             "nav-primary",
             "morph-trigger-dot",
-            "density-trigger",
-            "density-popover",
+            "morph-density-row",
             "Color vision palette",
             "Vision",
             "nav-icon-btn",
@@ -4167,12 +4163,13 @@ mod tests {
             "<meta name=\"color-scheme\" content=\"light dark\">",
             "title=\"Follow system theme\"",
             "<span class=\"sr-only\">FX</span>",
-            "<span class=\"sr-only\">Spacing</span>",
             "<span class=\"sr-only\">System</span>",
             "<span class=\"sr-only\">Vision</span>",
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
+        assert!(!html.contains("class=\"density-trigger\""));
+        assert!(!html.contains("id=\"density-popover\""));
         let nav_start = html.find("<nav class=\"nav-primary\"").unwrap_or(0);
         let nav_end = html[nav_start..].find("</nav>").unwrap_or(0);
         let nav_slice = &html[nav_start..nav_start + nav_end];
