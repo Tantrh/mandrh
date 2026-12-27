@@ -29,7 +29,7 @@ cargo xtask site check
 
 ## 3. Practice Local Katas
 
-Run nine offline `rustc_test` exercises inside gitignored `.srx/learn-scratch/` (not an OS sandbox):
+Run ten offline `rustc_test` exercises inside gitignored `.srx/learn-scratch/` (not an OS sandbox):
 
 ```sh
 cargo xtask learn list

@@ -221,6 +221,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "scene-check",
+        "mn-scene-check",
+        "--json",
+        "Verify zero-pixel intent scene graph bounds, bidi filter, and ARIA guards.",
+    ),
+    (
+        "mn",
         "sim",
         "mn-sim",
         "--json",

@@ -87,6 +87,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "rpc-call"),
         ("mn", "rpc-serve"),
         ("mn", "rpc-sim"),
+        ("mn", "scene-check"),
         ("mn", "sim"),
         ("mn", "status"),
         ("mn", "tile-check"),
