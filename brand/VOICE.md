@@ -25,7 +25,7 @@
 
 ## LinkedIn `M0` Posture
 
-* **Umbrella `M0` presence:** At `v0.0.1`, `Mandrh` appears inside the `SharbhDev` Company Page (`/company/sharbhdev`) `About` section and pinned overview post in `90/10` Sharbh-first framing.
+* **Umbrella `M0` presence:** At `v0.0.1`, `Mandrh` appears inside the `Vyuha Labs` Company Page (`/company/vyuhalabs`) `About` section and pinned overview post in `90/10` Sharbh-first framing.
 * **Decoupling rule:** Always state on LinkedIn that `Mandrh` is an optional OS research substrate and `Sharbh` runs on macOS, Linux, and Windows without `Mandrh`.
 * **Expansion gate:** Dedicated `Mandrh` LinkedIn Showcase and Product Pages stay deferred until the `ADR-0033` stop-loss gate passes.
 * **Zone-1, assets, and policy boundary:** Use plain-English `"Sharbh ecosystem"` (keep `Sharbh Vyuha`, `Padmaraga`, `Sphatika`, and `Manikya` in Zone-2 per `ADR-0033`), default `Register A` geometric marks, plain ASCII `Sarvex Jatasra`, and technical content only (no investor links or Lead Gen forms at `M0`).
