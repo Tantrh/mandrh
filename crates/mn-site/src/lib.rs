@@ -352,7 +352,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-sim",
         anchor_rel: "crates/mn-sim/src/lib.rs",
         gate: "MN-0, MN-3.1",
-        scope: "#![no_std] capability simulator and Ring-0 IOMMU model",
+        scope: "#![no_std] capability simulator, Ring-0 IOMMU model, scheduler/IRQ remap (1d63d8f), capability IPC blob store (e64de97), and Stage-2 MMIO guard (3fece0e)",
         local_cmd: "cargo test -p mn-sim",
     },
     CrateProofAnchor {
@@ -366,14 +366,14 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-attest",
         anchor_rel: "crates/mn-attest/src/lib.rs",
         gate: "MN-2.1",
-        scope: "Native BLAKE3 MN-ATTEST-V1 quotes, PagedKvPool, audit hash chain, SAS pairing, peer ratchet, EXT_TAG_MANDRH_ATTEST",
+        scope: "Native BLAKE3 MN-ATTEST-V1 quotes, PagedKvPool, audit hash chain, SAS pairing, peer ratchet, EXT_TAG_MANDRH_ATTEST, and SSI mesh placement router (3fece0e)",
         local_cmd: "cargo test -p mn-attest",
     },
     CrateProofAnchor {
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
         gate: "MN-1.1..MN-1.2",
-        scope: "Zero-SSH PID-1 boot, native UKI planner, PCR 11 lock, dm-integrity, lockfile, allowed_signers, flash seed",
+        scope: "Zero-SSH PID-1 boot, native UKI planner, PCR 11 lock, dm-integrity, dm-verity verifier (1d63d8f), STATE AEAD vault (e64de97), lockfile, allowed_signers, flash seed",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {
