@@ -17,7 +17,7 @@ primary_gates:
   - id: "MN-3"
     title: "Bare-metal #![no_std] stable-Rust Type-1 hypervisor (Substrate-K)"
     status: "planned"
-    evidence: "specs/hypervisor.md"
+    evidence: "plan/MN3_SUBGATE_RESULTS.md"
 sub_gates:
   - id: "MN-0.1"
     title: "mn-abi-v1 <= 12-op transport-free TLV contract"
@@ -49,5 +49,5 @@ sub_gates:
     evidence: "crates/mn-attest/src/lib.rs"
   - id: "MN-3.1"
     title: "Zero Track A dependency and #![no_std] stable-Rust Ring-0 boundary"
-    status: "planned"
-    evidence: "specs/hypervisor.md"
+    status: "measured"
+    evidence: "crates/mn-sim/src/ring0.rs"

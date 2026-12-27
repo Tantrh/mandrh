@@ -2,6 +2,8 @@
 
 #![no_std]
 
+pub mod ring0;
+
 use mn_abi::{
     AbiOp, CapHandle, ExtTlvHeader, RIGHT_DELEGATE, RIGHT_INTENT, RIGHT_READ, TlvError,
     walk_tlv_stream,

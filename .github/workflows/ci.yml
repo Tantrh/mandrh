@@ -60,3 +60,4 @@ jobs:
           cargo xtask mn0
           cargo xtask mn1
           cargo xtask mn2
+          cargo xtask mn3

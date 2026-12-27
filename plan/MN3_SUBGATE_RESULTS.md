@@ -1,0 +1,36 @@
+# Mandrh Gate MN-3 Sub-Gate Verification Receipt
+
+* **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
+* **Status:** Measured (Sub-Gate `MN-3.1`)
+* **Standard:** ASD-STE100 Issue 9
+* **Date:** `2026-12-27`
+
+This receipt records the measured verification results for Mandrh sub-gate `MN-3.1` with zero external runtime dependencies.
+
+## Gate Results
+
+| Gate | Scope | Status | Evidence |
+| :--- | :--- | :--- | :--- |
+| `MN-3` | Bare-metal `#![no_std]` stable-Rust Type-1 hypervisor (`Substrate-K`) | **Planned** | Pending bare-metal boot with hardware `VT-d`, `AMD-Vi`, or `SMMU` `IOMMU` tables |
+| `MN-3.1` | Zero Track A dependency and `#![no_std]` stable-Rust Ring-0 boundary | **Measured** | `crates/mn-sim/src/ring0.rs` and `crates/mn-xtask/src/ring0.rs` |
+
+## Measured Checks
+
+* `crates/mn-abi` and `crates/mn-sim` compile strictly under `#![no_std]` with zero `std` imports outside tests and zero `unsafe` code.
+* `SubstrateKModel` reuses the exact `12`-op `mn-abi-v1` micro-core and isolates Linux and FreeBSD driver VMs behind exclusive `PCI` `BDF`, `IOMMU` domain, and non-overlapping `DMA` windows.
+* Fault injection revokes a crashed driver VM capability handle, restarts up to `3` times with higher-generation handles, preserves sibling driver VMs, and quarantines repeated failures.
+* `crates/mn-xtask/src/ring0.rs` confirms stable Rust (zero nightly attributes), zero `.sn` Shulni sources under `crates/`, `Apache-2.0` licensing, `unsafe_code = "forbid"`, and zero Track A dependency edges.
+* `mn ring0-sim --json` and `mn doctor --json` both report `all_passed=true` and `ring0_sim_ok=true`.
+
+## Primary Gate Status
+
+Primary gate `MN-3` stays `planned`. It advances only when bare-metal `Substrate-K` boots real Linux or FreeBSD driver VMs behind hardware `IOMMU` tables.
+
+## Reproduce Locally
+
+```sh
+cargo xtask mn3
+cargo xtask docs check
+cargo xtask gates check
+```

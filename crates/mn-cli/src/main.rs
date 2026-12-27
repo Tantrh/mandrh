@@ -5,12 +5,12 @@ use mn_attest::{
     AttestError, QuoteBinding, compute_binding_digest, run_mn2_attest_conformance, verify_quote,
 };
 use mn_init::{BootPhase, Pcr11Ratchet, run_mn1_init_conformance};
-use mn_sim::run_mn0_conformance;
+use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
 use mn_vmm::PixmanWaylandCaps;
 use std::env;
 use std::process::ExitCode;
 
-fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, u8) {
+fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, u8) {
     let budget_ok = BranchBudget::laptop_16gib_default().validate();
     let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
     let mut ratchet = Pcr11Ratchet::new();
@@ -44,6 +44,7 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, u8) {
     let sim_ok = sim_report.is_some_and(|r| r.all_passed);
     let init_sim_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
     let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
+    let ring0_sim_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
     let max_branches = BranchBudget::laptop_16gib_default().max_branches;
     (
         budget_ok
@@ -52,13 +53,15 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, u8) {
             && cuckoo_rejected
             && sim_ok
             && init_sim_ok
-            && attest_sim_ok,
+            && attest_sim_ok
+            && ring0_sim_ok,
         pixman_ok,
         pcr11_ok,
         cuckoo_rejected,
         sim_ok,
         init_sim_ok,
         attest_sim_ok,
+        ring0_sim_ok,
         max_branches,
     )
 }
@@ -96,16 +99,17 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 sim_ok,
                 init_sim_ok,
                 attest_sim_ok,
+                ring0_sim_ok,
                 max_branches,
             ) = run_doctor_checks();
             let code = if ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"attest_sim_ok\":{attest_sim_ok},\"max_branches_16gib\":{max_branches}}}"
+                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"attest_sim_ok\":{attest_sim_ok},\"ring0_sim_ok\":{ring0_sim_ok},\"max_branches_16gib\":{max_branches}}}"
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok} | attest_sim_ok={attest_sim_ok}"
+                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok} | attest_sim_ok={attest_sim_ok} | ring0_sim_ok={ring0_sim_ok}"
                 )
             };
             (code, out)
@@ -198,6 +202,34 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn attest-sim failed: {err:?}")),
         },
+        "ring0-sim" => match run_mn3_ring0_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"no_std_core_verified\":{},\"iommu_isolation_verified\":{},\"unprivileged_driver_enforced\":{},\"crash_restart_quarantine_ok\":{},\"abi_ops_verified\":{},\"all_passed\":{}}}",
+                        report.no_std_core_verified,
+                        report.iommu_isolation_verified,
+                        report.unprivileged_driver_enforced,
+                        report.crash_restart_quarantine_ok,
+                        report.abi_ops_verified,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn ring0-sim | no_std={} | iommu={} | unpriv={} | quarantine={} | ops={}/12 | all_passed={}",
+                        report.no_std_core_verified,
+                        report.iommu_isolation_verified,
+                        report.unprivileged_driver_enforced,
+                        report.crash_restart_quarantine_ok,
+                        report.abi_ops_verified,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn ring0-sim failed: {err:?}")),
+        },
         "uki-plan" => {
             if json {
                 (
@@ -227,7 +259,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | uki-plan [--json] | flash --dry-run>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | ring0-sim [--json] | uki-plan [--json] | flash --dry-run>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -272,6 +304,19 @@ mod tests {
         assert!(out.contains("\"sim_ok\":true"));
         assert!(out.contains("\"init_sim_ok\":true"));
         assert!(out.contains("\"attest_sim_ok\":true"));
+        assert!(out.contains("\"ring0_sim_ok\":true"));
+    }
+
+    #[test]
+    fn ring0_sim_json_reports_all_passed() {
+        let (code, out) = run_cli(&args(&["ring0-sim", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        assert!(out.contains("\"no_std_core_verified\":true"));
+        assert!(out.contains("\"iommu_isolation_verified\":true"));
+        assert!(out.contains("\"unprivileged_driver_enforced\":true"));
+        assert!(out.contains("\"crash_restart_quarantine_ok\":true"));
+        assert!(out.contains("\"abi_ops_verified\":12"));
     }
 
     #[test]
