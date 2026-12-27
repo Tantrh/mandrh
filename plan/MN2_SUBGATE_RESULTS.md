@@ -32,6 +32,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `mn gui-check --json` enforces 1-app-per-`XWayland` `pixman` caps, host driver unbind, and mandatory FLR reset.
 * `mn vfio-plan --json` emits Cloud Hypervisor pinned `VFIO` JSON with `iommu=true`, `shared=false`, `readonly=true`, `forkable=false`, and `migratable=false`.
 * `mn attest-sim --json` and `mn doctor --json` both report `all_passed=true` and `attest_sim_ok=true`.
+* `mn crl-check --json`: `round_trip_ok=true`, `rollback_rejected=true`, `revoked_key_rejected=true`, `stale_epoch_rejected=true`, `monotonic_union_ok=true`, `tamper_and_order_rejected=true`, `monotonic_epoch_enforced=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

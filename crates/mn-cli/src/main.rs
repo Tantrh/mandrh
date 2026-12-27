@@ -1,11 +1,14 @@
 //! Mandrh host-OS lifecycle CLI (`mn`).
 
-use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, IntentPatch, MemSafety};
+use mn_abi::{
+    AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, IntentPatch, MemSafety,
+    codec::run_abi_codec_conformance,
+};
 use mn_attest::{
     AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
     keywrap::run_keywrap_conformance, kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
     migration::run_migration_conformance, policy::run_policy_conformance,
-    run_mn2_attest_conformance, verify_quote,
+    revocation::run_crl_conformance, run_mn2_attest_conformance, verify_quote,
 };
 use mn_cli::rpc_router::{
     DEFAULT_LOCAL_RPC_PEER_ID, DEFAULT_SLOT_A_BACKUP, HostRpcReply, HostRpcRequest,
@@ -51,6 +54,7 @@ use std::process::ExitCode;
 
 struct DoctorReport {
     ok: bool,
+    abi_codec_ok: bool,
     pixman_ok: bool,
     pcr11_ok: bool,
     cuckoo_rejected: bool,
@@ -58,6 +62,7 @@ struct DoctorReport {
     ipc_ok: bool,
     init_sim_ok: bool,
     attest_sim_ok: bool,
+    crl_ok: bool,
     ring0_sim_ok: bool,
     sched_ok: bool,
     mmio_ok: bool,
@@ -91,6 +96,7 @@ struct DoctorReport {
 
 fn run_doctor_checks() -> DoctorReport {
     let budget_ok = BranchBudget::laptop_16gib_default().validate();
+    let abi_codec_ok = run_abi_codec_conformance().is_ok_and(|r| r.all_passed);
     let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
     let mut ratchet = Pcr11Ratchet::new();
     let locked_phase = ratchet.finish_mount_attempt(false);
@@ -124,6 +130,7 @@ fn run_doctor_checks() -> DoctorReport {
     let ipc_ok = run_mn0_ipc_conformance().is_ok_and(|r| r.all_passed);
     let init_sim_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
     let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
+    let crl_ok = run_crl_conformance().is_ok_and(|r| r.all_passed);
     let ring0_sim_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
     let sched_ok = run_mn3_sched_conformance().is_ok_and(|r| r.all_passed);
     let mmio_ok = run_mn3_mmio_conformance().is_ok_and(|r| r.all_passed);
@@ -187,6 +194,7 @@ fn run_doctor_checks() -> DoctorReport {
     let rpc_stream_ok = rpc_report.is_some_and(|r| r.stream_frame_roundtrip_ok);
     let max_branches = BranchBudget::laptop_16gib_default().max_branches;
     let ok = budget_ok
+        && abi_codec_ok
         && pixman_ok
         && pcr11_ok
         && cuckoo_rejected
@@ -194,6 +202,7 @@ fn run_doctor_checks() -> DoctorReport {
         && ipc_ok
         && init_sim_ok
         && attest_sim_ok
+        && crl_ok
         && ring0_sim_ok
         && sched_ok
         && mmio_ok
@@ -224,6 +233,7 @@ fn run_doctor_checks() -> DoctorReport {
         && rpc_stream_ok;
     DoctorReport {
         ok,
+        abi_codec_ok,
         pixman_ok,
         pcr11_ok,
         cuckoo_rejected,
@@ -231,6 +241,7 @@ fn run_doctor_checks() -> DoctorReport {
         ipc_ok,
         init_sim_ok,
         attest_sim_ok,
+        crl_ok,
         ring0_sim_ok,
         sched_ok,
         mmio_ok,
@@ -338,8 +349,9 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"abi_codec_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
+                    report.abi_codec_ok,
                     report.pcr11_ok,
                     report.pixman_ok,
                     report.cuckoo_rejected,
@@ -347,6 +359,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.ipc_ok,
                     report.init_sim_ok,
                     report.attest_sim_ok,
+                    report.crl_ok,
                     report.ring0_sim_ok,
                     report.sched_ok,
                     report.mmio_ok,
@@ -379,7 +392,8 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | sched_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | abi_codec_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | attest_sim_ok={} | crl_ok={} | ring0_sim_ok={} | sched_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    report.abi_codec_ok,
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -388,6 +402,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.ipc_ok,
                     report.init_sim_ok,
                     report.attest_sim_ok,
+                    report.crl_ok,
                     report.ring0_sim_ok,
                     report.sched_ok,
                     report.mmio_ok,
@@ -477,6 +492,67 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 (code, out)
             }
             Err(err) => (1, format!("ERR: mn init-sim failed: {err:?}")),
+        },
+        "abi-check" => match run_abi_codec_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"cap_handle_round_trip_ok\":{},\"branch_budget_round_trip_ok\":{},\"intent_patch_round_trip_ok\":{},\"hw_trust_round_trip_ok\":{},\"fail_closed_rejections_ok\":{},\"no_std_zero_alloc_verified\":{},\"all_passed\":{}}}",
+                        report.cap_handle_round_trip_ok,
+                        report.branch_budget_round_trip_ok,
+                        report.intent_patch_round_trip_ok,
+                        report.hw_trust_round_trip_ok,
+                        report.fail_closed_rejections_ok,
+                        report.no_std_zero_alloc_verified,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn abi-check | cap={} | budget={} | intent={} | hw={} | reject={} | no_std={} | all_passed={}",
+                        report.cap_handle_round_trip_ok,
+                        report.branch_budget_round_trip_ok,
+                        report.intent_patch_round_trip_ok,
+                        report.hw_trust_round_trip_ok,
+                        report.fail_closed_rejections_ok,
+                        report.no_std_zero_alloc_verified,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn abi-check failed: {err:?}")),
+        },
+        "crl-check" => match run_crl_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"round_trip_ok\":{},\"rollback_rejected\":{},\"revoked_key_rejected\":{},\"stale_epoch_rejected\":{},\"monotonic_union_ok\":{},\"tamper_and_order_rejected\":{},\"monotonic_epoch_enforced\":{},\"all_passed\":{}}}",
+                        report.round_trip_ok,
+                        report.rollback_rejected,
+                        report.revoked_key_rejected,
+                        report.stale_epoch_rejected,
+                        report.monotonic_union_ok,
+                        report.tamper_and_order_rejected,
+                        report.rollback_rejected && report.monotonic_union_ok,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn crl-check | rt={} | rollback={} | revoked={} | stale={} | union={} | tamper_order={} | all_passed={}",
+                        report.round_trip_ok,
+                        report.rollback_rejected,
+                        report.revoked_key_rejected,
+                        report.stale_epoch_rejected,
+                        report.monotonic_union_ok,
+                        report.tamper_and_order_rejected,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn crl-check failed: {err:?}")),
         },
         "attest-sim" => match run_mn2_attest_conformance() {
             Ok(report) => {
@@ -1812,7 +1888,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | erofs-check [--json] | sim [--json] | init-sim [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | state-check [--json] | tile-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | abi-check [--json] | crl-check [--json] | erofs-check [--json] | sim [--json] | init-sim [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | state-check [--json] | tile-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1852,12 +1928,14 @@ mod tests {
         let (code, out) = run_cli(&args(&["doctor", "--json"]));
         assert_eq!(code, 0);
         assert!(out.contains("\"ok\":true"));
+        assert!(out.contains("\"abi_codec_ok\":true"));
         assert!(out.contains("\"cuckoo_rejected\":true"));
         assert!(out.contains("\"pcr11_unconditional\":true"));
         assert!(out.contains("\"sim_ok\":true"));
         assert!(out.contains("\"ipc_ok\":true"));
         assert!(out.contains("\"init_sim_ok\":true"));
         assert!(out.contains("\"attest_sim_ok\":true"));
+        assert!(out.contains("\"crl_ok\":true"));
         assert!(out.contains("\"ring0_sim_ok\":true"));
         assert!(out.contains("\"sched_ok\":true"));
         assert!(out.contains("\"mmio_ok\":true"));
@@ -1886,6 +1964,21 @@ mod tests {
         assert!(out.contains("\"breakglass_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
         assert!(out.contains("\"rpc_stream_ok\":true"));
+    }
+
+    #[test]
+    fn abi_check_and_crl_check_json_report_all_passed() {
+        let (ac, ao) = run_cli(&args(&["abi-check", "--json"]));
+        assert_eq!(ac, 0);
+        assert!(ao.contains("\"all_passed\":true"));
+        assert!(ao.contains("\"no_std_zero_alloc_verified\":true"));
+        assert!(ao.contains("\"fail_closed_rejections_ok\":true"));
+
+        let (cc, co) = run_cli(&args(&["crl-check", "--json"]));
+        assert_eq!(cc, 0);
+        assert!(co.contains("\"all_passed\":true"));
+        assert!(co.contains("\"monotonic_epoch_enforced\":true"));
+        assert!(co.contains("\"tamper_and_order_rejected\":true"));
     }
 
     #[test]

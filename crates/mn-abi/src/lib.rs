@@ -2,6 +2,7 @@
 
 #![no_std]
 
+pub mod codec;
 pub mod rpc;
 pub mod trace;
 

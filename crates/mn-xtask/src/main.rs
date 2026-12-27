@@ -188,6 +188,11 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
         "attest-sim",
         &["\"all_passed\":true", "\"blake3_binding_verified\":true"],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "crl-check",
+        &["\"all_passed\":true", "\"monotonic_epoch_enforced\":true"],
+    )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
@@ -305,6 +310,11 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         return Err("MN-0 workspace tests failed.".to_owned());
     }
     run_mn_json_check(repo_root, "sim", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "abi-check",
+        &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
+    )?;
     run_mn_json_check(
         repo_root,
         "ipc-check",

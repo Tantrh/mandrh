@@ -102,6 +102,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "abi-check",
+        "mn-abi-check",
+        "--json",
+        "Verify #![no_std] zero-alloc canonical wire codecs for CapHandle, BranchBudget, IntentPatch, and HardwareTrustAttrs.",
+    ),
+    (
+        "mn",
         "attest-sim",
         "mn-attest-sim",
         "--json",
@@ -120,6 +127,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-breakglass-check",
         "--json",
         "Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.",
+    ),
+    (
+        "mn",
+        "crl-check",
+        "mn-crl-check",
+        "--json",
+        "Verify offline BLAKE3-authenticated MNCR revocation list and monotonic key-epoch ratchets.",
     ),
     (
         "mn",

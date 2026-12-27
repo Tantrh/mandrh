@@ -9,6 +9,7 @@ pub mod kv_pool;
 pub mod mesh;
 pub mod migration;
 pub mod policy;
+pub mod revocation;
 
 use crate::blake3::{blake3_hash, ct_eq_32, to_lower_hex_32};
 use mn_abi::{AttestTier, ExtTlvHeader, HardwareTrustAttrs, MemSafety, TLV_HEADER_BYTES};
