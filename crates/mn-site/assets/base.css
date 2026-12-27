@@ -420,9 +420,8 @@ body {
 }
 .morph-trigger { position: relative; }
 .density-trigger,
-.cvd-toggle,
-.nav-icon-btn { display: none; }
-.nav-icon-btn { text-decoration: none; }
+.cvd-toggle { display: none; }
+.nav-icon-btn { display: inline-flex; text-decoration: none; }
 :is(.morph-trigger, .density-trigger, .cvd-toggle, .nav-icon-btn, .mobile-menu-btn):hover {
   border-color: var(--mn-border-strong);
   background: var(--mn-elevated);
@@ -2205,4 +2204,92 @@ main :is(.nx-bento-card, .nx-step-pane, .nx-island-stage) {
 .arcade-classic-on .arcade-classic { display: block; }
 @media (forced-colors: active) {
   .arcade-canvas-wrap, .arcade-stat { border: 1px solid ButtonText; }
+}
+
+/* 4-Plane Pure-CSS Scroll-Driven Parallax (0 B JS, GPU-Only) */
+@keyframes px-bg-drift {
+  from { transform: translate3d(0, 0, 0) scale(1.06); }
+  to { transform: translate3d(0, -56px, 0) scale(1.13); }
+}
+@keyframes px-mark-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  to { transform: translate3d(0, -34px, 0) scale(0.92); opacity: 0.72; }
+}
+@keyframes px-hero-copy {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -24px, 0); }
+}
+@keyframes stage-scroll-zoom {
+  from { transform: perspective(1200px) translate3d(0, 22px, 0) rotateX(2.4deg) scale(0.975); }
+  to { transform: perspective(1200px) translate3d(0, -14px, 0) rotateX(0deg) scale(1); }
+}
+@keyframes px-head-rise {
+  from { opacity: 0.55; transform: translate3d(0, 26px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes px-card-rise {
+  from { opacity: 0.72; transform: translate3d(0, var(--px-rise, 32px), 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes px-scrub {
+  from { transform: translate3d(0, 18px, 0); }
+  to { transform: translate3d(0, -18px, 0); }
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
+    /* Plane 0: Fixed backdrop drift */
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) .page-backdrop {
+      inset: -64px 0;
+      transform-origin: center top;
+      will-change: transform;
+      animation: px-bg-drift linear both;
+      animation-timeline: scroll(root block);
+    }
+
+    /* Plane 1: Hero depth separation */
+    @media (min-width: 760px) {
+      :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) .hero-mark {
+        animation: px-mark-drift linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0px 520px;
+      }
+      :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.hero-badge, .hero-center h1, .hero-center .lead) {
+        animation: px-hero-copy linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0px 520px;
+      }
+      :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) .forge-beam {
+        animation: stage-scroll-zoom linear both;
+        animation-timeline: scroll(root block);
+        animation-range: 0px 480px;
+      }
+    }
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
+    /* Plane 2: Staggered section & card rise */
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.section-head, main section > h2) {
+      animation: px-head-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.card, .card-link, .rail-cell, .game-card):nth-child(3n+1) { --px-rise: 24px; }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.card, .card-link, .rail-cell, .game-card):nth-child(3n+2) { --px-rise: 40px; }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.card, .card-link, .rail-cell, .game-card):nth-child(3n) { --px-rise: 54px; }
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.card, .card-link, .rail-cell, .game-card) {
+      animation: px-card-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+
+    /* Plane 3: Continuous viewport scrub */
+    :root:not(:has(:is(#morph-f0, #morph-f1, #morph-f2):checked)) :is(.rail-grid, .cinema-frame img, .media-frame img, .px-slow, .px-fast) {
+      animation: px-scrub linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+  }
 }

@@ -47,7 +47,7 @@ pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 pub const INDEX_HTML_GZIP_HARD_CAP: usize = 150 * 1024;
 
 /// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, `mn-density`, and `mn-cvd`.
-pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"mn_morph\"],[\"mn-theme\",\"mn_theme_v2\"],[\"mn-density\",\"mn_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"mn_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"mn_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
+pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"mn_morph\"],[\"mn-theme\",\"mn_theme_v3\"],[\"mn-density\",\"mn_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"mn_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"mn_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
 
 const SHA256_K: [u32; 64] = [
     0x428a_2f98,
@@ -4210,7 +4210,7 @@ mod tests {
         );
         assert!(PREFS_JS.contains("mn-cvd"));
         assert!(PREFS_JS.contains("mn_morph"));
-        assert!(PREFS_JS.contains("mn_theme_v2"));
+        assert!(PREFS_JS.contains("mn_theme_v3"));
         assert!(PREFS_JS.contains("mn_density"));
         assert!(PREFS_JS.contains("mn_cvd"));
         assert!(!PREFS_JS.contains("srx_"));
