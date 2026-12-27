@@ -79,12 +79,140 @@ pub struct BranchBudgetTracker {
     pub wall_ms: u64,
 }
 
-/// Typed admission errors for `fork_world()` and `IntentPatch` replay.
+/// Typed errors emitted by `fork_world()`, launch policy, and `IntentPatch` replay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VmmError {
     BudgetExceeded(&'static str),
     LiveEgressBlocked,
     PreconditionMismatch,
+    FirecrackerTooOld,
+    InvalidVersionString,
+    UnverifiedVirtioPci,
+    TierARequiresKvmUffdVmGenId,
+    InvalidVcpuOrRam,
+}
+
+/// Parses a `major.minor.patch` version string (stripping any `-prerelease` suffix).
+pub fn parse_semver_triple(raw: &str) -> Result<(u16, u16, u16), VmmError> {
+    let core = raw.trim().split('-').next().unwrap_or("");
+    let mut parts = core.split('.');
+    let Some(maj) = parts.next().and_then(|s| s.parse::<u16>().ok()) else {
+        return Err(VmmError::InvalidVersionString);
+    };
+    let Some(min) = parts.next().and_then(|s| s.parse::<u16>().ok()) else {
+        return Err(VmmError::InvalidVersionString);
+    };
+    let Some(pat) = parts.next().and_then(|s| s.parse::<u16>().ok()) else {
+        return Err(VmmError::InvalidVersionString);
+    };
+    if parts.next().is_some() {
+        return Err(VmmError::InvalidVersionString);
+    }
+    Ok((maj, min, pat))
+}
+
+/// Launch configuration validated before spawning a Mandrh microVM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MicroVmLaunchSpec {
+    pub firecracker_version: (u16, u16, u16),
+    pub transport: VirtioTransport,
+    pub allow_audited_pci: bool,
+    pub has_kvm: bool,
+    pub uffd_enabled: bool,
+    pub vmgenid_enabled: bool,
+    pub vcpu_count: u8,
+    pub mem_mib: u32,
+    pub wayland_caps: PixmanWaylandCaps,
+}
+
+/// Validates Firecracker version floor, `virtio-mmio` default, and Tier A/B honesty.
+pub fn validate_firecracker_launch(spec: &MicroVmLaunchSpec) -> Result<ForkTier, VmmError> {
+    if spec.firecracker_version < MIN_FIRECRACKER_VERSION {
+        return Err(VmmError::FirecrackerTooOld);
+    }
+    if matches!(spec.transport, VirtioTransport::Pci) && !spec.allow_audited_pci {
+        return Err(VmmError::UnverifiedVirtioPci);
+    }
+    if spec.vcpu_count == 0 || spec.mem_mib < 64 || !spec.wayland_caps.validate() {
+        return Err(VmmError::InvalidVcpuOrRam);
+    }
+    if spec.has_kvm {
+        if !spec.uffd_enabled || !spec.vmgenid_enabled {
+            return Err(VmmError::TierARequiresKvmUffdVmGenId);
+        }
+        Ok(ForkTier::TierAQuiescedUffd)
+    } else {
+        Ok(ForkTier::TierBStorageCow)
+    }
+}
+
+/// Conformance report covering Firecracker launch floor and `virtio-mmio` defaults.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VmmConformanceReport {
+    pub firecracker_min_enforced: bool,
+    pub virtio_mmio_enforced: bool,
+    pub tier_a_reseed_enforced: bool,
+    pub tier_b_honest_fallback: bool,
+    pub pixman_and_budget_ok: bool,
+    pub all_passed: bool,
+}
+
+/// Runs deterministic microVM launch-policy conformance checks.
+pub fn run_vmm_launch_conformance() -> VmmConformanceReport {
+    let base = MicroVmLaunchSpec {
+        firecracker_version: MIN_FIRECRACKER_VERSION,
+        transport: VirtioTransport::Mmio,
+        allow_audited_pci: false,
+        has_kvm: true,
+        uffd_enabled: true,
+        vmgenid_enabled: true,
+        vcpu_count: 2,
+        mem_mib: 512,
+        wayland_caps: PixmanWaylandCaps::quarantined_default(),
+    };
+    let firecracker_min_enforced = validate_firecracker_launch(&MicroVmLaunchSpec {
+        firecracker_version: (1, 18, 9),
+        ..base
+    }) == Err(VmmError::FirecrackerTooOld)
+        && validate_firecracker_launch(&base) == Ok(ForkTier::TierAQuiescedUffd);
+    let virtio_mmio_enforced = validate_firecracker_launch(&MicroVmLaunchSpec {
+        transport: VirtioTransport::Pci,
+        ..base
+    }) == Err(VmmError::UnverifiedVirtioPci)
+        && validate_firecracker_launch(&MicroVmLaunchSpec {
+            transport: VirtioTransport::Pci,
+            allow_audited_pci: true,
+            ..base
+        }) == Ok(ForkTier::TierAQuiescedUffd);
+    let tier_a_reseed_enforced = validate_firecracker_launch(&MicroVmLaunchSpec {
+        uffd_enabled: false,
+        ..base
+    }) == Err(VmmError::TierARequiresKvmUffdVmGenId)
+        && validate_firecracker_launch(&MicroVmLaunchSpec {
+            vmgenid_enabled: false,
+            ..base
+        }) == Err(VmmError::TierARequiresKvmUffdVmGenId);
+    let tier_b_honest_fallback = validate_firecracker_launch(&MicroVmLaunchSpec {
+        has_kvm: false,
+        uffd_enabled: false,
+        vmgenid_enabled: false,
+        ..base
+    }) == Ok(ForkTier::TierBStorageCow);
+    let pixman_and_budget_ok = PixmanWaylandCaps::quarantined_default().validate()
+        && BranchBudget::laptop_16gib_default().validate();
+    let all_passed = firecracker_min_enforced
+        && virtio_mmio_enforced
+        && tier_a_reseed_enforced
+        && tier_b_honest_fallback
+        && pixman_and_budget_ok;
+    VmmConformanceReport {
+        firecracker_min_enforced,
+        virtio_mmio_enforced,
+        tier_a_reseed_enforced,
+        tier_b_honest_fallback,
+        pixman_and_budget_ok,
+        all_passed,
+    }
 }
 
 impl BranchBudgetTracker {
@@ -465,5 +593,74 @@ mod tests {
             })
             .is_prompt_injection_risk()
         );
+    }
+
+    #[test]
+    fn parse_semver_triple_handles_valid_and_invalid_inputs() {
+        assert_eq!(parse_semver_triple("1.19.0"), Ok((1, 19, 0)));
+        assert_eq!(parse_semver_triple("1.20.3-rc.1"), Ok((1, 20, 3)));
+        assert_eq!(
+            parse_semver_triple("1.19"),
+            Err(VmmError::InvalidVersionString)
+        );
+        assert_eq!(
+            parse_semver_triple("1.19.0.1"),
+            Err(VmmError::InvalidVersionString)
+        );
+        assert_eq!(
+            parse_semver_triple("bad"),
+            Err(VmmError::InvalidVersionString)
+        );
+    }
+
+    #[test]
+    fn firecracker_launch_policy_enforces_floor_mmio_and_tiers() {
+        let base = MicroVmLaunchSpec {
+            firecracker_version: (1, 19, 0),
+            transport: VirtioTransport::Mmio,
+            allow_audited_pci: false,
+            has_kvm: true,
+            uffd_enabled: true,
+            vmgenid_enabled: true,
+            vcpu_count: 1,
+            mem_mib: 128,
+            wayland_caps: PixmanWaylandCaps::quarantined_default(),
+        };
+        assert_eq!(
+            validate_firecracker_launch(&base),
+            Ok(ForkTier::TierAQuiescedUffd)
+        );
+        assert_eq!(
+            validate_firecracker_launch(&MicroVmLaunchSpec {
+                firecracker_version: (1, 18, 9),
+                ..base
+            }),
+            Err(VmmError::FirecrackerTooOld)
+        );
+        assert_eq!(
+            validate_firecracker_launch(&MicroVmLaunchSpec {
+                transport: VirtioTransport::Pci,
+                ..base
+            }),
+            Err(VmmError::UnverifiedVirtioPci)
+        );
+        assert_eq!(
+            validate_firecracker_launch(&MicroVmLaunchSpec {
+                mem_mib: 32,
+                ..base
+            }),
+            Err(VmmError::InvalidVcpuOrRam)
+        );
+        assert_eq!(
+            validate_firecracker_launch(&MicroVmLaunchSpec {
+                has_kvm: false,
+                uffd_enabled: false,
+                vmgenid_enabled: false,
+                ..base
+            }),
+            Ok(ForkTier::TierBStorageCow)
+        );
+        let report = run_vmm_launch_conformance();
+        assert!(report.all_passed);
     }
 }

@@ -73,10 +73,12 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "doctor"),
         ("mn", "flash"),
         ("mn", "init-sim"),
+        ("mn", "lock-check"),
         ("mn", "ring0-sim"),
         ("mn", "sim"),
         ("mn", "status"),
         ("mn", "uki-plan"),
+        ("mn", "vmm-check"),
     ] {
         assert!(
             CMD_ROWS

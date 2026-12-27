@@ -4,13 +4,19 @@ use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
 use mn_attest::{
     AttestError, QuoteBinding, compute_binding_digest, run_mn2_attest_conformance, verify_quote,
 };
-use mn_init::{BootPhase, Pcr11Ratchet, run_mn1_init_conformance};
+use mn_init::{
+    BootPhase, Pcr11Ratchet,
+    lockfile::{LockError, lockfile_summary, parse_and_validate_lockfile, verify_binary_bytes},
+    run_mn1_init_conformance,
+};
 use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
-use mn_vmm::PixmanWaylandCaps;
+use mn_vmm::{PixmanWaylandCaps, run_vmm_launch_conformance};
 use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, u8) {
+fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, bool, u8) {
     let budget_ok = BranchBudget::laptop_16gib_default().validate();
     let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
     let mut ratchet = Pcr11Ratchet::new();
@@ -45,6 +51,7 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, u8) {
     let init_sim_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
     let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
     let ring0_sim_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
+    let vmm_check_ok = run_vmm_launch_conformance().all_passed;
     let max_branches = BranchBudget::laptop_16gib_default().max_branches;
     (
         budget_ok
@@ -54,7 +61,8 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, u8) {
             && sim_ok
             && init_sim_ok
             && attest_sim_ok
-            && ring0_sim_ok,
+            && ring0_sim_ok
+            && vmm_check_ok,
         pixman_ok,
         pcr11_ok,
         cuckoo_rejected,
@@ -62,6 +70,7 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, u8) {
         init_sim_ok,
         attest_sim_ok,
         ring0_sim_ok,
+        vmm_check_ok,
         max_branches,
     )
 }
@@ -100,16 +109,17 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 init_sim_ok,
                 attest_sim_ok,
                 ring0_sim_ok,
+                vmm_check_ok,
                 max_branches,
             ) = run_doctor_checks();
             let code = if ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"attest_sim_ok\":{attest_sim_ok},\"ring0_sim_ok\":{ring0_sim_ok},\"max_branches_16gib\":{max_branches}}}"
+                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"attest_sim_ok\":{attest_sim_ok},\"ring0_sim_ok\":{ring0_sim_ok},\"vmm_check_ok\":{vmm_check_ok},\"max_branches_16gib\":{max_branches}}}"
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok} | attest_sim_ok={attest_sim_ok} | ring0_sim_ok={ring0_sim_ok}"
+                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok} | attest_sim_ok={attest_sim_ok} | ring0_sim_ok={ring0_sim_ok} | vmm_check_ok={vmm_check_ok}"
                 )
             };
             (code, out)
@@ -230,6 +240,77 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn ring0-sim failed: {err:?}")),
         },
+        "lock-check" => {
+            let explicit_path = args
+                .windows(2)
+                .find(|w| w[0] == "--path")
+                .map(|w| PathBuf::from(&w[1]));
+            let lock_path = match explicit_path {
+                Some(p) => p,
+                None if Path::new("sharbh-binaries.lock").is_file() => {
+                    PathBuf::from("sharbh-binaries.lock")
+                }
+                None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sharbh-binaries.lock"),
+            };
+            match fs::read_to_string(&lock_path) {
+                Ok(raw) => match parse_and_validate_lockfile(&raw) {
+                    Ok(lock) => {
+                        let (total, pending, pinned) = lockfile_summary(&lock);
+                        let fail_closed_pending = pending == 0
+                            || lock
+                                .binaries
+                                .iter()
+                                .filter(|p| p.status.starts_with("pending_"))
+                                .all(|p| {
+                                    verify_binary_bytes(&lock, &p.name, b"probe")
+                                        == Err(LockError::PendingBinaryBlocked)
+                                });
+                        let code = if fail_closed_pending { 0 } else { 1 };
+                        let out = if json {
+                            format!(
+                                "{{\"ok\":{fail_closed_pending},\"binaries\":{total},\"pending\":{pending},\"pinned\":{pinned},\"fail_closed_pending\":{fail_closed_pending}}}"
+                            )
+                        } else {
+                            format!(
+                                "OK: mn lock-check | binaries={total} | pending={pending} | pinned={pinned} | fail_closed_pending={fail_closed_pending}"
+                            )
+                        };
+                        (code, out)
+                    }
+                    Err(err) => (1, format!("ERR: invalid sharbh-binaries.lock: {err:?}")),
+                },
+                Err(err) => (
+                    1,
+                    format!("ERR: failed reading {}: {err}", lock_path.display()),
+                ),
+            }
+        }
+        "vmm-check" => {
+            let report = run_vmm_launch_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"firecracker_min_enforced\":{},\"virtio_mmio_enforced\":{},\"tier_a_reseed_enforced\":{},\"tier_b_honest_fallback\":{},\"pixman_and_budget_ok\":{},\"all_passed\":{}}}",
+                    report.firecracker_min_enforced,
+                    report.virtio_mmio_enforced,
+                    report.tier_a_reseed_enforced,
+                    report.tier_b_honest_fallback,
+                    report.pixman_and_budget_ok,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn vmm-check | fc_min={} | mmio={} | tier_a_reseed={} | tier_b_fallback={} | caps={} | all_passed={}",
+                    report.firecracker_min_enforced,
+                    report.virtio_mmio_enforced,
+                    report.tier_a_reseed_enforced,
+                    report.tier_b_honest_fallback,
+                    report.pixman_and_budget_ok,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
         "uki-plan" => {
             if json {
                 (
@@ -259,7 +340,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | ring0-sim [--json] | uki-plan [--json] | flash --dry-run>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | ring0-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | uki-plan [--json] | flash --dry-run>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -305,6 +386,27 @@ mod tests {
         assert!(out.contains("\"init_sim_ok\":true"));
         assert!(out.contains("\"attest_sim_ok\":true"));
         assert!(out.contains("\"ring0_sim_ok\":true"));
+        assert!(out.contains("\"vmm_check_ok\":true"));
+    }
+
+    #[test]
+    fn lock_check_json_validates_lockfile_and_fail_closed() {
+        let (code, out) = run_cli(&args(&["lock-check", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"ok\":true"));
+        assert!(out.contains("\"binaries\":3"));
+        assert!(out.contains("\"fail_closed_pending\":true"));
+    }
+
+    #[test]
+    fn vmm_check_json_reports_all_passed() {
+        let (code, out) = run_cli(&args(&["vmm-check", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        assert!(out.contains("\"firecracker_min_enforced\":true"));
+        assert!(out.contains("\"virtio_mmio_enforced\":true"));
+        assert!(out.contains("\"tier_a_reseed_enforced\":true"));
+        assert!(out.contains("\"tier_b_honest_fallback\":true"));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Hardened zero-SSH boot state machine (`MN-1.1` and `MN-1.2` measured sub-gates).
 
+pub mod lockfile;
 pub mod sha256;
 
 use crate::sha256::{ct_eq_32, hmac_sha256, pcr_extend, sha256 as digest_sha256};

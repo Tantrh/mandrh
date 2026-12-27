@@ -38,9 +38,58 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
         }
     }
     check_zero_entitlement_boundary(repo_root)?;
+    check_sharbh_binaries_lock(repo_root)?;
     println!(
-        "OK: gates check passed ({primary} primary + {sub} sub-gates, zero-entitlement boundary)."
+        "OK: gates check passed ({primary} primary + {sub} sub-gates, lockfile, zero-entitlement boundary)."
     );
+    Ok(())
+}
+
+pub fn check_sharbh_binaries_lock(repo_root: &Path) -> Result<(), String> {
+    let raw = fs::read_to_string(repo_root.join("sharbh-binaries.lock"))
+        .map_err(|e| format!("Failed reading sharbh-binaries.lock: {e}"))?;
+    validate_lockfile_text(&raw)
+}
+
+fn validate_lockfile_text(raw: &str) -> Result<(), String> {
+    if !raw.contains("schema_version: 1") {
+        return Err("sharbh-binaries.lock must declare schema_version: 1.".to_owned());
+    }
+    if !raw.contains("sharbh_repo: \"https://github.com/SharbhDev/sharbh\"") {
+        return Err("sharbh-binaries.lock must point strictly to SharbhDev/sharbh.".to_owned());
+    }
+    if !raw.contains("allowed_signers:") {
+        return Err("sharbh-binaries.lock must declare allowed_signers.".to_owned());
+    }
+    for req in ["srxd", "srx-proxy", "srx-llm"] {
+        if !raw.contains(&format!("name: \"{req}\"")) {
+            return Err(format!(
+                "sharbh-binaries.lock missing required binary '{req}'."
+            ));
+        }
+    }
+    let mut seen_hashes = 0usize;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("sha256:") {
+            let hex = rest.trim().trim_matches('"');
+            if hex.len() != 64
+                || !hex
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err(format!(
+                    "sharbh-binaries.lock contains invalid sha256 '{hex}'."
+                ));
+            }
+            seen_hashes += 1;
+        }
+    }
+    if seen_hashes < 3 {
+        return Err(
+            "sharbh-binaries.lock must include sha256 digests for all 3 binaries.".to_owned(),
+        );
+    }
     Ok(())
 }
 
@@ -122,5 +171,18 @@ fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: 
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod lockfile_tests {
+    use super::validate_lockfile_text;
+
+    #[test]
+    fn validates_lockfile_schema_and_rejects_bad_repo_or_hex() {
+        let ok = "schema_version: 1\nsharbh_repo: \"https://github.com/SharbhDev/sharbh\"\nallowed_signers: \".srx/allowed_signers\"\n  - name: \"srxd\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n  - name: \"srx-proxy\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n  - name: \"srx-llm\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n";
+        assert!(validate_lockfile_text(ok).is_ok());
+        assert!(validate_lockfile_text(&ok.replace("SharbhDev/sharbh", "other/repo")).is_err());
+        assert!(validate_lockfile_text(&ok.replace("00000000", "ZZZZZZZZ")).is_err());
     }
 }

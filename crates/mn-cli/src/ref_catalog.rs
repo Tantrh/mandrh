@@ -123,6 +123,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "lock-check",
+        "mn-lock-check",
+        "--json,--path",
+        "Validate sharbh-binaries.lock schema and fail-closed pending execution guard.",
+    ),
+    (
+        "mn",
         "ring0-sim",
         "mn-ring0-sim",
         "--json",
@@ -148,6 +155,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-uki-plan",
         "--json",
         "Print user-side zero-Python UKI assembly plan.",
+    ),
+    (
+        "mn",
+        "vmm-check",
+        "mn-vmm-check",
+        "--json",
+        "Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.",
     ),
 ];
 
