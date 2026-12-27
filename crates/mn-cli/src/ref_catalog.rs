@@ -123,10 +123,24 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "boot-check",
+        "mn-boot-check",
+        "--json",
+        "Verify systemd-boot A/B assessment filenames, fallback selection, and hardened loader.conf.",
+    ),
+    (
+        "mn",
         "breakglass-check",
         "mn-breakglass-check",
         "--json",
         "Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.",
+    ),
+    (
+        "mn",
+        "cgroup-check",
+        "mn-cgroup-check",
+        "--json",
+        "Verify Linux cgroup v2 BranchBudget derivation, zero-swap, and bounded controller limits.",
     ),
     (
         "mn",

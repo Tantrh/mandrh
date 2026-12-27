@@ -152,6 +152,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "boot-check",
+        &[
+            "\"all_passed\":true",
+            "\"trial_exhaustion_falls_back_to_blessed_slot\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -405,6 +413,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"cyclic_descriptor_loop_blocked\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "cgroup-check",
+        &[
+            "\"all_passed\":true",
+            "\"swap_and_unbounded_max_rejected\":true",
         ],
     )?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;

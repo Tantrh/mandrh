@@ -1,5 +1,6 @@
 //! MicroVM policy, two-tier `fork_world()`, `AirgapLocal` membrane, and headless Wayland caps.
 
+pub mod cgroup_limits;
 pub mod cloud_hypervisor;
 pub mod firecracker;
 pub mod gui_vfio;

@@ -1,5 +1,6 @@
 //! Hardened zero-SSH boot state machine (`MN-1.1` and `MN-1.2` measured sub-gates).
 
+pub mod boot_entries;
 pub mod breakglass;
 pub mod erofs;
 pub mod lockfile;
