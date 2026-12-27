@@ -139,8 +139,8 @@ jobs:
           headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
           echo "$headers" | grep -iq "script-src 'self'"
           curl -fsSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/prefs.js" | head -n 1 | grep -q "200"
-          html=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
-          if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|email-decode\.min\.js|beacon\.min\.js'; then
+          html=$(curl -fsSL -A "Mozilla/5.0" -H "Accept: text/html" --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
+          if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|beacon\.min\.js|cloudflareinsights\.com|rocket-loader'; then
             echo "ERROR: Cloudflare script injection leaked into ${base}/"
             exit 1
           fi

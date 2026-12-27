@@ -300,36 +300,36 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
     CrateProofAnchor {
         crate_name: "mn-sim",
         anchor_rel: "crates/mn-sim/src/lib.rs",
-        gate: "MN-0",
-        scope: "#![no_std] deterministic capability simulator",
+        gate: "MN-0, MN-3.1",
+        scope: "#![no_std] capability simulator and Ring-0 IOMMU model",
         local_cmd: "cargo test -p mn-sim",
     },
     CrateProofAnchor {
         crate_name: "mn-vmm",
         anchor_rel: "crates/mn-vmm/src/lib.rs",
-        gate: "MN-1",
-        scope: "Tier A/B fork_world() and AirgapLocal sealing",
+        gate: "MN-0.2..MN-0.3",
+        scope: "Tier A/B fork_world(), BranchBudget, and AirgapLocal sealing",
         local_cmd: "cargo test -p mn-vmm",
     },
     CrateProofAnchor {
         crate_name: "mn-attest",
         anchor_rel: "crates/mn-attest/src/lib.rs",
-        gate: "MN-2",
-        scope: "Channel-bound MN-ATTEST-V1 quote verifier",
+        gate: "MN-2.1",
+        scope: "Pure-Rust BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, EXT_TAG_MANDRH_ATTEST",
         local_cmd: "cargo test -p mn-attest",
     },
     CrateProofAnchor {
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
-        gate: "MN-1",
-        scope: "Zero-SSH PID-1 boot, TPM PCR 11, A/B rollback",
+        gate: "MN-1.1..MN-1.2",
+        scope: "Zero-SSH PID-1 boot, SHA-256 TPM PCR 11 lock, dm-integrity A/B rollback",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {
         crate_name: "mn-cli",
         anchor_rel: "crates/mn-cli/src/main.rs",
-        gate: "MN-0..MN-2",
-        scope: "Pure-Rust operator CLI and local gate runner",
+        gate: "MN-0..MN-3.1",
+        scope: "Pure-Rust operator CLI, gate runner, and MN-1.3 UKI assembly planner",
         local_cmd: "cargo test -p mn-cli",
     },
 ];
@@ -685,7 +685,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
         ],
         evidence_summary: Some("Source-build status at v0.0.1"),
         evidence_body: Some(
-            "Gates MN-0 through MN-2 run as deterministic pure-Rust unit scaffolds today. Measured Firecracker UKI and bare-metal Substrate-K numbers publish only after MN-1 and MN-3 execute on target hardware.",
+            "MN-0 (MN-0.1..MN-0.3), MN-1.1..MN-1.3 (b6c8766), MN-2.1 (fecc535), and MN-3.1 (0d83643) pass as measured pure-Rust gates today. Hardware Firecracker UKI (MN-1), VFIO/SSI mesh (MN-2), and bare-metal Substrate-K (MN-3) publish target-hardware numbers only after running on hardware.",
         ),
     });
 
