@@ -25,6 +25,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `mn sched-check --json` verifies `#![no_std]` zero-alloc IRQ domain exclusivity, bounded-quantum fairness, and fault quarantine descheduling.
 * `mn mmio-check --json` verifies `#![no_std]` zero-alloc Stage-2 `W^X` page tables, disjoint HPA ownership, and `virtio-mmio` aperture isolation.
 * `mn vcpu-check --json` verifies `#![no_std]` zero-alloc VM-exit dispatch, `12`-op hypercall checks, domain isolation, and privileged-trap quarantine.
+* `mn iommu-check --json`: `page_and_span_translation_ok=true`, `pasid_and_domain_isolation_enforced=true`, `hpa_cross_domain_aliasing_blocked=true`, `dma_after_free_blocked_until_iotlb_flush=true`, `write_to_ro_and_bad_perms_rejected=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

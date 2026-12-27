@@ -26,6 +26,7 @@ cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit
 cmd: mn|gui-check|mn-gui-check|shipped|--json|Verify 1-app-per-XWayland pixman caps and pinned VFIO GPU FLR isolation.
 cmd: mn|hw-probe|mn-hw-probe|shipped|--json|Probe host KVM, TPM, and UKI tooling readiness for MN-1/MN-2/MN-3.
 cmd: mn|init-sim|mn-init-sim|shipped|--json|Simulate PCR 11 lock, rollback detection, A/B switch, and breakglass TTL.
+cmd: mn|iommu-check|mn-iommu-check|shipped|--json|Verify #![no_std] Substrate-K IOMMU DMA translation, PASID isolation, and IOTLB flush guards.
 cmd: mn|ipc-check|mn-ipc-check|shipped|--json|Verify #![no_std] capability IPC queues, attenuation, and BLAKE3 sealed blobs.
 cmd: mn|keywrap-check|mn-keywrap-check|shipped|--json|Verify destination-bound BLAKE3 K_comp key-wrap and origin zeroization.
 cmd: mn|kv-check|mn-kv-check|shipped|--json|Verify Lineage+IFC PagedKvPool isolation, lattice rules, and epoch pinning.
@@ -37,6 +38,7 @@ cmd: mn|mmio-check|mn-mmio-check|shipped|--json|Verify #![no_std] Substrate-K St
 cmd: mn|pair-check|mn-pair-check|shipped|--json|Verify zero-TOFU SAS pairing, 3-strike lockout, and zero-LAN maintenance guards.
 cmd: mn|policy-check|mn-policy-check|shipped|--json|Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.
 cmd: mn|proxy-check|mn-proxy-check|shipped|--json|Verify virtio-vsock credential proxy airlock, SSRF guard, and secret redaction.
+cmd: mn|quote-check|mn-quote-check|shipped|--json|Verify SEV-SNP v2, TDX v4, and ARM CCA quote codecs, policy bits, and CRL integration.
 cmd: mn|ring0-sim|mn-ring0-sim|shipped|--json|Simulate #![no_std] Substrate-K IOMMU isolation and fault quarantine.
 cmd: mn|rpc-call|mn-rpc-call|shipped|--depth,--dirty-disk,--dirty-ram,--healthy,--json,--op,--promote,--schema-ok,--seq,--socket,--tier|Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.
 cmd: mn|rpc-serve|mn-rpc-serve|shipped|--json,--max-requests,--socket|Serve framed ADR-0033 Host RPC (0x0D90..=0x0D96) on an owner-only AF_UNIX socket.

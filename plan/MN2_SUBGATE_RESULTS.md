@@ -33,6 +33,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `mn vfio-plan --json` emits Cloud Hypervisor pinned `VFIO` JSON with `iommu=true`, `shared=false`, `readonly=true`, `forkable=false`, and `migratable=false`.
 * `mn attest-sim --json` and `mn doctor --json` both report `all_passed=true` and `attest_sim_ok=true`.
 * `mn crl-check --json`: `round_trip_ok=true`, `rollback_rejected=true`, `revoked_key_rejected=true`, `stale_epoch_rejected=true`, `monotonic_union_ok=true`, `tamper_and_order_rejected=true`, `monotonic_epoch_enforced=true`, `all_passed=true`.
+* `mn quote-check --json`: `sev_snp_v2_verified=true`, `tdx_v4_verified=true`, `cca_realm_verified=true`, `debug_and_padding_tamper_rejected=true`, `tcb_rollback_and_crl_revocation_rejected=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

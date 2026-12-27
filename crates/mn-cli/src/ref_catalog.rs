@@ -179,6 +179,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "iommu-check",
+        "mn-iommu-check",
+        "--json",
+        "Verify #![no_std] Substrate-K IOMMU DMA translation, PASID isolation, and IOTLB flush guards.",
+    ),
+    (
+        "mn",
         "ipc-check",
         "mn-ipc-check",
         "--json",
@@ -253,6 +260,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-proxy-check",
         "--json",
         "Verify virtio-vsock credential proxy airlock, SSRF guard, and secret redaction.",
+    ),
+    (
+        "mn",
+        "quote-check",
+        "mn-quote-check",
+        "--json",
+        "Verify SEV-SNP v2, TDX v4, and ARM CCA quote codecs, policy bits, and CRL integration.",
     ),
     (
         "mn",

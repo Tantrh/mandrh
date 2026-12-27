@@ -2,6 +2,7 @@
 
 #![no_std]
 
+pub mod iommu_pt;
 pub mod ipc;
 pub mod mmio;
 pub mod ring0;

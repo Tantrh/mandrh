@@ -201,6 +201,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
         "crl-check",
         &["\"all_passed\":true", "\"monotonic_epoch_enforced\":true"],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "quote-check",
+        &[
+            "\"all_passed\":true",
+            "\"debug_and_padding_tamper_rejected\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
@@ -302,6 +310,14 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"privileged_trap_quarantines_vcpu\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "iommu-check",
+        &[
+            "\"all_passed\":true",
+            "\"dma_after_free_blocked_until_iotlb_flush\":true",
         ],
     )?;
     println!("OK: MN-3.1 measured sub-gate passed.");
