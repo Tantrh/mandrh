@@ -209,6 +209,20 @@ pub fn prefs_js_sri() -> String {
     )
 }
 
+/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `site.css` cache-busting.
+pub fn site_css_version_hash() -> String {
+    let mut css = String::with_capacity(BASE_CSS.len() + NX_CSS.len() + 1);
+    css.push_str(BASE_CSS);
+    css.push('\n');
+    css.push_str(NX_CSS);
+    let digest = sha256_digest(css.as_bytes());
+    let mut hex = String::with_capacity(12);
+    for byte in &digest[..6] {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
 /// Strict Tier-1 Cloudflare Pages `_headers` (SRI-pinned `prefs.js`, `0 B` WASM, zero `/cdn-cgi/`).
 pub const CF_HEADERS: &str = "\
 /*
@@ -362,6 +376,7 @@ fn render_page(
     let desc_esc = html_escape(description);
     let short_sha: String = opts.git_sha.chars().take(7).collect();
     let prefs_sri = prefs_js_sri();
+    let css_hash = site_css_version_hash();
     let nav_docs = nav_attr(active_section, "docs");
     let nav_specs = nav_attr(active_section, "specs");
     let nav_adr = nav_attr(active_section, "adr");
@@ -392,7 +407,7 @@ fn render_page(
 <meta name=\"twitter:description\" content=\"{desc_esc}\">\n\
 <meta name=\"twitter:image\" content=\"{og_image}\">\n\
 {mirror_meta}\n\
-<link rel=\"stylesheet\" href=\"{base}assets/site.css\">\n\
+<link rel=\"stylesheet\" href=\"{base}assets/site.css?v={css_hash}\">\n\
 </head>\n<body>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-auto\" checked>\n\
@@ -1607,7 +1622,7 @@ mod tests {
             "#morph-f5:checked",
             ".swatch-chip svg",
             "td code { white-space: nowrap; }",
-            ".nx-flow-svg { min-width: 0; }",
+            ".nx-flow-wrap .nx-flow-svg { min-width: 0; }",
         ] {
             assert!(css.contains(needle), "missing CSS token/rule: {needle}");
         }
@@ -1617,7 +1632,33 @@ mod tests {
             brand_html.contains("preserveAspectRatio=\"none\""),
             "swatch SVGs must stretch edge-to-edge"
         );
+        let css_hash = site_css_version_hash();
+        assert_eq!(css_hash.len(), 12);
+        assert!(
+            css_hash
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        for page in ["docs/index.html", "specs/index.html"] {
+            let page_html = fs::read_to_string(out.join(page))?;
+            let mut rest = page_html.as_str();
+            while let Some(start) = rest.find("<h3>") {
+                let after = &rest[start + 4..];
+                let end = after.find("</h3>").unwrap_or(after.len());
+                assert!(
+                    !after[..end].contains('`'),
+                    "{page} contains raw backtick in heading: {}",
+                    &after[..end]
+                );
+                rest = &after[end..];
+            }
+        }
         let html = fs::read_to_string(out.join("index.html"))?;
+        let expected_css_href = format!("assets/site.css?v={css_hash}");
+        assert!(
+            html.contains(&expected_css_href),
+            "index.html missing cache-busted stylesheet href {expected_css_href}"
+        );
         for needle in [
             "mobile-menu-btn",
             "morph-pop",

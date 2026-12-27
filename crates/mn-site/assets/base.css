@@ -1202,4 +1202,4 @@ blockquote {
     padding-inline: 0.25rem;
   }
 }
-@media (max-width: 600px) { .nx-flow-svg { min-width: 0; } }
+@media (max-width: 600px) { .nx-flow-wrap .nx-flow-svg { min-width: 0; } }

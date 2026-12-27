@@ -85,9 +85,9 @@ const ADR_SLUGS: &[(&str, &str)] = &[
 fn extract_h1(md: &str, fallback: &str) -> String {
     md.lines()
         .find_map(|l| l.trim().strip_prefix("# ").map(str::trim))
+        .map(|s| s.replace('`', ""))
         .filter(|s| !s.is_empty())
-        .unwrap_or(fallback)
-        .to_owned()
+        .unwrap_or_else(|| fallback.to_owned())
 }
 
 fn load_group(
@@ -332,4 +332,20 @@ pub fn load_repo_data(repo: &Path) -> Result<RepoData, SiteError> {
         light_swatches,
         wallpapers,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_h1;
+
+    #[test]
+    fn extract_h1_strips_inline_code_backticks() {
+        let md = "# Mandrh `Substrate-A` Zero-SSH Linux `UKI` Specification\nBody text.\n";
+        assert_eq!(
+            extract_h1(md, "fallback"),
+            "Mandrh Substrate-A Zero-SSH Linux UKI Specification"
+        );
+        let md_only_ticks = "# ``\nBody.\n";
+        assert_eq!(extract_h1(md_only_ticks, "fallback"), "fallback");
+    }
 }
