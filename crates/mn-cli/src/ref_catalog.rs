@@ -102,6 +102,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "audit-check",
+        "mn-audit-check",
+        "--json",
+        "Verify frozen user_version=1 JCS audit hash chain and tamper detection.",
+    ),
+    (
+        "mn",
         "breakglass-check",
         "mn-breakglass-check",
         "--json",
@@ -120,6 +127,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-flash",
         "--confirm-disk,--dry-run,--seed",
         "Validate explicit disk confirmation and seed policy (zero silent wipe).",
+    ),
+    (
+        "mn",
+        "gui-check",
+        "mn-gui-check",
+        "--json",
+        "Verify 1-app-per-XWayland pixman caps and pinned VFIO GPU FLR isolation.",
     ),
     (
         "mn",

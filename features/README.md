@@ -5,12 +5,14 @@
 * **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
 
+All eight software-verifiable sub-gates (`MN-0.1`–`MN-3.1`) are measured in pure Rust. Primary hardware gates (`MN-1`, `MN-2`, `MN-3`) stay non-measured until target hardware runs pass.
+
 | ID | Feature | Gate | Status |
 | :--- | :--- | :--- | :--- |
-| `MN-F01` | `mn-abi-v1` `12`-op `#![no_std]` micro-core + `mn-sim` | `MN-0` | Scaffold |
-| `MN-F02` | Tier A/B `fork_world()`, `BranchBudget`, and `AirgapLocal` `IntentPatch` | `MN-0`/`MN-1` | Scaffold |
-| `MN-F03` | Pure-CPU `pixman` headless Wayland + 1-app-per-`XWayland` | `MN-0`/`MN-1` | Scaffold |
-| `MN-F04` | Unconditional `PCR 11` lock, `dm-integrity` + `TPM` NV counter, A/B `VACUUM INTO` rollback | `MN-1` | Scaffold |
-| `MN-F05` | Channel-bound `MN-ATTEST-V1` quotes + monotonic `min_hw_tier` | `MN-2` | Scaffold |
-| `MN-F06` | Bare-metal `#![no_std]` stable-Rust `Substrate-K` hypervisor | `MN-3` | Planned |
-| `MN-F07` | Zero-JS Cloudflare Pages site (`mandrh.dev`) + GH Pages mirror | `MN-0` | Live scaffold |
+| `MN-F01` | `mn-abi-v1` `12`-op `#![no_std]` micro-core, `EXT_TAG_TRACE_CTX`, and `mn-sim` | `MN-0` (`measured`) | Measured |
+| `MN-F02` | Tier A/B `fork_world()`, `Firecracker` JSON plan, watchdog, and `AirgapLocal` membrane | `MN-0.2` (`measured`) / `MN-1` (`scaffold`) | Software measured; KVM pending |
+| `MN-F03` | Pure-CPU `pixman` headless Wayland, 1-app-per-`XWayland`, and `VFIO` GPU FLR lane | `MN-0.3` (`measured`) / `MN-2` (`scaffold`) | Software measured; hardware pending |
+| `MN-F04` | Unconditional `PCR 11` lock, `dm-integrity`, break-glass, SAS pairing, and A/B rollback | `MN-1.1`–`MN-1.3` (`measured`) / `MN-1` (`scaffold`) | Software measured; UKI boot pending |
+| `MN-F05` | `MN-ATTEST-V1` quotes, `.srx-depot/`, `PagedKvPool`, migration SM, and audit hash chain | `MN-2.1` (`measured`) / `MN-2` (`scaffold`) | Software measured; TEE mesh pending |
+| `MN-F06` | Bare-metal `#![no_std]` stable-Rust `Substrate-K` hypervisor model | `MN-3.1` (`measured`) / `MN-3` (`planned`) | Model measured; bare-metal planned |
+| `MN-F07` | Zero-JS Cloudflare Pages site (`mandrh.dev`) and GitHub Pages mirror | `MN-0` (`measured`) | Live |

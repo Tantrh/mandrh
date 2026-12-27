@@ -2,8 +2,9 @@
 
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
 use mn_attest::{
-    AttestError, QuoteBinding, compute_binding_digest, kv_pool::run_kv_pool_conformance,
-    migration::run_migration_conformance, run_mn2_attest_conformance, verify_quote,
+    AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
+    kv_pool::run_kv_pool_conformance, migration::run_migration_conformance,
+    run_mn2_attest_conformance, verify_quote,
 };
 use mn_cli::rpc_router::run_rpc_conformance;
 use mn_init::{
@@ -19,8 +20,9 @@ use mn_init::{
 use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
 use mn_vmm::{
     MIN_FIRECRACKER_VERSION, MicroVmLaunchSpec, PixmanWaylandCaps, VirtioTransport,
-    firecracker::build_firecracker_config, membrane::run_membrane_conformance,
-    run_vmm_launch_conformance, watchdog::run_watchdog_conformance,
+    firecracker::build_firecracker_config, gui_vfio::run_gui_vfio_conformance,
+    membrane::run_membrane_conformance, run_vmm_launch_conformance,
+    watchdog::run_watchdog_conformance,
 };
 use std::env;
 use std::fs;
@@ -43,6 +45,8 @@ struct DoctorReport {
     migration_ok: bool,
     pairing_ok: bool,
     kv_pool_ok: bool,
+    audit_chain_ok: bool,
+    gui_vfio_ok: bool,
     breakglass_ok: bool,
     rpc_sim_ok: bool,
     rpc_stream_ok: bool,
@@ -109,6 +113,8 @@ fn run_doctor_checks() -> DoctorReport {
     let migration_ok = run_migration_conformance().all_passed;
     let pairing_ok = run_pairing_conformance().all_passed;
     let kv_pool_ok = run_kv_pool_conformance().all_passed;
+    let audit_chain_ok = run_audit_chain_conformance().all_passed;
+    let gui_vfio_ok = run_gui_vfio_conformance().all_passed;
     let breakglass_ok = run_breakglass_conformance().is_ok_and(|r| r.all_passed);
     let rpc_report = run_rpc_conformance().ok();
     let rpc_sim_ok = rpc_report.is_some_and(|r| r.all_passed);
@@ -129,6 +135,8 @@ fn run_doctor_checks() -> DoctorReport {
         && migration_ok
         && pairing_ok
         && kv_pool_ok
+        && audit_chain_ok
+        && gui_vfio_ok
         && breakglass_ok
         && rpc_sim_ok
         && rpc_stream_ok;
@@ -148,6 +156,8 @@ fn run_doctor_checks() -> DoctorReport {
         migration_ok,
         pairing_ok,
         kv_pool_ok,
+        audit_chain_ok,
+        gui_vfio_ok,
         breakglass_ok,
         rpc_sim_ok,
         rpc_stream_ok,
@@ -230,7 +240,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"gui_vfio_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.pcr11_ok,
                     report.pixman_ok,
@@ -246,6 +256,8 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.migration_ok,
                     report.pairing_ok,
                     report.kv_pool_ok,
+                    report.audit_chain_ok,
+                    report.gui_vfio_ok,
                     report.breakglass_ok,
                     report.rpc_sim_ok,
                     report.rpc_stream_ok,
@@ -253,7 +265,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | gui_vfio_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -269,6 +281,8 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.migration_ok,
                     report.pairing_ok,
                     report.kv_pool_ok,
+                    report.audit_chain_ok,
+                    report.gui_vfio_ok,
                     report.breakglass_ok,
                     report.rpc_sim_ok,
                     report.rpc_stream_ok
@@ -513,6 +527,56 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             };
             (0, out)
+        }
+        "audit-check" => {
+            let report = run_audit_chain_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"schema_freeze_enforced\":{},\"chain_verified\":{},\"timestamp_monotonic_enforced\":{},\"tamper_detected\":{},\"entries_verified\":{},\"all_passed\":{}}}",
+                    report.schema_freeze_enforced,
+                    report.chain_verified,
+                    report.timestamp_monotonic_enforced,
+                    report.tamper_detected,
+                    report.entries_verified,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn audit-check | freeze={} | chain={} | mono_time={} | tamper={} | entries={} | all_passed={}",
+                    report.schema_freeze_enforced,
+                    report.chain_verified,
+                    report.timestamp_monotonic_enforced,
+                    report.tamper_detected,
+                    report.entries_verified,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
+        "gui-check" => {
+            let report = run_gui_vfio_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"xwayland_isolated\":{},\"ram_and_fps_capped\":{},\"host_unbind_enforced\":{},\"flr_reset_enforced\":{},\"all_passed\":{}}}",
+                    report.xwayland_isolated,
+                    report.ram_and_fps_capped,
+                    report.host_unbind_enforced,
+                    report.flr_reset_enforced,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn gui-check | xwayland={} | ram_fps={} | unbind={} | flr={} | all_passed={}",
+                    report.xwayland_isolated,
+                    report.ram_and_fps_capped,
+                    report.host_unbind_enforced,
+                    report.flr_reset_enforced,
+                    report.all_passed
+                )
+            };
+            (code, out)
         }
         "membrane-check" => {
             let report = run_membrane_conformance();
@@ -819,7 +883,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | breakglass-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-sim [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-sim [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -872,6 +936,8 @@ mod tests {
         assert!(out.contains("\"migration_ok\":true"));
         assert!(out.contains("\"pairing_ok\":true"));
         assert!(out.contains("\"kv_pool_ok\":true"));
+        assert!(out.contains("\"audit_chain_ok\":true"));
+        assert!(out.contains("\"gui_vfio_ok\":true"));
         assert!(out.contains("\"breakglass_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
         assert!(out.contains("\"rpc_stream_ok\":true"));
@@ -916,6 +982,21 @@ mod tests {
         assert!(po.contains("\"lan_listeners_blocked\":true"));
         assert!(po.contains("\"tofu_blocked\":true"));
         assert!(po.contains("\"lockout_enforced\":true"));
+    }
+
+    #[test]
+    fn audit_check_and_gui_check_report_all_passed() {
+        let (ac, ao) = run_cli(&args(&["audit-check", "--json"]));
+        assert_eq!(ac, 0);
+        assert!(ao.contains("\"all_passed\":true"));
+        assert!(ao.contains("\"schema_freeze_enforced\":true"));
+        assert!(ao.contains("\"tamper_detected\":true"));
+
+        let (gc, go) = run_cli(&args(&["gui-check", "--json"]));
+        assert_eq!(gc, 0);
+        assert!(go.contains("\"all_passed\":true"));
+        assert!(go.contains("\"xwayland_isolated\":true"));
+        assert!(go.contains("\"flr_reset_enforced\":true"));
     }
 
     #[test]
