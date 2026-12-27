@@ -28,7 +28,7 @@
 
   /* Default: dark (Alpenglow Rose Night) */
   color-scheme: dark;
-  --mn-bg: #12141E;
+  --mn-bg: #18101E;
   --mn-band: #0B0D14;
   --mn-panel: #1A1D2B;
   --mn-elevated: #232638;
@@ -108,7 +108,7 @@
   :root:has(#mn-theme-auto:checked),
   :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) {
     color-scheme: light;
-    --mn-bg: #FDF7FA;
+    --mn-bg: #FAF0F5;
     --mn-band: #F5E9EF;
     --mn-panel: #EEDCE6;
     --mn-elevated: #E5CCD9;
@@ -129,7 +129,7 @@
     --mn-warn-soft: rgba(120, 53, 15, 0.12);
     --mn-danger: #991B1B;
     --mn-danger-soft: rgba(153, 27, 27, 0.12);
-    --mn-info: #0E6BA8;
+    --mn-info: #0A5D94;
     --mn-info-soft: rgba(14, 107, 168, 0.12);
     --mn-focus: #AE195B;
     --mn-grid: rgba(174, 25, 91, 0.06);
@@ -141,7 +141,7 @@
 
 :root:has(#mn-theme-light:checked) {
   color-scheme: light;
-  --mn-bg: #FDF7FA;
+  --mn-bg: #FAF0F5;
   --mn-band: #F5E9EF;
   --mn-panel: #EEDCE6;
   --mn-elevated: #E5CCD9;
@@ -162,7 +162,7 @@
   --mn-warn-soft: rgba(120, 53, 15, 0.12);
   --mn-danger: #991B1B;
   --mn-danger-soft: rgba(153, 27, 27, 0.12);
-  --mn-info: #0E6BA8;
+  --mn-info: #0A5D94;
   --mn-info-soft: rgba(14, 107, 168, 0.12);
   --mn-focus: #AE195B;
   --mn-grid: rgba(174, 25, 91, 0.06);
@@ -816,8 +816,8 @@ blockquote {
   border-radius: var(--mn-r-sm);
   border: 1px solid var(--mn-border);
 }
-.lockup-stage--dark { background: #12141E; }
-.lockup-stage--light { background: #FDF7FA; }
+.lockup-stage--dark { background: #18101E; }
+.lockup-stage--light { background: #FAF0F5; }
 
 .press-strip {
   display: grid;
