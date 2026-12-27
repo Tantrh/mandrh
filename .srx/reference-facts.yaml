@@ -27,7 +27,9 @@ cmd: mn|ipc-check|mn-ipc-check|shipped|--json|Verify #![no_std] capability IPC q
 cmd: mn|kv-check|mn-kv-check|shipped|--json|Verify Lineage+IFC PagedKvPool isolation, lattice rules, and epoch pinning.
 cmd: mn|lock-check|mn-lock-check|shipped|--json,--path|Validate sharbh-binaries.lock schema and fail-closed pending execution guard.
 cmd: mn|membrane-check|mn-membrane-check|shipped|--json|Verify four-lane AirgapLocal egress blocking, ARIA guard, and single-replay intents.
+cmd: mn|mesh-check|mn-mesh-check|shipped|--json|Verify SSI mesh handshakes, policy gating, VFIO placement, and migration routing.
 cmd: mn|migration-check|mn-migration-check|shipped|--json|Verify warm microVM key zeroize and cross-ISA semantic checkpoint migration.
+cmd: mn|mmio-check|mn-mmio-check|shipped|--json|Verify #![no_std] Substrate-K Stage-2 W^X tables and virtio-mmio isolation.
 cmd: mn|pair-check|mn-pair-check|shipped|--json|Verify zero-TOFU SAS pairing, 3-strike lockout, and zero-LAN maintenance guards.
 cmd: mn|policy-check|mn-policy-check|shipped|--json|Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.
 cmd: mn|proxy-check|mn-proxy-check|shipped|--json|Verify virtio-vsock credential proxy airlock, SSRF guard, and secret redaction.

@@ -184,6 +184,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
         "policy-check",
         &["\"all_passed\":true", "\"forbid_overrides_permit\":true"],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "mesh-check",
+        &[
+            "\"all_passed\":true",
+            "\"vfio_non_forkable_placement_enforced\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "gui-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
         repo_root,
@@ -245,6 +253,11 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         repo_root,
         "sched-check",
         &["\"all_passed\":true", "\"irq_exclusivity_enforced\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "mmio-check",
+        &["\"all_passed\":true", "\"wx_invariant_enforced\":true"],
     )?;
     println!("OK: MN-3.1 measured sub-gate passed.");
     Ok(())

@@ -5,6 +5,7 @@ pub mod audit_chain;
 pub mod blake3;
 pub mod depot;
 pub mod kv_pool;
+pub mod mesh;
 pub mod migration;
 pub mod policy;
 

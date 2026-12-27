@@ -186,10 +186,24 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "mesh-check",
+        "mn-mesh-check",
+        "--json",
+        "Verify SSI mesh handshakes, policy gating, VFIO placement, and migration routing.",
+    ),
+    (
+        "mn",
         "migration-check",
         "mn-migration-check",
         "--json",
         "Verify warm microVM key zeroize and cross-ISA semantic checkpoint migration.",
+    ),
+    (
+        "mn",
+        "mmio-check",
+        "mn-mmio-check",
+        "--json",
+        "Verify #![no_std] Substrate-K Stage-2 W^X tables and virtio-mmio isolation.",
     ),
     (
         "mn",

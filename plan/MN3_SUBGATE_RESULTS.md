@@ -23,6 +23,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `crates/mn-xtask/src/ring0.rs` confirms stable Rust (zero nightly attributes), zero `.sn` Shulni sources under `crates/`, `Apache-2.0` licensing, `unsafe_code = "forbid"`, and zero Track A dependency edges.
 * `mn ring0-sim --json` and `mn doctor --json` both report `all_passed=true` and `ring0_sim_ok=true`.
 * `mn sched-check --json` verifies `#![no_std]` zero-alloc IRQ domain exclusivity, bounded-quantum fairness, and fault quarantine descheduling.
+* `mn mmio-check --json` verifies `#![no_std]` zero-alloc Stage-2 `W^X` page tables, disjoint HPA ownership, and `virtio-mmio` aperture isolation.
 
 ## Primary Gate Status
 

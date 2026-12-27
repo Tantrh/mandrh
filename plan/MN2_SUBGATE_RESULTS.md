@@ -27,6 +27,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `mn kv-check --json` enforces Lineage+IFC `PagedKvPool` slab isolation, epoch pinning, and hidden prefill timing.
 * `mn audit-check --json` verifies frozen `user_version = 1` `JCS` audit hash chains, monotonic timestamps, and tamper detection.
 * `mn policy-check --json` verifies default-deny, `forbid`-overrides-`permit`, `ARM MTE` vs `CHERI` orthogonality, and monotonic `min_hw_tier` rules.
+* `mn mesh-check --json` verifies SSI mesh mutual handshakes, audit chaining, `VFIO` non-forkable placement, and cross-node migration class routing.
 * `mn gui-check --json` enforces 1-app-per-`XWayland` `pixman` caps, host driver unbind, and mandatory FLR reset.
 * `mn vfio-plan --json` emits Cloud Hypervisor pinned `VFIO` JSON with `iommu=true`, `shared=false`, `readonly=true`, `forkable=false`, and `migratable=false`.
 * `mn attest-sim --json` and `mn doctor --json` both report `all_passed=true` and `attest_sim_ok=true`.

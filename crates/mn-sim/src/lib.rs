@@ -3,6 +3,7 @@
 #![no_std]
 
 pub mod ipc;
+pub mod mmio;
 pub mod ring0;
 pub mod sched;
 
