@@ -39,6 +39,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "site" && b == "check" => check_site(repo_root),
         [a] if a == "mn0" => run_mn0_gate(repo_root),
         [a] if a == "mn1" => run_mn1_gate(repo_root),
+        [a] if a == "mn2" => run_mn2_gate(repo_root),
         [a] if a == "uki-check" => gates::check_uki_recipe(repo_root),
         [a] if a == "uki-plan" => print_uki_plan(repo_root, false),
         [a, b] if a == "uki-plan" && b == "--json" => print_uki_plan(repo_root, true),
@@ -50,7 +51,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | mn0 | mn1 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | mn0 | mn1 | mn2 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
     }
 }
 
@@ -121,6 +122,51 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     }
     uki::check_uki_recipe(repo_root)?;
     println!("OK: MN-1.1..MN-1.3 measured sub-gates passed.");
+    Ok(())
+}
+
+fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
+    let test_status = Command::new("cargo")
+        .args(["test", "--workspace"])
+        .current_dir(repo_root)
+        .status()
+        .map_err(|e| format!("Failed running cargo test --workspace: {e}"))?;
+    if !test_status.success() {
+        return Err("MN-2 workspace tests failed.".to_owned());
+    }
+    let att_out = Command::new("cargo")
+        .args([
+            "run",
+            "--quiet",
+            "-p",
+            "mn-cli",
+            "--",
+            "attest-sim",
+            "--json",
+        ])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn attest-sim: {e}"))?;
+    let att_stdout = String::from_utf8_lossy(&att_out.stdout);
+    if !att_out.status.success()
+        || !att_stdout.contains("\"all_passed\":true")
+        || !att_stdout.contains("\"blake3_binding_verified\":true")
+    {
+        return Err(format!("MN-2 attest-sim check failed: {att_stdout}"));
+    }
+    let doc_out = Command::new("cargo")
+        .args(["run", "--quiet", "-p", "mn-cli", "--", "doctor", "--json"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn doctor: {e}"))?;
+    let doc_stdout = String::from_utf8_lossy(&doc_out.stdout);
+    if !doc_out.status.success()
+        || !doc_stdout.contains("\"ok\":true")
+        || !doc_stdout.contains("\"attest_sim_ok\":true")
+    {
+        return Err(format!("MN-2 doctor check failed: {doc_stdout}"));
+    }
+    println!("OK: MN-2.1 measured sub-gate passed.");
     Ok(())
 }
 

@@ -1,14 +1,16 @@
 //! Mandrh host-OS lifecycle CLI (`mn`).
 
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
-use mn_attest::{AttestError, QuoteBinding, compute_binding_digest, verify_quote};
+use mn_attest::{
+    AttestError, QuoteBinding, compute_binding_digest, run_mn2_attest_conformance, verify_quote,
+};
 use mn_init::{BootPhase, Pcr11Ratchet, run_mn1_init_conformance};
 use mn_sim::run_mn0_conformance;
 use mn_vmm::PixmanWaylandCaps;
 use std::env;
 use std::process::ExitCode;
 
-fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, u8) {
+fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, u8) {
     let budget_ok = BranchBudget::laptop_16gib_default().validate();
     let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
     let mut ratchet = Pcr11Ratchet::new();
@@ -41,14 +43,22 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, u8) {
     let sim_report = run_mn0_conformance().ok();
     let sim_ok = sim_report.is_some_and(|r| r.all_passed);
     let init_sim_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
+    let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
     let max_branches = BranchBudget::laptop_16gib_default().max_branches;
     (
-        budget_ok && pixman_ok && pcr11_ok && cuckoo_rejected && sim_ok && init_sim_ok,
+        budget_ok
+            && pixman_ok
+            && pcr11_ok
+            && cuckoo_rejected
+            && sim_ok
+            && init_sim_ok
+            && attest_sim_ok,
         pixman_ok,
         pcr11_ok,
         cuckoo_rejected,
         sim_ok,
         init_sim_ok,
+        attest_sim_ok,
         max_branches,
     )
 }
@@ -78,16 +88,24 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
         }
         "doctor" => {
-            let (ok, pixman_ok, pcr11_ok, cuckoo_rejected, sim_ok, init_sim_ok, max_branches) =
-                run_doctor_checks();
+            let (
+                ok,
+                pixman_ok,
+                pcr11_ok,
+                cuckoo_rejected,
+                sim_ok,
+                init_sim_ok,
+                attest_sim_ok,
+                max_branches,
+            ) = run_doctor_checks();
             let code = if ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"max_branches_16gib\":{max_branches}}}"
+                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"attest_sim_ok\":{attest_sim_ok},\"max_branches_16gib\":{max_branches}}}"
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok}"
+                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok} | attest_sim_ok={attest_sim_ok}"
                 )
             };
             (code, out)
@@ -150,6 +168,36 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn init-sim failed: {err:?}")),
         },
+        "attest-sim" => match run_mn2_attest_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"blake3_binding_verified\":{},\"cuckoo_relay_rejected\":{},\"monotonic_tier_ratchet_ok\":{},\"mte_orthogonal_to_hw_cap\":{},\"ext_tlv_and_jcs_verified\":{},\"migration_and_collateral_ok\":{},\"all_passed\":{}}}",
+                        report.blake3_binding_verified,
+                        report.cuckoo_relay_rejected,
+                        report.monotonic_tier_ratchet_ok,
+                        report.mte_orthogonal_to_hw_cap,
+                        report.ext_tlv_and_jcs_verified,
+                        report.migration_and_collateral_ok,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn attest-sim | blake3={} | cuckoo={} | ratchet={} | mte_orth={} | tlv_jcs={} | mig_col={} | all_passed={}",
+                        report.blake3_binding_verified,
+                        report.cuckoo_relay_rejected,
+                        report.monotonic_tier_ratchet_ok,
+                        report.mte_orthogonal_to_hw_cap,
+                        report.ext_tlv_and_jcs_verified,
+                        report.migration_and_collateral_ok,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn attest-sim failed: {err:?}")),
+        },
         "uki-plan" => {
             if json {
                 (
@@ -179,7 +227,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | uki-plan [--json] | flash --dry-run>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | uki-plan [--json] | flash --dry-run>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -223,6 +271,20 @@ mod tests {
         assert!(out.contains("\"pcr11_unconditional\":true"));
         assert!(out.contains("\"sim_ok\":true"));
         assert!(out.contains("\"init_sim_ok\":true"));
+        assert!(out.contains("\"attest_sim_ok\":true"));
+    }
+
+    #[test]
+    fn attest_sim_json_reports_all_passed() {
+        let (code, out) = run_cli(&args(&["attest-sim", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        assert!(out.contains("\"blake3_binding_verified\":true"));
+        assert!(out.contains("\"cuckoo_relay_rejected\":true"));
+        assert!(out.contains("\"monotonic_tier_ratchet_ok\":true"));
+        assert!(out.contains("\"mte_orthogonal_to_hw_cap\":true"));
+        assert!(out.contains("\"ext_tlv_and_jcs_verified\":true"));
+        assert!(out.contains("\"migration_and_collateral_ok\":true"));
     }
 
     #[test]
