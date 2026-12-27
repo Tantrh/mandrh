@@ -47,6 +47,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "plan" && b == "check" => check_file_header(repo_root, "plan/README.md"),
         [a, b] if a == "agents" && b == "check" => check_agents(repo_root),
         [a, b] if a == "site" && b == "check" => check_site(repo_root),
+        [a, b, rest @ ..] if a == "site" && b == "sync" => sync_site(repo_root, rest),
         [a, rest @ ..] if a == "learn" => learn::run(repo_root, rest),
         [a] if a == "mn0" => run_mn0_gate(repo_root),
         [a] if a == "mn1" => run_mn1_gate(repo_root),
@@ -67,7 +68,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | learn <subcmd> | mn0 | mn1 | mn2 | mn3 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | site sync [--check] | learn <subcmd> | mn0 | mn1 | mn2 | mn3 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
     }
 }
 
@@ -386,6 +387,111 @@ fn check_site(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SiteSyncAction {
+    Sync,
+    Check,
+    Help,
+}
+
+fn parse_site_sync_args(args: &[String]) -> Result<SiteSyncAction, String> {
+    let mut check = false;
+    for arg in args {
+        match arg.as_str() {
+            "--check" => check = true,
+            "-h" | "--help" | "help" => return Ok(SiteSyncAction::Help),
+            other => return Err(format!("Unknown site sync argument: '{other}'.")),
+        }
+    }
+    if check {
+        Ok(SiteSyncAction::Check)
+    } else {
+        Ok(SiteSyncAction::Sync)
+    }
+}
+
+fn sync_site(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let action = parse_site_sync_args(args)?;
+    if action == SiteSyncAction::Help {
+        println!("Usage: cargo xtask site sync [--check]");
+        println!("  (default)  Validate docs and gates, then build website and gh-pages outputs");
+        println!("  --check    Validate docs, gates, and both builds inside a temporary directory");
+        return Ok(());
+    }
+
+    check_docs(repo_root)?;
+    gates::check(repo_root)?;
+    check_site(repo_root)?;
+
+    let (website_out, gh_pages_out, temp_root) = if action == SiteSyncAction::Check {
+        let tmp = env::temp_dir().join(format!("mn-site-sync-check-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp)
+            .map_err(|e| format!("Failed creating temp directory '{}': {e}", tmp.display()))?;
+        (tmp.join("website"), tmp.join("gh-pages"), Some(tmp))
+    } else {
+        (
+            repo_root.join("dist/website"),
+            repo_root.join("dist/gh-pages"),
+            None,
+        )
+    };
+
+    let targets = [
+        ("website", &website_out, "https://mandrh.dev", "/"),
+        (
+            "gh-pages",
+            &gh_pages_out,
+            "https://sharbhdev.github.io",
+            "/mandrh/",
+        ),
+    ];
+
+    let mut result = Ok(());
+    for (target, out, origin, base_path) in targets {
+        let status = Command::new("cargo")
+            .current_dir(repo_root)
+            .args([
+                "run",
+                "--quiet",
+                "--manifest-path",
+                "crates/mn-site/Cargo.toml",
+                "--",
+                "build",
+                "--target",
+                target,
+                "--repo",
+                ".",
+                "--out",
+                &out.to_string_lossy(),
+                "--origin",
+                origin,
+                "--base-path",
+                base_path,
+            ])
+            .status()
+            .map_err(|e| format!("Failed running mn-site build ({target}): {e}"))?;
+        if !status.success() {
+            result = Err(format!(
+                "mn-site build --target {target} exited with {status}."
+            ));
+            break;
+        }
+        println!("OK: built and verified {target} -> {}", out.display());
+    }
+
+    if let Some(tmp) = temp_root {
+        let _ = fs::remove_dir_all(&tmp);
+    }
+    result?;
+    if action == SiteSyncAction::Check {
+        println!("OK: site sync --check passed.");
+    } else {
+        println!("OK: site sync updated dist/website and dist/gh-pages.");
+    }
+    Ok(())
+}
+
 fn install_hooks(repo_root: &Path) -> Result<(), String> {
     let status = Command::new("git")
         .args(["config", "core.hooksPath", ".githooks"])
@@ -407,5 +513,19 @@ mod tests {
     fn gates_module_rejects_empty_root() {
         let missing = Path::new("/nonexistent-mandrh-test-root");
         assert!(gates::check(missing).is_err());
+    }
+
+    #[test]
+    fn parse_site_sync_args_handles_modes_and_rejects_unknown() {
+        assert_eq!(parse_site_sync_args(&[]), Ok(SiteSyncAction::Sync));
+        assert_eq!(
+            parse_site_sync_args(&["--check".to_owned()]),
+            Ok(SiteSyncAction::Check)
+        );
+        assert_eq!(
+            parse_site_sync_args(&["--help".to_owned()]),
+            Ok(SiteSyncAction::Help)
+        );
+        assert!(parse_site_sync_args(&["--bogus".to_owned()]).is_err());
     }
 }

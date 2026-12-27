@@ -38,6 +38,8 @@ const NX_CSS: &str = include_str!("../assets/nx.css");
 
 /// Byte cap for the SRI-pinned preference persistence script (`assets/prefs.js`).
 pub const PREFS_JS_CAP_BYTES: usize = 1_024;
+/// Hard gzip byte cap for combined `assets/site.css`.
+pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
 
 /// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, `mn-density`, and `mn-cvd`.
 pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"srx_morph\"],[\"mn-theme\",\"srx_theme\"],[\"mn-density\",\"srx_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"srx_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"srx_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
@@ -2641,6 +2643,12 @@ pub fn verify_output_with_bundles(
         .as_ref()
         .map(|(b, w)| (b.as_str(), w.as_str()));
     verify_tree(out, out, &sri, island_sris, arcade_sris, flagship_sris)?;
+    let css_bytes = fs::read(out.join("assets/site.css"))?;
+    verify_site_css_gzip_cap(&css_bytes)?;
+    let css_text = std::str::from_utf8(&css_bytes).map_err(|_| {
+        SiteError::SecurityViolation("assets/site.css is not valid UTF-8.".to_owned())
+    })?;
+    verify_no_duplicate_keyframes(css_text)?;
     for rel in [
         "index.html",
         "docs/index.html",
@@ -2745,6 +2753,43 @@ pub fn verify_output_with_bundles(
                 "OG card '{rel}' missing PNG signature."
             )));
         }
+    }
+    Ok(())
+}
+
+fn verify_site_css_gzip_cap(bytes: &[u8]) -> Result<(), SiteError> {
+    let mut out = Vec::new();
+    {
+        use std::io::Write as _;
+        let mut enc = flate2::write::GzEncoder::new(&mut out, flate2::Compression::default());
+        enc.write_all(bytes)?;
+        enc.finish()?;
+    }
+    if out.len() > SITE_CSS_GZIP_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(format!(
+            "assets/site.css gzip size {} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap.",
+            out.len()
+        )));
+    }
+    Ok(())
+}
+
+fn verify_no_duplicate_keyframes(css: &str) -> Result<(), SiteError> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut rest = css;
+    while let Some(idx) = rest.find("@keyframes") {
+        let after = &rest[idx + "@keyframes".len()..];
+        let trimmed = after.trim_start();
+        let name: String = trimmed
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        if !name.is_empty() && !seen.insert(name.clone()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "Duplicate @keyframes declaration '{name}' in assets/site.css."
+            )));
+        }
+        rest = trimmed;
     }
     Ok(())
 }
@@ -3255,6 +3300,33 @@ mod tests {
 
         let _ = fs::remove_dir_all(&flagship_dir);
         let _ = fs::remove_dir_all(&out);
+        Ok(())
+    }
+
+    #[test]
+    fn site_css_verifier_checks_gzip_cap_and_duplicate_keyframes() -> Result<(), String> {
+        let ok_css = "@keyframes mn-a { from { opacity: 0; } to { opacity: 1; } }\n@keyframes mn-b { from { opacity: 1; } to { opacity: 0; } }";
+        assert!(verify_no_duplicate_keyframes(ok_css).is_ok());
+        assert!(verify_site_css_gzip_cap(ok_css.as_bytes()).is_ok());
+
+        let dup_css =
+            "@keyframes mn-dup { from { opacity: 0; } }\n@keyframes mn-dup { to { opacity: 1; } }";
+        let Err(err) = verify_no_duplicate_keyframes(dup_css) else {
+            return Err("Expected duplicate @keyframes error.".to_owned());
+        };
+        assert!(err.to_string().contains("mn-dup"));
+
+        // Pseudo-random incompressible bytes well above SITE_CSS_GZIP_HARD_CAP.
+        let mut state = 0x1234_5678_9abc_def0u64;
+        let big: Vec<u8> = (0..(SITE_CSS_GZIP_HARD_CAP * 2))
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state & 0xff) as u8
+            })
+            .collect();
+        assert!(verify_site_css_gzip_cap(&big).is_err());
         Ok(())
     }
 }
