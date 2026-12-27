@@ -217,6 +217,11 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
             "\"debug_and_padding_tamper_rejected\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "enroll-check",
+        &["\"all_passed\":true", "\"reflection_attack_rejected\":true"],
+    )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
@@ -326,6 +331,14 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"dma_after_free_blocked_until_iotlb_flush\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "timer-check",
+        &[
+            "\"all_passed\":true",
+            "\"quarantine_purges_armed_timers_ok\":true",
         ],
     )?;
     println!("OK: MN-3.1 measured sub-gate passed.");

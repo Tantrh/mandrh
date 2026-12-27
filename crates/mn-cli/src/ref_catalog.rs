@@ -144,6 +144,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "enroll-check",
+        "mn-enroll-check",
+        "--json",
+        "Verify RFC 9383 SPAKE2+ enrollment transcript, BLAKE3 key schedule, and anti-reflection guards.",
+    ),
+    (
+        "mn",
         "erofs-check",
         "mn-erofs-check",
         "--json",
@@ -358,6 +365,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-tile-check",
         "--json",
         "Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.",
+    ),
+    (
+        "mn",
+        "timer-check",
+        "mn-timer-check",
+        "--json",
+        "Verify #![no_std] Substrate-K virtual clock coarsening, deadline ordering, and quarantine purge.",
     ),
     (
         "mn",

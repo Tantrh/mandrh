@@ -21,6 +21,7 @@ cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 J
 cmd: mn|breakglass-check|mn-breakglass-check|shipped|--json|Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.
 cmd: mn|crl-check|mn-crl-check|shipped|--json|Verify offline BLAKE3-authenticated MNCR revocation list and monotonic key-epoch ratchets.
 cmd: mn|doctor|mn-doctor|shipped|--json|Verify PCR 11, BranchBudget, pixman, cuckoo, sim, init-sim, attest-sim, and ring0-sim.
+cmd: mn|enroll-check|mn-enroll-check|shipped|--json|Verify RFC 9383 SPAKE2+ enrollment transcript, BLAKE3 key schedule, and anti-reflection guards.
 cmd: mn|erofs-check|mn-erofs-check|shipped|--json|Verify Linux EROFS superblock CRC32C, 4 KiB layout, and dm-verity pairing.
 cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit disk confirmation and seed policy (zero silent wipe).
 cmd: mn|gui-check|mn-gui-check|shipped|--json|Verify 1-app-per-XWayland pixman caps and pinned VFIO GPU FLR isolation.
@@ -52,6 +53,7 @@ cmd: mn|snap-check|mn-snap-check|shipped|--json|Verify quiesced microVM snapshot
 cmd: mn|state-check|mn-state-check|shipped|--json|Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
+cmd: mn|timer-check|mn-timer-check|shipped|--json|Verify #![no_std] Substrate-K virtual clock coarsening, deadline ordering, and quarantine purge.
 cmd: mn|tpm-log-check|mn-tpm-log-check|shipped|--json|Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
 cmd: mn|vcpu-check|mn-vcpu-check|shipped|--json|Verify #![no_std] Substrate-K vCPU VM-exit dispatch and fault quarantine.
