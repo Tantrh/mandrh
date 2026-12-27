@@ -1,0 +1,128 @@
+---
+diataxis: howto
+scope: shipped_001
+paths:
+  - "Cargo.toml"
+  - "crates/mn-init/src/uki.rs"
+  - ".srx/uki-recipe.yaml"
+  - ".srx/gates.yaml"
+symbols:
+  - "mn"
+  - "cargo xtask mn1"
+  - "cargo xtask uki-check"
+diagnostics:
+  - "MN-1"
+  - "MN-1.1"
+  - "MN-1.2"
+  - "MN-1.3"
+  - "MN_PCR11_LOCKED"
+---
+# Cookbook: Run MN-1 Boot Ratchet, UKI Plan, and VMM Checks
+
+* **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
+* **Status:** Active
+* **Standard:** ASD-STE100 Issue 9
+
+Use this cookbook to verify boot hardening, offline recovery, zero-Python UKI planning, and `Firecracker` launch rules locally.
+All steps run with stable Rust `1.92.0+` and zero root privileges.
+
+## Step 1: Verify Boot Ratchet, Break-Glass, and SAS Pairing
+
+Run the three `mn-init` conformance checks:
+
+```sh verify=cmd
+cargo run --bin mn -- init-sim --json
+```
+
+```sh verify=output
+"all_passed":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- breakglass-check --json
+```
+
+```sh verify=output
+"all_passed":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- pair-check --json
+```
+
+```sh verify=output
+"all_passed":true
+```
+
+## Step 2: Check Binary Lock and `allowed_signers`
+
+Verify `sharbh-binaries.lock` and SSHSIG `ssh-ed25519` keys:
+
+```sh verify=cmd
+cargo run --bin mn -- lock-check --json
+```
+
+```sh verify=output
+"allowed_signers_ok":true
+```
+
+## Step 3: Print the Zero-Python UKI Assembly Plan
+
+Parse `.srx/uki-recipe.yaml` and emit the deterministic `SlotB` plan:
+
+```sh verify=cmd
+cargo run --bin mn -- uki-plan --json
+```
+
+```sh verify=output
+"zero_python":true
+```
+
+## Step 4: Verify `Firecracker` Plan, Watchdog, Membrane, and Host Probe
+
+Inspect launch rules, stall reaping, egress sealing, and local hardware readiness:
+
+```sh verify=cmd
+cargo run --bin mn -- vmm-plan --json
+```
+
+```sh verify=output
+"is_read_only":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- watchdog-check --json
+```
+
+```sh verify=output
+"all_passed":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- membrane-check --json
+```
+
+```sh verify=output
+"all_passed":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- hw-probe --json
+```
+
+```sh verify=output
+"mn3_hw_ready":false
+```
+
+## Step 5: Run the Full `MN-1` Gate
+
+Execute workspace tests, all `MN-1` CLI checks, and recipe verification:
+
+```sh verify=cmd
+cargo xtask mn1
+```
+
+```sh verify=output
+OK: MN-1.1..MN-1.3 measured sub-gates passed.
+```

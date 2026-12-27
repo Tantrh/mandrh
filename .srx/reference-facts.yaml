@@ -31,7 +31,7 @@ cmd: mn|ring0-sim|mn-ring0-sim|shipped|--json|Simulate #![no_std] Substrate-K IO
 cmd: mn|rpc-sim|mn-rpc-sim|shipped|--json|Simulate ADR-0033 Host RPC opcodes 0x0D90..=0x0D96 and 1<<37 capability gating.
 cmd: mn|sim|mn-sim|shipped|--json|Run the 12-operation #![no_std] mn-abi-v1 conformance suite.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
-cmd: mn|uki-plan|mn-uki-plan|shipped|--json|Print user-side zero-Python UKI assembly plan.
+cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
 cmd: mn|vmm-check|mn-vmm-check|shipped|--json|Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.
 cmd: mn|vmm-plan|mn-vmm-plan|shipped|--cid,--json,--kernel,--rootfs,--vsock|Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.
 cmd: mn|watchdog-check|mn-watchdog-check|shipped|--json|Verify VMGenID PRNG reseed barriers and userfaultfd watchdog CoW reclamation.

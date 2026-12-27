@@ -2655,6 +2655,8 @@ pub fn verify_output_with_bundles(
         "learn/katas/index.html",
         "learn/troubleshooting/index.html",
         "learn/cookbook-mn0/index.html",
+        "learn/cookbook-mn1/index.html",
+        "learn/cookbook-mn2/index.html",
         "play/index.html",
         "play/studio/index.html",
         "play/summit/index.html",

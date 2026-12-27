@@ -4,6 +4,7 @@ pub mod breakglass;
 pub mod lockfile;
 pub mod pairing;
 pub mod sha256;
+pub mod uki;
 
 use crate::sha256::{ct_eq_32, hmac_sha256, pcr_extend, sha256 as digest_sha256};
 

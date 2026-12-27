@@ -216,8 +216,8 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn",
         "uki-plan",
         "mn-uki-plan",
-        "--json",
-        "Print user-side zero-Python UKI assembly plan.",
+        "--json,--path,--slot",
+        "Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.",
     ),
     (
         "mn",

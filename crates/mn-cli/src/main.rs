@@ -8,14 +8,16 @@ use mn_attest::{
 };
 use mn_cli::rpc_router::run_rpc_conformance;
 use mn_init::{
-    BootPhase, Pcr11Ratchet,
+    BootPhase, Pcr11Ratchet, UkSlot,
     breakglass::run_breakglass_conformance,
     lockfile::{
         LockError, lockfile_summary, parse_and_validate_allowed_signers,
         parse_and_validate_lockfile, verify_binary_bytes,
     },
     pairing::run_pairing_conformance,
-    run_mn1_init_conformance, validate_seed_yaml,
+    run_mn1_init_conformance,
+    uki::{build_uki_plan, parse_and_validate_uki_recipe},
+    validate_seed_yaml,
 };
 use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
 use mn_vmm::{
@@ -803,16 +805,61 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             (code, out)
         }
         "uki-plan" => {
-            if json {
-                (
-                    0,
-                    "{\"mode\":\"user_side_assembly\",\"zero_python\":true,\"slot\":\"SlotB\",\"tries_left\":3,\"steps\":[\"mkfs.erofs\",\"veritysetup\",\"sbsign\"]}".to_owned(),
-                )
-            } else {
-                (
-                    0,
-                    "UKI plan (user_side_assembly, zero_python=true, slot=SlotB, tries_left=3): 1. mkfs.erofs 2. veritysetup 3. sbsign".to_owned(),
-                )
+            let explicit_path = flag_value(args, "--path").map(PathBuf::from);
+            let recipe_path = match explicit_path {
+                Some(p) => p,
+                None if Path::new(".srx/uki-recipe.yaml").is_file() => {
+                    PathBuf::from(".srx/uki-recipe.yaml")
+                }
+                None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.srx/uki-recipe.yaml"),
+            };
+            let slot = match flag_value(args, "--slot") {
+                Some(raw) => match raw.to_ascii_lowercase().as_str() {
+                    "slota" | "slot-a" | "a" => UkSlot::SlotA,
+                    "slotb" | "slot-b" | "b" => UkSlot::SlotB,
+                    other => {
+                        return (
+                            2,
+                            format!("ERR: invalid --slot value '{other}'; use SlotA or SlotB."),
+                        );
+                    }
+                },
+                None => UkSlot::SlotB,
+            };
+            match fs::read_to_string(&recipe_path) {
+                Ok(raw) => match parse_and_validate_uki_recipe(&raw) {
+                    Ok(recipe) => {
+                        let plan = build_uki_plan(&recipe, "0.0.1", slot);
+                        let slot_name = match plan.slot {
+                            UkSlot::SlotA => "SlotA",
+                            UkSlot::SlotB => "SlotB",
+                        };
+                        let out = if json {
+                            plan.to_json()
+                        } else {
+                            let step_list: Vec<String> = plan
+                                .steps
+                                .iter()
+                                .enumerate()
+                                .map(|(idx, s)| format!("{}. {}", idx + 1, s.tool))
+                                .collect();
+                            format!(
+                                "UKI plan ({}, zero_python={}, slot={}, tries_left={}): {}",
+                                plan.mode,
+                                plan.zero_python,
+                                slot_name,
+                                plan.tries_left,
+                                step_list.join(" ")
+                            )
+                        };
+                        (0, out)
+                    }
+                    Err(err) => (1, format!("ERR: invalid .srx/uki-recipe.yaml: {err:?}")),
+                },
+                Err(err) => (
+                    1,
+                    format!("ERR: failed reading {}: {err}", recipe_path.display()),
+                ),
             }
         }
         "flash" => {
@@ -883,7 +930,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-sim [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-sim [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1129,6 +1176,23 @@ mod tests {
         assert!(out.contains("mkfs.erofs"));
         assert!(out.contains("veritysetup"));
         assert!(out.contains("sbsign"));
+
+        let (code_a, out_a) = run_cli(&args(&["uki-plan", "--slot", "SlotA", "--json"]));
+        assert_eq!(code_a, 0);
+        assert!(out_a.contains("\"slot\":\"SlotA\""));
+        assert!(out_a.contains("mandrh-0.0.1-slota.efi"));
+
+        let (bad_slot, _) = run_cli(&args(&["uki-plan", "--slot", "SlotZ"]));
+        assert_eq!(bad_slot, 2);
+
+        let dir = std::env::temp_dir().join(format!("mn-uki-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let bad_recipe = dir.join("bad-uki.yaml");
+        assert!(std::fs::write(&bad_recipe, "schema_version: 2\n").is_ok());
+        let bad_str = bad_recipe.to_string_lossy().into_owned();
+        let (bad_code, _) = run_cli(&args(&["uki-plan", "--path", &bad_str, "--json"]));
+        assert_eq!(bad_code, 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

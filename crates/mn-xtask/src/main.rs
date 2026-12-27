@@ -92,6 +92,26 @@ fn print_uki_plan(repo_root: &Path, json: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn run_mn_json_check(repo_root: &Path, subcmd: &str, required: &[&str]) -> Result<(), String> {
+    let out = Command::new("cargo")
+        .args(["run", "--quiet", "-p", "mn-cli", "--", subcmd, "--json"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn {subcmd}: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() {
+        return Err(format!("mn {subcmd} failed: {stdout}"));
+    }
+    for token in required {
+        if !stdout.contains(token) {
+            return Err(format!(
+                "mn {subcmd} output missing '{token}': {stdout}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     let test_status = Command::new("cargo")
         .args(["test", "--workspace"])
@@ -101,41 +121,23 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     if !test_status.success() {
         return Err("MN-1 workspace tests failed.".to_owned());
     }
-    let init_out = Command::new("cargo")
-        .args(["run", "--quiet", "-p", "mn-cli", "--", "init-sim", "--json"])
-        .current_dir(repo_root)
-        .output()
-        .map_err(|e| format!("Failed running mn init-sim: {e}"))?;
-    let init_stdout = String::from_utf8_lossy(&init_out.stdout);
-    if !init_out.status.success() || !init_stdout.contains("\"all_passed\":true") {
-        return Err(format!("MN-1 init-sim check failed: {init_stdout}"));
-    }
-    let plan_out = Command::new("cargo")
-        .args(["run", "--quiet", "-p", "mn-cli", "--", "uki-plan", "--json"])
-        .current_dir(repo_root)
-        .output()
-        .map_err(|e| format!("Failed running mn uki-plan: {e}"))?;
-    let plan_stdout = String::from_utf8_lossy(&plan_out.stdout);
-    if !plan_out.status.success()
-        || !plan_stdout.contains("\"zero_python\":true")
-        || !plan_stdout.contains("mkfs.erofs")
-        || !plan_stdout.contains("veritysetup")
-        || !plan_stdout.contains("sbsign")
-    {
-        return Err(format!("MN-1 uki-plan check failed: {plan_stdout}"));
-    }
-    let doc_out = Command::new("cargo")
-        .args(["run", "--quiet", "-p", "mn-cli", "--", "doctor", "--json"])
-        .current_dir(repo_root)
-        .output()
-        .map_err(|e| format!("Failed running mn doctor: {e}"))?;
-    let doc_stdout = String::from_utf8_lossy(&doc_out.stdout);
-    if !doc_out.status.success()
-        || !doc_stdout.contains("\"ok\":true")
-        || !doc_stdout.contains("\"init_sim_ok\":true")
-    {
-        return Err(format!("MN-1 doctor check failed: {doc_stdout}"));
-    }
+    run_mn_json_check(repo_root, "init-sim", &["\"all_passed\":true"])?;
+    run_mn_json_check(repo_root, "breakglass-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(repo_root, "pair-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "lock-check",
+        &["\"ok\":true", "\"allowed_signers_ok\":true"],
+    )?;
+    run_mn_json_check(repo_root, "watchdog-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(repo_root, "membrane-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "uki-plan",
+        &["\"zero_python\":true", "mkfs.erofs", "veritysetup", "sbsign"],
+    )?;
+    run_mn_json_check(repo_root, "hw-probe", &["\"mn3_hw_ready\":false"])?;
+    run_mn_json_check(repo_root, "doctor", &["\"ok\":true", "\"init_sim_ok\":true"])?;
     uki::check_uki_recipe(repo_root)?;
     println!("OK: MN-1.1..MN-1.3 measured sub-gates passed.");
     Ok(())
@@ -150,38 +152,20 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
     if !test_status.success() {
         return Err("MN-2 workspace tests failed.".to_owned());
     }
-    let att_out = Command::new("cargo")
-        .args([
-            "run",
-            "--quiet",
-            "-p",
-            "mn-cli",
-            "--",
-            "attest-sim",
-            "--json",
-        ])
-        .current_dir(repo_root)
-        .output()
-        .map_err(|e| format!("Failed running mn attest-sim: {e}"))?;
-    let att_stdout = String::from_utf8_lossy(&att_out.stdout);
-    if !att_out.status.success()
-        || !att_stdout.contains("\"all_passed\":true")
-        || !att_stdout.contains("\"blake3_binding_verified\":true")
-    {
-        return Err(format!("MN-2 attest-sim check failed: {att_stdout}"));
-    }
-    let doc_out = Command::new("cargo")
-        .args(["run", "--quiet", "-p", "mn-cli", "--", "doctor", "--json"])
-        .current_dir(repo_root)
-        .output()
-        .map_err(|e| format!("Failed running mn doctor: {e}"))?;
-    let doc_stdout = String::from_utf8_lossy(&doc_out.stdout);
-    if !doc_out.status.success()
-        || !doc_stdout.contains("\"ok\":true")
-        || !doc_stdout.contains("\"attest_sim_ok\":true")
-    {
-        return Err(format!("MN-2 doctor check failed: {doc_stdout}"));
-    }
+    run_mn_json_check(
+        repo_root,
+        "attest-sim",
+        &["\"all_passed\":true", "\"blake3_binding_verified\":true"],
+    )?;
+    run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(repo_root, "gui-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "doctor",
+        &["\"ok\":true", "\"attest_sim_ok\":true"],
+    )?;
     println!("OK: MN-2.1 measured sub-gate passed.");
     Ok(())
 }
@@ -241,24 +225,15 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     if !test_status.success() {
         return Err("MN-0 workspace tests failed.".to_owned());
     }
-    let sim_out = Command::new("cargo")
-        .args(["run", "--quiet", "-p", "mn-cli", "--", "sim", "--json"])
-        .current_dir(repo_root)
-        .output()
-        .map_err(|e| format!("Failed running mn sim: {e}"))?;
-    let sim_stdout = String::from_utf8_lossy(&sim_out.stdout);
-    if !sim_out.status.success() || !sim_stdout.contains("\"all_passed\":true") {
-        return Err(format!("MN-0 sim check failed: {sim_stdout}"));
-    }
-    let doc_out = Command::new("cargo")
-        .args(["run", "--quiet", "-p", "mn-cli", "--", "doctor", "--json"])
-        .current_dir(repo_root)
-        .output()
-        .map_err(|e| format!("Failed running mn doctor: {e}"))?;
-    let doc_stdout = String::from_utf8_lossy(&doc_out.stdout);
-    if !doc_out.status.success() || !doc_stdout.contains("\"ok\":true") {
-        return Err(format!("MN-0 doctor check failed: {doc_stdout}"));
-    }
+    run_mn_json_check(repo_root, "sim", &["\"all_passed\":true"])?;
+    run_mn_json_check(repo_root, "rpc-sim", &["\"all_passed\":true"])?;
+    run_mn_json_check(repo_root, "vmm-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "vmm-plan",
+        &["\"is_read_only\":true", "pci=off"],
+    )?;
+    run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;
     println!("OK: MN-0 measured gate passed.");
     Ok(())
 }
