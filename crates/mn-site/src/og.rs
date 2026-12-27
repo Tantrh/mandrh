@@ -14,7 +14,7 @@ pub const OG_CARD_HARD_CAP: usize = 65_536;
 pub const ROUTE_OG_SLUGS: &[&str] = &["home", "docs", "specs", "adr", "gates", "brand"];
 
 // Alpenglow Rose dark palette (`brand/tokens.toml`).
-const BG: Rgb = [0x12, 0x14, 0x1E];
+const BG: Rgb = [0x18, 0x10, 0x21];
 const BAR: Rgb = [0x18, 0x1B, 0x28];
 const PANEL: Rgb = [0x1C, 0x20, 0x30];
 const BORDER: Rgb = [0x36, 0x3D, 0x56];

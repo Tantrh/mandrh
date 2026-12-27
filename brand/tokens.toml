@@ -15,14 +15,14 @@ default_light = "mandrh-light"
 alpenglow_rose = "#F472B6"
 dawn_glow = "#FDA4AF"
 snow_crystal = "#F8FAFC"
-alpine_shadow = "#12141E"
+alpine_shadow = "#181021"
 granite_slate = "#94A3B8"
 
 [editorial_summary]
-dark_canvas = "#12141E"
+dark_canvas = "#181021"
 dark_accent = "#F472B6"
 dark_info = "#7DD3FC"
-light_canvas = "#FDF7FA"
+light_canvas = "#F6E5F0"
 light_accent = "#AE195B"
 light_info = "#0E6BA8"
 

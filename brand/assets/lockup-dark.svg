@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128" role="img" aria-label="Mandrh dark wordmark lockup">
-  <rect width="520" height="128" rx="16" fill="#12141E" />
+  <rect width="520" height="128" rx="16" fill="#181021" />
   <g transform="translate(24,16) scale(0.375)">
     <rect x="12" y="12" width="232" height="232" rx="54" fill="#191B2A" stroke="#F472B6" stroke-width="4" />
     <path d="M108 58 C111 72 119 80 128 80 C137 80 145 72 148 58 C147 75 138 86 128 86 C118 86 109 75 108 58 Z" fill="#F8FAFC" />

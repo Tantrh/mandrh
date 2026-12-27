@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Mandrh die-cut sticker artwork with 3 mm bleed and cut contour">
   <g id="artwork">
-    <rect x="10" y="10" width="280" height="280" rx="64" fill="#12141E" />
+    <rect x="10" y="10" width="280" height="280" rx="64" fill="#181021" />
     <g transform="translate(22 22)">
       <path d="M108 58 C111 72 119 80 128 80 C137 80 145 72 148 58 C147 75 138 86 128 86 C118 86 109 75 108 58 Z" fill="#F8FAFC" />
       <path d="M40 194 L92 126 L128 96 L164 126 L216 194 Z" fill="#31354F" />

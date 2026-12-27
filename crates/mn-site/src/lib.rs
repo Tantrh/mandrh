@@ -486,8 +486,8 @@ fn render_page(
 <meta name=\"twitter:image\" content=\"{og_image}\">\n\
 {mirror_meta}\n\
 <meta name=\"color-scheme\" content=\"dark light\">\n\
-<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#18101E\">\n\
-<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FAF0F5\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#181021\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#F6E5F0\">\n\
 <link rel=\"icon\" href=\"{base}favicon.ico\" sizes=\"32x32\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{base}assets/mark.svg\">\n\
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{base}assets/favicon-32x32.png\">\n\
@@ -974,7 +974,7 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <div class=\"grid-4\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-1 &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Five monotonic Rust layers with CoW worktrees, secret-injecting srx-proxy, Cedar policies, and instant /undo rollback.</p></div><span class=\"card-foot\">sharbh.dev &rarr;</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Explicit effects, lexical arenas, Stage 2 self-host, opaque secrets, and contracts compiling to ISO C11 and WASI 0.3.</p></div><span class=\"card-foot\">shulni.dev &rarr;</span></a>\n\
-<a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; pn</div><h3>Prangri</h3><p class=\"muted\">F0&ndash;F5 Optical adaptive fidelity, 44-state CVD contrast audits, and Safety Capsules behind StranglerSeam.</p></div><span class=\"card-foot\">prangri.dev &rarr;</span></a>\n\
+<a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; pn</div><h3>Prangri</h3><p class=\"muted\">F0&ndash;F5 Optical adaptive fidelity, 48-state CVD contrast audits, and Safety Capsules behind StranglerSeam.</p></div><span class=\"card-foot\">prangri.dev &rarr;</span></a>\n\
 <div class=\"card\"><div><div class=\"eyebrow\">ACT-2 &middot; mn</div><h3>Mandrh</h3><p class=\"muted\">12-op capability ABI, sealed fork_world(), zero-SSH hardened Linux UKI, and channel-bound MN-ATTEST-V1 attestation.</p></div><span class=\"card-foot\">mandrh.dev (current)</span></div>\n\
 </div>\n\
 <div class=\"section-head\"><div class=\"eyebrow\">TECHNICAL FAQ</div><h2>Boundaries and Legal Posture</h2></div>\n\

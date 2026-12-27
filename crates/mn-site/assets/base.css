@@ -28,7 +28,7 @@
 
   /* Default: auto OS light/dark (Alpenglow Rose) */
   color-scheme: light dark;
-  --mn-bg: #18101E;
+  --mn-bg: #181021;
   --mn-band: #0B0D14;
   --mn-panel: #1A1D2B;
   --mn-elevated: #232638;
@@ -109,7 +109,7 @@
   :root:has(#mn-theme-auto:checked),
   :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) {
     color-scheme: light;
-    --mn-bg: #FAF0F5;
+    --mn-bg: #F6E5F0;
     --mn-band: #F5E9EF;
     --mn-panel: #EEDCE6;
     --mn-elevated: #E5CCD9;
@@ -143,7 +143,7 @@
 
 :root:has(#mn-theme-light:checked) {
   color-scheme: light;
-  --mn-bg: #FAF0F5;
+  --mn-bg: #F6E5F0;
   --mn-band: #F5E9EF;
   --mn-panel: #EEDCE6;
   --mn-elevated: #E5CCD9;
@@ -1579,8 +1579,8 @@ blockquote {
   border-radius: var(--mn-r-sm);
   border: 1px solid var(--mn-border);
 }
-.lockup-stage--dark { background: #18101E; }
-.lockup-stage--light { background: #FAF0F5; }
+.lockup-stage--dark { background: #181021; }
+.lockup-stage--light { background: #F6E5F0; }
 
 .grid-3 {
   display: grid;
@@ -1631,7 +1631,7 @@ blockquote {
 .btn-link:hover { text-decoration: underline; }
 
 .social-preview-stage {
-  background: #12141E;
+  background: #181021;
   overflow: hidden;
 }
 .social-preview-stage img {
@@ -1646,8 +1646,8 @@ blockquote {
   aspect-ratio: 1 / 1;
   padding: 1.5rem;
 }
-.print-media--dark { background: #12141E; }
-.print-media--light { background: #FDF7FA; }
+.print-media--dark { background: #181021; }
+.print-media--light { background: #F6E5F0; }
 .print-media img {
   width: 100%;
   max-width: 220px;
@@ -1673,7 +1673,7 @@ blockquote {
   position: relative;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: #12141E;
+  background: #181021;
 }
 .mn-wp-media img {
   display: block;
@@ -1694,7 +1694,7 @@ blockquote {
   border-radius: var(--mn-r-pill);
   font-family: var(--mn-font-mono);
   font-size: 0.7rem;
-  background: rgba(18, 20, 30, 0.84);
+  background: rgba(24, 16, 33, 0.84);
   color: #F8FAFC;
   border: 1px solid rgba(244, 114, 182, 0.45);
 }

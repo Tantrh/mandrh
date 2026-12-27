@@ -88,9 +88,9 @@ const OBSIDIAN_TOP: Color = [
     0x13 as f64 / 255.0,
 ];
 const ALPINE_SHADOW: Color = [
-    0x12 as f64 / 255.0,
-    0x14 as f64 / 255.0,
-    0x1E as f64 / 255.0,
+    0x18 as f64 / 255.0,
+    0x10 as f64 / 255.0,
+    0x21 as f64 / 255.0,
 ];
 const DUSK_PLUM: Color = [
     0x26 as f64 / 255.0,

@@ -4,6 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Accepted
 * **Standard:** ASD-STE100 Issue 9
+* **Related:** [Sharbh ADR-0034](https://github.com/Tantrh/sharbh/blob/main/adr/0034-rings.md) (`18`-crate `L0`–`L1` `v0.1.0` reslice) and canonical `G13` palette `#181021` / `#F6E5F0`
 
 ## Context
 
