@@ -21,6 +21,14 @@
 | `bio_linkedin_about` | `250` words | `Register A` | `Mandrh is a capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. It gives autonomous agents hardware-isolated compartments, sealed speculative world branching, lineage-bound prefix KV-Cache reuse, and zero-SSH hardened appliances without passwordless host sudo or silent disk wipes. First-party code uses Apache-2.0. External Linux kernels and firmware stay outside core source archives. Status (v0.0.1): Pure-Rust capability core, conformance harness, and specifications are published in SharbhDev/mandrh.` |
 | `bio_github` | `350` | `Register A` | `Mandrh runs autonomous agents inside capability-isolated microVMs with sealed speculative forks, zero-SSH hardened boot, and hardware attestation. Apache-2.0.` |
 
+## Sharbh Vyuha Ecosystem
+
+Sharbh (`sr`/`srx`, Act-1 core), Shulni (`sn`/`.sn`, systems language), Prangri (`pn`, UI toolkit), and Mandrh (`mn`, capability-isolated Agentic OS substrate per `ADR-0033`) form the four-pillar Sharbh Vyuha (`VYOO-hah`).
+
+* **Sharbh Voice Kit:** [https://github.com/SharbhDev/sharbh/blob/main/brand/VOICE.md](https://github.com/SharbhDev/sharbh/blob/main/brand/VOICE.md)
+* **Shulni Voice Kit:** [https://github.com/SharbhDev/shulni/blob/main/brand/VOICE.md](https://github.com/SharbhDev/shulni/blob/main/brand/VOICE.md)
+* **Prangri Voice Kit:** [https://github.com/SharbhDev/prangri/blob/main/brand/VOICE.md](https://github.com/SharbhDev/prangri/blob/main/brand/VOICE.md)
+
 ## Pronunciation, Spelling, and Guardrails
 
 * **Pronunciation:** `MAHN-dr` (`/ˈmɑːndr/`).
