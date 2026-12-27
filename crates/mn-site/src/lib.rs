@@ -2309,6 +2309,7 @@ mod tests {
             "--mn-r-lg: 14px;",
             "--nx-r-ctrl: var(--mn-r-ctrl);",
             "max-width: 1280px;",
+            "@media (min-width: 1120px)",
             "min-height: 44px;",
             "@media (max-width: 640px), (pointer: coarse)",
             ".showcase-stage",

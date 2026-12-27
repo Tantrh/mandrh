@@ -396,7 +396,7 @@ body {
   font-weight: 650;
   cursor: pointer;
 }
-@media (min-width: 960px) {
+@media (min-width: 1120px) {
   .header-inner {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
