@@ -125,6 +125,113 @@ impl BranchBudgetTracker {
         self.dirty_disk_mib = next_disk;
         Ok(())
     }
+
+    /// Enforces maximum fork tree depth.
+    pub fn record_depth(&mut self, depth: u8) -> Result<(), VmmError> {
+        if depth > self.budget.max_depth {
+            return Err(VmmError::BudgetExceeded("max_depth"));
+        }
+        self.depth = depth;
+        Ok(())
+    }
+
+    /// Accumulates decoded tokens and fails closed on budget overflow.
+    pub fn record_tokens(&mut self, tokens: u64) -> Result<(), VmmError> {
+        let next = self.decode_tokens.saturating_add(tokens);
+        if next > self.budget.max_decode_tokens {
+            return Err(VmmError::BudgetExceeded("max_decode_tokens"));
+        }
+        self.decode_tokens = next;
+        Ok(())
+    }
+
+    /// Accumulates inference cost in micro-USD and fails closed on budget overflow.
+    pub fn record_usd_micros(&mut self, micros: u64) -> Result<(), VmmError> {
+        let next = self.usd_micros.saturating_add(micros);
+        if next > self.budget.max_usd_micros {
+            return Err(VmmError::BudgetExceeded("max_usd_micros"));
+        }
+        self.usd_micros = next;
+        Ok(())
+    }
+
+    /// Accumulates wall-clock runtime and fails closed on budget overflow.
+    pub fn record_wall_ms(&mut self, elapsed_ms: u64) -> Result<(), VmmError> {
+        let next = self.wall_ms.saturating_add(elapsed_ms);
+        if next > self.budget.max_wall_ms {
+            return Err(VmmError::BudgetExceeded("max_wall_ms"));
+        }
+        self.wall_ms = next;
+        Ok(())
+    }
+
+    /// Releases a branch and reclaims its dirty RAM/disk accounting.
+    pub fn release_branch(&mut self, dirty_ram_mib: u32, dirty_disk_mib: u32) {
+        self.active_branches = self.active_branches.saturating_sub(1);
+        self.dirty_ram_mib = self.dirty_ram_mib.saturating_sub(dirty_ram_mib);
+        self.dirty_disk_mib = self.dirty_disk_mib.saturating_sub(dirty_disk_mib);
+    }
+}
+
+/// Stateful `fork_world()` membrane controller verifying budget and replay invariants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForkWorldSession {
+    pub tier: ForkTier,
+    pub mode: MembraneMode,
+    pub tracker: BranchBudgetTracker,
+    pub pending_intents: usize,
+}
+
+impl ForkWorldSession {
+    /// Creates a new sealed `AirgapLocal` session for `tier` and `budget`.
+    pub const fn new(tier: ForkTier, budget: BranchBudget) -> Self {
+        Self {
+            tier,
+            mode: MembraneMode::AirgapLocalSealed,
+            tracker: BranchBudgetTracker::new(budget),
+            pending_intents: 0,
+        }
+    }
+
+    /// Admits one speculative branch under the active `BranchBudget`.
+    pub fn fork_branch(
+        &mut self,
+        depth: u8,
+        dirty_ram_mib: u32,
+        dirty_disk_mib: u32,
+    ) -> Result<(), VmmError> {
+        self.tracker.record_depth(depth)?;
+        self.tracker.admit_branch(dirty_ram_mib, dirty_disk_mib)
+    }
+
+    /// Queues a declarative `IntentPatch` while keeping live egress sealed.
+    pub fn emit_sealed_intent(&mut self) {
+        self.pending_intents = self.pending_intents.saturating_add(1);
+    }
+
+    /// Promotes the winning branch into `WinningCommitReplay` mode.
+    pub fn promote_winner(&mut self) {
+        self.mode = MembraneMode::WinningCommitReplay;
+    }
+
+    /// Validates and commits one `IntentPatch` against current OID and ETag preconditions.
+    pub fn commit_intent(
+        &mut self,
+        patch: &IntentPatch,
+        current_tree_oid: Option<[u8; 32]>,
+        current_etag: Option<[u8; 32]>,
+    ) -> Result<(), VmmError> {
+        validate_intent_commit(self.mode, patch, current_tree_oid, current_etag)?;
+        self.pending_intents = self.pending_intents.saturating_sub(1);
+        Ok(())
+    }
+
+    /// Aborts a branch, clears pending intents, re-seals the membrane, and reclaims usage.
+    pub fn abort_branch(&mut self, dirty_ram_mib: u32, dirty_disk_mib: u32) {
+        self.tracker.release_branch(dirty_ram_mib, dirty_disk_mib);
+        self.pending_intents = 0;
+        self.mode = MembraneMode::AirgapLocalSealed;
+    }
 }
 
 /// Validates live-egress and precondition guards around an `IntentPatch`.
@@ -155,6 +262,13 @@ pub fn validate_intent_commit(
 pub struct A11yNodeFlags {
     pub untrusted_external: bool,
     pub aria_only_hidden: bool,
+}
+
+impl A11yNodeFlags {
+    /// Returns `true` when an external node carries hidden ARIA-only prompt-injection content.
+    pub const fn is_prompt_injection_risk(self) -> bool {
+        self.untrusted_external && self.aria_only_hidden
+    }
 }
 
 #[cfg(test)]
@@ -218,6 +332,138 @@ mod tests {
                 None
             ),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn pixman_caps_reject_every_out_of_bounds_field() {
+        let ok = PixmanWaylandCaps::quarantined_default();
+        assert!(
+            !(PixmanWaylandCaps {
+                max_width: 1281,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(
+            !(PixmanWaylandCaps {
+                max_height: 721,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(
+            !(PixmanWaylandCaps {
+                max_active_fps: 16,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(!(PixmanWaylandCaps { idle_fps: 1, ..ok }).validate());
+        assert!(
+            !(PixmanWaylandCaps {
+                max_compositor_ram_mib: 257,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(
+            !(PixmanWaylandCaps {
+                isolated_xwayland_per_app: false,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(
+            !(PixmanWaylandCaps {
+                use_llvmpipe: true,
+                ..ok
+            })
+            .validate()
+        );
+    }
+
+    #[test]
+    fn budget_tracker_enforces_all_dimensions_and_reclaims() {
+        let b = BranchBudget::laptop_16gib_default();
+        let mut t = BranchBudgetTracker::new(b);
+        assert_eq!(
+            t.record_depth(2),
+            Err(VmmError::BudgetExceeded("max_depth"))
+        );
+        assert_eq!(t.record_depth(1), Ok(()));
+        assert_eq!(
+            t.record_tokens(b.max_decode_tokens + 1),
+            Err(VmmError::BudgetExceeded("max_decode_tokens"))
+        );
+        assert_eq!(
+            t.record_usd_micros(b.max_usd_micros + 1),
+            Err(VmmError::BudgetExceeded("max_usd_micros"))
+        );
+        assert_eq!(
+            t.record_wall_ms(b.max_wall_ms + 1),
+            Err(VmmError::BudgetExceeded("max_wall_ms"))
+        );
+        assert_eq!(t.admit_branch(1_024, 512), Ok(()));
+        t.release_branch(1_024, 512);
+        assert_eq!(t.active_branches, 0);
+        assert_eq!(t.dirty_ram_mib, 0);
+        assert_eq!(t.dirty_disk_mib, 0);
+    }
+
+    #[test]
+    fn fork_world_session_seals_until_promoted_and_aborts_cleanly() {
+        let patch = IntentPatch {
+            branch_id: [1u8; 16],
+            action_kind: 0x0027,
+            expected_tree_oid: Some([7u8; 32]),
+            etag_digest: Some([8u8; 32]),
+            payload_cas: [9u8; 32],
+            trace_ctx: [0u8; 24],
+        };
+        let mut s = ForkWorldSession::new(
+            ForkTier::TierAQuiescedUffd,
+            BranchBudget::laptop_16gib_default(),
+        );
+        assert_eq!(s.fork_branch(1, 512, 256), Ok(()));
+        s.emit_sealed_intent();
+        assert_eq!(s.pending_intents, 1);
+        assert_eq!(
+            s.commit_intent(&patch, Some([7u8; 32]), Some([8u8; 32])),
+            Err(VmmError::LiveEgressBlocked)
+        );
+        s.promote_winner();
+        assert_eq!(
+            s.commit_intent(&patch, Some([7u8; 32]), Some([0u8; 32])),
+            Err(VmmError::PreconditionMismatch)
+        );
+        assert_eq!(
+            s.commit_intent(&patch, Some([7u8; 32]), Some([8u8; 32])),
+            Ok(())
+        );
+        assert_eq!(s.pending_intents, 0);
+        s.emit_sealed_intent();
+        s.abort_branch(512, 256);
+        assert_eq!(s.mode, MembraneMode::AirgapLocalSealed);
+        assert_eq!(s.pending_intents, 0);
+        assert_eq!(s.tracker.active_branches, 0);
+    }
+
+    #[test]
+    fn a11y_flags_detect_untrusted_aria_only_hidden_nodes() {
+        assert!(
+            (A11yNodeFlags {
+                untrusted_external: true,
+                aria_only_hidden: true,
+            })
+            .is_prompt_injection_risk()
+        );
+        assert!(
+            !(A11yNodeFlags {
+                untrusted_external: false,
+                aria_only_hidden: true,
+            })
+            .is_prompt_injection_risk()
         );
     }
 }

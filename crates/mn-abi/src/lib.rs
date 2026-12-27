@@ -168,6 +168,15 @@ impl BranchBudget {
             max_wall_ms: 120_000,
         }
     }
+
+    /// Returns `true` when all required budget limits are strictly positive.
+    pub const fn validate(&self) -> bool {
+        self.max_branches > 0
+            && self.max_depth > 0
+            && self.max_dirty_ram_mib > 0
+            && self.max_dirty_disk_mib > 0
+            && self.max_wall_ms > 0
+    }
 }
 
 /// Declarative write-ahead intent emitted by an `AirgapLocal` speculative branch.
@@ -179,6 +188,21 @@ pub struct IntentPatch {
     pub etag_digest: Option<[u8; 32]>,
     pub payload_cas: [u8; 32],
     pub trace_ctx: [u8; 24],
+}
+
+/// Fixed byte width of an encoded [`ExtTlvHeader`] (`tag u16 LE`, `flags u8`, `len u16 LE`).
+pub const TLV_HEADER_BYTES: usize = 5;
+
+/// Flag bit indicating a critical TLV entry that unknown `N-1` peers must reject.
+pub const TLV_FLAG_CRITICAL: u8 = 1 << 0;
+
+/// Typed errors returned while decoding or walking Ring-1 TLV streams.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TlvError {
+    TruncatedHeader,
+    TruncatedPayload,
+    ReservedFlagsSet,
+    UnsupportedCriticalTag(u16),
 }
 
 /// Additive Ring-1 TLV frame header (`mandrh:abi@0.1.0-preview`).
@@ -194,6 +218,62 @@ impl ExtTlvHeader {
     pub const fn can_skip_if_unknown(self) -> bool {
         !self.critical
     }
+
+    /// Encodes the TLV header into canonical little-endian wire bytes.
+    pub const fn encode(&self) -> [u8; TLV_HEADER_BYTES] {
+        let tag_bytes = self.tag.to_le_bytes();
+        let len_bytes = self.len.to_le_bytes();
+        let flags = if self.critical { TLV_FLAG_CRITICAL } else { 0 };
+        [
+            tag_bytes[0],
+            tag_bytes[1],
+            flags,
+            len_bytes[0],
+            len_bytes[1],
+        ]
+    }
+
+    /// Decodes a TLV header from the leading [`TLV_HEADER_BYTES`] bytes of `bytes`.
+    pub fn decode(bytes: &[u8]) -> Result<Self, TlvError> {
+        if bytes.len() < TLV_HEADER_BYTES {
+            return Err(TlvError::TruncatedHeader);
+        }
+        let flags = bytes[2];
+        if (flags & !TLV_FLAG_CRITICAL) != 0 {
+            return Err(TlvError::ReservedFlagsSet);
+        }
+        let tag = u16::from_le_bytes([bytes[0], bytes[1]]);
+        let len = u16::from_le_bytes([bytes[3], bytes[4]]);
+        Ok(Self {
+            tag,
+            critical: (flags & TLV_FLAG_CRITICAL) != 0,
+            len,
+        })
+    }
+}
+
+/// Walks a contiguous stream of Ring-1 TLV entries, skipping unknown non-critical tags
+/// and failing closed on truncation, reserved flags, or unknown critical tags.
+pub fn walk_tlv_stream(buf: &[u8], known_critical_tags: &[u16]) -> Result<usize, TlvError> {
+    let mut offset = 0usize;
+    let mut count = 0usize;
+    while offset < buf.len() {
+        let hdr = ExtTlvHeader::decode(&buf[offset..])?;
+        offset = offset.saturating_add(TLV_HEADER_BYTES);
+        let payload_len = usize::from(hdr.len);
+        let Some(end) = offset.checked_add(payload_len) else {
+            return Err(TlvError::TruncatedPayload);
+        };
+        if end > buf.len() {
+            return Err(TlvError::TruncatedPayload);
+        }
+        if hdr.critical && !known_critical_tags.contains(&hdr.tag) {
+            return Err(TlvError::UnsupportedCriticalTag(hdr.tag));
+        }
+        offset = end;
+        count = count.saturating_add(1);
+    }
+    Ok(count)
 }
 
 #[cfg(test)]
@@ -243,5 +323,91 @@ mod tests {
             len: 40,
         };
         assert!(hdr.can_skip_if_unknown());
+    }
+
+    #[test]
+    fn tlv_header_round_trips_and_rejects_bad_flags_or_truncation() {
+        let hdr = ExtTlvHeader {
+            tag: 0x0042,
+            critical: true,
+            len: 3,
+        };
+        let encoded = hdr.encode();
+        assert_eq!(ExtTlvHeader::decode(&encoded), Ok(hdr));
+        assert_eq!(
+            ExtTlvHeader::decode(&encoded[..4]),
+            Err(TlvError::TruncatedHeader)
+        );
+        let mut bad_flags = encoded;
+        bad_flags[2] = 0x02;
+        assert_eq!(
+            ExtTlvHeader::decode(&bad_flags),
+            Err(TlvError::ReservedFlagsSet)
+        );
+    }
+
+    #[test]
+    fn walk_tlv_stream_skips_non_critical_and_rejects_unknown_critical() {
+        let mut buf = [0u8; 16];
+        let h1 = ExtTlvHeader {
+            tag: 0x0007,
+            critical: false,
+            len: 2,
+        }
+        .encode();
+        let h2 = ExtTlvHeader {
+            tag: 0x0009,
+            critical: true,
+            len: 4,
+        }
+        .encode();
+        buf[0..5].copy_from_slice(&h1);
+        buf[5..7].copy_from_slice(&[0xAA, 0xBB]);
+        buf[7..12].copy_from_slice(&h2);
+        buf[12..16].copy_from_slice(&[1, 2, 3, 4]);
+        assert_eq!(walk_tlv_stream(&buf, &[0x0009]), Ok(2));
+        assert_eq!(
+            walk_tlv_stream(&buf, &[]),
+            Err(TlvError::UnsupportedCriticalTag(0x0009))
+        );
+        assert_eq!(
+            walk_tlv_stream(&buf[..15], &[0x0009]),
+            Err(TlvError::TruncatedPayload)
+        );
+    }
+
+    #[test]
+    fn branch_budget_validate_rejects_zero_limits() {
+        let ok = BranchBudget::laptop_16gib_default();
+        assert!(ok.validate());
+        assert!(
+            !(BranchBudget {
+                max_branches: 0,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(!(BranchBudget { max_depth: 0, ..ok }).validate());
+        assert!(
+            !(BranchBudget {
+                max_dirty_ram_mib: 0,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(
+            !(BranchBudget {
+                max_dirty_disk_mib: 0,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(
+            !(BranchBudget {
+                max_wall_ms: 0,
+                ..ok
+            })
+            .validate()
+        );
     }
 }

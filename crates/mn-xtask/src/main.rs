@@ -36,6 +36,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "plan" && b == "check" => check_file_header(repo_root, "plan/README.md"),
         [a, b] if a == "agents" && b == "check" => check_agents(repo_root),
         [a, b] if a == "site" && b == "check" => check_site(repo_root),
+        [a] if a == "mn0" => run_mn0_gate(repo_root),
         [a] if a == "uki-check" => gates::check_uki_recipe(repo_root),
         [a, b, ..] if a == "hook" && (b == "pre-commit" || b == "commit-msg") => {
             if b == "pre-commit" {
@@ -45,8 +46,39 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | uki-check | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | mn0 | uki-check | install-hooks>".to_owned()),
     }
+}
+
+fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
+    let test_status = Command::new("cargo")
+        .args(["test", "--workspace"])
+        .current_dir(repo_root)
+        .status()
+        .map_err(|e| format!("Failed running cargo test --workspace: {e}"))?;
+    if !test_status.success() {
+        return Err("MN-0 workspace tests failed.".to_owned());
+    }
+    let sim_out = Command::new("cargo")
+        .args(["run", "--quiet", "-p", "mn-cli", "--", "sim", "--json"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn sim: {e}"))?;
+    let sim_stdout = String::from_utf8_lossy(&sim_out.stdout);
+    if !sim_out.status.success() || !sim_stdout.contains("\"all_passed\":true") {
+        return Err(format!("MN-0 sim check failed: {sim_stdout}"));
+    }
+    let doc_out = Command::new("cargo")
+        .args(["run", "--quiet", "-p", "mn-cli", "--", "doctor", "--json"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn doctor: {e}"))?;
+    let doc_stdout = String::from_utf8_lossy(&doc_out.stdout);
+    if !doc_out.status.success() || !doc_stdout.contains("\"ok\":true") {
+        return Err(format!("MN-0 doctor check failed: {doc_stdout}"));
+    }
+    println!("OK: MN-0 measured gate passed.");
+    Ok(())
 }
 
 fn find_repo_root() -> Result<PathBuf, String> {

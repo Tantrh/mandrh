@@ -18,6 +18,9 @@ name = "mn-cli"
 version = "0.0.1"
 dependencies = [
  "mn-abi",
+ "mn-attest",
+ "mn-init",
+ "mn-sim",
  "mn-vmm",
 ]
 

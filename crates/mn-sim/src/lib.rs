@@ -2,7 +2,10 @@
 
 #![no_std]
 
-use mn_abi::{AbiOp, CapHandle, RIGHT_DELEGATE, RIGHT_INTENT};
+use mn_abi::{
+    AbiOp, CapHandle, ExtTlvHeader, RIGHT_DELEGATE, RIGHT_INTENT, RIGHT_READ, TlvError,
+    walk_tlv_stream,
+};
 
 const MAX_SLOTS: usize = 32;
 
@@ -14,6 +17,7 @@ pub enum SimError {
     MissingRight,
     ReseedRequired,
     IntentSealed,
+    ConformanceFailed,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -203,10 +207,139 @@ impl SimKernel {
     }
 }
 
+/// Deterministic `MN-0` conformance execution summary (`#![no_std]`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mn0SimReport {
+    pub ops_verified: u8,
+    pub slots_tested: u8,
+    pub generation_reuse_ok: bool,
+    pub cascade_revocations: u8,
+    pub reseed_barrier_enforced: bool,
+    pub tlv_entries_walked: usize,
+    pub all_passed: bool,
+}
+
+/// Executes the complete `#![no_std]` `MN-0` conformance matrix over `mn-abi-v1`.
+pub fn run_mn0_conformance() -> Result<Mn0SimReport, SimError> {
+    // 1. Exercise all 12 frozen Ring-0 opcodes cleanly.
+    let mut ops_sim = SimKernel::new();
+    let ops_root = ops_sim.mint_root(RIGHT_READ | RIGHT_DELEGATE | RIGHT_INTENT)?;
+    let mut ops_verified = 0u8;
+    for op in AbiOp::ALL {
+        let needs_cap = matches!(
+            op,
+            AbiOp::CapInvoke | AbiOp::CapGrant | AbiOp::CapRevoke | AbiOp::IntentEmit
+        );
+        if matches!(op, AbiOp::CapRevoke) {
+            let child = ops_sim.grant(ops_root, RIGHT_READ)?;
+            let _ = ops_sim.dispatch_control(op, Some(child))?;
+        } else {
+            let target = if needs_cap { Some(ops_root) } else { None };
+            let _ = ops_sim.dispatch_control(op, target)?;
+            if matches!(op, AbiOp::ForkQuiesce) {
+                let _ = ops_sim.dispatch_control(AbiOp::RngReseed, None)?;
+            }
+        }
+        ops_verified = ops_verified.saturating_add(1);
+    }
+
+    // 2. Verify TraceBind + BlobSeal/BlobMap consistency + reseed barrier.
+    let sealed = ops_sim.dispatch_control(AbiOp::BlobSeal, None)?;
+    if ops_sim.dispatch_control(AbiOp::BlobMap, None)? != sealed {
+        return Err(SimError::ConformanceFailed);
+    }
+    if ops_sim.trace_ctx[0] != 0xAA {
+        return Err(SimError::ConformanceFailed);
+    }
+    let _ = ops_sim.dispatch_control(AbiOp::ForkQuiesce, None)?;
+    let reseed_blocked = ops_sim.dispatch_control(AbiOp::IntentEmit, Some(ops_root))
+        == Err(SimError::ReseedRequired);
+    let _ = ops_sim.dispatch_control(AbiOp::RngReseed, None)?;
+    let reseed_cleared = ops_sim
+        .dispatch_control(AbiOp::IntentEmit, Some(ops_root))
+        .is_ok();
+    let reseed_barrier_enforced = reseed_blocked && reseed_cleared;
+
+    // 3. Verify 4-level monotonic attenuation & cascading revocation (root -> c1 -> c2 -> c3).
+    let mut cap_sim = SimKernel::new();
+    let root = cap_sim.mint_root(RIGHT_READ | RIGHT_DELEGATE | RIGHT_INTENT)?;
+    let c1 = cap_sim.grant(root, RIGHT_READ | RIGHT_DELEGATE)?;
+    let c2 = cap_sim.grant(c1, RIGHT_READ | RIGHT_DELEGATE)?;
+    let c3 = cap_sim.grant(c2, RIGHT_READ)?;
+    cap_sim.revoke(c1)?;
+    let mut cascade_revocations = 0u8;
+    for revoked in [c1, c2, c3] {
+        if cap_sim.check(revoked, RIGHT_READ) == Err(SimError::InvalidHandle) {
+            cascade_revocations = cascade_revocations.saturating_add(1);
+        }
+    }
+    cap_sim.check(root, RIGHT_READ)?;
+
+    // 4. Verify MAX_SLOTS table exhaustion and stale-generation rejection after slot reuse.
+    let mut slot_sim = SimKernel::new();
+    let mut first_handle = None;
+    for i in 0..MAX_SLOTS {
+        let h = slot_sim.mint_root(RIGHT_READ)?;
+        if i == 0 {
+            first_handle = Some(h);
+        }
+    }
+    if slot_sim.mint_root(RIGHT_READ) != Err(SimError::TableFull) {
+        return Err(SimError::ConformanceFailed);
+    }
+    let old = first_handle.ok_or(SimError::ConformanceFailed)?;
+    slot_sim.revoke(old)?;
+    let reused = slot_sim.mint_root(RIGHT_READ)?;
+    let generation_reuse_ok = reused.slot == old.slot
+        && reused.generation > old.generation
+        && slot_sim.check(old, RIGHT_READ) == Err(SimError::InvalidHandle)
+        && slot_sim.check(reused, RIGHT_READ).is_ok();
+
+    // 5. Verify Ring-1 TLV stream compatibility (skip non-critical, fail unknown critical).
+    let mut tlv_buf = [0u8; 16];
+    let h1 = ExtTlvHeader {
+        tag: 0x0007,
+        critical: false,
+        len: 2,
+    }
+    .encode();
+    let h2 = ExtTlvHeader {
+        tag: 0x0009,
+        critical: true,
+        len: 4,
+    }
+    .encode();
+    tlv_buf[0..5].copy_from_slice(&h1);
+    tlv_buf[5..7].copy_from_slice(&[0x11, 0x22]);
+    tlv_buf[7..12].copy_from_slice(&h2);
+    tlv_buf[12..16].copy_from_slice(&[1, 2, 3, 4]);
+    let tlv_entries_walked =
+        walk_tlv_stream(&tlv_buf, &[0x0009]).map_err(|_| SimError::ConformanceFailed)?;
+    let tlv_reject_ok =
+        walk_tlv_stream(&tlv_buf, &[]) == Err(TlvError::UnsupportedCriticalTag(0x0009));
+
+    let all_passed = ops_verified == 12
+        && cascade_revocations == 3
+        && generation_reuse_ok
+        && reseed_barrier_enforced
+        && tlv_entries_walked == 2
+        && tlv_reject_ok;
+
+    Ok(Mn0SimReport {
+        ops_verified,
+        slots_tested: MAX_SLOTS as u8,
+        generation_reuse_ok,
+        cascade_revocations,
+        reseed_barrier_enforced,
+        tlv_entries_walked,
+        all_passed,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mn_abi::{RIGHT_READ, RIGHT_WRITE};
+    use mn_abi::RIGHT_WRITE;
 
     #[test]
     fn revoke_cascades_to_derived_children() {
@@ -266,5 +399,62 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn four_level_cascade_revocation_preserves_root() {
+        let mut sim = SimKernel::new();
+        let Ok(root) = sim.mint_root(RIGHT_READ | RIGHT_DELEGATE | RIGHT_INTENT) else {
+            panic!("mint_root failed")
+        };
+        let Ok(c1) = sim.grant(root, RIGHT_READ | RIGHT_DELEGATE) else {
+            panic!("grant c1 failed")
+        };
+        let Ok(c2) = sim.grant(c1, RIGHT_READ | RIGHT_DELEGATE) else {
+            panic!("grant c2 failed")
+        };
+        let Ok(c3) = sim.grant(c2, RIGHT_READ) else {
+            panic!("grant c3 failed")
+        };
+        assert_eq!(sim.check(c3, RIGHT_WRITE), Err(SimError::MissingRight));
+        assert_eq!(sim.revoke(c1), Ok(()));
+        assert_eq!(sim.check(c1, RIGHT_READ), Err(SimError::InvalidHandle));
+        assert_eq!(sim.check(c2, RIGHT_READ), Err(SimError::InvalidHandle));
+        assert_eq!(sim.check(c3, RIGHT_READ), Err(SimError::InvalidHandle));
+        assert_eq!(sim.check(root, RIGHT_READ), Ok(()));
+    }
+
+    #[test]
+    fn table_full_and_generation_reuse_rejects_stale_handle() {
+        let mut sim = SimKernel::new();
+        let Ok(first) = sim.mint_root(RIGHT_READ) else {
+            panic!("mint first failed")
+        };
+        for _ in 1..MAX_SLOTS {
+            assert!(sim.mint_root(RIGHT_READ).is_ok());
+        }
+        assert_eq!(sim.mint_root(RIGHT_READ), Err(SimError::TableFull));
+        assert_eq!(sim.revoke(first), Ok(()));
+        let Ok(reused) = sim.mint_root(RIGHT_READ) else {
+            panic!("reuse slot failed")
+        };
+        assert_eq!(reused.slot, first.slot);
+        assert!(reused.generation > first.generation);
+        assert_eq!(sim.check(first, RIGHT_READ), Err(SimError::InvalidHandle));
+        assert_eq!(sim.check(reused, RIGHT_READ), Ok(()));
+    }
+
+    #[test]
+    fn mn0_conformance_passes_end_to_end() {
+        let Ok(report) = run_mn0_conformance() else {
+            panic!("mn0 conformance failed")
+        };
+        assert!(report.all_passed);
+        assert_eq!(report.ops_verified, 12);
+        assert_eq!(report.slots_tested, MAX_SLOTS as u8);
+        assert_eq!(report.cascade_revocations, 3);
+        assert_eq!(report.tlv_entries_walked, 2);
+        assert!(report.generation_reuse_ok);
+        assert!(report.reseed_barrier_enforced);
     }
 }
