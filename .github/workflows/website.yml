@@ -50,8 +50,9 @@ jobs:
         run: |
           test -f dist/website/_headers
           test -f dist/website/_redirects
+          test -f dist/website/assets/prefs.js
           test -f dist/website/build-manifest.json
-          grep -q "script-src 'none'" dist/website/_headers
+          grep -q "script-src 'self'" dist/website/_headers
           grep -q "Strict-Transport-Security: max-age=31536000" dist/website/_headers
 
       - name: Upload website artifact
@@ -134,7 +135,8 @@ jobs:
           done
           test "$matched" = "true"
           headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
-          echo "$headers" | grep -iq "script-src 'none'"
+          echo "$headers" | grep -iq "script-src 'self'"
+          curl -fsSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/prefs.js" | head -n 1 | grep -q "200"
           html=$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
           if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|email-decode\.min\.js|beacon\.min\.js'; then
             echo "ERROR: Cloudflare script injection leaked into ${base}/"

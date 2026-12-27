@@ -21,10 +21,195 @@ use std::path::{Path, PathBuf};
 const BASE_CSS: &str = include_str!("../assets/base.css");
 const NX_CSS: &str = include_str!("../assets/nx.css");
 
-/// Strict Tier-1 Cloudflare Pages `_headers` (`0 B` JS/WASM, zero `/cdn-cgi/`).
+/// Byte cap for the SRI-pinned preference persistence script (`assets/prefs.js`).
+pub const PREFS_JS_CAP_BYTES: usize = 1_024;
+
+/// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, and `mn-density`.
+pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"srx_morph\"],[\"mn-theme\",\"srx_theme\"],[\"mn-density\",\"srx_density\"]];g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
+
+const SHA256_K: [u32; 64] = [
+    0x428a_2f98,
+    0x7137_4491,
+    0xb5c0_fbcf,
+    0xe9b5_dba5,
+    0x3956_c25b,
+    0x59f1_11f1,
+    0x923f_82a4,
+    0xab1c_5ed5,
+    0xd807_aa98,
+    0x1283_5b01,
+    0x2431_85be,
+    0x550c_7dc3,
+    0x72be_5d74,
+    0x80de_b1fe,
+    0x9bdc_06a7,
+    0xc19b_f174,
+    0xe49b_69c1,
+    0xefbe_4786,
+    0x0fc1_9dc6,
+    0x240c_a1cc,
+    0x2de9_2c6f,
+    0x4a74_84aa,
+    0x5cb0_a9dc,
+    0x76f9_88da,
+    0x983e_5152,
+    0xa831_c66d,
+    0xb003_27c8,
+    0xbf59_7fc7,
+    0xc6e0_0bf3,
+    0xd5a7_9147,
+    0x06ca_6351,
+    0x1429_2967,
+    0x27b7_0a85,
+    0x2e1b_2138,
+    0x4d2c_6dfc,
+    0x5338_0d13,
+    0x650a_7354,
+    0x766a_0abb,
+    0x81c2_c92e,
+    0x9272_2c85,
+    0xa2bf_e8a1,
+    0xa81a_664b,
+    0xc24b_8b70,
+    0xc76c_51a3,
+    0xd192_e819,
+    0xd699_0624,
+    0xf40e_3585,
+    0x106a_a070,
+    0x19a4_c116,
+    0x1e37_6c08,
+    0x2748_774c,
+    0x34b0_bcb5,
+    0x391c_0cb3,
+    0x4ed8_aa4a,
+    0x5b9c_ca4f,
+    0x682e_6ff3,
+    0x748f_82ee,
+    0x78a5_636f,
+    0x84c8_7814,
+    0x8cc7_0208,
+    0x90be_fffa,
+    0xa450_6ceb,
+    0xbef9_a3f7,
+    0xc671_78f2,
+];
+
+fn sha256_digest(data: &[u8]) -> [u8; 32] {
+    let mut h: [u32; 8] = [
+        0x6a09_e667,
+        0xbb67_ae85,
+        0x3c6e_f372,
+        0xa54f_f53a,
+        0x510e_527f,
+        0x9b05_688c,
+        0x1f83_d9ab,
+        0x5be0_cd19,
+    ];
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = Vec::with_capacity(data.len() + 72);
+    msg.extend_from_slice(data);
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+
+    let mut w = [0u32; 64];
+    for chunk in msg.as_chunks::<64>().0 {
+        for (slot, word_bytes) in w.iter_mut().zip(chunk.as_chunks::<4>().0) {
+            *slot = u32::from_be_bytes(*word_bytes);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(SHA256_K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        h[0] = h[0].wrapping_add(a);
+        h[1] = h[1].wrapping_add(b);
+        h[2] = h[2].wrapping_add(c);
+        h[3] = h[3].wrapping_add(d);
+        h[4] = h[4].wrapping_add(e);
+        h[5] = h[5].wrapping_add(f);
+        h[6] = h[6].wrapping_add(g);
+        h[7] = h[7].wrapping_add(hh);
+    }
+
+    let mut out = [0u8; 32];
+    for (i, word) in h.iter().enumerate() {
+        out[i * 4..(i + 1) * 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = if chunk.len() > 1 {
+            u32::from(chunk[1])
+        } else {
+            0
+        };
+        let b2 = if chunk.len() > 2 {
+            u32::from(chunk[2])
+        } else {
+            0
+        };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(char::from(TABLE[((triple >> 18) & 0x3f) as usize]));
+        out.push(char::from(TABLE[((triple >> 12) & 0x3f) as usize]));
+        if chunk.len() > 1 {
+            out.push(char::from(TABLE[((triple >> 6) & 0x3f) as usize]));
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(char::from(TABLE[(triple & 0x3f) as usize]));
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+/// Returns the `sha256-...` Subresource Integrity attribute value for `PREFS_JS`.
+pub fn prefs_js_sri() -> String {
+    format!(
+        "sha256-{}",
+        base64_encode(&sha256_digest(PREFS_JS.as_bytes()))
+    )
+}
+
+/// Strict Tier-1 Cloudflare Pages `_headers` (SRI-pinned `prefs.js`, `0 B` WASM, zero `/cdn-cgi/`).
 pub const CF_HEADERS: &str = "\
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
@@ -169,6 +354,7 @@ fn render_page(
     let base = norm_base(&opts.base_path);
     let canonical = format!("https://mandrh.dev{route}");
     let short_sha: String = opts.git_sha.chars().take(7).collect();
+    let prefs_sri = prefs_js_sri();
     let nav_docs = nav_attr(active_section, "docs");
     let nav_specs = nav_attr(active_section, "specs");
     let nav_adr = nav_attr(active_section, "adr");
@@ -176,7 +362,7 @@ fn render_page(
     let nav_brand = nav_attr(active_section, "brand");
     let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
         format!(
-            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'\">\n<meta name=\"robots\" content=\"noindex\">\n<link rel=\"canonical\" href=\"{canonical}\">"
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'\">\n<meta name=\"robots\" content=\"noindex\">\n<link rel=\"canonical\" href=\"{canonical}\">"
         )
     } else {
         format!("<link rel=\"canonical\" href=\"{canonical}\">")
@@ -202,6 +388,7 @@ fn render_page(
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f3\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f4\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
+<script src=\"{base}assets/prefs.js\" integrity=\"{prefs_sri}\" crossorigin=\"anonymous\"></script>\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
@@ -215,8 +402,7 @@ fn render_page(
 <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
 </nav>\n\
 <div class=\"nav-actions\">\n\
-<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-pop\" aria-label=\"Visual fidelity\"><span class=\"morph-dot\" aria-hidden=\"true\"></span>FX <span class=\"morph-trigger-val\"></span></button>\n\
-<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-pop\" aria-label=\"Spacing density\">Density <span class=\"density-trigger-val\"></span></button>\n\
+<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-pop\" aria-label=\"Visual fidelity and density\"><span class=\"morph-dot\" aria-hidden=\"true\"></span>FX <span class=\"morph-trigger-val\"></span></button>\n\
 <div class=\"theme-toggle\" role=\"group\" aria-label=\"Color theme\">\n\
 <label class=\"theme-pill\" for=\"mn-theme-dark\">Dark</label>\n\
 <label class=\"theme-pill\" for=\"mn-theme-auto\">Auto</label>\n\
@@ -236,16 +422,14 @@ fn render_page(
 <label class=\"morph-opt\" for=\"morph-f4\">F4</label>\n\
 <label class=\"morph-opt\" for=\"morph-f5\">F5</label>\n\
 </div>\n\
-<p class=\"pop-note\">Scales corner radii, elevation, and backdrop blur with zero JavaScript.</p>\n\
-</div>\n\
-<div id=\"density-pop\" popover=\"auto\">\n\
-<div class=\"pop-head\"><span>Spacing Density</span><button type=\"button\" class=\"pop-close\" popovertarget=\"density-pop\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"density-head\"><strong>Density</strong></div>\n\
 <div class=\"pop-seg\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
-<p class=\"pop-note\">Adjusts margins and card padding without changing font size.</p>\n\
+<p class=\"pop-note\">Persists across pages with one SRI-pinned script ({} B). Zero WASM.</p>\n\
+<a class=\"morph-pop-link\" href=\"{base}showcase/\">Morph Fidelity Showcase &rarr;</a>\n\
 </div>\n\
 <div id=\"mobile-nav\" popover=\"auto\">\n\
 <div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
@@ -302,12 +486,14 @@ fn render_page(
 </div>\n\
 <div class=\"footer-bottom\">\n\
 <span><strong>MANDRH</strong> (MAHN-dr) &middot; Apache-2.0 &middot; Alpenglow Rose (345&deg;)</span>\n\
-<span>0 B JS / 0 B WASM &middot; v{} &middot; Commit <code>{}</code></span>\n\
+<span>{} B JS / 0 B WASM &middot; v{} &middot; Commit <code>{}</code></span>\n\
 </div>\n\
 </div></footer>\n</body>\n</html>\n",
         html_escape(title),
         html_escape(description),
         html_escape(&data.version),
+        PREFS_JS.len(),
+        PREFS_JS.len(),
         html_escape(&data.version),
         html_escape(&short_sha),
     )
@@ -516,7 +702,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
     format!(
         "<section class=\"hero\" aria-label=\"Mandrh Overview\">\n\
 <div>\n\
-<span class=\"badge\">v{} Pre-GA &middot; Apache-2.0 &middot; 0 B JS / 0 B WASM</span>\n\
+<span class=\"badge\">v{} Pre-GA &middot; Apache-2.0 &middot; SRI prefs.js / 0 B WASM</span>\n\
 <h1>Isolate autonomous agents in hardware-verified compartments.</h1>\n\
 <p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic pure-Rust tooling.</p>\n\
 <div class=\"btn-row\">\n\
@@ -664,6 +850,61 @@ fn render_swatches(swatches: &[Swatch]) -> String {
     out
 }
 
+fn render_showcase(base: &str) -> String {
+    format!(
+        "<div class=\"section-head\"><div class=\"eyebrow\">ADAPTIVE FIDELITY &middot; F0&ndash;F5 OPTICAL</div><h1>Morph Fidelity Showcase</h1><p class=\"lead\">Test all six pure-visual fidelity tiers across the Three-Zone Optical Graph. Zone-0 safety surfaces stay opaque at every tier.</p></div>\n\
+<div class=\"showcase-bar\" role=\"group\" aria-label=\"Showcase fidelity rail\">\n\
+<label class=\"morph-auto-btn\" for=\"morph-auto\">AUTO</label>\n\
+<div class=\"pop-seg pop-seg--6\" role=\"group\" aria-label=\"Fidelity profile\">\n\
+<label class=\"morph-opt\" for=\"morph-f0\">F0</label>\n\
+<label class=\"morph-opt\" for=\"morph-f1\">F1</label>\n\
+<label class=\"morph-opt\" for=\"morph-f2\">F2</label>\n\
+<label class=\"morph-opt\" for=\"morph-f3\">F3</label>\n\
+<label class=\"morph-opt\" for=\"morph-f4\">F4</label>\n\
+<label class=\"morph-opt\" for=\"morph-f5\">F5</label>\n\
+</div>\n</div>\n\
+<section class=\"section\" aria-label=\"Three-Zone Optical Graph\">\n\
+<div class=\"showcase-stage\">\n\
+<div class=\"showcase-zones\">\n\
+<article class=\"zone-card zone-2-demo\">\n\
+<div class=\"eyebrow\">ZONE 2 &middot; AMBIENT CHROME</div>\n\
+<h3>Backdrop &amp; Shell Glass</h3>\n\
+<p class=\"muted\">Navigation, popovers, and ambient framing accept full Alpenglow Rose glass tint, blur, and specular glow in F4 and F5.</p>\n\
+<div class=\"card-foot\">Blur + saturate enabled</div>\n\
+</article>\n\
+<article class=\"zone-card zone-1-demo\">\n\
+<div class=\"eyebrow\">ZONE 1 &middot; WORKING PANELS</div>\n\
+<h3>Cards &amp; Inspection Surfaces</h3>\n\
+<p class=\"muted\">Readable surfaces shift corner radius from 0 px (F0) to 14 px (F4/F5) while keeping high text contrast over dark or light rose ground.</p>\n\
+<div class=\"card-foot\">Contrast-guarded translucency</div>\n\
+</article>\n\
+<article class=\"zone-card zone-0-demo\">\n\
+<div class=\"eyebrow\">ZONE 0 &middot; SEALED SAFETY</div>\n\
+<h3>Opaque Critical Floor</h3>\n\
+<p class=\"muted\">Attestation failures, capability denials, and break-glass prompts stay 100% opaque with zero blur across every profile from F0 through F5.</p>\n\
+<div class=\"zone-swatches\">\n\
+<span class=\"zone-swatch zone-swatch--white\">#FFFFFF</span>\n\
+<span class=\"zone-swatch zone-swatch--magenta\">#FF00FF</span>\n\
+</div>\n\
+</article>\n\
+</div>\n</div>\n</section>\n\
+<section class=\"section\" aria-label=\"Variable Refresh Rate Cadence\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">VRR PACING TARGETS</div><h2>Display Refresh Tiers (60 Hz&ndash;540 Hz)</h2></div>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Refresh Rate</th><th>Frame Budget</th><th>Typical Hardware</th><th>Default Profile</th></tr></thead><tbody>\
+<tr><td><strong>60 Hz</strong></td><td><code>16.67 ms</code></td><td>Standard laptop / remote stream</td><td>F2&ndash;F3</td></tr>\
+<tr><td><strong>120 Hz</strong></td><td><code>8.33 ms</code></td><td>ProMotion / OLED workstation</td><td>F4</td></tr>\
+<tr><td><strong>144 Hz</strong></td><td><code>6.94 ms</code></td><td>Desktop IPS gaming display</td><td>F4</td></tr>\
+<tr><td><strong>240 Hz</strong></td><td><code>4.17 ms</code></td><td>High-refresh OLED / mini-LED</td><td>F5 Optical</td></tr>\
+<tr><td><strong>360 Hz</strong></td><td><code>2.78 ms</code></td><td>Esports fast-IPS / QD-OLED</td><td>F5 Optical</td></tr>\
+<tr><td><strong>540 Hz</strong></td><td><code>1.85 ms</code></td><td>Ultra-high-refresh TN / OLED</td><td>F5 Optical</td></tr>\
+</tbody></table></div>\n\
+<div class=\"btn-row\">\n\
+<a class=\"btn btn--primary\" href=\"{base}docs/\">Read Design Docs</a>\n\
+<a class=\"btn\" href=\"{base}gates/\">Inspect Stop-Loss Gates</a>\n\
+</div>\n</section>\n"
+    )
+}
+
 fn render_brand(base: &str, data: &RepoData) -> String {
     let dark = render_swatches(&data.dark_swatches);
     let light = render_swatches(&data.light_swatches);
@@ -735,6 +976,8 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     css.push('\n');
     css.push_str(NX_CSS);
     fs::write(assets_dir.join("site.css"), css)?;
+
+    fs::write(assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
     for asset in [
         "mark.svg",
@@ -890,6 +1133,18 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         &data,
         &mut routes,
         &PageSpec {
+            route: "/showcase/",
+            section: "showcase",
+            title: "Morph Fidelity Showcase — Mandrh",
+            desc: "Interactive F0–F5 Optical Three-Zone Optical Graph and 60 Hz–540 Hz VRR pacing showcase for Mandrh.",
+            body_html: &render_showcase(&base),
+        },
+    )?;
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
             route: "/brand/",
             section: "brand",
             title: "Mandrh Brand & Tokens",
@@ -927,10 +1182,11 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"js_bytes\":0,\"wasm_bytes\":0}}\n",
+            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"js_bytes\":{},\"wasm_bytes\":0}}\n",
             data.version,
             opts.git_sha,
-            routes.len()
+            routes.len(),
+            PREFS_JS.len()
         ),
     )?;
 
@@ -946,19 +1202,60 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     Ok(())
 }
 
-fn verify_tree(dir: &Path) -> Result<(), SiteError> {
+fn strip_authorized_prefs_script(html: &str, sri: &str) -> String {
+    let suffix =
+        format!("assets/prefs.js\" integrity=\"{sri}\" crossorigin=\"anonymous\"></script>");
+    let marker = "<script src=\"/";
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find(marker) {
+        out.push_str(&rest[..start]);
+        let after_marker = &rest[start + marker.len()..];
+        if let Some(end_rel) = after_marker.find(&suffix) {
+            let prefix = &after_marker[..end_rel];
+            let prefix_ok = prefix.is_empty()
+                || (prefix.ends_with('/')
+                    && prefix
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'/')));
+            if prefix_ok {
+                rest = &after_marker[end_rel + suffix.len()..];
+                continue;
+            }
+        }
+        out.push_str(marker);
+        rest = after_marker;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn verify_tree(root: &Path, dir: &Path, prefs_sri: &str) -> Result<(), SiteError> {
+    let allowed_js = root.join("assets").join("prefs.js");
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
-            verify_tree(&path)?;
+            verify_tree(root, &path, prefs_sri)?;
             continue;
         }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        if ext == "js" || ext == "wasm" {
+        if ext == "wasm" {
             return Err(SiteError::SecurityViolation(format!(
-                "Unexpected script/wasm artifact: {}",
+                "Unexpected wasm artifact: {}",
                 path.display()
             )));
+        }
+        if ext == "js" {
+            let meta = fs::metadata(&path)?;
+            if path != allowed_js
+                || meta.len() > PREFS_JS_CAP_BYTES as u64
+                || fs::read(&path)? != PREFS_JS.as_bytes()
+            {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Unauthorized or tampered script artifact: {}",
+                    path.display()
+                )));
+            }
         }
         if ext == "html" {
             let meta = fs::metadata(&path)?;
@@ -969,7 +1266,8 @@ fn verify_tree(dir: &Path) -> Result<(), SiteError> {
                 )));
             }
             let html = fs::read_to_string(&path)?;
-            if html.to_ascii_lowercase().contains("<script") {
+            let stripped = strip_authorized_prefs_script(&html, prefs_sri);
+            if stripped.to_ascii_lowercase().contains("<script") {
                 return Err(SiteError::SecurityViolation(format!(
                     "Forbidden <script> tag found in {}",
                     path.display()
@@ -980,9 +1278,10 @@ fn verify_tree(dir: &Path) -> Result<(), SiteError> {
     Ok(())
 }
 
-/// Recursively verifies zero JS/WASM, zero `<script>`, page caps, and required routes.
+/// Recursively verifies SRI-pinned `prefs.js`, zero WASM, no unauthorized `<script>`, page caps, and required routes.
 pub fn verify_output(out: &Path) -> Result<(), SiteError> {
-    verify_tree(out)?;
+    let sri = prefs_js_sri();
+    verify_tree(out, out, &sri)?;
     for rel in [
         "index.html",
         "docs/index.html",
@@ -992,8 +1291,10 @@ pub fn verify_output(out: &Path) -> Result<(), SiteError> {
         "adr/index.html",
         "adr/0001-two-ring-abi/index.html",
         "gates/index.html",
+        "showcase/index.html",
         "brand/index.html",
         "assets/site.css",
+        "assets/prefs.js",
         "assets/mark.svg",
     ] {
         if !out.join(rel).is_file() {
@@ -1043,7 +1344,19 @@ mod tests {
             fs::read(out_b.join("index.html"))?
         );
         let headers = fs::read_to_string(out_a.join("_headers"))?;
-        assert!(headers.contains("script-src 'none'"));
+        assert!(headers.contains("script-src 'self'"));
+        assert!(PREFS_JS.len() <= PREFS_JS_CAP_BYTES);
+        assert_eq!(
+            fs::read(out_a.join("assets/prefs.js"))?,
+            PREFS_JS.as_bytes()
+        );
+        let manifest = fs::read_to_string(out_a.join("build-manifest.json"))?;
+        assert!(manifest.contains(&format!("\"js_bytes\":{}", PREFS_JS.len())));
+        let showcase = fs::read_to_string(out_a.join("showcase/index.html"))?;
+        assert!(showcase.contains("showcase-stage"));
+        assert!(showcase.contains("zone-0-demo"));
+        assert!(showcase.contains("#FFFFFF"));
+        assert!(showcase.contains("#FF00FF"));
         let home = fs::read_to_string(out_a.join("index.html"))?;
         assert!(home.contains("nx-stepper"));
         assert!(home.contains("nx-bento"));
@@ -1105,6 +1418,37 @@ mod tests {
     }
 
     #[test]
+    fn sha256_sri_matches_nist_vectors() {
+        assert_eq!(
+            base64_encode(&sha256_digest(b"")),
+            "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+        );
+        assert_eq!(
+            base64_encode(&sha256_digest(b"abc")),
+            "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="
+        );
+        assert!(prefs_js_sri().starts_with("sha256-"));
+    }
+
+    #[test]
+    fn verify_output_rejects_unauthorized_js_file() -> Result<(), SiteError> {
+        let out = tmp_dir("bad-js");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "badjs1".to_owned(),
+        })?;
+        fs::write(out.join("assets/evil.js"), "console.log(1);")?;
+        assert!(verify_output(&out).is_err());
+        let _ = fs::remove_dir_all(&out);
+        Ok(())
+    }
+
+    #[test]
     fn base_css_and_shell_enforce_trika_density_concentric_radii_and_mobile_44px()
     -> Result<(), SiteError> {
         let out = tmp_dir("trika-parity");
@@ -1127,6 +1471,9 @@ mod tests {
             "--nx-r-ctrl: var(--mn-r-ctrl);",
             "max-width: 1280px;",
             "min-height: 44px;",
+            "@media (max-width: 640px), (pointer: coarse)",
+            ".showcase-stage",
+            ".zone-0-demo",
             "#density-compact:checked",
             "#density-normal:checked",
             "#density-comfortable:checked",
@@ -1139,22 +1486,30 @@ mod tests {
         ] {
             assert!(css.contains(needle), "missing CSS token/rule: {needle}");
         }
+        assert!(!css.contains(".density-trigger"));
         let html = fs::read_to_string(out.join("index.html"))?;
         for needle in [
             "mobile-menu-btn",
             "morph-pop",
-            "density-pop",
+            "morph-pop-link",
+            "density-head",
             "mobile-nav",
             "density-compact",
             "density-comfortable",
             "morph-f0",
             "morph-f5",
+            "assets/prefs.js",
+            "showcase/",
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
-        let lower = html.to_ascii_lowercase();
+        assert!(!html.contains("density-trigger"));
+        assert!(!html.contains("density-pop"));
+        let sri = prefs_js_sri();
+        let stripped = strip_authorized_prefs_script(&html, &sri);
+        let lower = stripped.to_ascii_lowercase();
         assert!(!lower.contains("<script"));
-        assert!(!lower.contains("style=\""));
+        assert!(!html.to_ascii_lowercase().contains("style=\""));
         let _ = fs::remove_dir_all(&out);
         Ok(())
     }
