@@ -22,6 +22,7 @@ fn main() -> ExitCode {
             let island_dir = arg_val(&args, "--island-dir").map(PathBuf::from);
             let arcade_dir = arg_val(&args, "--arcade-dir").map(PathBuf::from);
             let flagship_dir = arg_val(&args, "--flagship-dir").map(PathBuf::from);
+            let fonts_dir = arg_val(&args, "--fonts-dir").map(PathBuf::from);
             let expect_island = island_dir.is_some() && matches!(target, SiteTarget::Website);
             let expect_arcade = arcade_dir.is_some() && matches!(target, SiteTarget::Website);
             let expect_flagship = flagship_dir.is_some() && matches!(target, SiteTarget::Website);
@@ -38,6 +39,7 @@ fn main() -> ExitCode {
                 island_dir,
                 arcade_dir,
                 flagship_dir,
+                fonts_dir,
             };
             build(&opts).and_then(|()| {
                 verify_output_with_bundles(&opts.out, expect_island, expect_arcade, expect_flagship)

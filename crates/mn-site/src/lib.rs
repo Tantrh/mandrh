@@ -21,6 +21,7 @@ pub(crate) mod trinity_vectors;
 #[path = "icons/ui_icons.rs"]
 pub(crate) mod ui_icons;
 pub mod wallpaper;
+pub mod webfont;
 
 use error::SiteError;
 use ingest::{DocEntry, GateEntry, RepoData, Swatch, load_repo_data};
@@ -229,6 +230,11 @@ pub fn site_css_version_hash() -> String {
     css.push_str(BASE_CSS);
     css.push('\n');
     css.push_str(NX_CSS);
+    site_css_version_hash_for(&css)
+}
+
+/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for arbitrary CSS content.
+pub fn site_css_version_hash_for(css: &str) -> String {
     let digest = sha256_digest(css.as_bytes());
     let mut hex = String::with_capacity(12);
     for byte in &digest[..6] {
@@ -254,6 +260,10 @@ pub const CF_HEADERS: &str = "\
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()
+
+/assets/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
 ";
 
 pub const CF_HEADERS_ISLAND: &str = "\
@@ -294,6 +304,7 @@ pub struct BuildOptions {
     pub island_dir: Option<PathBuf>,
     pub arcade_dir: Option<PathBuf>,
     pub flagship_dir: Option<PathBuf>,
+    pub fonts_dir: Option<PathBuf>,
 }
 
 fn norm_base(base: &str) -> String {
@@ -1116,6 +1127,13 @@ fn render_brand(base: &str, data: &RepoData) -> String {
 <div class=\"mn-wp-carousel\" role=\"region\" aria-label=\"Mandrh wallpaper carousel\" tabindex=\"0\">\n{wp_cards}</div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Device</th><th>Resolution</th><th>Artwork</th><th>Download</th></tr></thead><tbody>\n{wp_rows}</tbody></table></div>\n\
 </section>\n\
+<section class=\"section\"><h2>Typography &amp; Sharbh Nerd Font Suite</h2>\n\
+<p class=\"muted\"><code>mandrh.dev</code> serves self-hosted, subsetted <code>Apache-2.0</code> WOFF 1.0 webfonts built automatically from <code>SharbhDev/sharbh</code> (<code>0 B</code> font binaries in Git, <code>font-src 'self'</code>). Body prose promotes <code>&quot;Sharbh Nerd Font&quot;</code> via <code>--mn-font-sans</code>, while code blocks and diagnostics promote <code>&quot;Sharbh Mono Nerd Font&quot;</code> and <code>&quot;Sharbh Symbols Nerd Font&quot;</code> via <code>--mn-font-mono</code>.</p>\n\
+<p><a class=\"btn btn-primary\" href=\"https://sharbh.dev/fonts/\" rel=\"noopener noreferrer\">Open Sharbh Live Font Specimen</a></p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>CSS Token</th><th>Family Stack</th><th>License</th><th>Role</th></tr></thead><tbody>\n\
+<tr><td><code>--mn-font-mono</code></td><td><code>&quot;Sharbh Mono Nerd Font&quot;, &quot;Sharbh Symbols Nerd Font&quot;, ui-monospace</code></td><td><code>Apache-2.0</code></td><td>Code blocks, ABI listings, telemetry, and PUA icons</td></tr>\n\
+<tr><td><code>--mn-font-sans</code></td><td><code>&quot;Sharbh Nerd Font&quot;, &quot;SF Pro Display&quot;, system-ui</code></td><td><code>Apache-2.0</code></td><td>Documentation prose and editorial UI</td></tr>\n\
+</tbody></table></div></section>\n\
 <section class=\"section\"><h2>Dark Theme Swatches (<code>mandrh-dark</code>)</h2><div class=\"swatch-grid\">{dark}</div></section>\n\
 <section class=\"section\"><h2>Light Theme Swatches (<code>mandrh-light</code>)</h2><div class=\"swatch-grid\">{light}</div></section>\n\
 <section class=\"card\"><p class=\"muted\">Ecosystem brand kits: <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a> &middot; <a href=\"https://prangri.dev/brand/\" rel=\"noopener noreferrer\">prangri.dev/brand/</a></p></section>\n"
@@ -1866,7 +1884,16 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     css.push_str(BASE_CSS);
     css.push('\n');
     css.push_str(NX_CSS);
-    fs::write(assets_dir.join("site.css"), css)?;
+    let base_css_hash = site_css_version_hash_for(&css);
+    let final_css_hash = if let Some(ref fdir) = opts.fonts_dir {
+        let (_emitted, font_css) = webfont::stage_webfonts(fdir, &assets_dir)?;
+        css.push('\n');
+        css.push_str(&font_css);
+        site_css_version_hash_for(&css)
+    } else {
+        base_css_hash.clone()
+    };
+    fs::write(assets_dir.join("site.css"), &css)?;
 
     fs::write(assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
@@ -2374,6 +2401,26 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             fs::write(opts.out.join(".nojekyll"), "")?;
         }
     }
+    if final_css_hash != base_css_hash {
+        let from = format!("assets/site.css?v={base_css_hash}");
+        let to = format!("assets/site.css?v={final_css_hash}");
+        rewrite_css_hash_in_html(&opts.out, &from, &to)?;
+    }
+    Ok(())
+}
+
+fn rewrite_css_hash_in_html(dir: &Path, from: &str, to: &str) -> Result<(), SiteError> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            rewrite_css_hash_in_html(&path, from, to)?;
+        } else if path.extension().and_then(|e| e.to_str()) == Some("html") {
+            let html = fs::read_to_string(&path)?;
+            if html.contains(from) {
+                fs::write(&path, html.replace(from, to))?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -2649,6 +2696,7 @@ pub fn verify_output_with_bundles(
         SiteError::SecurityViolation("assets/site.css is not valid UTF-8.".to_owned())
     })?;
     verify_no_duplicate_keyframes(css_text)?;
+    webfont::verify_webfonts_and_css_urls(out, css_text)?;
     for rel in [
         "index.html",
         "docs/index.html",
@@ -2877,6 +2925,7 @@ mod tests {
             island_dir: None,
             arcade_dir: None,
             flagship_dir: None,
+            fonts_dir: None,
         };
         let opts_b = BuildOptions {
             out: out_b.clone(),
@@ -2956,6 +3005,7 @@ mod tests {
             island_dir: None,
             arcade_dir: None,
             flagship_dir: None,
+            fonts_dir: None,
         };
         build(&opts)?;
         verify_output(&out)?;
@@ -3008,6 +3058,7 @@ mod tests {
             island_dir: None,
             arcade_dir: None,
             flagship_dir: None,
+            fonts_dir: None,
         })?;
         fs::write(out.join("assets/evil.js"), "console.log(1);")?;
         assert!(verify_output(&out).is_err());
@@ -3030,6 +3081,7 @@ mod tests {
             island_dir: None,
             arcade_dir: None,
             flagship_dir: None,
+            fonts_dir: None,
         })?;
         verify_output(&out)?;
         let css = fs::read_to_string(out.join("assets/site.css"))?;
@@ -3181,6 +3233,7 @@ mod tests {
             island_dir: Some(island_dir.clone()),
             arcade_dir: None,
             flagship_dir: None,
+            fonts_dir: None,
         })?;
         verify_output_with_island(&out, true)?;
         assert!(verify_output(&out).is_err());
@@ -3225,6 +3278,7 @@ mod tests {
             island_dir: None,
             arcade_dir: Some(arcade_dir.clone()),
             flagship_dir: None,
+            fonts_dir: None,
         })?;
         verify_output_with_assets(&out, false, true)?;
         assert!(verify_output(&out).is_err());
@@ -3275,6 +3329,7 @@ mod tests {
             island_dir: None,
             arcade_dir: None,
             flagship_dir: Some(flagship_dir.clone()),
+            fonts_dir: None,
         })?;
         verify_output_with_bundles(&out, false, false, true)?;
         assert!(verify_output(&out).is_err());
