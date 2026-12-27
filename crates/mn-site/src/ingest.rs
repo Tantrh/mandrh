@@ -164,6 +164,10 @@ const LEARN_SLUGS: &[(&str, &str)] = &[
         "Step-by-Step MN-2 Attestation, KV Pool, Migration, and Audit Recipe",
     ),
     (
+        "cookbook-mn3",
+        "Step-by-Step MN-3 Ring-0 IOMMU and Track-B Boundary Recipe",
+    ),
+    (
         "troubleshooting",
         "Four-Part Recovery Cards for DCO, PCR 11, Flash, and Attestation",
     ),

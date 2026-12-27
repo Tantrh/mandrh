@@ -2713,6 +2713,7 @@ pub fn verify_output_with_bundles(
         "learn/cookbook-mn0/index.html",
         "learn/cookbook-mn1/index.html",
         "learn/cookbook-mn2/index.html",
+        "learn/cookbook-mn3/index.html",
         "play/index.html",
         "play/studio/index.html",
         "play/summit/index.html",
@@ -2966,8 +2967,8 @@ mod tests {
         assert!(home.contains("Live Studio"));
         assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
         let learn_html = fs::read_to_string(out_a.join("learn/index.html"))?;
-        assert!(learn_html.contains("5 local <code>rustc_test</code> katas"));
-        assert!(learn_html.contains("Complete 5 rustc_test katas"));
+        assert!(learn_html.contains("6 local <code>rustc_test</code> katas"));
+        assert!(learn_html.contains("Complete 6 rustc_test katas"));
         let llms = fs::read_to_string(out_a.join("llms.txt"))?;
         for url in [
             "https://sharbh.dev/",

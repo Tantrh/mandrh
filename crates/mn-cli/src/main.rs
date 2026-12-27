@@ -22,8 +22,11 @@ use mn_init::{
 use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
 use mn_vmm::{
     MIN_FIRECRACKER_VERSION, MicroVmLaunchSpec, PixmanWaylandCaps, VirtioTransport,
-    firecracker::build_firecracker_config, gui_vfio::run_gui_vfio_conformance,
-    membrane::run_membrane_conformance, run_vmm_launch_conformance,
+    cloud_hypervisor::{CloudHypervisorVfioSpec, build_cloud_hypervisor_vfio_plan, parse_pci_bdf},
+    firecracker::build_firecracker_config,
+    gui_vfio::run_gui_vfio_conformance,
+    membrane::run_membrane_conformance,
+    run_vmm_launch_conformance,
     watchdog::run_watchdog_conformance,
 };
 use std::env;
@@ -42,6 +45,7 @@ struct DoctorReport {
     ring0_sim_ok: bool,
     vmm_check_ok: bool,
     vmm_plan_ok: bool,
+    vfio_plan_ok: bool,
     watchdog_ok: bool,
     membrane_ok: bool,
     migration_ok: bool,
@@ -110,6 +114,21 @@ fn run_doctor_checks() -> DoctorReport {
         3,
     )
     .is_ok();
+    let vfio_plan_ok = build_cloud_hypervisor_vfio_plan(&CloudHypervisorVfioSpec {
+        iommu_group: 12,
+        pci_bdf: (0x03, 0x00, 0x00),
+        kernel_image_path: "/boot/mandrh-vmlinux".to_owned(),
+        rootfs_path: "/var/lib/mandrh/rootfs.erofs".to_owned(),
+        vsock_uds_path: "/run/mandrh/vfio-vsock.sock".to_owned(),
+        guest_cid: 4,
+        vcpu_count: 4,
+        mem_mib: 2048,
+        allow_fork: false,
+        allow_live_migration: false,
+        host_driver_unbound: true,
+        flr_reset_done: true,
+    })
+    .is_ok();
     let watchdog_ok = run_watchdog_conformance().all_passed;
     let membrane_ok = run_membrane_conformance().all_passed;
     let migration_ok = run_migration_conformance().all_passed;
@@ -132,6 +151,7 @@ fn run_doctor_checks() -> DoctorReport {
         && ring0_sim_ok
         && vmm_check_ok
         && vmm_plan_ok
+        && vfio_plan_ok
         && watchdog_ok
         && membrane_ok
         && migration_ok
@@ -153,6 +173,7 @@ fn run_doctor_checks() -> DoctorReport {
         ring0_sim_ok,
         vmm_check_ok,
         vmm_plan_ok,
+        vfio_plan_ok,
         watchdog_ok,
         membrane_ok,
         migration_ok,
@@ -242,7 +263,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"gui_vfio_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"audit_chain_ok\":{},\"gui_vfio_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.pcr11_ok,
                     report.pixman_ok,
@@ -253,6 +274,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.ring0_sim_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
+                    report.vfio_plan_ok,
                     report.watchdog_ok,
                     report.membrane_ok,
                     report.migration_ok,
@@ -267,7 +289,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | gui_vfio_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | audit_chain_ok={} | gui_vfio_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -278,6 +300,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.ring0_sim_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
+                    report.vfio_plan_ok,
                     report.watchdog_ok,
                     report.membrane_ok,
                     report.migration_ok,
@@ -736,6 +759,66 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn breakglass-check failed: {err:?}")),
         },
+        "vfio-plan" => {
+            let bdf_raw = flag_value(args, "--bdf").unwrap_or("03:00.0");
+            let pci_bdf = match parse_pci_bdf(bdf_raw) {
+                Ok(parsed) => parsed,
+                Err(err) => return (2, format!("ERR: invalid --bdf value '{bdf_raw}': {err:?}")),
+            };
+            let iommu_group = match flag_value(args, "--iommu-group") {
+                Some(raw) => match raw.parse::<u16>() {
+                    Ok(v) => v,
+                    Err(_) => {
+                        return (2, format!("ERR: invalid --iommu-group value '{raw}'."));
+                    }
+                },
+                None => 12,
+            };
+            let guest_cid = match flag_value(args, "--cid") {
+                Some(raw) => match raw.parse::<u32>() {
+                    Ok(v) => v,
+                    Err(_) => return (2, format!("ERR: invalid --cid value '{raw}'.")),
+                },
+                None => 4,
+            };
+            let spec = CloudHypervisorVfioSpec {
+                iommu_group,
+                pci_bdf,
+                kernel_image_path: "/boot/mandrh-vmlinux".to_owned(),
+                rootfs_path: "/var/lib/mandrh/rootfs.erofs".to_owned(),
+                vsock_uds_path: "/run/mandrh/vfio-vsock.sock".to_owned(),
+                guest_cid,
+                vcpu_count: 4,
+                mem_mib: 2048,
+                allow_fork: false,
+                allow_live_migration: false,
+                host_driver_unbound: true,
+                flr_reset_done: true,
+            };
+            match build_cloud_hypervisor_vfio_plan(&spec) {
+                Ok(plan) => {
+                    let out = if json {
+                        plan.render_json()
+                    } else {
+                        format!(
+                            "OK: mn vfio-plan | bdf={:02x}:{:02x}.{:x} | iommu_group={} | cid={} | vcpus={} | mem_mib={} | iommu={} | forkable={} | migratable={}",
+                            plan.pci_bdf.0,
+                            plan.pci_bdf.1,
+                            plan.pci_bdf.2,
+                            plan.iommu_group,
+                            plan.guest_cid,
+                            plan.vcpu_count,
+                            plan.mem_mib,
+                            plan.iommu,
+                            plan.forkable,
+                            plan.migratable
+                        )
+                    };
+                    (0, out)
+                }
+                Err(err) => (2, format!("ERR: invalid vfio-plan config: {err:?}")),
+            }
+        }
         "vmm-plan" => {
             let kernel = flag_value(args, "--kernel").unwrap_or("/boot/mandrh-vmlinux");
             let rootfs = flag_value(args, "--rootfs").unwrap_or("/var/lib/mandrh/rootfs.erofs");
@@ -930,7 +1013,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-sim [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-sim [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -978,6 +1061,7 @@ mod tests {
         assert!(out.contains("\"ring0_sim_ok\":true"));
         assert!(out.contains("\"vmm_check_ok\":true"));
         assert!(out.contains("\"vmm_plan_ok\":true"));
+        assert!(out.contains("\"vfio_plan_ok\":true"));
         assert!(out.contains("\"watchdog_ok\":true"));
         assert!(out.contains("\"membrane_ok\":true"));
         assert!(out.contains("\"migration_ok\":true"));
@@ -1055,6 +1139,40 @@ mod tests {
         assert!(out.contains("\"replay_rejected\":true"));
         assert!(out.contains("\"revoked_epoch_rejected\":true"));
         assert!(out.contains("\"ttl_enforced\":true"));
+    }
+
+    #[test]
+    fn vfio_plan_json_and_validation_fail_closed() {
+        let (code, out) = run_cli(&args(&["vfio-plan", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"iommu\":true"));
+        assert!(out.contains("\"forkable\":false"));
+        assert!(out.contains("\"migratable\":false"));
+        assert!(out.contains("\"readonly\":true"));
+        assert!(out.contains("\"shared\":false"));
+        assert!(out.contains("\"net\":[]"));
+        assert!(out.contains("/sys/bus/pci/devices/0000:03:00.0"));
+
+        let (custom_code, custom_out) = run_cli(&args(&[
+            "vfio-plan",
+            "--bdf",
+            "0a:1f.2",
+            "--iommu-group",
+            "7",
+            "--cid",
+            "9",
+        ]));
+        assert_eq!(custom_code, 0);
+        assert!(custom_out.contains("bdf=0a:1f.2"));
+        assert!(custom_out.contains("iommu_group=7"));
+        assert!(custom_out.contains("cid=9"));
+
+        let (bad_bdf, _) = run_cli(&args(&["vfio-plan", "--bdf", "03:20.0", "--json"]));
+        assert_eq!(bad_bdf, 2);
+        let (bad_grp, _) = run_cli(&args(&["vfio-plan", "--iommu-group", "nope"]));
+        assert_eq!(bad_grp, 2);
+        let (bad_cid, _) = run_cli(&args(&["vfio-plan", "--cid", "2"]));
+        assert_eq!(bad_cid, 2);
     }
 
     #[test]

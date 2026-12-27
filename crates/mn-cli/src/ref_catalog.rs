@@ -81,6 +81,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "cargo",
+        "xtask site sync",
+        "cargo-xtask-site-sync",
+        "--check",
+        "Validate docs and gates, then build website and gh-pages outputs.",
+    ),
+    (
+        "cargo",
         "xtask uki-check",
         "cargo-xtask-uki-check",
         "",
@@ -218,6 +225,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-uki-plan",
         "--json,--path,--slot",
         "Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.",
+    ),
+    (
+        "mn",
+        "vfio-plan",
+        "mn-vfio-plan",
+        "--bdf,--cid,--iommu-group,--json",
+        "Emit Cloud Hypervisor pinned VFIO GPU JSON launch config (non-forkable).",
     ),
     (
         "mn",

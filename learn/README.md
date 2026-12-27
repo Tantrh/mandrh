@@ -34,6 +34,7 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 | [cookbook-mn0.md](./cookbook-mn0.md) | First-time contributors | Step-by-step `MN-0` status, doctor, sim, and doc verification recipe. |
 | [cookbook-mn1.md](./cookbook-mn1.md) | First-time contributors | Step-by-step `MN-1` boot ratchet, break-glass, UKI plan, and VMM recipe. |
 | [cookbook-mn2.md](./cookbook-mn2.md) | Runtime engineers | Step-by-step `MN-2` attestation, migration, KV pool, audit, and GPU recipe. |
+| [cookbook-mn3.md](./cookbook-mn3.md) | Systems architects | Step-by-step `MN-3` Ring-0 `IOMMU` and Track-B boundary recipe. |
 | [troubleshooting.md](./troubleshooting.md) | All contributors | Four-part cards for DCO hooks, `PCR 11`, flash dry-run, and attestation binding. |
 | [intern.md](./intern.md) | New contributors | Repository layout, fork or worktree setup, first checks, and DCO commits. |
 | [developer.md](./developer.md) | Runtime engineers | `mn-abi`, `mn-sim`, `mn-vmm`, `mn-init`, `mn-attest`, and `mn-site`. |

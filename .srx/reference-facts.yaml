@@ -12,6 +12,7 @@ cmd: cargo|xtask mn2|cargo-xtask-mn2|shipped||Run MN-2.1 pure-Rust BLAKE3 quote 
 cmd: cargo|xtask mn3|cargo-xtask-mn3|shipped||Run MN-3.1 #![no_std] Ring-0 IOMMU model and Track-B boundary checks.
 cmd: cargo|xtask plan check|cargo-xtask-plan-check|shipped||Verify plan/README.md ASD-STE100 header.
 cmd: cargo|xtask site check|cargo-xtask-site-check|shipped||Verify mn-site required assets and static portal invariants.
+cmd: cargo|xtask site sync|cargo-xtask-site-sync|shipped|--check|Validate docs and gates, then build website and gh-pages outputs.
 cmd: cargo|xtask uki-check|cargo-xtask-uki-check|shipped||Validate .srx/uki-recipe.yaml zero-Python assembly rules.
 cmd: cargo|xtask uki-plan|cargo-xtask-uki-plan|shipped|--json|Print pure-Rust user-side UKI assembly plan.
 cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.
@@ -32,6 +33,7 @@ cmd: mn|rpc-sim|mn-rpc-sim|shipped|--json|Simulate ADR-0033 Host RPC opcodes 0x0
 cmd: mn|sim|mn-sim|shipped|--json|Run the 12-operation #![no_std] mn-abi-v1 conformance suite.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
+cmd: mn|vfio-plan|mn-vfio-plan|shipped|--bdf,--cid,--iommu-group,--json|Emit Cloud Hypervisor pinned VFIO GPU JSON launch config (non-forkable).
 cmd: mn|vmm-check|mn-vmm-check|shipped|--json|Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.
 cmd: mn|vmm-plan|mn-vmm-plan|shipped|--cid,--json,--kernel,--rootfs,--vsock|Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.
 cmd: mn|watchdog-check|mn-watchdog-check|shipped|--json|Verify VMGenID PRNG reseed barriers and userfaultfd watchdog CoW reclamation.

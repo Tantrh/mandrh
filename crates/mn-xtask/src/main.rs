@@ -164,6 +164,11 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(repo_root, "gui-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
         repo_root,
+        "vfio-plan",
+        &["\"forkable\":false", "\"migratable\":false", "\"iommu\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "doctor",
         &["\"ok\":true", "\"attest_sim_ok\":true"],
     )?;
