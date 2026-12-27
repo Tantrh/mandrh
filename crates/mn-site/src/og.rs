@@ -251,6 +251,150 @@ pub fn write_route_og_cards(out_dir: &Path, version: &str) -> Result<(), SiteErr
     Ok(())
 }
 
+/// Maximum permitted size for each emitted favicon asset (`32 KiB`).
+pub const FAVICON_HARD_CAP: usize = 32_768;
+
+fn blend_px(dst: Rgb, src: Rgb, alpha: f64) -> Rgb {
+    let a = alpha.clamp(0.0, 1.0);
+    [
+        (dst[0] as f64 * (1.0 - a) + src[0] as f64 * a).round() as u8,
+        (dst[1] as f64 * (1.0 - a) + src[1] as f64 * a).round() as u8,
+        (dst[2] as f64 * (1.0 - a) + src[2] as f64 * a).round() as u8,
+    ]
+}
+
+fn lerp_rgb(a: Rgb, b: Rgb, t: f64) -> Rgb {
+    let t = t.clamp(0.0, 1.0);
+    [
+        (a[0] as f64 * (1.0 - t) + b[0] as f64 * t).round() as u8,
+        (a[1] as f64 * (1.0 - t) + b[1] as f64 * t).round() as u8,
+        (a[2] as f64 * (1.0 - t) + b[2] as f64 * t).round() as u8,
+    ]
+}
+
+fn in_tri(px: f64, py: f64, a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> bool {
+    let d1 = (px - b.0) * (a.1 - b.1) - (a.0 - b.0) * (py - b.1);
+    let d2 = (px - c.0) * (b.1 - c.1) - (b.0 - c.0) * (py - c.1);
+    let d3 = (px - a.0) * (c.1 - a.1) - (c.0 - a.0) * (py - a.1);
+    let has_neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+    let has_pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+    !(has_neg && has_pos)
+}
+
+fn rounded_rect_sdf(x: f64, y: f64, cx: f64, cy: f64, hw: f64, hh: f64, r: f64) -> f64 {
+    let qx = (x - cx).abs() - (hw - r);
+    let qy = (y - cy).abs() - (hh - r);
+    let ox = qx.max(0.0);
+    let oy = qy.max(0.0);
+    (ox * ox + oy * oy).sqrt() + qx.max(qy).min(0.0) - r
+}
+
+fn sample_mandrh_mark(u: f64, v: f64) -> Rgb {
+    let t = (v / 256.0).clamp(0.0, 1.0);
+    let mut col = lerp_rgb([0x19, 0x1B, 0x2A], [0x0B, 0x0D, 0x14], t);
+    // Subtle dawn glow behind the peak
+    let dx = (u - 143.0) / 118.0;
+    let dy = (v - 97.0) / 118.0;
+    let dist = (dx * dx + dy * dy).sqrt();
+    if dist < 1.0 {
+        col = blend_px(col, [0xFD, 0xA4, 0xAF], (1.0 - dist).powi(2) * 0.36);
+    }
+    // Alpenglow Rose squircle border rim
+    let d_rim = rounded_rect_sdf(u, v, 128.0, 128.0, 118.0, 118.0, 50.0);
+    if d_rim.abs() <= 4.5 {
+        let rim = lerp_rgb([0xF9, 0xA8, 0xD4], [0xAE, 0x19, 0x5B], t);
+        col = blend_px(col, rim, 0.85 * (1.0 - d_rim.abs() / 4.5));
+    }
+    // Upright silver crescent moon centered above peak
+    let outer_c = (u - 128.0).powi(2) + (v - 62.0).powi(2);
+    let inner_c = (u - 128.0).powi(2) + (v - 54.0).powi(2);
+    if outer_c <= 22.0 * 22.0 && inner_c >= 19.5 * 19.5 && v >= 58.0 {
+        col = [0xF8, 0xFA, 0xFC];
+    }
+    // Mount Mandara twin-shoulder base peak
+    if in_tri(u, v, (128.0, 96.0), (40.0, 194.0), (216.0, 194.0)) {
+        col = lerp_rgb([0x31, 0x35, 0x4F], [0x15, 0x17, 0x24], ((v - 96.0) / 98.0).clamp(0.0, 1.0));
+    }
+    // Snow-crystal left sunlit facet
+    if in_tri(u, v, (128.0, 96.0), (92.0, 146.0), (128.0, 126.0)) {
+        col = [0xF8, 0xFA, 0xFC];
+    }
+    // Alpenglow Rose right sunlit facet
+    if in_tri(u, v, (128.0, 96.0), (128.0, 126.0), (164.0, 146.0)) {
+        let rt = ((v - 96.0) / 50.0).clamp(0.0, 1.0);
+        col = lerp_rgb([0xFD, 0xA4, 0xAF], [0xF4, 0x72, 0xB6], rt);
+    }
+    // Bedrock plinth bar
+    if rounded_rect_sdf(u, v, 128.0, 195.0, 76.0, 6.0, 5.0) <= 0.0 {
+        col = [0xF4, 0x72, 0xB6];
+    }
+    col
+}
+
+fn render_favicon_rgb8_png(size: u32) -> Result<Vec<u8>, SiteError> {
+    let mut rgb = vec![0u8; (size as usize) * (size as usize) * 3];
+    let scale = 256.0 / (size as f64);
+    for y in 0..size {
+        for x in 0..size {
+            let mut r = 0u32;
+            let mut g = 0u32;
+            let mut b = 0u32;
+            for sy in 0..2 {
+                for sx in 0..2 {
+                    let u = (x as f64 + (sx as f64 + 0.5) * 0.5) * scale;
+                    let v = (y as f64 + (sy as f64 + 0.5) * 0.5) * scale;
+                    let px = sample_mandrh_mark(u, v);
+                    r += px[0] as u32;
+                    g += px[1] as u32;
+                    b += px[2] as u32;
+                }
+            }
+            let idx = ((y * size + x) * 3) as usize;
+            rgb[idx] = (r / 4) as u8;
+            rgb[idx + 1] = (g / 4) as u8;
+            rgb[idx + 2] = (b / 4) as u8;
+        }
+    }
+    crate::og_card::encode_rgb8_png(size, size, &rgb).map_err(map_og_err)
+}
+
+fn wrap_png_as_ico(png_32: &[u8]) -> Result<Vec<u8>, SiteError> {
+    let png_len = u32::try_from(png_32.len())
+        .map_err(|_| SiteError::InvalidManifest("favicon PNG exceeds u32::MAX.".to_owned()))?;
+    let mut ico = Vec::with_capacity(22 + png_32.len());
+    ico.extend_from_slice(&[
+        0x00, 0x00, // reserved
+        0x01, 0x00, // type = 1 (ICO)
+        0x01, 0x00, // count = 1 image
+        32, 32, // width, height
+        0x00, 0x00, // palette, reserved
+        0x01, 0x00, // color planes
+        0x20, 0x00, // bits per pixel
+    ]);
+    ico.extend_from_slice(&png_len.to_le_bytes());
+    ico.extend_from_slice(&22u32.to_le_bytes());
+    ico.extend_from_slice(png_32);
+    Ok(ico)
+}
+
+/// Renders deterministic `favicon.ico`, `assets/favicon-32x32.png`, and `assets/apple-touch-icon.png`.
+pub fn write_favicons(out_dir: &Path) -> Result<(), SiteError> {
+    let assets_dir = out_dir.join("assets");
+    fs::create_dir_all(&assets_dir)?;
+    let png_32 = render_favicon_rgb8_png(32)?;
+    let png_180 = render_favicon_rgb8_png(180)?;
+    let ico = wrap_png_as_ico(&png_32)?;
+    if ico.len() > FAVICON_HARD_CAP || png_32.len() > FAVICON_HARD_CAP || png_180.len() > FAVICON_HARD_CAP {
+        return Err(SiteError::BudgetExceeded(
+            "Generated favicon asset exceeds 32 KiB cap.".to_owned(),
+        ));
+    }
+    fs::write(out_dir.join("favicon.ico"), ico)?;
+    fs::write(assets_dir.join("favicon-32x32.png"), png_32)?;
+    fs::write(assets_dir.join("apple-touch-icon.png"), png_180)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,6 +434,33 @@ mod tests {
         assert_eq!(og_slug_for_section("docs"), "docs");
         assert_eq!(og_slug_for_section("showcase"), "home");
         assert_eq!(og_slug_for_section("unknown"), "home");
+        let _ = fs::remove_dir_all(&out_a);
+        let _ = fs::remove_dir_all(&out_b);
+        Ok(())
+    }
+
+    #[test]
+    fn favicons_are_deterministic_valid_ico_and_png() -> Result<(), SiteError> {
+        let out_a = tmp_dir("fav-a");
+        let out_b = tmp_dir("fav-b");
+        write_favicons(&out_a)?;
+        write_favicons(&out_b)?;
+        for rel in [
+            "favicon.ico",
+            "assets/favicon-32x32.png",
+            "assets/apple-touch-icon.png",
+        ] {
+            let a = fs::read(out_a.join(rel))?;
+            let b = fs::read(out_b.join(rel))?;
+            assert_eq!(a, b, "{rel} must be deterministic");
+            assert!(!a.is_empty() && a.len() <= FAVICON_HARD_CAP);
+            if rel.ends_with(".ico") {
+                assert_eq!(&a[..8], &[0, 0, 1, 0, 1, 0, 32, 32]);
+                assert!(a.len() > 22 && a[22..].starts_with(&PNG_SIGNATURE));
+            } else {
+                assert!(a.starts_with(&PNG_SIGNATURE));
+            }
+        }
         let _ = fs::remove_dir_all(&out_a);
         let _ = fs::remove_dir_all(&out_b);
         Ok(())

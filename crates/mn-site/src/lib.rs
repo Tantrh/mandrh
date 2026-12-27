@@ -316,7 +316,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-abi",
         anchor_rel: "crates/mn-abi/src/lib.rs",
         gate: "MN-0",
-        scope: "12-op transport-free capability ABI",
+        scope: "12-op capability ABI and ADR-0033 framed Host RPC 0x0D90..=0x0D96",
         local_cmd: "cargo test -p mn-abi",
     },
     CrateProofAnchor {
@@ -344,14 +344,14 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
         gate: "MN-1.1..MN-1.2",
-        scope: "Zero-SSH PID-1 boot, TPM PCR 11 lock, dm-integrity rollback, sharbh-binaries.lock verifier",
+        scope: "Zero-SSH PID-1 boot, PCR 11 lock, dm-integrity, lockfile, allowed_signers, flash seed",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {
         crate_name: "mn-cli",
         anchor_rel: "crates/mn-cli/src/main.rs",
         gate: "MN-0..MN-3.1",
-        scope: "Pure-Rust operator CLI, gate runner, and MN-1.3 UKI assembly planner",
+        scope: "Pure-Rust operator CLI, gate runner, UKI planner, mn rpc-sim, and mn hw-probe",
         local_cmd: "cargo test -p mn-cli",
     },
 ];
@@ -450,6 +450,13 @@ fn render_page(
 <meta name=\"twitter:description\" content=\"{desc_esc}\">\n\
 <meta name=\"twitter:image\" content=\"{og_image}\">\n\
 {mirror_meta}\n\
+<meta name=\"color-scheme\" content=\"dark light\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#18101E\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FAF0F5\">\n\
+<link rel=\"icon\" href=\"{base}favicon.ico\" sizes=\"32x32\">\n\
+<link rel=\"icon\" type=\"image/svg+xml\" href=\"{base}assets/mark.svg\">\n\
+<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{base}assets/favicon-32x32.png\">\n\
+<link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{base}assets/apple-touch-icon.png\">\n\
 <link rel=\"stylesheet\" href=\"{base}assets/site.css?v={css_hash}\">\n\
 </head>\n<body>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
@@ -1896,6 +1903,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         }
     }
     og::write_route_og_cards(&opts.out, &data.version)?;
+    og::write_favicons(&opts.out)?;
     let base = norm_base(&opts.base_path);
     let crate_proofs = render_crate_proofs_section(&opts.repo)?;
     let mut routes = Vec::new();
@@ -2663,6 +2671,9 @@ pub fn verify_output_with_bundles(
         "assets/site.css",
         "assets/prefs.js",
         "assets/mark.svg",
+        "favicon.ico",
+        "assets/favicon-32x32.png",
+        "assets/apple-touch-icon.png",
         "assets/social-preview.png",
         "assets/print/mark-dark.svg",
         "assets/print/mark-light.svg",
@@ -2680,6 +2691,34 @@ pub fn verify_output_with_bundles(
         if !meta.is_file() || meta.len() == 0 {
             return Err(SiteError::SecurityViolation(format!(
                 "Required site artifact missing or empty: {rel}"
+            )));
+        }
+    }
+    for rel in [
+        "favicon.ico",
+        "assets/favicon-32x32.png",
+        "assets/apple-touch-icon.png",
+    ] {
+        let bytes = fs::read(out.join(rel))?;
+        if bytes.is_empty() || bytes.len() > og::FAVICON_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "Favicon '{rel}' size {} B out of range (1..={} B).",
+                bytes.len(),
+                og::FAVICON_HARD_CAP
+            )));
+        }
+        if rel.ends_with(".ico") {
+            if bytes.len() <= 22
+                || bytes[..8] != [0, 0, 1, 0, 1, 0, 32, 32]
+                || !bytes[22..].starts_with(&og_card::PNG_SIGNATURE)
+            {
+                return Err(SiteError::InvalidManifest(format!(
+                    "Favicon '{rel}' missing valid PNG-in-ICO header."
+                )));
+            }
+        } else if !bytes.starts_with(&og_card::PNG_SIGNATURE) {
+            return Err(SiteError::InvalidManifest(format!(
+                "Favicon '{rel}' missing PNG signature."
             )));
         }
     }
@@ -3031,6 +3070,10 @@ mod tests {
             "morph-f0",
             "morph-f5",
             "assets/prefs.js",
+            "favicon.ico",
+            "assets/mark.svg",
+            "assets/favicon-32x32.png",
+            "assets/apple-touch-icon.png",
             "showcase/",
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");

@@ -17,8 +17,8 @@
   --mn-sp-3: 1rem;
   --mn-sp-4: 1.25rem;
   --mn-sp-5: 1.75rem;
-  --mn-section-gap: 3.5rem;
-  --mn-pad-card: 1.15rem;
+  --mn-section-gap: 2.5rem;
+  --mn-pad-card: 0.75rem 1.15rem;
   --mn-gap-grid: 1rem;
   --mn-footer-gap: 1.5rem;
   --mn-btn-pad: 0.5rem 1rem;
@@ -198,8 +198,8 @@
   --mn-sp-3: 0.72rem;
   --mn-sp-4: 0.9rem;
   --mn-sp-5: 1.15rem;
-  --mn-section-gap: 1.75rem;
-  --mn-pad-card: 0.8rem;
+  --mn-section-gap: 1.5rem;
+  --mn-pad-card: 0.5rem 0.8rem;
   --mn-gap-grid: 0.65rem;
   --mn-footer-gap: 0.95rem;
   --mn-btn-pad: 0.36rem 0.78rem;
@@ -213,8 +213,8 @@
   --mn-sp-3: 1.25rem;
   --mn-sp-4: 1.65rem;
   --mn-sp-5: 2.35rem;
-  --mn-section-gap: 5.2rem;
-  --mn-pad-card: 1.55rem;
+  --mn-section-gap: 3.75rem;
+  --mn-pad-card: 1.05rem 1.55rem;
   --mn-gap-grid: 1.35rem;
   --mn-footer-gap: 2.25rem;
   --mn-btn-pad: 0.66rem 1.28rem;
@@ -572,7 +572,7 @@ body {
 [popover] {
   margin: 72px 14px auto auto;
   width: min(320px, calc(100vw - 28px));
-  padding: var(--mn-sp-3);
+  padding: 0.75rem var(--mn-sp-3);
   border-radius: var(--mn-r-lg);
   border: 1px solid var(--mn-border-strong);
   background: var(--mn-elevated);
@@ -881,7 +881,20 @@ body {
 }
 
 .section { margin-block: var(--mn-section-gap); }
-.section-head { margin-bottom: 1.15rem; }
+.section-head { margin-bottom: 0.85rem; }
+.section-head h2 { margin-top: 0.2rem; }
+.section-head > :last-child { margin-bottom: 0; }
+:is(.hero, .card, .card-link, .prose, .zone-card, .press-item, .doc-nav, [popover]) > :first-child { margin-top: 0; }
+:is(.hero, .card, .card-link, .prose, .zone-card, .press-item, .doc-nav, [popover]) > :last-child { margin-bottom: 0; }
+.hero > div > :first-child { margin-top: 0; }
+.hero > div > :last-child { margin-bottom: 0; }
+.container .nx-section { margin-block: 1rem; }
+.container .nx-stepper, .container .nx-compare { gap: 0.7rem; }
+.container .nx-step-pane, .container .nx-cmp-row { padding-top: var(--nx-sp-2, 0.5rem); }
+.container .nx-cmp-rows { gap: 0.7rem; }
+.container .nx-acc-sum { padding: 0.68rem var(--nx-sp-3, 1rem); }
+.container .nx-acc-body { padding: 0 var(--nx-sp-3, 1rem) 0.72rem; }
+.container .nx-island-stage { padding: 0.75rem var(--nx-sp-3, 1rem); }
 .eyebrow {
   font-family: var(--mn-font-mono);
   font-size: 0.74rem;
@@ -931,7 +944,7 @@ a:focus-visible, summary:focus-visible {
 .hero-art {
   display: grid;
   place-items: center;
-  padding: 1.25rem;
+  padding: 0.85rem 1.15rem;
   border-radius: var(--mn-r-md);
   border: 1px solid var(--mn-border);
   background: var(--mn-band);
