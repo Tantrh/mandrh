@@ -141,12 +141,14 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     state[7] = state[7].wrapping_add(h);
 }
 
+#[cfg(test)]
 pub fn sha256_bytes(data: &[u8]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(data);
     hasher.finalize()
 }
 
+#[cfg(test)]
 pub fn sha256_hex(data: &[u8]) -> String {
     let digest = sha256_bytes(data);
     let mut hex = String::with_capacity(64);

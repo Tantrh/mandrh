@@ -5,11 +5,11 @@ mod learn;
 mod learn_core;
 mod refcheck;
 mod refcheck_core;
+mod release;
 mod ring0;
-#[cfg(test)]
 mod sha256;
 
-#[cfg(test)]
+#[cfg(unix)]
 pub use learn_core::{unix_o_nofollow, unix_o_nonblock};
 mod uki;
 
@@ -49,6 +49,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "site" && b == "check" => check_site(repo_root),
         [a, b, rest @ ..] if a == "site" && b == "sync" => sync_site(repo_root, rest),
         [a, rest @ ..] if a == "learn" => learn::run(repo_root, rest),
+        [a, rest @ ..] if a == "release" => release::run(repo_root, rest),
         [a] if a == "mn0" => run_mn0_gate(repo_root),
         [a] if a == "mn1" => run_mn1_gate(repo_root),
         [a] if a == "mn2" => run_mn2_gate(repo_root),
@@ -68,7 +69,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | site sync [--check] | learn <subcmd> | mn0 | mn1 | mn2 | mn3 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | site sync [--check] | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn2 | mn3 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
     }
 }
 
