@@ -61,3 +61,4 @@ jobs:
           cargo xtask mn1
           cargo xtask mn2
           cargo xtask mn3
+          cargo xtask learn check --all

@@ -8,22 +8,26 @@ cmd: cargo|xtask install-hooks|cargo-xtask-install-hooks|shipped||Configure Git 
 cmd: cargo|xtask learn|cargo-xtask-learn|shipped|--all,--json|Run local onboarding katas in gitignored .srx/learn-scratch/.
 cmd: cargo|xtask mn0|cargo-xtask-mn0|shipped||Run workspace tests, mn sim --json, and mn doctor --json.
 cmd: cargo|xtask mn1|cargo-xtask-mn1|shipped||Run MN-1 boot ratchet, dm-integrity, and UKI assembly gate checks.
+cmd: cargo|xtask mn2|cargo-xtask-mn2|shipped||Run MN-2.1 pure-Rust BLAKE3 quote binding and peer ratchet checks.
+cmd: cargo|xtask mn3|cargo-xtask-mn3|shipped||Run MN-3.1 #![no_std] Ring-0 IOMMU model and Track-B boundary checks.
 cmd: cargo|xtask plan check|cargo-xtask-plan-check|shipped||Verify plan/README.md ASD-STE100 header.
 cmd: cargo|xtask site check|cargo-xtask-site-check|shipped||Verify mn-site required assets and static portal invariants.
 cmd: cargo|xtask uki-check|cargo-xtask-uki-check|shipped||Validate .srx/uki-recipe.yaml zero-Python assembly rules.
 cmd: cargo|xtask uki-plan|cargo-xtask-uki-plan|shipped|--json|Print pure-Rust user-side UKI assembly plan.
-cmd: mn|doctor|mn-doctor|shipped|--json|Verify PCR 11 lock, BranchBudget, pixman cap, cuckoo rejection, and mn-sim.
+cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.
+cmd: mn|doctor|mn-doctor|shipped|--json|Verify PCR 11, BranchBudget, pixman, cuckoo, sim, init-sim, attest-sim, and ring0-sim.
 cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit disk confirmation and seed policy (zero silent wipe).
 cmd: mn|init-sim|mn-init-sim|shipped|--json|Simulate PCR 11 lock, rollback detection, A/B switch, and breakglass TTL.
+cmd: mn|ring0-sim|mn-ring0-sim|shipped|--json|Simulate #![no_std] Substrate-K IOMMU isolation and fault quarantine.
 cmd: mn|sim|mn-sim|shipped|--json|Run the 12-operation #![no_std] mn-abi-v1 conformance suite.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json|Print user-side zero-Python UKI assembly plan.
 crate: mn-abi|true|shipped|12-op transport-free capability micro-core (mn-abi-v1).
-crate: mn-attest|true|shipped|Channel-bound MN-ATTEST-V1 quote binding verifier.
-crate: mn-cli|false|shipped|Host-OS lifecycle CLI binary (mn) and reference catalog.
+crate: mn-attest|true|shipped|Channel-bound BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and JCS records.
+crate: mn-cli|true|shipped|Host-OS lifecycle CLI binary (mn) and reference catalog.
 crate: mn-init|true|shipped|Unconditional TPM PCR 11 ratchet and A/B rollback logic.
-crate: mn-sim|true|shipped|Deterministic #![no_std] mn-abi-v1 conformance simulator.
-crate: mn-site|true|shipped|Zero-JS static site generator for mandrh.dev and gh-pages.
+crate: mn-sim|true|shipped|Deterministic #![no_std] mn-abi-v1 and Substrate-K Ring-0 simulator.
+crate: mn-site|false|shipped|Static site generator for mandrh.dev and gh-pages.
 crate: mn-vmm|true|shipped|Tier A/B fork_world() BranchBudget and PixmanWaylandCaps.
 crate: mn-xtask|true|shipped|Zero-dependency docs, gates, refcheck, and kata automation.
 diag: MN-0|gates|measured|false|shipped|Capability micro-core (mn-abi-v1) and mn-sim conformance.
@@ -31,13 +35,13 @@ diag: MN-0.1|gates|measured|false|shipped|mn-abi-v1 <= 12-op transport-free TLV 
 diag: MN-0.2|gates|measured|false|shipped|Tier A/B fork_world(), BranchBudget, and IntentPatch membrane.
 diag: MN-0.3|gates|measured|false|shipped|Pure-CPU pixman Wayland caps and 1-app-per-XWayland isolation.
 diag: MN-1|gates|scaffold|false|shipped|Immutable A/B Linux UKI, PCR 11 lock, and dm-integrity rollback.
-diag: MN-1.1|gates|scaffold|false|shipped|Unconditional TPM PCR 11 extend and lock on all paths.
-diag: MN-1.2|gates|scaffold|false|shipped|dm-crypt + dm-integrity STATE chained to TPM NV counter.
-diag: MN-1.3|gates|scaffold|false|shipped|Zero-Python pure-Rust UKI assembly recipe check.
+diag: MN-1.1|gates|measured|false|shipped|Unconditional TPM PCR 11 extend and lock on all paths.
+diag: MN-1.2|gates|measured|false|shipped|dm-crypt + dm-integrity STATE chained to TPM NV counter.
+diag: MN-1.3|gates|measured|false|shipped|Zero-Python pure-Rust UKI assembly recipe check.
 diag: MN-2|gates|scaffold|false|shipped|Channel-bound attestation, SSI mesh, and pinned VFIO GPU lane.
-diag: MN-2.1|gates|scaffold|false|shipped|Channel-bound MN-ATTEST-V1 quotes and monotonic min_hw_tier.
+diag: MN-2.1|gates|measured|false|shipped|Channel-bound MN-ATTEST-V1 quotes and monotonic min_hw_tier.
 diag: MN-3|gates|planned|false|shipped|Bare-metal #![no_std] stable-Rust Type-1 hypervisor (Substrate-K).
-diag: MN-3.1|gates|planned|false|shipped|Zero Track A dependency and Ring-0 #![no_std] boundary.
+diag: MN-3.1|gates|measured|false|shipped|Zero Track A dependency and Ring-0 #![no_std] boundary.
 diag: MN_ATTEST_BINDING|attest|error|false|shipped|Quote digest does not match verifier nonce, node ID, and TLS key.
 diag: MN_FLASH_DRYRUN|cli|error|false|shipped|Flash requires --dry-run or --confirm-disk with mandrh-seed.yaml.
 diag: MN_PCR11_LOCKED|init|error|false|shipped|Mount failure locked PCR 11 and entered RecoveryLocked.

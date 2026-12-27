@@ -53,6 +53,20 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "cargo",
+        "xtask mn2",
+        "cargo-xtask-mn2",
+        "",
+        "Run MN-2.1 pure-Rust BLAKE3 quote binding and peer ratchet checks.",
+    ),
+    (
+        "cargo",
+        "xtask mn3",
+        "cargo-xtask-mn3",
+        "",
+        "Run MN-3.1 #![no_std] Ring-0 IOMMU model and Track-B boundary checks.",
+    ),
+    (
+        "cargo",
         "xtask plan check",
         "cargo-xtask-plan-check",
         "",
@@ -81,10 +95,17 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "attest-sim",
+        "mn-attest-sim",
+        "--json",
+        "Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.",
+    ),
+    (
+        "mn",
         "doctor",
         "mn-doctor",
         "--json",
-        "Verify PCR 11 lock, BranchBudget, pixman cap, cuckoo rejection, and mn-sim.",
+        "Verify PCR 11, BranchBudget, pixman, cuckoo, sim, init-sim, attest-sim, and ring0-sim.",
     ),
     (
         "mn",
@@ -99,6 +120,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-init-sim",
         "--json",
         "Simulate PCR 11 lock, rollback detection, A/B switch, and breakglass TTL.",
+    ),
+    (
+        "mn",
+        "ring0-sim",
+        "mn-ring0-sim",
+        "--json",
+        "Simulate #![no_std] Substrate-K IOMMU isolation and fault quarantine.",
     ),
     (
         "mn",
@@ -133,11 +161,11 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
     (
         "mn-attest",
         true,
-        "Channel-bound MN-ATTEST-V1 quote binding verifier.",
+        "Channel-bound BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and JCS records.",
     ),
     (
         "mn-cli",
-        false,
+        true,
         "Host-OS lifecycle CLI binary (mn) and reference catalog.",
     ),
     (
@@ -148,12 +176,12 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
     (
         "mn-sim",
         true,
-        "Deterministic #![no_std] mn-abi-v1 conformance simulator.",
+        "Deterministic #![no_std] mn-abi-v1 and Substrate-K Ring-0 simulator.",
     ),
     (
         "mn-site",
-        true,
-        "Zero-JS static site generator for mandrh.dev and gh-pages.",
+        false,
+        "Static site generator for mandrh.dev and gh-pages.",
     ),
     (
         "mn-vmm",
@@ -207,21 +235,21 @@ pub const DIAG_ROWS: &[(&str, &str, &str, bool, &str)] = &[
     (
         "MN-1.1",
         "gates",
-        "scaffold",
+        "measured",
         false,
         "Unconditional TPM PCR 11 extend and lock on all paths.",
     ),
     (
         "MN-1.2",
         "gates",
-        "scaffold",
+        "measured",
         false,
         "dm-crypt + dm-integrity STATE chained to TPM NV counter.",
     ),
     (
         "MN-1.3",
         "gates",
-        "scaffold",
+        "measured",
         false,
         "Zero-Python pure-Rust UKI assembly recipe check.",
     ),
@@ -235,7 +263,7 @@ pub const DIAG_ROWS: &[(&str, &str, &str, bool, &str)] = &[
     (
         "MN-2.1",
         "gates",
-        "scaffold",
+        "measured",
         false,
         "Channel-bound MN-ATTEST-V1 quotes and monotonic min_hw_tier.",
     ),
@@ -249,7 +277,7 @@ pub const DIAG_ROWS: &[(&str, &str, &str, bool, &str)] = &[
     (
         "MN-3.1",
         "gates",
-        "planned",
+        "measured",
         false,
         "Zero Track A dependency and Ring-0 #![no_std] boundary.",
     ),

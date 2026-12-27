@@ -5,9 +5,11 @@
 * **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
 
-| Milestone | SemVer | Gates Satisfied | Status |
-| :--- | :--- | :--- | :--- |
-| Bootstrap & Pure-Rust Core | `0.0.1` | `MN-0`, `MN-0.1`, `MN-0.2`, `MN-0.3`, `MN-1.3` | Active |
-| Hardened Linux `UKI` Appliance | `0.1.0` | `MN-1`, `MN-1.1`, `MN-1.2` | Planned |
-| Attested Mesh & `VFIO` Lane | `0.2.0` | `MN-2`, `MN-2.1` | Planned |
-| Bare-Metal Type-1 Hypervisor | `0.3.0+` | `MN-3`, `MN-3.1` | Planned |
+All eight software-verifiable sub-gates (`MN-0.1`–`MN-3.1`) are `measured`. Primary hardware gates `MN-1`, `MN-2`, and `MN-3` stay `scaffold` or `planned` until target hardware runs pass.
+
+| Milestone | SemVer | Primary Gate | Sub-Gates | Status | Receipt |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Bootstrap & Pure-Rust Core | `0.0.1` | `MN-0` (`measured`) | `MN-0.1`, `MN-0.2`, `MN-0.3` (`measured`) | Complete | [MN0_RESULTS.md](./MN0_RESULTS.md) |
+| Hardened Linux `UKI` Appliance | `0.1.0` | `MN-1` (`scaffold`) | `MN-1.1`, `MN-1.2`, `MN-1.3` (`measured`) | Pending Linux `KVM` boot | [MN1_SUBGATES_RESULTS.md](./MN1_SUBGATES_RESULTS.md) |
+| Attested Mesh & `VFIO` Lane | `0.2.0` | `MN-2` (`scaffold`) | `MN-2.1` (`measured`) | Pending `iroh` + TEE + `VFIO` | [MN2_SUBGATE_RESULTS.md](./MN2_SUBGATE_RESULTS.md) |
+| Bare-Metal Type-1 Hypervisor | `0.3.0+` | `MN-3` (`planned`) | `MN-3.1` (`measured`) | Pending bare-metal `IOMMU` | [MN3_SUBGATE_RESULTS.md](./MN3_SUBGATE_RESULTS.md) |

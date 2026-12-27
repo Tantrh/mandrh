@@ -6,3 +6,5 @@ kata: 02-quote-binding|developer|beginner|rustc_test|main.rs|rejects_mismatched_
 hint: 02-quote-binding|Compare expected_digest == quote_digest using byte equality before accepting.
 kata: 03-branch-budget|architect|intermediate|rustc_test|main.rs|enforces_16gib_branch_and_pixman_caps|Enforce 16 GiB Branch and Pixman Caps|Reject branch counts above 4 and compositor RAM above 64 MiB.
 hint: 03-branch-budget|Require max_branches > 0 && max_branches <= 4 && pixman_ram_mib <= 64.
+kata: 04-ring0-iommu|architect|intermediate|rustc_test|main.rs|enforces_disjoint_unprivileged_dma_windows|Enforce Disjoint Ring-0 IOMMU Windows|Reject privileged drivers, zero-length ranges, and overlapping DMA windows.
+hint: 04-ring0-iommu|Require unprivileged, len > 0, no checked_add overflow, and disjoint [base, end) ranges.

@@ -1,4 +1,5 @@
-use mn_cli::ref_catalog::render_reference_facts_yaml;
+use mn_cli::ref_catalog::{CMD_ROWS, CRATE_ROWS, DIAG_ROWS, ENV_ROWS, render_reference_facts_yaml};
+use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -19,4 +20,101 @@ fn reference_facts_manifest_matches_catalog() -> Result<(), String> {
         ".srx/reference-facts.yaml drifted; run SRX_UPDATE_FACTS=1 cargo test -p mn-cli --test reference_facts"
     );
     Ok(())
+}
+
+#[test]
+fn diag_gate_statuses_match_gates_yaml() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let gates_path = manifest_dir.join("../../.srx/gates.yaml");
+    let raw = fs::read_to_string(&gates_path)
+        .map_err(|e| format!("Failed reading {}: {e}", gates_path.display()))?;
+
+    let mut gate_statuses = BTreeMap::new();
+    let mut current_id: Option<String> = None;
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("- id:") {
+            current_id = Some(rest.trim().trim_matches('"').to_owned());
+        } else if let Some(rest) = trimmed.strip_prefix("status:")
+            && let Some(id) = current_id.take()
+        {
+            let status = rest.trim().trim_matches('"').to_owned();
+            gate_statuses.insert(id, status);
+        }
+    }
+    assert_eq!(
+        gate_statuses.len(),
+        12,
+        "expected 4 primary + 8 sub-gates in .srx/gates.yaml"
+    );
+
+    for (gate_id, expected_status) in gate_statuses {
+        let row = DIAG_ROWS
+            .iter()
+            .find(|(code, ..)| *code == gate_id)
+            .ok_or_else(|| format!("DIAG_ROWS missing gate '{gate_id}'"))?;
+        assert_eq!(
+            row.2, expected_status,
+            "DIAG_ROWS status drift for '{gate_id}': catalog='{}' vs gates.yaml='{expected_status}'",
+            row.2
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
+    for required in [
+        ("cargo", "xtask mn0"),
+        ("cargo", "xtask mn1"),
+        ("cargo", "xtask mn2"),
+        ("cargo", "xtask mn3"),
+        ("mn", "attest-sim"),
+        ("mn", "doctor"),
+        ("mn", "flash"),
+        ("mn", "init-sim"),
+        ("mn", "ring0-sim"),
+        ("mn", "sim"),
+        ("mn", "status"),
+        ("mn", "uki-plan"),
+    ] {
+        assert!(
+            CMD_ROWS
+                .iter()
+                .any(|(bin, sub, ..)| (*bin, *sub) == required),
+            "CMD_ROWS missing shipped command {} {}",
+            required.0,
+            required.1
+        );
+    }
+
+    for pair in CMD_ROWS.windows(2) {
+        let left = (pair[0].0, pair[0].1);
+        let right = (pair[1].0, pair[1].1);
+        assert!(left < right, "CMD_ROWS out of order: {left:?} >= {right:?}");
+    }
+    for pair in CRATE_ROWS.windows(2) {
+        assert!(
+            pair[0].0 < pair[1].0,
+            "CRATE_ROWS out of order: {} >= {}",
+            pair[0].0,
+            pair[1].0
+        );
+    }
+    for pair in DIAG_ROWS.windows(2) {
+        assert!(
+            pair[0].0 < pair[1].0,
+            "DIAG_ROWS out of order: {} >= {}",
+            pair[0].0,
+            pair[1].0
+        );
+    }
+    for pair in ENV_ROWS.windows(2) {
+        assert!(
+            pair[0].0 < pair[1].0,
+            "ENV_ROWS out of order: {} >= {}",
+            pair[0].0,
+            pair[1].0
+        );
+    }
 }
