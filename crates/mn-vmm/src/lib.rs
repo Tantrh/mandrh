@@ -10,6 +10,7 @@ pub mod scene;
 pub mod seccomp;
 pub mod snapshot;
 pub mod tiles;
+pub mod uffd_pager;
 pub mod virtio_ring;
 pub mod vsock;
 pub mod watchdog;

@@ -246,6 +246,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
             "\"intermediate_crl_revocation_cascades_ok\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "ratchet-check",
+        &[
+            "\"all_passed\":true",
+            "\"out_of_order_and_replay_window_enforced\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
@@ -451,6 +459,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"swap_and_unbounded_max_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "uffd-check",
+        &[
+            "\"all_passed\":true",
+            "\"base_snapshot_immutability_verified\":true",
         ],
     )?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;

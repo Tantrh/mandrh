@@ -46,6 +46,7 @@ cmd: mn|pe-uki-check|mn-pe-uki-check|shipped|--json|Verify pure-Rust PE32+ UKI a
 cmd: mn|policy-check|mn-policy-check|shipped|--json|Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.
 cmd: mn|proxy-check|mn-proxy-check|shipped|--json|Verify virtio-vsock credential proxy airlock, SSRF guard, and secret redaction.
 cmd: mn|quote-check|mn-quote-check|shipped|--json|Verify SEV-SNP v2, TDX v4, and ARM CCA quote codecs, policy bits, and CRL integration.
+cmd: mn|ratchet-check|mn-ratchet-check|shipped|--json|Verify symmetric BLAKE3 ratchet sessions, anti-reflection, replay window, and epoch rekey.
 cmd: mn|ring-check|mn-ring-check|shipped|--json|Verify #![no_std] zero-alloc MNRG SPSC capability ring buffer, rights, and backpressure.
 cmd: mn|ring0-sim|mn-ring0-sim|shipped|--json|Simulate #![no_std] Substrate-K IOMMU isolation and fault quarantine.
 cmd: mn|rpc-call|mn-rpc-call|shipped|--depth,--dirty-disk,--dirty-ram,--healthy,--json,--op,--promote,--schema-ok,--seq,--socket,--tier|Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.
@@ -61,6 +62,7 @@ cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op 
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
 cmd: mn|timer-check|mn-timer-check|shipped|--json|Verify #![no_std] Substrate-K virtual clock coarsening, deadline ordering, and quarantine purge.
 cmd: mn|tpm-log-check|mn-tpm-log-check|shipped|--json|Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.
+cmd: mn|uffd-check|mn-uffd-check|shipped|--json|Verify userfaultfd lazy CoW snapshot paging, dirty RAM budget, and VMGenID reseed barrier.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
 cmd: mn|vcpu-check|mn-vcpu-check|shipped|--json|Verify #![no_std] Substrate-K vCPU VM-exit dispatch and fault quarantine.
 cmd: mn|verity-check|mn-verity-check|shipped|--json|Verify pure-Rust dm-verity SHA-256 Merkle proofs and tamper rejection.

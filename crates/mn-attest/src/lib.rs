@@ -10,6 +10,7 @@ pub mod mesh;
 pub mod migration;
 pub mod policy;
 pub mod quote_format;
+pub mod ratchet_session;
 pub mod revocation;
 pub mod spake2_transcript;
 pub mod x509_chain;

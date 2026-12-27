@@ -319,6 +319,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "ratchet-check",
+        "mn-ratchet-check",
+        "--json",
+        "Verify symmetric BLAKE3 ratchet sessions, anti-reflection, replay window, and epoch rekey.",
+    ),
+    (
+        "mn",
         "ring-check",
         "mn-ring-check",
         "--json",
@@ -421,6 +428,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-tpm-log-check",
         "--json",
         "Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.",
+    ),
+    (
+        "mn",
+        "uffd-check",
+        "mn-uffd-check",
+        "--json",
+        "Verify userfaultfd lazy CoW snapshot paging, dirty RAM budget, and VMGenID reseed barrier.",
     ),
     (
         "mn",

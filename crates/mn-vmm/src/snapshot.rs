@@ -145,7 +145,7 @@ fn sha256_compress(state: &mut [u32; 8], block: &[u8; 64]) {
     state[7] = state[7].wrapping_add(h);
 }
 
-fn sha256(mut data: &[u8]) -> [u8; 32] {
+pub(crate) fn sha256(mut data: &[u8]) -> [u8; 32] {
     let mut state = SHA256_IV;
     let mut block = [0u8; 64];
     let mut block_len = 0usize;
