@@ -109,6 +109,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "arena-check",
+        "mn-arena-check",
+        "--json",
+        "Verify #![no_std] Substrate-K physical frame arena quotas, zero-scrub, and domain reclaim.",
+    ),
+    (
+        "mn",
         "attest-sim",
         "mn-attest-sim",
         "--json",
@@ -288,6 +295,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-mmio-check",
         "--json",
         "Verify #![no_std] Substrate-K Stage-2 W^X tables and virtio-mmio isolation.",
+    ),
+    (
+        "mn",
+        "net-check",
+        "mn-net-check",
+        "--json",
+        "Verify Ethernet/IPv4 TAP egress filter, AirgapLocal sealing, IMDS/RFC1918 block, and anti-spoof.",
     ),
     (
         "mn",

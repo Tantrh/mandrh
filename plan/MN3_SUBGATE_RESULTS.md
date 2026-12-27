@@ -28,6 +28,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `mn iommu-check --json`: `page_and_span_translation_ok=true`, `pasid_and_domain_isolation_enforced=true`, `hpa_cross_domain_aliasing_blocked=true`, `dma_after_free_blocked_until_iotlb_flush=true`, `write_to_ro_and_bad_perms_rejected=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn timer-check --json`: `virtual_offset_and_coarsening_enforced=true`, `clock_rollback_rejected=true`, `deterministic_deadline_ordering_ok=true`, `cross_compartment_cancel_blocked=true`, `quarantine_purges_armed_timers_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn irq-check --json`: `msi_remap_and_priority_eoi_ok=true`, `cross_domain_msi_spoof_blocked=true`, `reserved_vector_and_duplicate_remap_rejected=true`, `irq_storm_throttled_without_sibling_impact=true`, `quarantine_masks_irt_and_purges_pending_irqs=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
+* `mn arena-check --json`: `alloc_free_and_disjoint_ownership_ok=true`, `per_domain_quota_enforced=true`, `scrub_on_free_prevents_cross_domain_leak=true`, `wrong_domain_free_and_double_free_rejected=true`, `reclaim_domain_scrubs_and_recovers_all_frames=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

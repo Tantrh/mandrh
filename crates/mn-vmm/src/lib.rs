@@ -5,6 +5,7 @@ pub mod cloud_hypervisor;
 pub mod firecracker;
 pub mod gui_vfio;
 pub mod membrane;
+pub mod net_tap;
 pub mod proxy_airlock;
 pub mod scene;
 pub mod seccomp;

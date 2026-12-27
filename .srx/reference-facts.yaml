@@ -16,6 +16,7 @@ cmd: cargo|xtask site sync|cargo-xtask-site-sync|shipped|--check|Validate docs a
 cmd: cargo|xtask uki-check|cargo-xtask-uki-check|shipped||Validate .srx/uki-recipe.yaml zero-Python assembly rules.
 cmd: cargo|xtask uki-plan|cargo-xtask-uki-plan|shipped|--json|Print pure-Rust user-side UKI assembly plan.
 cmd: mn|abi-check|mn-abi-check|shipped|--json|Verify #![no_std] zero-alloc canonical wire codecs for CapHandle, BranchBudget, IntentPatch, and HardwareTrustAttrs.
+cmd: mn|arena-check|mn-arena-check|shipped|--json|Verify #![no_std] Substrate-K physical frame arena quotas, zero-scrub, and domain reclaim.
 cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.
 cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 JCS audit hash chain and tamper detection.
 cmd: mn|boot-check|mn-boot-check|shipped|--json|Verify systemd-boot A/B assessment filenames, fallback selection, and hardened loader.conf.
@@ -42,6 +43,7 @@ cmd: mn|membrane-check|mn-membrane-check|shipped|--json|Verify four-lane AirgapL
 cmd: mn|mesh-check|mn-mesh-check|shipped|--json|Verify SSI mesh handshakes, policy gating, VFIO placement, and migration routing.
 cmd: mn|migration-check|mn-migration-check|shipped|--json|Verify warm microVM key zeroize and cross-ISA semantic checkpoint migration.
 cmd: mn|mmio-check|mn-mmio-check|shipped|--json|Verify #![no_std] Substrate-K Stage-2 W^X tables and virtio-mmio isolation.
+cmd: mn|net-check|mn-net-check|shipped|--json|Verify Ethernet/IPv4 TAP egress filter, AirgapLocal sealing, IMDS/RFC1918 block, and anti-spoof.
 cmd: mn|pair-check|mn-pair-check|shipped|--json|Verify zero-TOFU SAS pairing, 3-strike lockout, and zero-LAN maintenance guards.
 cmd: mn|pe-uki-check|mn-pe-uki-check|shipped|--json|Verify pure-Rust PE32+ UKI assembly, W^X sections, cmdline policy, and Authenticode SHA-256.
 cmd: mn|policy-check|mn-policy-check|shipped|--json|Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.

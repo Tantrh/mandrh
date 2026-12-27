@@ -5,6 +5,7 @@
 pub mod iommu_pt;
 pub mod ipc;
 pub mod irq_router;
+pub mod mem_arena;
 pub mod mmio;
 pub mod ring0;
 pub mod sched;
