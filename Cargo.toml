@@ -13,6 +13,8 @@ exclude = [
     "crates/mn-site",
     "crates/mn-island",
     "crates/mn-island-sys",
+    "crates/mn-arcade",
+    "crates/mn-arcade-sys",
 ]
 
 [workspace.package]

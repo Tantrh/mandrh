@@ -2,7 +2,7 @@
 
 use mn_site::pages_deploy::{DeployOptions, deploy_pages};
 use mn_site::wallpaper::render_all_wallpapers;
-use mn_site::{BuildOptions, SiteTarget, build, verify_output_with_island};
+use mn_site::{BuildOptions, SiteTarget, build, verify_output_with_assets};
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -20,7 +20,9 @@ fn main() -> ExitCode {
                 _ => SiteTarget::Website,
             };
             let island_dir = arg_val(&args, "--island-dir").map(PathBuf::from);
+            let arcade_dir = arg_val(&args, "--arcade-dir").map(PathBuf::from);
             let expect_island = island_dir.is_some() && matches!(target, SiteTarget::Website);
+            let expect_arcade = arcade_dir.is_some() && matches!(target, SiteTarget::Website);
             let opts = BuildOptions {
                 target,
                 repo: PathBuf::from(arg_val(&args, "--repo").unwrap_or_else(|| ".".to_owned())),
@@ -32,8 +34,10 @@ fn main() -> ExitCode {
                 base_path: arg_val(&args, "--base-path").unwrap_or_else(|| "/".to_owned()),
                 git_sha: env::var("SRX_GIT_SHA").unwrap_or_else(|_| "0000000".to_owned()),
                 island_dir,
+                arcade_dir,
             };
-            build(&opts).and_then(|()| verify_output_with_island(&opts.out, expect_island))
+            build(&opts)
+                .and_then(|()| verify_output_with_assets(&opts.out, expect_island, expect_arcade))
         }
         Some("deploy") => {
             let opts = DeployOptions {

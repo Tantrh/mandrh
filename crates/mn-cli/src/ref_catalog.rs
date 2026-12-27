@@ -173,6 +173,16 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
         "12-op transport-free capability micro-core (mn-abi-v1).",
     ),
     (
+        "mn-arcade",
+        true,
+        "Pure-Rust procedural 3D WebGL2 arcade engine for Mandrh.",
+    ),
+    (
+        "mn-arcade-sys",
+        true,
+        "Minimal cdylib C-ABI leaf exporting 6 mn-arcade WASM functions.",
+    ),
+    (
         "mn-attest",
         true,
         "Channel-bound BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and JCS records.",

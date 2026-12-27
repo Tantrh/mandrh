@@ -1275,3 +1275,40 @@ blockquote {
 @media (forced-colors: active) {
   .drill-opt, .drill-fb, .studio-select, .studio-textarea { border: 1px solid ButtonText; }
 }
+
+/* 3D WebGL2 Arcade Stage (/play/<slug>/) */
+.arcade-stage { display: grid; gap: 0.75rem; }
+.arcade-canvas-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--mn-r-md);
+  overflow: hidden;
+  border: 1px solid var(--mn-border);
+  background: #12141e;
+}
+.arcade-canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+.arcade-hud {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 0.45rem;
+}
+.arcade-stat {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--mn-border);
+  border-radius: var(--mn-r-ctrl);
+  background: var(--mn-band);
+  font-family: var(--mn-font-mono);
+  font-size: 0.8rem;
+}
+.arcade-stat span { display: block; font-size: 0.68rem; color: var(--mn-muted); text-transform: uppercase; }
+.arcade-controls { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.arcade-controls .btn { min-height: 44px; }
+.arcade-classic { display: none; }
+.arcade-classic-on .arcade-canvas-wrap,
+.arcade-classic-on .arcade-hud,
+.arcade-classic-on .arcade-controls { display: none; }
+.arcade-classic-on .arcade-classic { display: block; }
+@media (forced-colors: active) {
+  .arcade-canvas-wrap, .arcade-stat { border: 1px solid ButtonText; }
+}

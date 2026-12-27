@@ -104,6 +104,10 @@ name = "mn-abi"
 version = "0.0.1"
 
 [[package]]
+name = "mn-arcade"
+version = "0.0.1"
+
+[[package]]
 name = "mn-attest"
 version = "0.0.1"
 dependencies = [
@@ -137,6 +141,7 @@ name = "mn-site"
 version = "0.0.1"
 dependencies = [
  "flate2",
+ "mn-arcade",
  "mn-island",
  "rustls",
  "rustls-native-certs",

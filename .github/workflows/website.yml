@@ -16,6 +16,8 @@ on:
       - "crates/mn-site/**"
       - "crates/mn-island/**"
       - "crates/mn-island-sys/**"
+      - "crates/mn-arcade/**"
+      - "crates/mn-arcade-sys/**"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 
@@ -38,18 +40,23 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
-      - name: Run mn-island, mn-island-sys, and mn-site tests
+      - name: Run mn-island, mn-arcade, and mn-site tests
         run: |
           cargo test --manifest-path crates/mn-island/Cargo.toml
           cargo test --manifest-path crates/mn-island-sys/Cargo.toml
+          cargo test --manifest-path crates/mn-arcade/Cargo.toml
+          cargo test --manifest-path crates/mn-arcade-sys/Cargo.toml
           cargo test --manifest-path crates/mn-site/Cargo.toml
 
-      - name: Build mn-island WASM Compartment Studio bundle
+      - name: Build mn-island and mn-arcade WASM bundles
         run: |
-          mkdir -p dist/island
+          mkdir -p dist/island dist/arcade
           cargo build --release --target wasm32-unknown-unknown --manifest-path crates/mn-island-sys/Cargo.toml
           cp crates/mn-island-sys/target/wasm32-unknown-unknown/release/mn_island_sys.wasm dist/island/mn_island.wasm
           cargo run --release --manifest-path crates/mn-island/Cargo.toml --bin mn-island-boot -- --out dist/island/boot.js
+          cargo build --release --target wasm32-unknown-unknown --manifest-path crates/mn-arcade-sys/Cargo.toml
+          cp crates/mn-arcade-sys/target/wasm32-unknown-unknown/release/mn_arcade_sys.wasm dist/arcade/mn_arcade.wasm
+          cargo run --release --manifest-path crates/mn-arcade/Cargo.toml -- --out dist/arcade/boot.js
 
       - name: Build Mandrh website (mandrh.dev)
         env:
@@ -61,7 +68,8 @@ jobs:
             --out dist/website \
             --origin https://mandrh.dev \
             --base-path / \
-            --island-dir dist/island
+            --island-dir dist/island \
+            --arcade-dir dist/arcade
 
       - name: Verify emitted Cloudflare config files
         run: |
@@ -70,11 +78,15 @@ jobs:
           test -f dist/website/assets/prefs.js
           test -f dist/website/assets/island/mn_island.wasm
           test -f dist/website/assets/island/boot.js
+          test -f dist/website/assets/arcade/mn_arcade.wasm
+          test -f dist/website/assets/arcade/boot.js
           test -f dist/website/play/index.html
           test -f dist/website/play/studio/index.html
+          test -f dist/website/play/ratchet/index.html
           test -f dist/website/build-manifest.json
           grep -q "script-src 'self'" dist/website/_headers
           grep -q "/play/studio/\*" dist/website/_headers
+          grep -q "/play/ratchet/\*" dist/website/_headers
           grep -q "Strict-Transport-Security: max-age=31536000" dist/website/_headers
 
       - name: Upload website artifact

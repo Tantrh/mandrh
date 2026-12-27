@@ -25,6 +25,8 @@ cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op 
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json|Print user-side zero-Python UKI assembly plan.
 cmd: mn|vmm-check|mn-vmm-check|shipped|--json|Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.
 crate: mn-abi|true|shipped|12-op transport-free capability micro-core (mn-abi-v1).
+crate: mn-arcade|true|shipped|Pure-Rust procedural 3D WebGL2 arcade engine for Mandrh.
+crate: mn-arcade-sys|true|shipped|Minimal cdylib C-ABI leaf exporting 6 mn-arcade WASM functions.
 crate: mn-attest|true|shipped|Channel-bound BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and JCS records.
 crate: mn-cli|true|shipped|Host-OS lifecycle CLI binary (mn) and reference catalog.
 crate: mn-init|true|shipped|Unconditional TPM PCR 11 ratchet and A/B rollback logic.
