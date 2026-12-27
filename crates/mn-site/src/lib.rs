@@ -393,6 +393,8 @@ fn render_page(
     let nav_specs = nav_attr(active_section, "specs");
     let nav_adr = nav_attr(active_section, "adr");
     let nav_gates = nav_attr(active_section, "gates");
+    let nav_learn = nav_attr(active_section, "learn");
+    let nav_ref = nav_attr(active_section, "reference");
     let nav_brand = nav_attr(active_section, "brand");
     let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
         format!(
@@ -444,6 +446,8 @@ fn render_page(
 <a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
 <a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
 <a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
+<a href=\"{base}learn/\"{nav_learn}>Learn</a>\n\
+<a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
 <a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
 <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
 </nav>\n\
@@ -484,6 +488,8 @@ fn render_page(
 <a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
 <a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
 <a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
+<a href=\"{base}learn/\"{nav_learn}>Learn</a>\n\
+<a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
 <a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
 <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
 </nav>\n\
@@ -1046,6 +1052,207 @@ fn write_route(
     Ok(())
 }
 
+fn render_vyuha_cross_links() -> &'static str {
+    "<section id=\"vyuha-portals\" class=\"section\">\n\
+<h2>Vyuha Reference and Search Portals</h2>\n\
+<ul>\n\
+<li><a href=\"https://sharbh.dev/reference/\" rel=\"noopener noreferrer\">Sharbh Reference</a> &middot; <a href=\"https://sharbh.dev/docs/search/\" rel=\"noopener noreferrer\">Sharbh Search</a></li>\n\
+<li><a href=\"https://shulni.dev/reference/\" rel=\"noopener noreferrer\">Shulni Reference</a> &middot; <a href=\"https://shulni.dev/docs/search/\" rel=\"noopener noreferrer\">Shulni Search</a></li>\n\
+<li><a href=\"https://prangri.dev/reference/\" rel=\"noopener noreferrer\">Prangri Reference</a> &middot; <a href=\"https://prangri.dev/docs/search/\" rel=\"noopener noreferrer\">Prangri Search</a></li>\n\
+</ul>\n\
+</section>\n"
+}
+
+fn render_learn_hub(base: &str, data: &RepoData) -> String {
+    let mut role_cards = String::new();
+    for doc in &data.learn_docs {
+        role_cards.push_str(&format!(
+            "<a class=\"card\" href=\"{base}learn/{}/\"><div class=\"eyebrow\">GUIDE</div><h3>{}</h3><p class=\"muted\">{}</p></a>\n",
+            html_escape(&doc.slug),
+            html_escape(&doc.title),
+            html_escape(&doc.summary),
+        ));
+    }
+    format!(
+        "<div class=\"section-head\"><div class=\"eyebrow\">FIVE-MINUTE ONBOARDING &middot; VYUHA</div><h1>Learn Mandrh</h1><p class=\"lead\">Run <code>mn doctor --json</code> and <code>mn sim --json</code> offline, practice three local <code>rustc_test</code> katas, or open a DCO pull request.</p></div>\n\
+<section class=\"section\"><h2>Three Entry Doors</h2>\n\
+<div class=\"grid-2\">\n\
+<a class=\"card\" href=\"{base}learn/quickstart/\"><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run offline MN-0 smoke checks with stable Rust 1.92.0+ and zero Docker or SSH setup.</p></a>\n\
+<a class=\"card\" href=\"{base}learn/katas/\"><div class=\"eyebrow\">DOOR 2 &middot; PRACTICE</div><h3>Onboarding Katas</h3><p class=\"muted\">Complete three rustc_test katas in gitignored .srx/learn-scratch/ (not an OS sandbox).</p></a>\n\
+<a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/CONTRIBUTING.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">DOOR 3 &middot; CONTRIBUTE</div><h3>Fork &amp; DCO Policy</h3><p class=\"muted\">Open a standard fork PR with git commit -s and optional fork SSH signing.</p></a>\n\
+<a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/.agents/doors/onboard.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">AI DOOR</div><h3>/onboard Front-Door</h3><p class=\"muted\">Read-only tour of Mandrh crates, quickstart, and local katas.</p></a>\n\
+</div></section>\n\
+<section class=\"section\"><h2>Handbooks, Cookbooks &amp; Recovery</h2>\n\
+<div class=\"grid-2\">\n{role_cards}</div></section>\n\
+<section class=\"section\"><h2>Vyuha Learning Portals</h2>\n\
+<p class=\"muted\"><a href=\"https://sharbh.dev/learn/\" rel=\"noopener noreferrer\">Sharbh Learn</a> &middot; <a href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\">Shulni Learn</a> &middot; <a href=\"https://prangri.dev/learn/\" rel=\"noopener noreferrer\">Prangri Learn</a></p></section>\n"
+    )
+}
+
+fn render_learn_katas(base: &str, data: &RepoData) -> String {
+    let mut s = String::from(
+        "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">OFFLINE PRACTICE &middot; RUSTC_TEST</div><h1>Mandrh Onboarding Katas</h1><p class=\"lead\">Practice Mandrh invariants with <code>cargo xtask learn</code>. Edits stay inside gitignored <code>.srx/learn-scratch/&lt;id&gt;/</code> to keep <code>git status</code> clean (not an OS security sandbox).</p></div>\n\
+<pre><code>cargo xtask learn list\ncargo xtask learn next\ncargo xtask learn check --all</code></pre>\n\
+<div class=\"table-scroll\"><table><thead><tr><th>Kata</th><th>Track</th><th>Verifier</th><th>Expected Fail</th><th>Summary &amp; Hint</th><th>Commands</th></tr></thead><tbody>\n",
+    );
+    for k in &data.katas {
+        let _ = writeln!(
+            s,
+            "<tr id=\"kata-{}\"><td><code>{}</code><br>{}</td><td>{}<br><span class=\"muted\">{}</span></td><td><code>{}</code></td><td><code>{}</code></td><td>{}<br><span class=\"muted\">Hint: {}</span></td><td><code>cargo xtask learn start {}</code><br><code>cargo xtask learn check {}</code></td></tr>",
+            html_escape(&k.id),
+            html_escape(&k.id),
+            html_escape(&k.title),
+            html_escape(&k.track),
+            html_escape(&k.difficulty),
+            html_escape(&k.verifier),
+            html_escape(&k.expected_fail_signature),
+            html_escape(&k.summary),
+            html_escape(&k.hint),
+            html_escape(&k.id),
+            html_escape(&k.id),
+        );
+    }
+    s.push_str(&format!(
+        "</tbody></table></div>\n<p class=\"muted\">Return to <a href=\"{base}learn/\">Learn Mandrh</a> or explore sibling 3D Labs: <a href=\"https://sharbh.dev/learn/play/\" rel=\"noopener noreferrer\">Sharbh</a> &middot; <a href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\">Shulni</a> &middot; <a href=\"https://prangri.dev/play/\" rel=\"noopener noreferrer\">Prangri</a>.</p>\n<!--/email_off-->\n"
+    ));
+    s
+}
+
+fn render_reference_page(base: &str, data: &RepoData) -> String {
+    let rf = &data.ref_facts;
+    let mut s = format!(
+        "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">SOURCE-VERIFIED &middot; .srx/reference-facts.yaml</div><h1>Mandrh Reference (v{})</h1><p class=\"lead\">Flat browser-searchable index (Ctrl+F / Cmd+F) of shipped CLI commands, workspace crates, gates, diagnostics, and environment variables.</p></div>\n\
+<p class=\"muted\"><a href=\"{base}learn/cookbook-mn0/\">Cookbook: MN-0</a> &middot; <a href=\"{base}learn/troubleshooting/\">Troubleshooting</a> &middot; <a href=\"{base}docs/search/\">Full Search Directory</a></p>\n",
+        html_escape(&data.version),
+    );
+    s.push_str("<h2>CLI Commands</h2><div class=\"table-scroll\"><table><thead><tr><th>Command</th><th>Flags</th><th>Summary</th></tr></thead><tbody>\n");
+    for c in &rf.cmds {
+        let flags = if c.flags.is_empty() {
+            "—"
+        } else {
+            c.flags.as_str()
+        };
+        let _ = writeln!(
+            s,
+            "<tr id=\"cmd-{}\"><td><code>{} {}</code></td><td><code>{}</code></td><td>{}</td></tr>",
+            html_escape(&c.id),
+            html_escape(&c.bin),
+            html_escape(&c.subcmd),
+            html_escape(flags),
+            html_escape(&c.summary),
+        );
+    }
+    s.push_str("</tbody></table></div>\n<h2>Workspace Crates</h2><div class=\"table-scroll\"><table><thead><tr><th>Crate</th><th>Zero-Dep</th><th>Summary</th></tr></thead><tbody>\n");
+    for cr in &rf.crates {
+        let _ = writeln!(
+            s,
+            "<tr id=\"crate-{}\"><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+            html_escape(&cr.name),
+            html_escape(&cr.name),
+            html_escape(&cr.zero_dep),
+            html_escape(&cr.summary),
+        );
+    }
+    s.push_str("</tbody></table></div>\n<h2>Gates &amp; Diagnostics</h2><div class=\"table-scroll\"><table><thead><tr><th>Code</th><th>Subsystem</th><th>Kind</th><th>Summary</th></tr></thead><tbody>\n");
+    for d in &rf.diags {
+        let _ = writeln!(
+            s,
+            "<tr id=\"diag-{}\"><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            html_escape(&d.code),
+            html_escape(&d.code),
+            html_escape(&d.subsystem),
+            html_escape(&d.kind),
+            html_escape(&d.summary),
+        );
+    }
+    s.push_str("</tbody></table></div>\n<h2>Environment Variables</h2><div class=\"table-scroll\"><table><thead><tr><th>Variable</th><th>Status</th><th>Summary</th></tr></thead><tbody>\n");
+    for e in &rf.envs {
+        let _ = writeln!(
+            s,
+            "<tr id=\"env-{}\"><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+            html_escape(&e.name),
+            html_escape(&e.name),
+            html_escape(&e.status),
+            html_escape(&e.summary),
+        );
+    }
+    s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
+    s.push_str(render_vyuha_cross_links());
+    s
+}
+
+fn render_search_directory(base: &str, data: &RepoData) -> String {
+    let mut s = String::from(
+        "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">FLAT DIRECTORY &middot; CTRL+F</div><h1>Mandrh Search Directory</h1><p class=\"lead\">Use browser find (Ctrl+F or Cmd+F) across all docs, specs, ADRs, learn guides, katas, and reference symbols.</p></div>\n\
+<div class=\"table-scroll\"><table><thead><tr><th>Kind</th><th>Item</th><th>Summary</th></tr></thead><tbody>\n",
+    );
+    for (kind, prefix, list) in [
+        ("Doc", "docs", &data.design_docs),
+        ("Spec", "specs", &data.specs),
+        ("ADR", "adr", &data.adrs),
+        ("Learn", "learn", &data.learn_docs),
+    ] {
+        for d in list {
+            let _ = writeln!(
+                s,
+                "<tr><td>{kind}</td><td><a href=\"{base}{prefix}/{}/\">{}</a></td><td>{}</td></tr>",
+                html_escape(&d.slug),
+                html_escape(&d.title),
+                html_escape(&d.summary),
+            );
+        }
+    }
+    for k in &data.katas {
+        let _ = writeln!(
+            s,
+            "<tr><td>Kata</td><td><a href=\"{base}learn/katas/#kata-{}\"><code>{}</code></a></td><td>{}</td></tr>",
+            html_escape(&k.id),
+            html_escape(&k.id),
+            html_escape(&k.summary),
+        );
+    }
+    for c in &data.ref_facts.cmds {
+        let _ = writeln!(
+            s,
+            "<tr><td>CLI</td><td><a href=\"{base}reference/#cmd-{}\"><code>{} {}</code></a></td><td>{}</td></tr>",
+            html_escape(&c.id),
+            html_escape(&c.bin),
+            html_escape(&c.subcmd),
+            html_escape(&c.summary),
+        );
+    }
+    for cr in &data.ref_facts.crates {
+        let _ = writeln!(
+            s,
+            "<tr><td>Crate</td><td><a href=\"{base}reference/#crate-{}\"><code>{}</code></a></td><td>{}</td></tr>",
+            html_escape(&cr.name),
+            html_escape(&cr.name),
+            html_escape(&cr.summary),
+        );
+    }
+    for d in &data.ref_facts.diags {
+        let _ = writeln!(
+            s,
+            "<tr><td>Diag</td><td><a href=\"{base}reference/#diag-{}\"><code>{}</code></a></td><td>{}</td></tr>",
+            html_escape(&d.code),
+            html_escape(&d.code),
+            html_escape(&d.summary),
+        );
+    }
+    for e in &data.ref_facts.envs {
+        let _ = writeln!(
+            s,
+            "<tr><td>Env</td><td><a href=\"{base}reference/#env-{}\"><code>{}</code></a></td><td>{}</td></tr>",
+            html_escape(&e.name),
+            html_escape(&e.name),
+            html_escape(&e.summary),
+        );
+    }
+    s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
+    s.push_str(render_vyuha_cross_links());
+    s
+}
+
 /// Builds the deterministic `0 B` JS / `0 B` WASM static output tree.
 pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     if opts.out.exists() {
@@ -1259,6 +1466,71 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         },
     )?;
 
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/learn/",
+            section: "learn",
+            title: "Learn Mandrh",
+            desc: "Five-minute quickstart, local rustc_test katas, role handbooks, troubleshooting, and Vyuha portals.",
+            body_html: &render_learn_hub(&base, &data),
+        },
+    )?;
+    for doc in &data.learn_docs {
+        let route = format!("/learn/{}/", doc.slug);
+        let title = format!("{} — Mandrh Learn", doc.title);
+        write_route(
+            opts,
+            &data,
+            &mut routes,
+            &PageSpec {
+                route: &route,
+                section: "learn",
+                title: &title,
+                desc: &doc.summary,
+                body_html: &render_doc_detail(&base, "Learn", &data.learn_docs, doc),
+            },
+        )?;
+    }
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/learn/katas/",
+            section: "learn",
+            title: "Mandrh Onboarding Katas",
+            desc: "Offline rustc_test katas in a gitignored local scratch workspace.",
+            body_html: &render_learn_katas(&base, &data),
+        },
+    )?;
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/reference/",
+            section: "reference",
+            title: "Mandrh Source-Verified Reference",
+            desc: "CLI commands, workspace crates, gates, diagnostics, and environment variables from .srx/reference-facts.yaml.",
+            body_html: &render_reference_page(&base, &data),
+        },
+    )?;
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/docs/search/",
+            section: "docs",
+            title: "Mandrh Search Directory",
+            desc: "Flat Ctrl+F directory across design docs, specs, ADRs, gates, learn guides, katas, and reference symbols.",
+            body_html: &render_search_directory(&base, &data),
+        },
+    )?;
+
     fs::write(
         opts.out.join("robots.txt"),
         "User-agent: *\nAllow: /\nSitemap: https://mandrh.dev/sitemap.xml\n",
@@ -1288,10 +1560,12 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"js_bytes\":{},\"wasm_bytes\":0}}\n",
+            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"wasm_bytes\":0}}\n",
             data.version,
             opts.git_sha,
             routes.len(),
+            data.ref_facts.cmds.len(),
+            data.ref_facts.diags.len(),
             PREFS_JS.len()
         ),
     )?;
@@ -1397,6 +1671,13 @@ pub fn verify_output(out: &Path) -> Result<(), SiteError> {
         "adr/index.html",
         "adr/0001-two-ring-abi/index.html",
         "gates/index.html",
+        "learn/index.html",
+        "learn/quickstart/index.html",
+        "learn/katas/index.html",
+        "learn/troubleshooting/index.html",
+        "learn/cookbook-mn0/index.html",
+        "reference/index.html",
+        "docs/search/index.html",
         "showcase/index.html",
         "brand/index.html",
         "assets/site.css",

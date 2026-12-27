@@ -1,0 +1,8 @@
+schema: 1
+repo: mandrh
+kata: 01-pcr11-ratchet|intern|beginner|rustc_test|main.rs|pcr11_locks_unconditionally_on_mount_failure|Lock PCR 11 on Mount Failure|Transition unconditionally to RecoveryLocked and block srxd startup on mount failure.
+hint: 01-pcr11-ratchet|Set locked = true and phase = RecoveryLocked whenever ok is false.
+kata: 02-quote-binding|developer|beginner|rustc_test|main.rs|rejects_mismatched_channel_quote_binding|Verify Channel Quote Binding|Reject attestation quotes whose digest does not match nonce, node ID, and TLS key.
+hint: 02-quote-binding|Compare expected_digest == quote_digest using byte equality before accepting.
+kata: 03-branch-budget|architect|intermediate|rustc_test|main.rs|enforces_16gib_branch_and_pixman_caps|Enforce 16 GiB Branch and Pixman Caps|Reject branch counts above 4 and compositor RAM above 64 MiB.
+hint: 03-branch-budget|Require max_branches > 0 && max_branches <= 4 && pixman_ram_mib <= 64.

@@ -28,6 +28,59 @@ pub struct Swatch {
     pub hex: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefCmd {
+    pub bin: String,
+    pub subcmd: String,
+    pub id: String,
+    pub flags: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefCrate {
+    pub name: String,
+    pub zero_dep: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefDiag {
+    pub code: String,
+    pub subsystem: String,
+    pub kind: String,
+    pub auto_fix: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefEnv {
+    pub name: String,
+    pub status: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReferenceFacts {
+    pub cmds: Vec<RefCmd>,
+    pub crates: Vec<RefCrate>,
+    pub diags: Vec<RefDiag>,
+    pub envs: Vec<RefEnv>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KataEntry {
+    pub id: String,
+    pub track: String,
+    pub difficulty: String,
+    pub verifier: String,
+    pub entry_file: String,
+    pub expected_fail_signature: String,
+    pub title: String,
+    pub summary: String,
+    pub hint: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct WallpaperEntry {
     pub filename: String,
@@ -42,6 +95,9 @@ pub struct RepoData {
     pub design_docs: Vec<DocEntry>,
     pub specs: Vec<DocEntry>,
     pub adrs: Vec<DocEntry>,
+    pub learn_docs: Vec<DocEntry>,
+    pub ref_facts: ReferenceFacts,
+    pub katas: Vec<KataEntry>,
     pub gates: Vec<GateEntry>,
     pub dark_swatches: Vec<Swatch>,
     pub light_swatches: Vec<Swatch>,
@@ -90,6 +146,164 @@ fn extract_h1(md: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_owned())
 }
 
+const LEARN_SLUGS: &[(&str, &str)] = &[
+    (
+        "quickstart",
+        "Five-Minute Offline Smoke Check and AI Front-Doors",
+    ),
+    (
+        "cookbook-mn0",
+        "Step-by-Step MN-0 Status, Doctor, and Conformance Recipe",
+    ),
+    (
+        "troubleshooting",
+        "Four-Part Recovery Cards for DCO, PCR 11, Flash, and Attestation",
+    ),
+    (
+        "intern",
+        "Repository Layout, Fork Setup, and First DCO Pull Request",
+    ),
+    (
+        "developer",
+        "Runtime Crates, Strict Lints, and Local Verification Commands",
+    ),
+    (
+        "architect",
+        "Two-Ring ABI, fork_world() Membrane, UKI, and Vyuha Boundaries",
+    ),
+    (
+        "manager",
+        "MN-0 to MN-3 Stop-Loss Gates and Apache-2.0 Governance",
+    ),
+];
+
+fn strip_front_matter(md: &str) -> &str {
+    let trimmed = md
+        .strip_prefix("---\n")
+        .or_else(|| md.strip_prefix("---\r\n"));
+    let Some(rest) = trimmed else {
+        return md;
+    };
+    if let Some(pos) = rest.find("\n---\n") {
+        &rest[pos + 5..]
+    } else if let Some(pos) = rest.find("\n---\r\n") {
+        &rest[pos + 6..]
+    } else {
+        md
+    }
+}
+
+fn has_forbidden_char(s: &str) -> bool {
+    s.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+            )
+    })
+}
+
+fn parse_reference_facts(raw: &str) -> Result<ReferenceFacts, SiteError> {
+    let mut facts = ReferenceFacts::default();
+    for (idx, line) in raw.lines().enumerate() {
+        let lineno = idx + 1;
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        if has_forbidden_char(t) {
+            return Err(SiteError::SecurityViolation(format!(
+                ".srx/reference-facts.yaml:{lineno}: forbidden control or BiDi character."
+            )));
+        }
+        if let Some(rest) = t.strip_prefix("cmd:") {
+            let p: Vec<&str> = rest.trim().splitn(6, '|').collect();
+            if p.len() == 6 {
+                facts.cmds.push(RefCmd {
+                    bin: p[0].trim().to_owned(),
+                    subcmd: p[1].trim().to_owned(),
+                    id: p[2].trim().to_owned(),
+                    flags: p[4].trim().to_owned(),
+                    summary: p[5].trim().to_owned(),
+                });
+            }
+        } else if let Some(rest) = t.strip_prefix("crate:") {
+            let p: Vec<&str> = rest.trim().splitn(4, '|').collect();
+            if p.len() == 4 {
+                facts.crates.push(RefCrate {
+                    name: p[0].trim().to_owned(),
+                    zero_dep: p[1].trim().to_owned(),
+                    summary: p[3].trim().to_owned(),
+                });
+            }
+        } else if let Some(rest) = t.strip_prefix("diag:") {
+            let p: Vec<&str> = rest.trim().splitn(6, '|').collect();
+            if p.len() == 6 {
+                facts.diags.push(RefDiag {
+                    code: p[0].trim().to_owned(),
+                    subsystem: p[1].trim().to_owned(),
+                    kind: p[2].trim().to_owned(),
+                    auto_fix: p[3].trim().to_owned(),
+                    summary: p[5].trim().to_owned(),
+                });
+            }
+        } else if let Some(rest) = t.strip_prefix("env:") {
+            let p: Vec<&str> = rest.trim().splitn(3, '|').collect();
+            if p.len() == 3 {
+                facts.envs.push(RefEnv {
+                    name: p[0].trim().to_owned(),
+                    status: p[1].trim().to_owned(),
+                    summary: p[2].trim().to_owned(),
+                });
+            }
+        }
+    }
+    Ok(facts)
+}
+
+fn parse_katas_yaml(raw: &str) -> Result<Vec<KataEntry>, SiteError> {
+    let mut katas = Vec::new();
+    let mut hints = std::collections::BTreeMap::new();
+    for (idx, line) in raw.lines().enumerate() {
+        let lineno = idx + 1;
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        if has_forbidden_char(t) {
+            return Err(SiteError::SecurityViolation(format!(
+                "learn/katas.yaml:{lineno}: forbidden control or BiDi character."
+            )));
+        }
+        if let Some(rest) = t.strip_prefix("kata:") {
+            let p: Vec<&str> = rest.trim().split('|').collect();
+            if p.len() == 8 {
+                katas.push(KataEntry {
+                    id: p[0].trim().to_owned(),
+                    track: p[1].trim().to_owned(),
+                    difficulty: p[2].trim().to_owned(),
+                    verifier: p[3].trim().to_owned(),
+                    entry_file: p[4].trim().to_owned(),
+                    expected_fail_signature: p[5].trim().to_owned(),
+                    title: p[6].trim().to_owned(),
+                    summary: p[7].trim().to_owned(),
+                    hint: String::new(),
+                });
+            }
+        } else if let Some(rest) = t.strip_prefix("hint:")
+            && let Some((id, h)) = rest.trim().split_once('|')
+        {
+            hints.insert(id.trim().to_owned(), h.trim().to_owned());
+        }
+    }
+    for k in &mut katas {
+        if let Some(h) = hints.remove(&k.id) {
+            k.hint = h;
+        }
+    }
+    Ok(katas)
+}
+
 fn load_group(
     repo: &Path,
     dir: &str,
@@ -99,7 +313,8 @@ fn load_group(
     let mut out = Vec::with_capacity(items.len());
     for &(slug, summary) in items {
         let path = repo.join(dir).join(format!("{slug}.md"));
-        let raw_md = fs::read_to_string(&path)?;
+        let raw_file = fs::read_to_string(&path)?;
+        let raw_md = strip_front_matter(&raw_file).to_owned();
         let title = extract_h1(&raw_md, slug);
         out.push(DocEntry {
             slug: slug.to_owned(),
@@ -316,6 +531,19 @@ pub fn load_repo_data(repo: &Path) -> Result<RepoData, SiteError> {
     let design_docs = load_group(repo, "design", "docs", DESIGN_SLUGS)?;
     let specs = load_group(repo, "specs", "specs", SPEC_SLUGS)?;
     let adrs = load_group(repo, "adr", "adr", ADR_SLUGS)?;
+    let learn_docs = load_group(repo, "learn", "learn", LEARN_SLUGS)?;
+    let facts_path = repo.join(".srx/reference-facts.yaml");
+    let ref_facts = if facts_path.is_file() {
+        parse_reference_facts(&fs::read_to_string(facts_path)?)?
+    } else {
+        ReferenceFacts::default()
+    };
+    let katas_path = repo.join("learn/katas.yaml");
+    let katas = if katas_path.is_file() {
+        parse_katas_yaml(&fs::read_to_string(katas_path)?)?
+    } else {
+        Vec::new()
+    };
     let gates_raw = fs::read_to_string(repo.join(".srx/gates.yaml"))?;
     let gates = parse_gates_yaml(&gates_raw);
     let theme_raw = fs::read_to_string(repo.join("brand/themes/mandrh.toml"))?;
@@ -327,6 +555,9 @@ pub fn load_repo_data(repo: &Path) -> Result<RepoData, SiteError> {
         design_docs,
         specs,
         adrs,
+        learn_docs,
+        ref_facts,
+        katas,
         gates,
         dark_swatches,
         light_swatches,

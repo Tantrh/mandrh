@@ -31,3 +31,6 @@ rustc-ice-*.txt
 *.erofs
 *.img
 *.iso
+
+# Local gitignored scratch workspace for cargo xtask learn (not an OS sandbox)
+.srx/learn-scratch/

@@ -10,6 +10,15 @@ Mandrh (`MAHN-dr`, `/ˈmɑːndr/`) is a capability-isolated Agentic Operating Sy
 
 > **Status (`VERSION 0.0.1`):** Source-build experimental (`MN-0`–`MN-2` scaffolds pass locally). No packaged `v0.1.0` installer or prebuilt Linux `UKI` release ships yet.
 
+## Start Here
+
+| Path | Goal | Entry Link |
+| :--- | :--- | :--- |
+| **1. First Run** | Run `mn doctor --json` and `mn sim --json` offline in under 5 minutes. | [learn/quickstart.md](./learn/quickstart.md) |
+| **2. Practice Katas** | Run 3 `rustc_test` katas in `.srx/learn-scratch/` (not an OS sandbox). | [learn/katas.yaml](./learn/katas.yaml) · `cargo xtask learn list` |
+| **3. First PR** | Fork, install hooks, and commit with DCO 1.1 (`git commit -s`). | [CONTRIBUTING.md](./CONTRIBUTING.md) |
+| **4. AI Tour** | Open a read-only onboarding tour across the repository. | [.agents/doors/onboard.md](./.agents/doors/onboard.md) · [mandrh.dev/learn/](https://mandrh.dev/learn/) |
+
 ## What Mandrh Delivers
 
 * **Two-Ring Capability ABI:** Freezes a `12`-operation transport-free micro-core (`mn-abi-v1`) verified on `#![no_std]` `mn-sim`, with higher services versioned via `mandrh:abi@0.1.0-preview`.

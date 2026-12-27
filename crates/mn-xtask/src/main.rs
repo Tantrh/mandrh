@@ -1,6 +1,15 @@
 //! Pure-Rust zero-dependency task runner for `SharbhDev/mandrh`.
 
 mod gates;
+mod learn;
+mod learn_core;
+mod refcheck;
+mod refcheck_core;
+#[cfg(test)]
+mod sha256;
+
+#[cfg(test)]
+pub use learn_core::{unix_o_nofollow, unix_o_nonblock};
 mod uki;
 
 use std::env;
@@ -37,21 +46,26 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "plan" && b == "check" => check_file_header(repo_root, "plan/README.md"),
         [a, b] if a == "agents" && b == "check" => check_agents(repo_root),
         [a, b] if a == "site" && b == "check" => check_site(repo_root),
+        [a, rest @ ..] if a == "learn" => learn::run(repo_root, rest),
         [a] if a == "mn0" => run_mn0_gate(repo_root),
         [a] if a == "mn1" => run_mn1_gate(repo_root),
         [a] if a == "mn2" => run_mn2_gate(repo_root),
         [a] if a == "uki-check" => gates::check_uki_recipe(repo_root),
         [a] if a == "uki-plan" => print_uki_plan(repo_root, false),
         [a, b] if a == "uki-plan" && b == "--json" => print_uki_plan(repo_root, true),
-        [a, b, ..] if a == "hook" && (b == "pre-commit" || b == "commit-msg") => {
+        [a, b, rest @ ..] if a == "hook" && (b == "pre-commit" || b == "commit-msg") => {
             if b == "pre-commit" {
                 check_docs(repo_root)?;
                 gates::check(repo_root)?;
+            } else if let Some(msg_path) = rest.first() {
+                check_commit_msg(Path::new(msg_path))?;
+            } else {
+                return Err("Missing commit message file path for `hook commit-msg`.".to_owned());
             }
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | mn0 | mn1 | mn2 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | learn <subcmd> | mn0 | mn1 | mn2 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
     }
 }
 
@@ -243,14 +257,15 @@ fn check_docs(repo_root: &Path) -> Result<(), String> {
                 .to_string_lossy();
             let text =
                 fs::read_to_string(&file).map_err(|e| format!("Failed reading {rel}: {e}"))?;
-            let top: String = text.lines().take(20).collect::<Vec<_>>().join("\n");
+            let body = strip_front_matter(&text);
+            let top: String = body.lines().take(20).collect::<Vec<_>>().join("\n");
             if !top.contains("ASD-STE100 Issue 9") {
                 return Err(format!("{rel} missing 'ASD-STE100 Issue 9' header."));
             }
             if !top.contains(&format!("`{version}`")) {
                 return Err(format!("{rel} version does not match VERSION `{version}`."));
             }
-            let lower = text.to_lowercase();
+            let lower = body.to_lowercase();
             for term in BANNED_HYPE {
                 if lower.contains(term) {
                     return Err(format!("{rel} contains banned hype term '{term}'."));
@@ -258,7 +273,46 @@ fn check_docs(repo_root: &Path) -> Result<(), String> {
             }
         }
     }
-    println!("OK: docs check passed (VERSION `{version}`, ASD-STE100 headers, zero banned terms).");
+    if repo_root.join(".srx/reference-facts.yaml").is_file() {
+        refcheck::check(repo_root).map_err(|errs| errs.join("\n"))?;
+    }
+    println!(
+        "OK: docs check passed (VERSION `{version}`, ASD-STE100 headers, refcheck, zero banned terms)."
+    );
+    Ok(())
+}
+
+fn strip_front_matter(md: &str) -> &str {
+    let trimmed = md
+        .strip_prefix("---\n")
+        .or_else(|| md.strip_prefix("---\r\n"));
+    let Some(rest) = trimmed else {
+        return md;
+    };
+    if let Some(pos) = rest.find("\n---\n") {
+        &rest[pos + 5..]
+    } else if let Some(pos) = rest.find("\n---\r\n") {
+        &rest[pos + 6..]
+    } else {
+        md
+    }
+}
+
+fn check_commit_msg(path: &Path) -> Result<(), String> {
+    let raw = fs::read_to_string(path)
+        .map_err(|e| format!("Failed reading commit message '{}': {e}", path.display()))?;
+    let has_dco = raw.lines().any(|line| {
+        let t = line.trim();
+        if let Some(after) = t.strip_prefix("Signed-off-by:") {
+            let v = after.trim();
+            v.contains('<') && v.contains('>') && v.contains('@')
+        } else {
+            false
+        }
+    });
+    if !has_dco {
+        return Err("commit-msg failed: missing Signed-off-by: trailer.".to_owned());
+    }
     Ok(())
 }
 
@@ -283,7 +337,13 @@ fn check_agents(repo_root: &Path) -> Result<(), String> {
     if !repo_root.join(".agents/rules/mandrh.md").is_file() {
         return Err("Missing .agents/rules/mandrh.md.".to_owned());
     }
-    println!("OK: agents check passed (AGENTS.md == GEMINI.md).");
+    for door in ["onboard.md", "start.md", "land.md"] {
+        let rel = format!(".agents/doors/{door}");
+        if !repo_root.join(&rel).is_file() {
+            return Err(format!("Missing required front-door '{rel}'."));
+        }
+    }
+    println!("OK: agents check passed (AGENTS.md == GEMINI.md, 3 front-doors present).");
     Ok(())
 }
 
