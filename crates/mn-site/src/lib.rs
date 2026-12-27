@@ -256,6 +256,7 @@ pub const CF_HEADERS: &str = "\
 
 pub const CF_HEADERS_ISLAND: &str = "\
 /play/studio/*
+  ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
@@ -2227,7 +2228,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                 for game in ARCADE_GAMES {
                     let _ = write!(
                         headers,
-                        "\n/play/{}/*\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
+                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
                         game.slug
                     );
                 }
@@ -2941,7 +2942,7 @@ mod tests {
         assert!(verify_output(&out).is_err());
 
         let headers = fs::read_to_string(out.join("_headers"))?;
-        assert!(headers.contains("/play/studio/*"));
+        assert!(headers.contains("/play/studio/*\n  ! Content-Security-Policy\n"));
         assert!(headers.contains("'wasm-unsafe-eval'"));
         let play_html = fs::read_to_string(out.join("play/index.html"))?;
         assert!(play_html.contains("PCR-11: RATCHET"));
@@ -2986,7 +2987,10 @@ mod tests {
 
         let headers = fs::read_to_string(out.join("_headers"))?;
         for game in ARCADE_GAMES {
-            assert!(headers.contains(&format!("/play/{}/*", game.slug)));
+            assert!(headers.contains(&format!(
+                "/play/{}/*\n  ! Content-Security-Policy\n",
+                game.slug
+            )));
             let html = fs::read_to_string(out.join("play").join(game.slug).join("index.html"))?;
             assert!(html.contains("data-arcade=\"mandrh\""));
             assert!(html.contains(&format!("data-game-id=\"{}\"", game.id)));
