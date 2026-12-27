@@ -1,6 +1,7 @@
 //! Pure-Rust zero-JS static site generator for `mandrh.dev` and `sharbhdev.github.io/mandrh`.
 
 pub mod error;
+pub mod http;
 pub mod ingest;
 pub mod markdown;
 pub mod nx;

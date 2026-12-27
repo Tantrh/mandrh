@@ -8,3 +8,9 @@ Version 2.0 (see LICENSE).
 Zero external crate dependencies are linked in v0.0.1 workspace crates.
 Linux kernel, systemd, Firecracker, and firmware images are external Interop
 targets only and are never vendored into core Apache-2.0 source archives.
+
+Mirrored first-party components:
+- Sharbh srx-site pure-Rust HTTP/1.1 + rustls client (Apache-2.0): mirrored byte-for-byte in crates/mn-site/src/http.rs.
+
+Transitive third-party license notices:
+- ring (https://github.com/briansmith/ring, MIT AND ISC AND OpenSSL): transitive via rustls in standalone mn-site TLS deployment client (clarified in deny.toml).

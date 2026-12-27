@@ -1,4 +1,5 @@
 [workspace]
+resolver = "3"
 
 [package]
 name = "mn-site"
@@ -7,9 +8,13 @@ edition = "2024"
 rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/SharbhDev/mandrh"
-authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
 publish = false
 description = "Pure-Rust zero-JS static site generator and Cloudflare Pages deployer for Mandrh (mandrh.dev)."
+
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
 
 [lints.rust]
 unsafe_code = "forbid"
