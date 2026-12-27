@@ -144,6 +144,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "pe-uki-check",
+        &[
+            "\"all_passed\":true",
+            "\"authenticode_ignores_checksum_and_detects_tamper\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -376,6 +384,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"credit_flow_control_and_overrun_blocked\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "vring-check",
+        &[
+            "\"all_passed\":true",
+            "\"cyclic_descriptor_loop_blocked\":true",
         ],
     )?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;

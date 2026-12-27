@@ -36,6 +36,7 @@ cmd: mn|mesh-check|mn-mesh-check|shipped|--json|Verify SSI mesh handshakes, poli
 cmd: mn|migration-check|mn-migration-check|shipped|--json|Verify warm microVM key zeroize and cross-ISA semantic checkpoint migration.
 cmd: mn|mmio-check|mn-mmio-check|shipped|--json|Verify #![no_std] Substrate-K Stage-2 W^X tables and virtio-mmio isolation.
 cmd: mn|pair-check|mn-pair-check|shipped|--json|Verify zero-TOFU SAS pairing, 3-strike lockout, and zero-LAN maintenance guards.
+cmd: mn|pe-uki-check|mn-pe-uki-check|shipped|--json|Verify pure-Rust PE32+ UKI assembly, W^X sections, cmdline policy, and Authenticode SHA-256.
 cmd: mn|policy-check|mn-policy-check|shipped|--json|Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.
 cmd: mn|proxy-check|mn-proxy-check|shipped|--json|Verify virtio-vsock credential proxy airlock, SSRF guard, and secret redaction.
 cmd: mn|quote-check|mn-quote-check|shipped|--json|Verify SEV-SNP v2, TDX v4, and ARM CCA quote codecs, policy bits, and CRL integration.
@@ -58,6 +59,7 @@ cmd: mn|verity-check|mn-verity-check|shipped|--json|Verify pure-Rust dm-verity S
 cmd: mn|vfio-plan|mn-vfio-plan|shipped|--bdf,--cid,--iommu-group,--json|Emit Cloud Hypervisor pinned VFIO GPU JSON launch config (non-forkable).
 cmd: mn|vmm-check|mn-vmm-check|shipped|--json|Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.
 cmd: mn|vmm-plan|mn-vmm-plan|shipped|--cid,--json,--kernel,--rootfs,--vsock|Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.
+cmd: mn|vring-check|mn-vring-check|shipped|--json|Verify VirtIO 1.2 split virtqueue descriptors, loop guards, ordering, and bounds.
 cmd: mn|vsock-check|mn-vsock-check|shipped|--json|Verify virtio-vsock header codec, UDS mux handshake, and credit flow control.
 cmd: mn|watchdog-check|mn-watchdog-check|shipped|--json|Verify VMGenID PRNG reseed barriers and userfaultfd watchdog CoW reclamation.
 crate: mn-abi|true|shipped|12-op transport-free capability micro-core (mn-abi-v1).

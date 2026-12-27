@@ -249,6 +249,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "pe-uki-check",
+        "mn-pe-uki-check",
+        "--json",
+        "Verify pure-Rust PE32+ UKI assembly, W^X sections, cmdline policy, and Authenticode SHA-256.",
+    ),
+    (
+        "mn",
         "policy-check",
         "mn-policy-check",
         "--json",
@@ -400,6 +407,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-vmm-plan",
         "--cid,--json,--kernel,--rootfs,--vsock",
         "Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.",
+    ),
+    (
+        "mn",
+        "vring-check",
+        "mn-vring-check",
+        "--json",
+        "Verify VirtIO 1.2 split virtqueue descriptors, loop guards, ordering, and bounds.",
     ),
     (
         "mn",

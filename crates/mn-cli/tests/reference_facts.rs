@@ -91,6 +91,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "migration-check"),
         ("mn", "mmio-check"),
         ("mn", "pair-check"),
+        ("mn", "pe-uki-check"),
         ("mn", "policy-check"),
         ("mn", "proxy-check"),
         ("mn", "quote-check"),
@@ -113,6 +114,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "vfio-plan"),
         ("mn", "vmm-check"),
         ("mn", "vmm-plan"),
+        ("mn", "vring-check"),
         ("mn", "vsock-check"),
         ("mn", "watchdog-check"),
     ] {

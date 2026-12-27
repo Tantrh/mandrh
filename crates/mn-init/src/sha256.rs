@@ -78,7 +78,7 @@ const INITIAL_STATE: [u32; 8] = [
     0x5be0_cd19,
 ];
 
-struct Sha256 {
+pub(crate) struct Sha256 {
     state: [u32; 8],
     block: [u8; 64],
     block_len: usize,
@@ -86,7 +86,7 @@ struct Sha256 {
 }
 
 impl Sha256 {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             state: INITIAL_STATE,
             block: [0u8; 64],
@@ -95,7 +95,7 @@ impl Sha256 {
         }
     }
 
-    fn update(&mut self, mut data: &[u8]) {
+    pub(crate) fn update(&mut self, mut data: &[u8]) {
         self.total_len = self.total_len.wrapping_add(data.len() as u64);
         while !data.is_empty() {
             let take = (64 - self.block_len).min(data.len());
@@ -109,7 +109,7 @@ impl Sha256 {
         }
     }
 
-    fn finalize(mut self) -> [u8; 32] {
+    pub(crate) fn finalize(mut self) -> [u8; 32] {
         let bit_len = self.total_len.wrapping_mul(8);
         self.block[self.block_len] = 0x80;
         self.block_len += 1;
