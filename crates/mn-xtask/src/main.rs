@@ -283,6 +283,14 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         "mmio-check",
         &["\"all_passed\":true", "\"wx_invariant_enforced\":true"],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "vcpu-check",
+        &[
+            "\"all_passed\":true",
+            "\"privileged_trap_quarantines_vcpu\":true",
+        ],
+    )?;
     println!("OK: MN-3.1 measured sub-gate passed.");
     Ok(())
 }
@@ -322,6 +330,11 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &["\"all_passed\":true", "\"qoi_roundtrip_verified\":true"],
     )?;
     run_mn_json_check(repo_root, "vmm-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "seccomp-check",
+        &["\"all_passed\":true", "\"arch_confusion_killed\":true"],
+    )?;
     run_mn_json_check(repo_root, "vmm-plan", &["\"is_read_only\":true", "pci=off"])?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;
     println!("OK: MN-0 measured gate passed.");

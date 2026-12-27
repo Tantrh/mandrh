@@ -24,6 +24,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `mn ring0-sim --json` and `mn doctor --json` both report `all_passed=true` and `ring0_sim_ok=true`.
 * `mn sched-check --json` verifies `#![no_std]` zero-alloc IRQ domain exclusivity, bounded-quantum fairness, and fault quarantine descheduling.
 * `mn mmio-check --json` verifies `#![no_std]` zero-alloc Stage-2 `W^X` page tables, disjoint HPA ownership, and `virtio-mmio` aperture isolation.
+* `mn vcpu-check --json` verifies `#![no_std]` zero-alloc VM-exit dispatch, `12`-op hypercall checks, domain isolation, and privileged-trap quarantine.
 
 ## Primary Gate Status
 

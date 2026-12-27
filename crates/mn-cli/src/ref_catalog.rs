@@ -284,6 +284,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "seccomp-check",
+        "mn-seccomp-check",
+        "--json",
+        "Verify classic seccomp-bpf allowlist compilation, arch checks, and kill defaults.",
+    ),
+    (
+        "mn",
         "sim",
         "mn-sim",
         "--json",
@@ -323,6 +330,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-uki-plan",
         "--json,--path,--slot",
         "Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.",
+    ),
+    (
+        "mn",
+        "vcpu-check",
+        "mn-vcpu-check",
+        "--json",
+        "Verify #![no_std] Substrate-K vCPU VM-exit dispatch and fault quarantine.",
     ),
     (
         "mn",
