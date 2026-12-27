@@ -20,3 +20,7 @@ kata: 09-qoi-tile-caps|developer|beginner|rustc_test|main.rs|enforces_pixman_til
 hint: 09-qoi-tile-caps|Require !use_llvmpipe and ((active && fps <= 15) || (!active && fps == 0)) inside 1280x720.
 kata: 10-scene-aria-guard|developer|intermediate|rustc_test|main.rs|blocks_untrusted_hidden_aria_and_bidi_controls|Block Hidden-ARIA and Bidi Controls|Reject bidi control chars and hidden or ARIA-only untrusted external UI nodes.
 hint: 10-scene-aria-guard|Check !has_bidi_ctrl && !(untrusted_external && (!visible || aria_only_hidden)).
+kata: 11-crl-epoch-monotone|developer|beginner|rustc_test|main.rs|rejects_replayed_or_regressed_crl_epochs|Enforce Monotonic CRL Epoch|Accept a CRL update only when its epoch is strictly greater than the current epoch.
+hint: 11-crl-epoch-monotone|Return new_epoch > current_epoch.
+kata: 12-tpm-log-replay|architect|intermediate|rustc_test|main.rs|verifies_tpm_event_log_digest_chain_order|Verify TPM 2.0 Event-Log Chain|Verify each event extends the previous PCR digest and rejects empty or tampered event logs.
+hint: 12-tpm-log-replay|Fold events with wrapping_mul/xor starting from 0 and compare final value against expected_pcr.

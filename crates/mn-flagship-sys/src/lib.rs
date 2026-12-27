@@ -97,7 +97,7 @@ mod tests {
     fn abi_init_tick_render_round_trip() {
         let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
-        for game_id in 1..=11 {
+        for game_id in 1..=12 {
             assert_eq!(flagship_init(game_id, 20261227, 960, 540, 0), RC_OK);
             assert!(!flagship_input_ptr().is_null());
             assert!(!flagship_cmd_ptr().is_null());

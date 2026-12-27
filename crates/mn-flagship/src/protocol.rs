@@ -36,6 +36,8 @@ pub const GAME_ID_CUE: u32 = 9;
 pub const GAME_ID_BOWL: u32 = 10;
 /// Supported game ID for `Summit Rink` (3D Air Hockey).
 pub const GAME_ID_RINK: u32 = 11;
+/// Supported game ID for `Summit Stack` (3D Tetromino Stacker).
+pub const GAME_ID_STACK: u32 = 12;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

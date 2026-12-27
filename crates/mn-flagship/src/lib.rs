@@ -14,6 +14,7 @@ pub mod ridge;
 pub mod rink;
 pub mod sentinel;
 pub mod shaders;
+pub mod stack;
 pub mod summit;
 pub mod vault;
 pub mod vector;
@@ -28,7 +29,7 @@ use mesh::all_meshes;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CUE, GAME_ID_GREEN, GAME_ID_LATCH, GAME_ID_RIDGE,
-    GAME_ID_RINK, GAME_ID_SENTINEL, GAME_ID_SUMMIT, GAME_ID_VAULT, GAME_ID_VECTOR,
+    GAME_ID_RINK, GAME_ID_SENTINEL, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_VAULT, GAME_ID_VECTOR,
     HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
     HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
     OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
@@ -37,6 +38,7 @@ use ridge::RidgeGame;
 use rink::RinkGame;
 use sentinel::SentinelGame;
 use shaders::{FRAG_SRC, VERT_SRC};
+use stack::StackGame;
 use summit::SummitGame;
 use vault::VaultGame;
 use vector::VectorGame;
@@ -57,8 +59,8 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 11 Mandrh 3D WebGL2 Flagship games (Vyuha 11-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 11] = [
+/// Canonical catalog of all 12 Mandrh 3D WebGL2 Flagship games (Vyuha 12-Genre Suite).
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 12] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -319,6 +321,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 11] = [
         ],
         drill_idx: 5,
     },
+    FlagshipMeta {
+        id: GAME_ID_STACK,
+        slug: "stack",
+        title: "Summit Stack",
+        genre: "Stacker (3D)",
+        eyebrow: "VYUHA STACKER QUARTET · STACKER (3D)",
+        card_desc: "3D tetromino block-stacker with Hold slot, Row Purge, Fork-Undo (1/match), and X-Ray landing guide.",
+        lead: "Clear 40 lines inside Mandrh's basalt stacker well using wall-kicked rotations, Hold swap, Row Purge, and Fork-Undo.",
+        controls_hint: "Keys: A/D shift, 1 Rotate, 2 Hold, 3 Fork-Undo (1/match), U Row Purge, Space Hard Drop, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: ["Lines", "Level", "Score", "Hold", "Purge", "Undo", "Mode"],
+        hud_defaults: ["0/40", "1", "0", "EMPTY", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[1] Rotate", 4),
+            ("[2] Hold", 8),
+            ("[3] Undo", 16),
+            ("[U] Purge", 32),
+            ("[Space] Drop", 64),
+        ],
+        drill_idx: 5,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -456,6 +480,7 @@ enum GameState {
     Cue(CueGame),
     Bowl(Box<BowlGame>),
     Rink(Box<RinkGame>),
+    Stack(Box<StackGame>),
 }
 
 impl GameState {
@@ -472,6 +497,7 @@ impl GameState {
             GAME_ID_CUE => Ok(Self::Cue(CueGame::new(utc_day))),
             GAME_ID_BOWL => Ok(Self::Bowl(Box::new(BowlGame::new(utc_day)))),
             GAME_ID_RINK => Ok(Self::Rink(Box::new(RinkGame::new(utc_day)))),
+            GAME_ID_STACK => Ok(Self::Stack(Box::new(StackGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -602,6 +628,7 @@ impl FlagshipEngine {
             GameState::Cue(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Bowl(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Rink(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Stack(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -684,6 +711,7 @@ impl FlagshipEngine {
             GameState::Cue(g) => g.render(&mut ctx),
             GameState::Bowl(g) => g.render(&mut ctx),
             GameState::Rink(g) => g.render(&mut ctx),
+            GameState::Stack(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -764,7 +792,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(12, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(13, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
