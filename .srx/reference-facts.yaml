@@ -23,6 +23,7 @@ cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit
 cmd: mn|gui-check|mn-gui-check|shipped|--json|Verify 1-app-per-XWayland pixman caps and pinned VFIO GPU FLR isolation.
 cmd: mn|hw-probe|mn-hw-probe|shipped|--json|Probe host KVM, TPM, and UKI tooling readiness for MN-1/MN-2/MN-3.
 cmd: mn|init-sim|mn-init-sim|shipped|--json|Simulate PCR 11 lock, rollback detection, A/B switch, and breakglass TTL.
+cmd: mn|ipc-check|mn-ipc-check|shipped|--json|Verify #![no_std] capability IPC queues, attenuation, and BLAKE3 sealed blobs.
 cmd: mn|kv-check|mn-kv-check|shipped|--json|Verify Lineage+IFC PagedKvPool isolation, lattice rules, and epoch pinning.
 cmd: mn|lock-check|mn-lock-check|shipped|--json,--path|Validate sharbh-binaries.lock schema and fail-closed pending execution guard.
 cmd: mn|membrane-check|mn-membrane-check|shipped|--json|Verify four-lane AirgapLocal egress blocking, ARIA guard, and single-replay intents.
@@ -37,6 +38,7 @@ cmd: mn|rpc-sim|mn-rpc-sim|shipped|--json|Simulate ADR-0033 Host RPC opcodes 0x0
 cmd: mn|scene-check|mn-scene-check|shipped|--json|Verify zero-pixel intent scene graph bounds, bidi filter, and ARIA guards.
 cmd: mn|sched-check|mn-sched-check|shipped|--json|Verify #![no_std] Substrate-K IRQ remapping and quantum scheduler fairness.
 cmd: mn|sim|mn-sim|shipped|--json|Run the 12-operation #![no_std] mn-abi-v1 conformance suite.
+cmd: mn|state-check|mn-state-check|shipped|--json|Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.

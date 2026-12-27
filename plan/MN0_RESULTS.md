@@ -20,6 +20,7 @@ This receipt records the `MN-0` measured gate results for `Tantrh/mandrh` with z
 ## Measured CLI Output
 
 * `mn sim --json`: `ops_verified=12`, `slots_tested=32`, `generation_reuse_ok=true`, `cascade_revocations=3`, `reseed_barrier_enforced=true`, `tlv_entries_walked=2`, `all_passed=true`.
+* `mn ipc-check --json`: `blob_seal_and_ro_map_ok=true`, `cap_send_recv_fifo_ok=true`, `cap_transfer_attenuated_and_revoked_ok=true`, `backpressure_and_poll_deadline_ok=true`, `endpoint_revoke_purges_queue_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn rpc-sim --json`: `ops_dispatched=7`, `cap_negotiation_enforced=true`, `attest_tlv_roundtrip_ok=true`, `uki_bless_guard_ok=true`, `stream_frame_roundtrip_ok=true`, `all_passed=true`.
 * `mn rpc-serve` and `mn rpc-call`: serve and call framed `ADR-0033` Host RPC (`0x0D90..=0x0D96`) over an owner-only (`0o600`) local `AF_UNIX` socket.
 * `mn vmm-check --json`: `firecracker_min_enforced=true`, `virtio_mmio_enforced=true`, `tier_a_reseed_enforced=true`, `tier_b_honest_fallback=true`, `all_passed=true`.

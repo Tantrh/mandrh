@@ -4,6 +4,7 @@ pub mod breakglass;
 pub mod lockfile;
 pub mod pairing;
 pub mod sha256;
+pub mod state_aead;
 pub mod uki;
 pub mod verity;
 

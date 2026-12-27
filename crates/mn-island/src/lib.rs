@@ -14,10 +14,12 @@ use mn_attest::{
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, breakglass::run_breakglass_conformance,
-    pairing::run_pairing_conformance, run_mn1_init_conformance, verity::run_verity_conformance,
+    pairing::run_pairing_conformance, run_mn1_init_conformance,
+    state_aead::run_state_aead_conformance, verity::run_verity_conformance,
 };
 use mn_sim::{
-    ring0::run_mn3_ring0_conformance, run_mn0_conformance, sched::run_mn3_sched_conformance,
+    ipc::run_mn0_ipc_conformance, ring0::run_mn3_ring0_conformance, run_mn0_conformance,
+    sched::run_mn3_sched_conformance,
 };
 use mn_vmm::{
     PixmanWaylandCaps, gui_vfio::run_gui_vfio_conformance, membrane::run_membrane_conformance,
@@ -479,11 +481,13 @@ impl CompartmentStudio {
             false,
         ) == Err(AttestError::BindingMismatch);
         let mn0_ok = run_mn0_conformance().is_ok_and(|r| r.all_passed);
+        let ipc_ok = run_mn0_ipc_conformance().is_ok_and(|r| r.all_passed);
         let mn1_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
         let mn2_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
         let mn3_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
         let sched_ok = run_mn3_sched_conformance().is_ok_and(|r| r.all_passed);
         let verity_ok = run_verity_conformance().is_ok_and(|r| r.all_passed);
+        let state_aead_ok = run_state_aead_conformance().is_ok_and(|r| r.all_passed);
         let vmm_check_ok = run_vmm_launch_conformance().all_passed;
         let watchdog_ok = run_watchdog_conformance().all_passed;
         let membrane_ok = run_membrane_conformance().all_passed;
@@ -502,11 +506,13 @@ impl CompartmentStudio {
             && pcr11_ok
             && cuckoo_rejected
             && mn0_ok
+            && ipc_ok
             && mn1_ok
             && mn2_ok
             && mn3_ok
             && sched_ok
             && verity_ok
+            && state_aead_ok
             && vmm_check_ok
             && watchdog_ok
             && membrane_ok
@@ -521,7 +527,7 @@ impl CompartmentStudio {
             && pairing_ok
             && breakglass_ok;
         let out = format!(
-            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"verity_ok\": {verity_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
+            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"verity_ok\": {verity_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
             AbiOp::ALL.len(),
             BranchBudget::laptop_16gib_default().max_branches,
             PixmanWaylandCaps::quarantined_default().max_compositor_ram_mib
@@ -558,8 +564,10 @@ mod tests {
         assert_eq!(code, 1);
         assert!(out.contains("\"ok\": true"));
         for key in [
+            "\"ipc_ok\": true",
             "\"sched_ok\": true",
             "\"verity_ok\": true",
+            "\"state_aead_ok\": true",
             "\"vmm_check_ok\": true",
             "\"watchdog_ok\": true",
             "\"membrane_ok\": true",

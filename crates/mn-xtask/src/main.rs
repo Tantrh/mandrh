@@ -128,6 +128,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
         "verity-check",
         &["\"all_passed\":true", "\"single_bit_tamper_rejected\":true"],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "state-check",
+        &[
+            "\"all_passed\":true",
+            "\"epoch_rollback_and_replay_rejected\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "breakglass-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "pair-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
@@ -252,6 +260,11 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         return Err("MN-0 workspace tests failed.".to_owned());
     }
     run_mn_json_check(repo_root, "sim", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "ipc-check",
+        &["\"all_passed\":true", "\"blob_seal_and_ro_map_ok\":true"],
+    )?;
     run_mn_json_check(repo_root, "rpc-sim", &["\"all_passed\":true"])?;
     run_mn_json_check(
         repo_root,

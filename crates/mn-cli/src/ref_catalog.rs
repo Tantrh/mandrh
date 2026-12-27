@@ -158,6 +158,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "ipc-check",
+        "mn-ipc-check",
+        "--json",
+        "Verify #![no_std] capability IPC queues, attenuation, and BLAKE3 sealed blobs.",
+    ),
+    (
+        "mn",
         "kv-check",
         "mn-kv-check",
         "--json",
@@ -253,6 +260,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-sim",
         "--json",
         "Run the 12-operation #![no_std] mn-abi-v1 conformance suite.",
+    ),
+    (
+        "mn",
+        "state-check",
+        "mn-state-check",
+        "--json",
+        "Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.",
     ),
     (
         "mn",
