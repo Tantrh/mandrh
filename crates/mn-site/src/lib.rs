@@ -1,13 +1,25 @@
 //! Pure-Rust zero-JS static site generator for `mandrh.dev` and `sharbhdev.github.io/mandrh`.
 
 pub mod error;
+#[allow(dead_code)]
+#[path = "icons/file_icons.rs"]
+pub(crate) mod file_icons;
 pub mod http;
 pub mod ingest;
+#[allow(dead_code)]
+#[path = "icons/ir.rs"]
+pub(crate) mod ir;
 pub mod markdown;
 pub mod nx;
 pub mod og;
 pub mod og_card;
 pub mod pages_deploy;
+#[allow(dead_code)]
+#[path = "icons/trinity_vectors.rs"]
+pub(crate) mod trinity_vectors;
+#[allow(dead_code)]
+#[path = "icons/ui_icons.rs"]
+pub(crate) mod ui_icons;
 pub mod wallpaper;
 
 use error::SiteError;
@@ -1435,6 +1447,53 @@ pub fn verify_output(out: &Path) -> Result<(), SiteError> {
     Ok(())
 }
 
+/// Clean-room `Apache-2.0` inline SVG icons rendered from the mirrored `srx-icons` packed `0.25 px` vector IR.
+pub fn icon(name: &str) -> &'static str {
+    use crate::ir::{IconStyle, OpticalSize, render_svg_inner};
+    use crate::ui_icons::lookup_ui_icon;
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+
+    const FALLBACK: &str = r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>"#;
+    const ICON_NAMES: &[&str] = &[
+        "arrow-right",
+        "external-link",
+        "shield",
+        "terminal",
+        "check",
+        "download",
+        "code",
+        "github",
+        "x",
+    ];
+    static CACHE: OnceLock<HashMap<&'static str, String>> = OnceLock::new();
+
+    let cache = CACHE.get_or_init(|| {
+        let mut map = HashMap::with_capacity(ICON_NAMES.len());
+        for &site_name in ICON_NAMES {
+            let ir_id = match site_name {
+                "x" => "close",
+                "code" => "file-code",
+                "github" => "git-forge",
+                other => other,
+            };
+            let Some(spec) = lookup_ui_icon(ir_id) else {
+                continue;
+            };
+            let inner = render_svg_inner(spec.vector, OpticalSize::Size24, IconStyle::Outline);
+            map.insert(
+                site_name,
+                format!(
+                    r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{inner}</svg>"#
+                ),
+            );
+        }
+        map
+    });
+
+    cache.get(name).map_or(FALLBACK, String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1683,5 +1742,28 @@ mod tests {
         assert!(!html.to_ascii_lowercase().contains("style=\""));
         let _ = fs::remove_dir_all(&out);
         Ok(())
+    }
+
+    #[test]
+    fn shared_icon_ir_renders_clean_svg() {
+        let fallback = icon("__unknown_icon_name__");
+        assert!(fallback.contains(r#"<circle cx="12" cy="12" r="9"/>"#));
+        for name in [
+            "arrow-right",
+            "external-link",
+            "shield",
+            "terminal",
+            "check",
+            "download",
+        ] {
+            let svg = icon(name);
+            assert!(svg.starts_with("<svg "), "icon {name} missing svg tag");
+            assert_ne!(
+                svg, fallback,
+                "icon {name} fell back instead of resolving from srx-icons IR"
+            );
+        }
+        assert!(!file_icons::FILE_ICON_SPECS.is_empty());
+        assert!(!trinity_vectors::TRINITY_VECTORS.is_empty());
     }
 }
