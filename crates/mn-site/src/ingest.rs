@@ -118,7 +118,7 @@ const SPEC_SLUGS: &[(&str, &str)] = &[
     ("abi", "12-Op Transport-Free Capability ABI"),
     ("uki", "Hardened Zero-SSH Linux UKI Boot"),
     ("mesh", "Channel-Bound MN-ATTEST-V1 Mesh"),
-    ("hypervisor", "#![no_std] Stable-Rust Hypervisor"),
+    ("hypervisor", "Bare-Metal Native Hypervisor"),
 ];
 
 const ADR_SLUGS: &[(&str, &str)] = &[

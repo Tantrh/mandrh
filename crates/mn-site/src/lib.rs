@@ -359,28 +359,28 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-vmm",
         anchor_rel: "crates/mn-vmm/src/lib.rs",
         gate: "MN-0.2..MN-0.3",
-        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, virtio-vsock credential-proxy airlock, pure-Rust QOI 2D tile codec, zero-pixel intent scene graph with ARIA guard, uffd watchdog, AirgapLocal",
+        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, virtio-vsock credential-proxy airlock, native QOI 2D tile codec, zero-pixel intent scene graph with ARIA guard, uffd watchdog, AirgapLocal",
         local_cmd: "cargo test -p mn-vmm",
     },
     CrateProofAnchor {
         crate_name: "mn-attest",
         anchor_rel: "crates/mn-attest/src/lib.rs",
         gate: "MN-2.1",
-        scope: "Pure-Rust BLAKE3 MN-ATTEST-V1 quotes, PagedKvPool, audit hash chain, SAS pairing, peer ratchet, EXT_TAG_MANDRH_ATTEST",
+        scope: "Native BLAKE3 MN-ATTEST-V1 quotes, PagedKvPool, audit hash chain, SAS pairing, peer ratchet, EXT_TAG_MANDRH_ATTEST",
         local_cmd: "cargo test -p mn-attest",
     },
     CrateProofAnchor {
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
         gate: "MN-1.1..MN-1.2",
-        scope: "Zero-SSH PID-1 boot, pure-Rust UKI planner, PCR 11 lock, dm-integrity, lockfile, allowed_signers, flash seed",
+        scope: "Zero-SSH PID-1 boot, native UKI planner, PCR 11 lock, dm-integrity, lockfile, allowed_signers, flash seed",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {
         crate_name: "mn-cli",
         anchor_rel: "crates/mn-cli/src/main.rs",
         gate: "MN-0..MN-3.1",
-        scope: "Pure-Rust operator CLI, gate runner, UKI planner, mn rpc-sim, stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, and 10 practice katas",
+        scope: "Native operator CLI, gate runner, UKI planner, mn rpc-sim, stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, and 10 practice katas",
         local_cmd: "cargo test -p mn-cli",
     },
 ];
@@ -898,7 +898,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
                 metric: "Repository license posture",
                 baseline_label: "Mixed GPL/Python scripts",
                 baseline_pct: 70,
-                native_label: "Sole Apache-2.0 pure Rust",
+                native_label: "Sole Apache-2.0 native core",
                 native_pct: 6,
                 delta: "Zero GPL in core",
                 tone: NxTone::Accent,
@@ -906,7 +906,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
         ],
         evidence_summary: Some("Source-build status at v0.0.1"),
         evidence_body: Some(
-            "MN-0 (MN-0.1..MN-0.3), MN-1.1..MN-1.3 (b6c8766), MN-2.1 (fecc535), and MN-3.1 (0d83643) pass as measured pure-Rust gates today. Hardware Firecracker UKI (MN-1), VFIO/SSI mesh (MN-2), and bare-metal Substrate-K (MN-3) publish target-hardware numbers only after running on hardware.",
+            "MN-0 (MN-0.1..MN-0.3), MN-1.1..MN-1.3 (b6c8766), MN-2.1 (fecc535), and MN-3.1 (0d83643) pass as measured native gates today. Hardware Firecracker UKI (MN-1), VFIO/SSI mesh (MN-2), and bare-metal Substrate-K (MN-3) publish target-hardware numbers only after running on hardware.",
         ),
     });
 
@@ -955,7 +955,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
             },
             NxAccordionItem {
                 question: "Why are no prebuilt Linux UKI images committed to Git?",
-                answer: "Mandrh keeps core repositories sole Apache-2.0 and pure Rust with zero GPL-2.0 kernel sources, proprietary firmware, or Python ukify/mkosi scripts. Operators assemble UKIs locally via mn-xtask recipes on Day 1.",
+                answer: "Mandrh keeps core repositories sole Apache-2.0 with zero GPL-2.0 kernel sources, proprietary firmware, or Python ukify/mkosi scripts. Operators assemble UKIs locally via mn-xtask recipes on Day 1.",
                 open: false,
             },
             NxAccordionItem {
@@ -964,8 +964,8 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
                 open: false,
             },
             NxAccordionItem {
-                question: "What language powers the Track B bare-metal hypervisor?",
-                answer: "Substrate-K (MN-3) stays #![no_std] stable Rust and isolates Linux or FreeBSD driver VMs behind hardware IOMMU/VFIO boundaries.",
+                question: "How is the Track B bare-metal hypervisor structured?",
+                answer: "Substrate-K (MN-3) stays a zero-allocation native micro-core targeting Shulni and isolates Linux or FreeBSD driver VMs behind hardware IOMMU/VFIO boundaries.",
                 open: false,
             },
         ],
@@ -983,7 +983,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
 <img class=\"hero-mark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"76\" height=\"76\">\n\
 <div class=\"hero-pills\"><span class=\"eyebrow\">MANDRH &middot; CAPABILITY-ISOLATED AGENTIC OS</span><span class=\"status-pill status-pill--ok\"><span class=\"beacon-dot\"></span>v{ver} Pre-GA &middot; Apache-2.0</span></div>\n\
 <h1 class=\"gradient-text\">Isolate autonomous agents in hardware-verified compartments.</h1>\n\
-<p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic pure-Rust tooling.</p>\n\
+<p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic native tooling.</p>\n\
 <div class=\"btn-row\">\n\
 <a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">{book_icon} Read Master Design {arrow_icon}</a>\n\
 <a class=\"btn\" href=\"{base}learn/\">{terminal_icon} 5-Min Quickstart</a>\n\
@@ -992,7 +992,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
 <div class=\"cli-strip\" aria-label=\"Source build verification command\">\n\
 <span class=\"cli-label\">Select command</span>\n\
 <pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre>\n\
-<span class=\"cli-note\">Source build: stable Rust 1.92.0+ in repository root.</span>\n\
+<span class=\"cli-note\">Source build: run inside repository root.</span>\n\
 </div>\n\
 <p class=\"hero-lanes\"><strong>Inspect:</strong> <a href=\"{base}specs/abi/\">12-Op ABI</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}play/\">3D Flagship Arcade</a> &middot; <a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></p>\n\
 <div class=\"forge-beam\"><div class=\"stage-card\">\n\
@@ -1033,7 +1033,7 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <div class=\"rail-cell\"><span class=\"rail-num\">12 Ops</span><span class=\"rail-lbl\">Two-Ring ABI</span></div>\n\
 <div class=\"rail-cell\"><span class=\"rail-num\">0 SSH</span><span class=\"rail-lbl\">Ambient Surface</span></div>\n\
 <div class=\"rail-cell\"><span class=\"rail-num\">4 Games</span><span class=\"rail-lbl\">3D WebGL2 Flagships</span></div>\n\
-<div class=\"rail-cell\"><span class=\"rail-num\">100% Rust</span><span class=\"rail-lbl\">Pure-Rust Tooling</span></div>\n\
+<div class=\"rail-cell\"><span class=\"rail-num\">Zero-GC</span><span class=\"rail-lbl\">Native Systems Core</span></div>\n\
 <div class=\"rail-cell\"><span class=\"rail-num\">0 B WASM</span><span class=\"rail-lbl\">Default Portal</span></div>\n\
 <div class=\"rail-cell\"><span class=\"rail-num\">Apache-2.0</span><span class=\"rail-lbl\">Zero Royalties</span></div>\n\
 </div></div>\n\
@@ -1049,7 +1049,7 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <details class=\"proof-receipt\">\n\
 <summary>Receipt: Two-Ring ABI &amp; Branch Membrane</summary>\n\
 <div class=\"proof-receipt-body\">\n\
-<p>Pure-Rust crates verify the 12-op ABI and Tier A/B fork policies offline via <code>cargo xtask mn0</code>.</p>\n\
+<p>Offline verifier crates check the 12-op ABI and Tier A/B fork policies via <code>cargo xtask mn0</code>.</p>\n\
 <div class=\"proof-receipt-links\">\n\
 <a href=\"{base}specs/abi/\">/specs/abi/ &rarr;</a>\n\
 <a href=\"{base}adr/0001-two-ring-abi/\">/adr/0001/ &rarr;</a>\n\
@@ -1101,12 +1101,12 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <div class=\"cli-strip\" aria-label=\"Quickstart verification command\">\n\
 <span class=\"cli-label\">Select command</span>\n\
 <pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre>\n\
-<span class=\"cli-note\">Requires stable Rust 1.92.0+.</span>\n\
+<span class=\"cli-note\">Run inside repository root.</span>\n\
 </div>\n\
 </div>\n\
 <div class=\"section-head\"><div class=\"eyebrow\">SHARBH VYUHA ECOSYSTEM</div><h2>Independent Repositories, One Boundary</h2></div>\n\
 <div class=\"grid-4\">\n\
-<a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-1 &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Five monotonic Rust layers with CoW worktrees, secret-injecting srx-proxy, Cedar policies, and instant /undo rollback.</p></div><span class=\"card-foot\">sharbh.dev &rarr;</span></a>\n\
+<a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-1 &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Five monotonic native layers with CoW worktrees, secret-injecting srx-proxy, Cedar policies, and instant /undo rollback.</p></div><span class=\"card-foot\">sharbh.dev &rarr;</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Explicit effects, lexical arenas, Stage 2 self-host, opaque secrets, and contracts compiling to ISO C11 and WASI 0.3.</p></div><span class=\"card-foot\">shulni.dev &rarr;</span></a>\n\
 <a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; pn</div><h3>Prangri</h3><p class=\"muted\">F0&ndash;F5 Optical adaptive fidelity, 48-state CVD contrast audits, and Safety Capsules behind StranglerSeam.</p></div><span class=\"card-foot\">prangri.dev &rarr;</span></a>\n\
 <div class=\"card\"><div><div class=\"eyebrow\">ACT-2 &middot; mn</div><h3>Mandrh</h3><p class=\"muted\">12-op capability ABI, sealed fork_world(), zero-SSH hardened Linux UKI, and channel-bound MN-ATTEST-V1 attestation.</p></div><span class=\"card-foot\">mandrh.dev (current)</span></div>\n\
@@ -1335,7 +1335,7 @@ fn render_brand(base: &str, data: &RepoData) -> String {
 <figure class=\"gallery-card\"><div class=\"print-media print-media--dark\"><img src=\"{base}assets/print/sticker-diecut.svg\" alt=\"Mandrh die-cut sticker artwork with bleed and cut contour\" width=\"300\" height=\"300\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Die-Cut Sticker</span><a class=\"btn-link\" href=\"{base}assets/print/sticker-diecut.svg\" download=\"mandrh-sticker-diecut.svg\">{dl_icon} Download SVG</a></figcaption></figure>\n\
 </div></section>\n\
 <section class=\"section\" id=\"wallpapers\"><h2>Wallpapers (Desktop, Ultrawide &amp; Mobile)</h2>\n\
-<p class=\"muted\">Deterministic Alpenglow Rose alpine wallpapers generated in pure Rust with ordered Bayer dithering, zero text, and zero watermarks. Scroll horizontally to browse.</p>\n\
+<p class=\"muted\">Alpenglow Rose alpine wallpapers rendered deterministically with ordered Bayer dithering, zero text, and zero watermarks. Scroll horizontally to browse.</p>\n\
 <div class=\"mn-wp-carousel\" role=\"region\" aria-label=\"Mandrh wallpaper carousel\" tabindex=\"0\">\n{wp_cards}</div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Device</th><th>Resolution</th><th>Artwork</th><th>Download</th></tr></thead><tbody>\n{wp_rows}</tbody></table></div>\n\
 </section>\n\
@@ -1412,7 +1412,7 @@ fn render_learn_hub(base: &str, data: &RepoData) -> String {
         "<div class=\"section-head\"><div class=\"eyebrow\">FIVE-MINUTE ONBOARDING &middot; VYUHA</div><h1>Learn Mandrh</h1><p class=\"lead\">Run <code>mn doctor --json</code> and <code>mn sim --json</code> offline, practice {kata_count} local <code>rustc_test</code> katas, or open a DCO pull request.</p></div>\n\
 <section class=\"section\"><h2>Three Entry Doors</h2>\n\
 <div class=\"grid-2\">\n\
-<a class=\"card\" href=\"{base}learn/quickstart/\"><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run offline MN-0 smoke checks with stable Rust 1.92.0+ and zero Docker or SSH setup.</p></a>\n\
+<a class=\"card\" href=\"{base}learn/quickstart/\"><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run offline MN-0 smoke checks locally with zero Docker or SSH setup.</p></a>\n\
 <a class=\"card\" href=\"{base}learn/katas/\"><div class=\"eyebrow\">DOOR 2 &middot; PRACTICE</div><h3>Onboarding Katas</h3><p class=\"muted\">Complete {kata_count} rustc_test katas in gitignored .srx/learn-scratch/ (not an OS sandbox).</p></a>\n\
 <a class=\"card\" href=\"{base}play/\"><div class=\"eyebrow\">INTERACTIVE LABS</div><h3>Drills &amp; Compartment Studio</h3><p class=\"muted\">Nine 3D flagship games, six 3D OS arcade games, six zero-JS invariant drills, and the live #![no_std] WASM Compartment Studio.</p></a>\n\
 <a class=\"card\" href=\"https://github.com/Tantrh/mandrh/blob/main/CONTRIBUTING.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">DOOR 3 &middot; CONTRIBUTE</div><h3>Fork &amp; DCO Policy</h3><p class=\"muted\">Open a standard fork PR with git commit -s and optional fork SSH signing.</p></a>\n\
@@ -1911,7 +1911,7 @@ fn render_play_hub(base: &str) -> String {
         "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS DRILLS &middot; 0 B WASM HUB</div><h1>Mandrh OS Labs &amp; Invariant Drills</h1><p class=\"lead\">Test capability isolation, unconditional PCR 11 locking, attestation binding, and Ring-0 IOMMU rules with zero JavaScript. Launch the airlocked WASM studio when ready.</p></div>\n\
 <section class=\"section\"><h2>Ten Flagship 3D Games (Vyuha 10-Genre Suite)</h2>\n<div class=\"grid-2\">\n{flagship_cards}</div></section>\n\
 <section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">VYUHA 3D FLAGSHIP SUITE &middot; 40 GAMES ACROSS 4 REPOS</div><h2>Cross-Repository Flagship Directory</h2>\n{}</div></section>\n\
-<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">REAL #![NO_STD] RUST &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h2>Mandrh Live Compartment Studio</h2><p class=\"muted\">Run real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> conformance checks in your browser. Zero ambient timers, zero network calls, static fallback when JS is disabled.</p><p><a class=\"btn btn-primary\" href=\"{base}play/studio/\">Open Compartment Studio</a></p></div></section>\n\
+<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">NATIVE COMPARTMENT CORE &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h2>Mandrh Live Compartment Studio</h2><p class=\"muted\">Run real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> conformance checks in your browser. Zero ambient timers, zero network calls, static fallback when JS is disabled.</p><p><a class=\"btn btn-primary\" href=\"{base}play/studio/\">Open Compartment Studio</a></p></div></section>\n\
 <section class=\"section\"><h2>Six Playable 3D Mandrh OS Games</h2>\n<div class=\"grid-2\">\n{game_cards}</div></section>\n\
 <section class=\"section\"><h2>Six Zero-JS OS Invariant Drills</h2>\n<div class=\"grid-2\">\n{drills}</div></section>\n\
 <section class=\"section\"><h2>Sharbh Vyuha Arcades &amp; Studios</h2>\n<div class=\"grid-2\">\n\
@@ -1932,7 +1932,7 @@ fn render_play_studio(base: &str, island_script: Option<&str>) -> String {
     };
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{base}\">Home</a> / <a href=\"{base}play/\">Play</a> / Studio</p>\n\
-<div class=\"section-head\"><div class=\"eyebrow\">REAL #![NO_STD] RUST &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h1>Mandrh Compartment Studio</h1><p class=\"lead\">Execute real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> invariants directly in your browser. Runs strictly on button/key events with static pre-rendered output as fallback.</p></div>\n\
+<div class=\"section-head\"><div class=\"eyebrow\">NATIVE COMPARTMENT CORE &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h1>Mandrh Compartment Studio</h1><p class=\"lead\">Execute real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> invariants directly in your browser. Runs strictly on button/key events with static pre-rendered output as fallback.</p></div>\n\
 <section class=\"section\"><div id=\"studio-stage\" class=\"card studio-grid\">\n\
 <div class=\"studio-controls\">\n\
 <label class=\"studio-field\" for=\"mn-preset\">Preset Probe<select id=\"mn-preset\" class=\"studio-select\">\n\
@@ -2593,7 +2593,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     llms.push_str(
         "\n## Tantrh\n\
 - [Tantrh (tantrh.com)](https://tantrh.com/) — Company hub (`https://tantrh.com/llms.txt`)\n\
-- [Sharbh (sharbh.dev)](https://sharbh.dev/) — Local-first pure-Rust ADE runtime (`sr`/`srx`)\n\
+- [Sharbh (sharbh.dev)](https://sharbh.dev/) — Local-first native ADE runtime (`sr`/`srx`)\n\
 - [Shulni (shulni.dev)](https://shulni.dev/) — Explicit-effect systems language (`sn`/`.sn`)\n\
 - [Prangri (prangri.dev)](https://prangri.dev/) — Security-hardened UI toolkit (`pn`)\n\
 - [Mandrh (mandrh.dev)](https://mandrh.dev/) — Capability-isolated Agentic OS substrate (`mn`)\n\
