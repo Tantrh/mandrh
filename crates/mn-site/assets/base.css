@@ -521,9 +521,11 @@ body {
   color: var(--mn-muted);
 }
 .morph-pop-link {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
   min-height: 34px;
   margin-top: var(--mn-sp-2);
   padding: 0.35rem 0.65rem;
@@ -932,7 +934,18 @@ blockquote {
   color: var(--mn-ink);
   border-top: 1px solid var(--mn-border);
 }
+.icon {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.14em;
+  flex-shrink: 0;
+}
+
 .btn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   color: var(--mn-accent);
   text-decoration: none;
   font-weight: 600;

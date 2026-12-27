@@ -388,6 +388,7 @@ fn render_page(
     let desc_esc = html_escape(description);
     let short_sha: String = opts.git_sha.chars().take(7).collect();
     let prefs_sri = prefs_js_sri();
+    let arrow_icon = icon("arrow-right");
     let css_hash = site_css_version_hash();
     let nav_docs = nav_attr(active_section, "docs");
     let nav_specs = nav_attr(active_section, "specs");
@@ -479,7 +480,7 @@ fn render_page(
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
 <p class=\"pop-note\">Persists across pages with one SRI-pinned script ({} B). Zero WASM.</p>\n\
-<a class=\"morph-pop-link\" href=\"{base}showcase/\">Morph Fidelity Showcase &rarr;</a>\n\
+<a class=\"morph-pop-link\" href=\"{base}showcase/\">Morph Fidelity Showcase {arrow_icon}</a>\n\
 </div>\n\
 <div id=\"mobile-nav\" popover=\"auto\">\n\
 <div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
@@ -749,6 +750,8 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
         ],
     );
 
+    let arrow_icon = icon("arrow-right");
+    let ext_icon = icon("external-link");
     format!(
         "<section class=\"hero\" aria-label=\"Mandrh Overview\">\n\
 <div>\n\
@@ -756,10 +759,10 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
 <h1>Isolate autonomous agents in hardware-verified compartments.</h1>\n\
 <p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic pure-Rust tooling.</p>\n\
 <div class=\"btn-row\">\n\
-<a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">Read Master Design</a>\n\
+<a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">Read Master Design {arrow_icon}</a>\n\
 <a class=\"btn\" href=\"{base}specs/abi/\">Inspect 12-Op ABI</a>\n\
 <a class=\"btn\" href=\"{base}gates/\">Stop-Loss Gates</a>\n\
-<a class=\"btn\" href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a>\n\
+<a class=\"btn\" href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source {ext_icon}</a>\n\
 </div>\n</div>\n\
 <div class=\"hero-art\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"176\" height=\"176\"></div>\n\
 </section>\n\
@@ -901,6 +904,7 @@ fn render_swatches(swatches: &[Swatch]) -> String {
 }
 
 fn render_showcase(base: &str) -> String {
+    let arrow_icon = icon("arrow-right");
     format!(
         "<div class=\"section-head\"><div class=\"eyebrow\">ADAPTIVE FIDELITY &middot; F0&ndash;F5 OPTICAL</div><h1>Morph Fidelity Showcase</h1><p class=\"lead\">Test all six pure-visual fidelity tiers across the Three-Zone Optical Graph. Zone-0 safety surfaces stay opaque at every tier.</p></div>\n\
 <div class=\"showcase-bar\" role=\"group\" aria-label=\"Showcase fidelity rail\">\n\
@@ -949,13 +953,14 @@ fn render_showcase(base: &str) -> String {
 <tr><td><strong>540 Hz</strong></td><td><code>1.85 ms</code></td><td>Ultra-high-refresh TN / OLED</td><td>F5 Optical</td></tr>\
 </tbody></table></div>\n\
 <div class=\"btn-row\">\n\
-<a class=\"btn btn--primary\" href=\"{base}docs/\">Read Design Docs</a>\n\
+<a class=\"btn btn--primary\" href=\"{base}docs/\">Read Design Docs {arrow_icon}</a>\n\
 <a class=\"btn\" href=\"{base}gates/\">Inspect Stop-Loss Gates</a>\n\
 </div>\n</section>\n"
     )
 }
 
 fn render_brand(base: &str, data: &RepoData) -> String {
+    let dl_icon = icon("download");
     let dark = render_swatches(&data.dark_swatches);
     let light = render_swatches(&data.light_swatches);
     let mut wp_cards = String::new();
@@ -974,7 +979,7 @@ fn render_brand(base: &str, data: &RepoData) -> String {
         };
         let _ = writeln!(
             wp_cards,
-            "<figure class=\"gallery-card mn-wp-card\"><div class=\"{media_cls}\"><span class=\"wp-badge\">{dev_esc} &middot; {res_esc}</span><img src=\"{base}assets/wallpapers/{file_esc}\" alt=\"Mandrh {label_esc} wallpaper ({res_esc})\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>{label_esc}</span><a class=\"btn-link\" href=\"{base}assets/wallpapers/{file_esc}\" download=\"{file_esc}\">Download</a></figcaption></figure>"
+            "<figure class=\"gallery-card mn-wp-card\"><div class=\"{media_cls}\"><span class=\"wp-badge\">{dev_esc} &middot; {res_esc}</span><img src=\"{base}assets/wallpapers/{file_esc}\" alt=\"Mandrh {label_esc} wallpaper ({res_esc})\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>{label_esc}</span><a class=\"btn-link\" href=\"{base}assets/wallpapers/{file_esc}\" download=\"{file_esc}\">{dl_icon} Download</a></figcaption></figure>"
         );
         let _ = writeln!(
             wp_rows,
@@ -991,7 +996,7 @@ fn render_brand(base: &str, data: &RepoData) -> String {
 </div>\n\
 <section class=\"section\" id=\"social-preview\"><h2>Social Preview Card (Register A)</h2>\n\
 <p class=\"muted\">Canonical 1200&times;630 Open Graph preview emitted deterministically from <code>mn-site</code> with zero text baked into wallpapers.</p>\n\
-<figure class=\"gallery-card\"><div class=\"social-preview-stage\"><img src=\"{base}assets/social-preview.png\" alt=\"Mandrh canonical 1200x630 Open Graph social preview card\" width=\"1200\" height=\"630\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>social-preview.png (1200&times;630)</span><a class=\"btn-link\" href=\"{base}assets/social-preview.png\" download=\"mandrh-social-preview.png\">Download PNG</a></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"social-preview-stage\"><img src=\"{base}assets/social-preview.png\" alt=\"Mandrh canonical 1200x630 Open Graph social preview card\" width=\"1200\" height=\"630\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>social-preview.png (1200&times;630)</span><a class=\"btn-link\" href=\"{base}assets/social-preview.png\" download=\"mandrh-social-preview.png\">{dl_icon} Download PNG</a></figcaption></figure>\n\
 </section>\n\
 <section class=\"section\"><h2>Geometric Marks &amp; Lockups</h2>\n\
 <div class=\"grid-2\">\n\
@@ -1003,9 +1008,9 @@ fn render_brand(base: &str, data: &RepoData) -> String {
 <section class=\"section\" id=\"print-pack\"><h2>Print &amp; Sticker Vector Pack</h2>\n\
 <p class=\"muted\">Print-flattened Register A vector masters with solid opaque fills (zero gradients) for personal laptop stickers and free non-profit meetups under <a href=\"https://github.com/SharbhDev/mandrh/blob/main/TRADEMARKS.md\" rel=\"noopener noreferrer\">TRADEMARKS.md</a>.</p>\n\
 <div class=\"grid-3 print-pack-grid\">\n\
-<figure class=\"gallery-card\"><div class=\"print-media print-media--dark\"><img src=\"{base}assets/print/mark-dark.svg\" alt=\"Mandrh dark-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Dark Substrate Mark</span><a class=\"btn-link\" href=\"{base}assets/print/mark-dark.svg\" download=\"mandrh-mark-dark.svg\">Download SVG</a></figcaption></figure>\n\
-<figure class=\"gallery-card\"><div class=\"print-media print-media--light\"><img src=\"{base}assets/print/mark-light.svg\" alt=\"Mandrh light-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Light Substrate Mark</span><a class=\"btn-link\" href=\"{base}assets/print/mark-light.svg\" download=\"mandrh-mark-light.svg\">Download SVG</a></figcaption></figure>\n\
-<figure class=\"gallery-card\"><div class=\"print-media print-media--dark\"><img src=\"{base}assets/print/sticker-diecut.svg\" alt=\"Mandrh die-cut sticker artwork with bleed and cut contour\" width=\"300\" height=\"300\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Die-Cut Sticker</span><a class=\"btn-link\" href=\"{base}assets/print/sticker-diecut.svg\" download=\"mandrh-sticker-diecut.svg\">Download SVG</a></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"print-media print-media--dark\"><img src=\"{base}assets/print/mark-dark.svg\" alt=\"Mandrh dark-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Dark Substrate Mark</span><a class=\"btn-link\" href=\"{base}assets/print/mark-dark.svg\" download=\"mandrh-mark-dark.svg\">{dl_icon} Download SVG</a></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"print-media print-media--light\"><img src=\"{base}assets/print/mark-light.svg\" alt=\"Mandrh light-substrate print mark\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Light Substrate Mark</span><a class=\"btn-link\" href=\"{base}assets/print/mark-light.svg\" download=\"mandrh-mark-light.svg\">{dl_icon} Download SVG</a></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"print-media print-media--dark\"><img src=\"{base}assets/print/sticker-diecut.svg\" alt=\"Mandrh die-cut sticker artwork with bleed and cut contour\" width=\"300\" height=\"300\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Die-Cut Sticker</span><a class=\"btn-link\" href=\"{base}assets/print/sticker-diecut.svg\" download=\"mandrh-sticker-diecut.svg\">{dl_icon} Download SVG</a></figcaption></figure>\n\
 </div></section>\n\
 <section class=\"section\" id=\"wallpapers\"><h2>Wallpapers (Desktop, Ultrawide &amp; Mobile)</h2>\n\
 <p class=\"muted\">Deterministic Alpenglow Rose alpine wallpapers generated in pure Rust with ordered Bayer dithering, zero text, and zero watermarks. Scroll horizontally to browse.</p>\n\
@@ -1828,6 +1833,7 @@ mod tests {
         assert!(showcase.contains("#FF00FF"));
         let home = fs::read_to_string(out_a.join("index.html"))?;
         assert!(home.contains("og:image"));
+        assert!(home.contains("class=\"icon\""));
         assert!(home.contains("twitter:card"));
         assert!(out_a.join("assets/og/home.png").is_file());
         assert!(home.contains("nx-stepper"));
@@ -1852,6 +1858,7 @@ mod tests {
         assert!(brand.contains("id=\"wallpapers\""));
         assert!(brand.contains("id=\"social-preview\""));
         assert!(brand.contains("sticker-diecut.svg"));
+        assert!(brand.contains("class=\"icon\""));
         assert!(brand.contains("desktop-mandrh-alpenglow-2560x1440.jpg"));
         let _ = fs::remove_dir_all(&out_a);
         let _ = fs::remove_dir_all(&out_b);
