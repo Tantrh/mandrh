@@ -39,8 +39,8 @@ const NX_CSS: &str = include_str!("../assets/nx.css");
 /// Byte cap for the SRI-pinned preference persistence script (`assets/prefs.js`).
 pub const PREFS_JS_CAP_BYTES: usize = 1_024;
 
-/// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, and `mn-density`.
-pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"srx_morph\"],[\"mn-theme\",\"srx_theme\"],[\"mn-density\",\"srx_density\"]];g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
+/// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, `mn-density`, and `mn-cvd`.
+pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"srx_morph\"],[\"mn-theme\",\"srx_theme\"],[\"mn-density\",\"srx_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"srx_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"srx_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
 
 const SHA256_K: [u32; 64] = [
     0x428a_2f98,
@@ -411,6 +411,11 @@ fn render_page(
     let short_sha: String = opts.git_sha.chars().take(7).collect();
     let prefs_sri = prefs_js_sri();
     let arrow_icon = icon("arrow-right");
+    let sun_icon = icon("sun");
+    let sun_moon_icon = icon("sun-moon");
+    let moon_icon = icon("moon");
+    let eye_icon = icon("eye");
+    let github_icon = icon("github");
     let css_hash = site_css_version_hash();
     let nav_docs = nav_attr(active_section, "docs");
     let nav_specs = nav_attr(active_section, "specs");
@@ -460,11 +465,12 @@ fn render_page(
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f3\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f4\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
+<input class=\"sr-only\" type=\"checkbox\" id=\"mn-cvd\">\n\
 <script src=\"{base}assets/prefs.js\" integrity=\"{prefs_sri}\" crossorigin=\"anonymous\"></script>\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
-<a class=\"brand-link\" href=\"{base}\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh mark\" width=\"28\" height=\"28\"><span>Mandrh</span> <span class=\"badge\">v{}</span></a>\n\
+<a class=\"brand-link\" href=\"{base}\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh mark\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
 <nav class=\"top-nav\" aria-label=\"Primary\">\n\
 <a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
 <a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
@@ -474,37 +480,51 @@ fn render_page(
 <a href=\"{base}play/\"{nav_play}>Play</a>\n\
 <a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
 <a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
-<a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
 </nav>\n\
 <div class=\"nav-actions\">\n\
-<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-pop\" aria-label=\"Visual fidelity and density\"><span class=\"morph-dot\" aria-hidden=\"true\"></span>FX <span class=\"morph-trigger-val\"></span></button>\n\
-<div class=\"theme-toggle\" role=\"group\" aria-label=\"Color theme\">\n\
-<label class=\"theme-pill\" for=\"mn-theme-dark\">Dark</label>\n\
-<label class=\"theme-pill\" for=\"mn-theme-auto\">Auto</label>\n\
-<label class=\"theme-pill\" for=\"mn-theme-light\">Light</label>\n\
+<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-pop\" aria-label=\"Visual fidelity and density\"><span class=\"morph-dot\" aria-hidden=\"true\"></span><span>FX</span><span class=\"morph-trigger-val\" aria-hidden=\"true\"></span></button>\n\
+<div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\n\
+<label class=\"mode-opt\" for=\"mn-theme-light\" title=\"Light mode\">{sun_icon}<span class=\"sr-only\">Light</span></label>\n\
+<label class=\"mode-opt\" for=\"mn-theme-auto\" title=\"Follow OS color mode\">{sun_moon_icon}<span class=\"sr-only\">Auto</span></label>\n\
+<label class=\"mode-opt\" for=\"mn-theme-dark\" title=\"Dark mode\">{moon_icon}<span class=\"sr-only\">Dark</span></label>\n\
 </div>\n\
+<label class=\"cvd-toggle\" for=\"mn-cvd\" title=\"Colorblind-safe palette\">{eye_icon}<span>CVD</span></label>\n\
+<a class=\"nav-icon-btn\" href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{github_icon}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div>\n\
-</div></header>\n\
-<div id=\"morph-pop\" popover=\"auto\">\n\
-<div class=\"pop-head\"><span>Visual Fidelity</span><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-pop\" popovertargetaction=\"hide\">Esc</button></div>\n\
-<label class=\"morph-auto-btn\" for=\"morph-auto\">AUTO (Default)</label>\n\
-<div class=\"pop-seg pop-seg--6\" role=\"group\" aria-label=\"Fidelity profile\">\n\
-<label class=\"morph-opt\" for=\"morph-f0\">F0</label>\n\
-<label class=\"morph-opt\" for=\"morph-f1\">F1</label>\n\
-<label class=\"morph-opt\" for=\"morph-f2\">F2</label>\n\
-<label class=\"morph-opt\" for=\"morph-f3\">F3</label>\n\
-<label class=\"morph-opt\" for=\"morph-f4\">F4</label>\n\
-<label class=\"morph-opt\" for=\"morph-f5\">F5</label>\n\
+</div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
+<div id=\"morph-pop\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\n\
+<div class=\"pop-head\"><strong>Morph Fidelity</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-pop\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"morph-auto-row\">\n\
+<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
+<span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
 </div>\n\
+<div class=\"morph-slider\" role=\"group\" aria-label=\"Morph fidelity level\">\n\
+<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Plain\">F0</label>\n\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Solid\">F1</label>\n\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\n\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\n\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Layered\">F4</label>\n\
+<label class=\"morph-opt\" for=\"morph-f5\" title=\"F5 Optical\">F5</label>\n\
+</div>\n\
+<p class=\"morph-caption\">\n\
+<span class=\"morph-cap morph-cap--auto\">Auto (default) adapts to system motion, contrast, color gamut, and display capabilities.</span>\n\
+<span class=\"morph-cap morph-cap--f0\">F0 Plain uses monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\n\
+<span class=\"morph-cap morph-cap--f1\">F1 Solid uses static flat recessed panels with zero backdrop blur.</span>\n\
+<span class=\"morph-cap morph-cap--f2\">F2 Flat uses calm solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\n\
+<span class=\"morph-cap morph-cap--f3\">F3 Balanced adds subtle depth and light header frosting with static borders.</span>\n\
+<span class=\"morph-cap morph-cap--f4\">F4 Layered enables Display-P3 border tint, frosted glass cards, and layered elevation.</span>\n\
+<span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks deep frosted glass, specular rim highlights, radiant auras, and a finite 280 ms settle pass.</span>\n\
+</p>\n\
 <div class=\"density-head\"><strong>Density</strong></div>\n\
-<div class=\"pop-seg\" role=\"group\" aria-label=\"Spacing density\">\n\
+<div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
 <p class=\"pop-note\">Persists across pages with one SRI-pinned script ({} B). Zero WASM.</p>\n\
-<a class=\"morph-pop-link\" href=\"{base}showcase/\">Morph Fidelity Showcase {arrow_icon}</a>\n\
+<a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
 </div>\n\
 <div id=\"mobile-nav\" popover=\"auto\">\n\
 <div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
@@ -517,16 +537,17 @@ fn render_page(
 <a href=\"{base}play/\"{nav_play}>Play</a>\n\
 <a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
 <a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
-<a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
+<a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a>\n\
 </nav>\n\
 <div class=\"mobile-section-lbl\">Color Theme</div>\n\
-<div class=\"pop-seg\">\n\
-<label class=\"density-opt\" for=\"mn-theme-dark\">Dark</label>\n\
-<label class=\"density-opt\" for=\"mn-theme-auto\">Auto</label>\n\
-<label class=\"density-opt\" for=\"mn-theme-light\">Light</label>\n\
+<div class=\"mobile-mode-row\" role=\"group\" aria-label=\"Color mode\">\n\
+<label class=\"mode-opt\" for=\"mn-theme-light\">{sun_icon}<span>Light</span></label>\n\
+<label class=\"mode-opt\" for=\"mn-theme-auto\">{sun_moon_icon}<span>Auto</span></label>\n\
+<label class=\"mode-opt\" for=\"mn-theme-dark\">{moon_icon}<span>Dark</span></label>\n\
 </div>\n\
+<label class=\"mobile-cvd-opt\" for=\"mn-cvd\">{eye_icon}<span>CVD-Safe Palette</span></label>\n\
 <div class=\"mobile-section-lbl\">Spacing Density</div>\n\
-<div class=\"pop-seg\">\n\
+<div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
@@ -776,37 +797,79 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
     );
 
     let arrow_icon = icon("arrow-right");
-    let ext_icon = icon("external-link");
+    let book_icon = icon("book-open");
+    let terminal_icon = icon("terminal");
+    let play_icon = icon("play");
     format!(
-        "<section class=\"hero\" aria-label=\"Mandrh Overview\">\n\
-<div>\n\
-<span class=\"badge\">v{} Pre-GA &middot; Apache-2.0 &middot; SRI prefs.js / 0 B WASM</span>\n\
-<h1>Isolate autonomous agents in hardware-verified compartments.</h1>\n\
+        "<section class=\"home-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
+<div class=\"hero-center\">\n\
+<img class=\"hero-mark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"76\" height=\"76\">\n\
+<div class=\"hero-pills\"><span class=\"eyebrow\">MANDRH &middot; CAPABILITY-ISOLATED AGENTIC OS</span><span class=\"status-pill status-pill--ok\"><span class=\"beacon-dot\"></span>v{} Pre-GA &middot; Apache-2.0</span></div>\n\
+<h1 class=\"gradient-text\">Isolate autonomous agents in hardware-verified compartments.</h1>\n\
 <p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic pure-Rust tooling.</p>\n\
 <div class=\"btn-row\">\n\
-<a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">Read Master Design {arrow_icon}</a>\n\
-<a class=\"btn\" href=\"{base}learn/\">5-Min Quickstart</a>\n\
-<a class=\"btn\" href=\"{base}play/studio/\">Live Studio</a>\n\
-<a class=\"btn\" href=\"{base}specs/abi/\">Inspect 12-Op ABI</a>\n\
-<a class=\"btn\" href=\"{base}gates/\">Stop-Loss Gates</a>\n\
-<a class=\"btn\" href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source {ext_icon}</a>\n\
-</div>\n</div>\n\
-<div class=\"hero-art\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"176\" height=\"176\"></div>\n\
+<a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">{book_icon} Read Master Design {arrow_icon}</a>\n\
+<a class=\"btn\" href=\"{base}learn/\">{terminal_icon} 5-Min Quickstart</a>\n\
+<a class=\"btn\" href=\"{base}play/studio/\">{play_icon} Live Studio</a>\n\
+</div>\n\
+<p class=\"hero-lanes\"><strong>Inspect:</strong> <a href=\"{base}specs/abi/\">12-Op ABI</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}play/\">3D Flagship Arcade</a> &middot; <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></p>\n\
+<div class=\"forge-beam\"><div class=\"stage-card\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-1\" checked>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-2\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-3\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-4\">\n\
+<div class=\"stage-bar\">\n\
+<div class=\"stage-dots\"><span class=\"stage-dot stage-dot--a\"></span><span class=\"stage-dot stage-dot--b\"></span><span class=\"stage-dot stage-dot--c\"></span></div>\n\
+<div class=\"stage-tabs\" role=\"group\" aria-label=\"Mandrh substrate preview\">\n\
+<label class=\"stage-tab\" for=\"hs-1\">12-Op ABI</label>\n\
+<label class=\"stage-tab\" for=\"hs-2\">fork_world()</label>\n\
+<label class=\"stage-tab\" for=\"hs-3\">Zero-SSH UKI</label>\n\
+<label class=\"stage-tab\" for=\"hs-4\">Attestation</label>\n\
+</div></div>\n\
+<div class=\"stage-pane stage-pane-1\"><pre><code>// mandrh:abi@0.1.0-preview — Two-ring transport-free micro-core\n\
+op 0x01  attest_host(challenge_nonce)   -&gt; AttestQuote\n\
+op 0x04  fork_world(base_oid, cap_mask) -&gt; BranchHandle\n\
+op 0x07  seal_cap(handle, scope_digest) -&gt; SealedCap\n\
+op 0x0C  apply_intent_patch(winner_oid) -&gt; CommitReceipt</code></pre></div>\n\
+<div class=\"stage-pane stage-pane-2\"><pre><code>// Speculative execution membrane (ADR-0002)\n\
+let branch = fork_world(base_oid, CAPS_READONLY | CAPS_SCRATCH);\n\
+// Hardware VMGenID + PRNG reseed barrier runs before guest resumes.\n\
+// Losing branches stay sealed and drop cleanly with zero side effects.\n\
+replay_intent_patch(winner.patch, expected_base_oid)?;</code></pre></div>\n\
+<div class=\"stage-pane stage-pane-3\"><pre><code>// Hardened Linux UKI boot &amp; fail-closed rollback (ADR-0003)\n\
+uki.lock_tpm_pcr11(BootOutcome::Any);   // locks on pass and fail\n\
+storage.bind_dm_crypt_integrity(nv_ctr); // anti-rollback NV counter\n\
+slot_b.rollback_sqlite_vacuum_into()?;   // zero ambient SSH surface</code></pre></div>\n\
+<div class=\"stage-pane stage-pane-4\"><pre><code>// MN-ATTEST-V1 channel-bound attestation token\n\
+suite:   ML-DSA-65 + Ed25519 hybrid signature\n\
+binding: TLS exporter nonce + guest measurement digest\n\
+verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></div>\n\
+<p class=\"stage-note\">Zero-JS verified architecture snapshot. Hardware-attested compartments with zero ambient SSH.</p>\n\
+</div></div>\n\
+</div>\n\
+<div class=\"telemetry-rail\"><div class=\"rail-grid\">\n\
+<div class=\"rail-cell\"><span class=\"rail-num\">12 Ops</span><span class=\"rail-lbl\">Two-Ring ABI</span></div>\n\
+<div class=\"rail-cell\"><span class=\"rail-num\">0 SSH</span><span class=\"rail-lbl\">Ambient Surface</span></div>\n\
+<div class=\"rail-cell\"><span class=\"rail-num\">4 Games</span><span class=\"rail-lbl\">3D WebGL2 Flagships</span></div>\n\
+<div class=\"rail-cell\"><span class=\"rail-num\">100% Rust</span><span class=\"rail-lbl\">Pure-Rust Tooling</span></div>\n\
+<div class=\"rail-cell\"><span class=\"rail-num\">0 B WASM</span><span class=\"rail-lbl\">Default Portal</span></div>\n\
+<div class=\"rail-cell\"><span class=\"rail-num\">Apache-2.0</span><span class=\"rail-lbl\">Zero Royalties</span></div>\n\
+</div></div>\n\
 </section>\n\
-<section class=\"section\" aria-label=\"Execution Lifecycle\">\n\
+<section class=\"home-band section\" aria-label=\"Execution Lifecycle\">\n\
 <div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS INTERACTIVE TRACE</div><h2>From Attested Host to Verified IntentPatch</h2><p class=\"muted\">Click each stage to trace how Mandrh isolates autonomous coding turns.</p></div>\n\
 {stepper}\n</section>\n\
-<section class=\"section\" aria-label=\"Architecture Pillars\">\n\
+<section class=\"home-band section\" aria-label=\"Architecture Pillars\">\n\
 <div class=\"section-head\"><div class=\"eyebrow\">CORE ARCHITECTURE</div><h2>Four Hardened Substrate Boundaries</h2></div>\n\
 {bento}\n</section>\n\
-<section class=\"section\" aria-label=\"Comparison\">\n\
+<section class=\"home-band section\" aria-label=\"Comparison\">\n\
 <div class=\"section-head\"><div class=\"eyebrow\">SECURITY POSTURE</div><h2>Mandrh vs. Traditional Agent Hosts</h2></div>\n\
 {compare}\n</section>\n\
-<section class=\"section\" aria-label=\"Pipeline Diagram\">\n\
+<section class=\"home-band section\" aria-label=\"Pipeline Diagram\">\n\
 <div class=\"section-head\"><div class=\"eyebrow\">ONE-WAY FLOW</div><h2>Sharbh Vyuha Isolation Pipeline</h2></div>\n\
 {flow}\n</section>\n\
 {crate_proofs}\n\
-<section class=\"section\" aria-label=\"Sharbh Ecosystem\">\n\
+<section class=\"home-band section\" aria-label=\"Sharbh Ecosystem\">\n\
 <div class=\"section-head\"><div class=\"eyebrow\">SHARBH VYUHA ECOSYSTEM</div><h2>Independent Repositories, One Boundary</h2></div>\n\
 <div class=\"grid-4\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-1 &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Five monotonic Rust layers with CoW worktrees, secret-injecting srx-proxy, Cedar policies, and instant /undo rollback.</p></div><span class=\"card-foot\">sharbh.dev &rarr;</span></a>\n\
@@ -814,7 +877,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
 <a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; pn</div><h3>Prangri</h3><p class=\"muted\">F0&ndash;F5 Optical adaptive fidelity, 44-state CVD contrast audits, and Safety Capsules behind StranglerSeam.</p></div><span class=\"card-foot\">prangri.dev &rarr;</span></a>\n\
 <div class=\"card\"><div><div class=\"eyebrow\">ACT-2 &middot; mn</div><h3>Mandrh</h3><p class=\"muted\">12-op capability ABI, sealed fork_world(), zero-SSH hardened Linux UKI, and channel-bound MN-ATTEST-V1 attestation.</p></div><span class=\"card-foot\">mandrh.dev (current)</span></div>\n\
 </div>\n</section>\n\
-<section class=\"section\" aria-label=\"FAQ\">\n\
+<section class=\"home-band section\" aria-label=\"FAQ\">\n\
 <div class=\"section-head\"><div class=\"eyebrow\">TECHNICAL FAQ</div><h2>Boundaries and Legal Posture</h2></div>\n\
 {faq}\n</section>\n",
         html_escape(&data.version),
@@ -2662,6 +2725,14 @@ pub fn icon(name: &str) -> &'static str {
         "code",
         "github",
         "x",
+        "sun",
+        "sun-moon",
+        "moon",
+        "eye",
+        "play",
+        "book-open",
+        "cpu",
+        "layers",
     ];
     static CACHE: OnceLock<HashMap<&'static str, String>> = OnceLock::new();
 
@@ -2937,9 +3008,22 @@ mod tests {
         );
         for needle in [
             "mobile-menu-btn",
+            "mode-switch",
+            "cvd-toggle",
+            "nav-icon-btn",
+            "read-progress",
             "morph-pop",
             "morph-pop-link",
+            "morph-slider",
+            "morph-thumb",
+            "morph-caption",
             "density-head",
+            "density-slider",
+            "hero-center",
+            "hero-mark",
+            "hero-pills",
+            "stage-card",
+            "telemetry-rail",
             "mobile-nav",
             "density-compact",
             "density-comfortable",
@@ -2950,6 +3034,7 @@ mod tests {
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
+        assert!(PREFS_JS.contains("mn-cvd"));
         assert!(!html.contains("density-trigger"));
         assert!(!html.contains("density-pop"));
         let sri = prefs_js_sri();
