@@ -137,6 +137,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "cap-check",
+        "mn-cap-check",
+        "--json",
+        "Verify #![no_std] zero-alloc MNCT generational capability table, attenuation, and cascade revoke.",
+    ),
+    (
+        "mn",
         "cert-check",
         "mn-cert-check",
         "--json",
@@ -393,6 +400,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-snap-check",
         "--json",
         "Verify quiesced microVM snapshot frames, VMGenID reseed barriers, and CoW deltas.",
+    ),
+    (
+        "mn",
+        "sshsig-check",
+        "mn-sshsig-check",
+        "--json",
+        "Verify OpenSSH SSHSIG v1 armor codec, SHA-256 signing pre-image, and allowed_signers matching.",
     ),
     (
         "mn",

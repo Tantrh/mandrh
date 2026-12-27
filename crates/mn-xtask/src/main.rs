@@ -168,6 +168,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "sshsig-check",
+        &[
+            "\"all_passed\":true",
+            "\"unknown_signer_and_tamper_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -404,6 +412,11 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(
         repo_root,
         "ring-check",
+        &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "cap-check",
         &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
     )?;
     run_mn_json_check(

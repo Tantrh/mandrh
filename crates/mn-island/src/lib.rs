@@ -8,7 +8,8 @@ pub mod boot;
 
 use mn_abi::{
     AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety,
-    cap_ring::run_cap_ring_conformance, codec::run_abi_codec_conformance,
+    cap_ring::run_cap_ring_conformance, cap_table::run_cap_table_conformance,
+    codec::run_abi_codec_conformance,
 };
 use mn_attest::{
     AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
@@ -23,7 +24,7 @@ use mn_init::{
     BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, boot_entries::run_boot_entries_conformance,
     breakglass::run_breakglass_conformance, erofs::run_erofs_conformance,
     gpt_layout::run_gpt_layout_conformance, pairing::run_pairing_conformance,
-    pe_uki::run_pe_uki_conformance, run_mn1_init_conformance,
+    pe_uki::run_pe_uki_conformance, run_mn1_init_conformance, sshsig::run_sshsig_conformance,
     state_aead::run_state_aead_conformance, tpm_eventlog::run_tpm_log_conformance,
     verity::run_verity_conformance,
 };
@@ -470,6 +471,8 @@ impl CompartmentStudio {
         let budget_ok = BranchBudget::laptop_16gib_default().validate();
         let abi_codec_ok = run_abi_codec_conformance().is_ok_and(|r| r.all_passed);
         let cap_ring_ok = run_cap_ring_conformance().is_ok_and(|r| r.all_passed);
+        let cap_table_ok = run_cap_table_conformance().is_ok_and(|r| r.all_passed);
+        let sshsig_ok = run_sshsig_conformance().is_ok_and(|r| r.all_passed);
         let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
         let mut ratchet = Pcr11Ratchet::new();
         let locked_phase = ratchet.finish_mount_attempt(false);
@@ -543,6 +546,8 @@ impl CompartmentStudio {
         let ok = budget_ok
             && abi_codec_ok
             && cap_ring_ok
+            && cap_table_ok
+            && sshsig_ok
             && pixman_ok
             && pcr11_ok
             && cuckoo_rejected
@@ -591,7 +596,7 @@ impl CompartmentStudio {
             && boot_entries_ok
             && cgroup_ok;
         let out = format!(
-            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"abi_codec_ok\": {abi_codec_ok},\n  \"cap_ring_ok\": {cap_ring_ok},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"irq_router_ok\": {irq_router_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"gpt_layout_ok\": {gpt_layout_ok},\n  \"iommu_pt_ok\": {iommu_pt_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"crl_ok\": {crl_ok},\n  \"quote_ok\": {quote_ok},\n  \"enroll_ok\": {enroll_ok},\n  \"cert_chain_ok\": {cert_chain_ok},\n  \"ratchet_ok\": {ratchet_ok},\n  \"uffd_pager_ok\": {uffd_pager_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"timer_ok\": {timer_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"vcpu_ok\": {vcpu_ok},\n  \"verity_ok\": {verity_ok},\n  \"erofs_ok\": {erofs_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"tpm_log_ok\": {tpm_log_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"vring_ok\": {vring_ok},\n  \"vsock_ok\": {vsock_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"seccomp_ok\": {seccomp_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"keywrap_ok\": {keywrap_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"pe_uki_ok\": {pe_uki_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"boot_entries_ok\": {boot_entries_ok},\n  \"cgroup_ok\": {cgroup_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
+            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"abi_codec_ok\": {abi_codec_ok},\n  \"cap_ring_ok\": {cap_ring_ok},\n  \"cap_table_ok\": {cap_table_ok},\n  \"sshsig_ok\": {sshsig_ok},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"irq_router_ok\": {irq_router_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"gpt_layout_ok\": {gpt_layout_ok},\n  \"iommu_pt_ok\": {iommu_pt_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"crl_ok\": {crl_ok},\n  \"quote_ok\": {quote_ok},\n  \"enroll_ok\": {enroll_ok},\n  \"cert_chain_ok\": {cert_chain_ok},\n  \"ratchet_ok\": {ratchet_ok},\n  \"uffd_pager_ok\": {uffd_pager_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"timer_ok\": {timer_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"vcpu_ok\": {vcpu_ok},\n  \"verity_ok\": {verity_ok},\n  \"erofs_ok\": {erofs_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"tpm_log_ok\": {tpm_log_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"vring_ok\": {vring_ok},\n  \"vsock_ok\": {vsock_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"seccomp_ok\": {seccomp_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"keywrap_ok\": {keywrap_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"pe_uki_ok\": {pe_uki_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"boot_entries_ok\": {boot_entries_ok},\n  \"cgroup_ok\": {cgroup_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
             AbiOp::ALL.len(),
             BranchBudget::laptop_16gib_default().max_branches,
             PixmanWaylandCaps::quarantined_default().max_compositor_ram_mib
@@ -630,6 +635,8 @@ mod tests {
         for key in [
             "\"abi_codec_ok\": true",
             "\"cap_ring_ok\": true",
+            "\"cap_table_ok\": true",
+            "\"sshsig_ok\": true",
             "\"cert_chain_ok\": true",
             "\"gpt_layout_ok\": true",
             "\"irq_router_ok\": true",

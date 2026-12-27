@@ -8,6 +8,7 @@ pub mod lockfile;
 pub mod pairing;
 pub mod pe_uki;
 pub mod sha256;
+pub mod sshsig;
 pub mod state_aead;
 pub mod tpm_eventlog;
 pub mod uki;

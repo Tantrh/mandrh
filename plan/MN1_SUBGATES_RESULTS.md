@@ -35,6 +35,7 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 * `mn pe-uki-check --json`: `assemble_and_verify_round_trip_ok=true`, `authenticode_ignores_checksum_and_detects_tamper=true`, `wx_section_rejected=true`, `forbidden_debug_cmdline_rejected=true`, `missing_mandatory_section_rejected=true`, `all_passed=true`.
 * `mn boot-check --json`: `filename_codec_round_trip_ok=true`, `trial_exhaustion_falls_back_to_blessed_slot=true`, `bless_strips_trial_counter_ok=true`, `hardened_loader_conf_enforced=true`, `traversal_and_editor_yes_rejected=true`, `all_passed=true`.
 * `mn gpt-check --json`: `protective_mbr_and_gpt_round_trip_ok=true`, `header_and_array_crc32_tamper_rejected=true`, `overlap_and_unaligned_partition_rejected=true`, `swap_and_writable_rootfs_rejected=true`, `mandatory_ab_partitions_enforced=true`, `all_passed=true`.
+* `mn sshsig-check --json`: `armor_and_sshsig_v1_round_trip_ok=true`, `signing_preimage_sha256_deterministic_ok=true`, `weak_key_and_bad_namespace_rejected=true`, `unknown_signer_and_tamper_rejected=true`, `non_empty_reserved_and_bad_base64_rejected=true`, `all_passed=true`.
 * `mn hw-probe --json` reports host `KVM`, `TPM`, and `UKI` tool readiness honestly with `mn3_hw_ready=false`.
 * `cargo xtask uki-check` confirms zero `.py`, `.uki`, `.erofs`, `.iso`, `.img`, `.qcow2`, or `.vmlinuz` files and zero `ukify` or `mkosi` workflow commands.
 
