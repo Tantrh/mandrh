@@ -297,6 +297,8 @@ pub const CF_REDIRECTS: &str = "\
 https://www.mandrh.dev/* https://mandrh.dev/:splat 301
 https://mandrh.com/* https://mandrh.dev/:splat 301
 https://www.mandrh.com/* https://mandrh.dev/:splat 301
+/investors https://tantrh.com/investors/ 301
+/investors/* https://tantrh.com/investors/ 301
 ";
 
 /// Build target distinguishing Cloudflare Pages from GitHub Pages mirror.
@@ -3489,6 +3491,7 @@ pub fn verify_output_with_bundles(
         .as_ref()
         .map(|(b, w)| (b.as_str(), w.as_str()));
     verify_tree(out, out, &sri, island_sris, arcade_sris, flagship_sris)?;
+    verify_redirects_no_shadowing(out)?;
     let index_html_bytes = fs::read(out.join("index.html"))?;
     verify_index_html_gzip_cap(&index_html_bytes)?;
     let css_bytes = fs::read(out.join("assets/site.css"))?;
@@ -3610,6 +3613,88 @@ pub fn verify_output_with_bundles(
             return Err(SiteError::InvalidManifest(format!(
                 "OG card '{rel}' missing PNG signature."
             )));
+        }
+    }
+    Ok(())
+}
+
+fn collect_html_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), SiteError> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect_html_files(root, &path, out)?;
+        } else if path.extension().and_then(|e| e.to_str()) == Some("html")
+            && let Ok(rel) = path.strip_prefix(root)
+        {
+            out.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    Ok(())
+}
+
+fn verify_redirects_no_shadowing(out: &Path) -> Result<(), SiteError> {
+    let redirects_path = out.join("_redirects");
+    let text = match fs::read_to_string(&redirects_path) {
+        Ok(content) => content,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    let mut rules: Vec<(String, bool)> = Vec::new();
+    for (idx, raw_line) in text.lines().enumerate() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(src) = parts.next() else {
+            continue;
+        };
+        if parts.next().is_none() {
+            return Err(SiteError::InvalidManifest(format!(
+                "Invalid _redirects rule on line {}: missing destination.",
+                idx + 1
+            )));
+        }
+        let status = parts.next().unwrap_or("302");
+        if !matches!(status, "301" | "302") || !src.starts_with('/') {
+            continue;
+        }
+        let (path, is_prefix) = match src.strip_suffix("/*") {
+            Some(prefix) => (prefix.trim_matches('/').to_owned(), true),
+            None => (src.trim_matches('/').to_owned(), false),
+        };
+        rules.push((path, is_prefix));
+    }
+    if rules.is_empty() {
+        return Ok(());
+    }
+    let mut html_files = Vec::new();
+    collect_html_files(out, out, &mut html_files)?;
+    html_files.sort();
+    for rel in html_files {
+        for (rule_path, is_prefix) in &rules {
+            let shadowed = if *is_prefix {
+                rule_path.is_empty()
+                    || rel == *rule_path
+                    || rel.starts_with(&format!("{rule_path}/"))
+                    || rel == format!("{rule_path}.html")
+            } else if rule_path.is_empty() {
+                rel == "index.html"
+            } else {
+                rel == format!("{rule_path}/index.html")
+                    || rel == format!("{rule_path}.html")
+                    || rel == *rule_path
+            };
+            if shadowed {
+                let display_src = match (*is_prefix, rule_path.is_empty()) {
+                    (true, true) => "/*".to_owned(),
+                    (true, false) => format!("/{rule_path}/*"),
+                    (false, _) => format!("/{rule_path}"),
+                };
+                return Err(SiteError::SecurityViolation(format!(
+                    "Static HTML file '{rel}' shadows _redirects rule '{display_src}'."
+                )));
+            }
         }
     }
     Ok(())
@@ -3780,6 +3865,11 @@ mod tests {
         assert!(rss.contains("Mandrh v0.0.1"));
         let headers = fs::read_to_string(out_a.join("_headers"))?;
         assert!(headers.contains("script-src 'self'"));
+        let redirects = fs::read_to_string(out_a.join("_redirects"))?;
+        assert!(redirects.contains("/investors https://tantrh.com/investors/ 301"));
+        assert!(redirects.contains("/investors/* https://tantrh.com/investors/ 301"));
+        assert!(!out_a.join("investors/index.html").exists());
+        assert!(!out_a.join("investors.html").exists());
         assert!(PREFS_JS.len() <= PREFS_JS_CAP_BYTES);
         assert_eq!(
             fs::read(out_a.join("assets/prefs.js"))?,
@@ -4305,6 +4395,107 @@ mod tests {
 
         let raw_lt = "<html><head><script type=\"application/ld+json\">{\"a\":\"<\"}</script></head><body></body></html>";
         assert!(strip_and_verify_json_ld(raw_lt).is_err());
+    }
+
+    #[test]
+    fn verify_output_rejects_redirects_shadowing() -> Result<(), SiteError> {
+        let out = tmp_dir("redirects-shadow");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "redir1".to_owned(),
+            island_dir: None,
+            arcade_dir: None,
+            flagship_dir: None,
+            fonts_dir: None,
+        })?;
+        verify_output(&out)?;
+
+        // Exact path shadowing: /investors -> investors/index.html
+        let inv_dir = out.join("investors");
+        fs::create_dir_all(&inv_dir)?;
+        fs::write(
+            inv_dir.join("index.html"),
+            "<!doctype html><html><body></body></html>",
+        )?;
+        let Err(err) = verify_output(&out) else {
+            return Err(SiteError::SecurityViolation(
+                "Expected investors/index.html shadowing error.".to_owned(),
+            ));
+        };
+        assert!(err.to_string().contains("investors/index.html"));
+        fs::remove_dir_all(&inv_dir)?;
+
+        // Prefix path shadowing: /investors/* -> investors/deck/index.html
+        let deck_dir = out.join("investors/deck");
+        fs::create_dir_all(&deck_dir)?;
+        fs::write(
+            deck_dir.join("index.html"),
+            "<!doctype html><html><body></body></html>",
+        )?;
+        let Err(err) = verify_output(&out) else {
+            return Err(SiteError::SecurityViolation(
+                "Expected investors/deck/index.html shadowing error.".to_owned(),
+            ));
+        };
+        assert!(err.to_string().contains("/investors/*"));
+        fs::remove_dir_all(&inv_dir)?;
+
+        // Clean sibling .html shadowing: /investors -> investors.html
+        fs::write(
+            out.join("investors.html"),
+            "<!doctype html><html><body></body></html>",
+        )?;
+        assert!(verify_output(&out).is_err());
+        fs::remove_file(out.join("investors.html"))?;
+
+        // Non-matching similar prefix is allowed.
+        let other_dir = out.join("investors-faq");
+        fs::create_dir_all(&other_dir)?;
+        fs::write(
+            other_dir.join("index.html"),
+            "<!doctype html><html><body></body></html>",
+        )?;
+        verify_redirects_no_shadowing(&out)?;
+        fs::remove_dir_all(&other_dir)?;
+
+        // 302 rule (and omitted status defaulting to 302) rejects matching HTML.
+        let custom = tmp_dir("redirects-302");
+        fs::create_dir_all(custom.join("legacy/sub"))?;
+        fs::write(
+            custom.join("legacy/sub/index.html"),
+            "<!doctype html><html><body></body></html>",
+        )?;
+        fs::write(
+            custom.join("_redirects"),
+            "# comment\nhttps://www.mandrh.dev/* https://mandrh.dev/:splat 301\n/legacy/* https://tantrh.com/legacy/ 302\n",
+        )?;
+        assert!(verify_redirects_no_shadowing(&custom).is_err());
+        fs::write(
+            custom.join("_redirects"),
+            "/legacy/sub https://tantrh.com/legacy/\n",
+        )?;
+        assert!(verify_redirects_no_shadowing(&custom).is_err());
+        fs::write(custom.join("_redirects"), "/broken-rule-only-source\n")?;
+        assert!(matches!(
+            verify_redirects_no_shadowing(&custom),
+            Err(SiteError::InvalidManifest(_))
+        ));
+        fs::write(custom.join("_redirects"), "/* https://tantrh.com/ 301\n")?;
+        let Err(root_err) = verify_redirects_no_shadowing(&custom) else {
+            return Err(SiteError::SecurityViolation(
+                "Expected /* root wildcard shadowing error.".to_owned(),
+            ));
+        };
+        assert!(root_err.to_string().contains("'/*'"));
+
+        let _ = fs::remove_dir_all(&custom);
+        let _ = fs::remove_dir_all(&out);
+        Ok(())
     }
 
     #[test]

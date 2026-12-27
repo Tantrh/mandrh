@@ -138,6 +138,10 @@ jobs:
           grep -q "/play/bowl/\*" dist/website/_headers
           grep -q "! Content-Security-Policy" dist/website/_headers
           grep -q "Strict-Transport-Security: max-age=31536000" dist/website/_headers
+          test ! -e dist/website/investors/index.html
+          test ! -e dist/website/investors.html
+          grep -qx "/investors https://tantrh.com/investors/ 301" dist/website/_redirects
+          grep -qx "/investors/\* https://tantrh.com/investors/ 301" dist/website/_redirects
 
       - name: Upload website artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -248,4 +252,9 @@ jobs:
             resp=$(curl -sSI --max-time 15 --retry 3 --retry-delay 2 "${alias}/")
             echo "$resp" | head -n 1 | grep -q "301"
             echo "$resp" | grep -iq "^location: https://mandrh\.dev/"
+          done
+          for inv_url in "https://mandrh.dev/investors" "https://mandrh.dev/investors/"; do
+            resp=$(curl -sSI --max-time 15 --retry 3 --retry-delay 2 "${inv_url}")
+            echo "$resp" | head -n 1 | grep -q "301"
+            echo "$resp" | grep -iq "^location: https://tantrh\.com/investors/"
           done
