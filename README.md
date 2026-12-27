@@ -25,7 +25,7 @@ Mandrh (`MAHN-dr`, `/ˈmɑːndr/`) is a capability-isolated Agentic Operating Sy
 * **Two-Ring Capability ABI:** Freezes a `12`-operation transport-free micro-core (`mn-abi-v1`) verified on `#![no_std]` `mn-sim`, with higher services versioned via `mandrh:abi@0.1.0-preview`.
 * **Speculative World Branching:** Splits `fork_world()` into Tier A (`Linux KVM` + `Firecracker >= 1.19.0`, quiesced `userfaultfd`, `VMGenID` + `PRNG` reseed barrier) and Tier B (storage + capability `CoW`). Unmerged branches stay sealed at `AirgapLocal` and emit declarative `IntentPatch` proposals.
 * **Hardened Zero-SSH Appliances:** Replaces passwordless host `sudo` and silent disk wipes with public-key/`SPAKE2+` USB seeds, unconditional `TPM PCR 11` locking, `dm-crypt` + `dm-integrity` bound to a `TPM` NV counter, and atomic A/B `VACUUM INTO` database rollback.
-* **Attested Fleet & Static Web:** Binds hardware quotes to channel state (`MN-ATTEST-V1`), keeps `mandrh.dev` at SRI-pinned `prefs.js` (`script-src 'self'`, `0 B` WASM, mirrored `srx-icons` IR `a169c65`), keeps `sharbhdev.github.io/mandrh` at `0 B` JS and `0 B` WASM, and enforces one-way `mandrh -> sharbh` consumption (`sharbh-binaries.lock`).
+* **Attested Fleet & Static Web:** Binds hardware quotes to channel state (`MN-ATTEST-V1`), enforces one-way `mandrh -> sharbh` consumption with the `sharbh-binaries.lock` verifier and `Firecracker >= 1.19.0` / `virtio-mmio` launch policy (`7b57d56`), keeps `mandrh.dev` core routes at SRI-pinned `prefs.js` (`script-src 'self'`, `0 B` WASM, `srx-icons` IR `a169c65`) with opt-in scoped-CSP `/play/studio/` (`mn-island`, `bda26f9`) and 6-game 3D WebGL2 `/play/` arcade (`a16254d`), and keeps `sharbhdev.github.io/mandrh` at `0 B` JS and `0 B` WASM.
 
 ## Verify Locally
 
@@ -61,6 +61,6 @@ cargo xtask uki-check
 
 ## Website & Mirror
 
-* **Primary Site (Cloudflare Pages, SRI-pinned `prefs.js`, `0 B` WASM):** [https://mandrh.dev/](https://mandrh.dev/) (`mandrh.com` and `www.*` redirect with `301` + HSTS)
+* **Primary Site (Cloudflare Pages, SRI-pinned `prefs.js` on core routes; opt-in WASM on `/play/`):** [https://mandrh.dev/](https://mandrh.dev/) (`mandrh.com` and `www.*` redirect with `301` + HSTS)
 * **Engineering Mirror (GitHub Pages, `0 B` JS/WASM):** [https://sharbhdev.github.io/mandrh/](https://sharbhdev.github.io/mandrh/)
 * **Sharbh Vyuha (four repositories):** [Sharbh](https://sharbh.dev/) (`sr`/`srx` ADE, [GitHub](https://github.com/SharbhDev/sharbh)) · [Shulni](https://shulni.dev/) (`sn`/`.sn` language, [GitHub](https://github.com/SharbhDev/shulni)) · [Prangri](https://prangri.dev/) (`pn` GUI toolkit, [GitHub](https://github.com/SharbhDev/prangri)) · [Mandrh](https://mandrh.dev/) (`mn` OS substrate, [ADR-0033](https://sharbh.dev/docs/adr/0033-mandrh/))

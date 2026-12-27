@@ -326,7 +326,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-vmm",
         anchor_rel: "crates/mn-vmm/src/lib.rs",
         gate: "MN-0.2..MN-0.3",
-        scope: "Tier A/B fork_world(), BranchBudget, and AirgapLocal sealing",
+        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19/virtio-mmio launch policy, AirgapLocal",
         local_cmd: "cargo test -p mn-vmm",
     },
     CrateProofAnchor {
@@ -340,7 +340,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
         gate: "MN-1.1..MN-1.2",
-        scope: "Zero-SSH PID-1 boot, SHA-256 TPM PCR 11 lock, dm-integrity A/B rollback",
+        scope: "Zero-SSH PID-1 boot, TPM PCR 11 lock, dm-integrity rollback, sharbh-binaries.lock verifier",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {
@@ -782,6 +782,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
 <div class=\"btn-row\">\n\
 <a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">Read Master Design {arrow_icon}</a>\n\
 <a class=\"btn\" href=\"{base}learn/\">5-Min Quickstart</a>\n\
+<a class=\"btn\" href=\"{base}play/studio/\">Live Studio</a>\n\
 <a class=\"btn\" href=\"{base}specs/abi/\">Inspect 12-Op ABI</a>\n\
 <a class=\"btn\" href=\"{base}gates/\">Stop-Loss Gates</a>\n\
 <a class=\"btn\" href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source {ext_icon}</a>\n\
@@ -2504,6 +2505,7 @@ mod tests {
         assert!(home.contains("nx-flow"));
         assert!(home.contains("SHARBH VYUHA ECOSYSTEM"));
         assert!(home.contains("5-Min Quickstart"));
+        assert!(home.contains("Live Studio"));
         assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
         let learn_html = fs::read_to_string(out_a.join("learn/index.html"))?;
         assert!(learn_html.contains("4 local <code>rustc_test</code> katas"));
