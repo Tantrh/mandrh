@@ -4,6 +4,7 @@
 
 pub mod ring0;
 
+use mn_abi::trace::{TRACE_TLV_FRAME_BYTES, TraceContext};
 use mn_abi::{
     AbiOp, CapHandle, ExtTlvHeader, RIGHT_DELEGATE, RIGHT_INTENT, RIGHT_READ, TlvError,
     walk_tlv_stream,
@@ -144,6 +145,18 @@ impl SimKernel {
                 self.revoke_slot_recursive(idx as u32);
             }
         }
+    }
+
+    /// Binds a validated `24 B` [`TraceContext`] and returns its `EXT_TAG_TRACE_CTX` TLV frame.
+    pub fn bind_trace_ctx(
+        &mut self,
+        ctx: TraceContext,
+    ) -> Result<[u8; TRACE_TLV_FRAME_BYTES], SimError> {
+        if !ctx.is_valid() {
+            return Err(SimError::ConformanceFailed);
+        }
+        self.trace_ctx = ctx.to_bytes();
+        Ok(ctx.encode_ext_tlv())
     }
 
     /// Dispatches one zero-arg or control opcode against the mock kernel.
@@ -320,12 +333,20 @@ pub fn run_mn0_conformance() -> Result<Mn0SimReport, SimError> {
     let tlv_reject_ok =
         walk_tlv_stream(&tlv_buf, &[]) == Err(TlvError::UnsupportedCriticalTag(0x0009));
 
+    let trace = TraceContext {
+        trace_id: [0xA1; 16],
+        span_id: [0xB2; 8],
+    };
+    let trace_frame = ops_sim.bind_trace_ctx(trace)?;
+    let trace_roundtrip_ok = TraceContext::decode_ext_tlv(&trace_frame) == Ok(trace);
+
     let all_passed = ops_verified == 12
         && cascade_revocations == 3
         && generation_reuse_ok
         && reseed_barrier_enforced
         && tlv_entries_walked == 2
-        && tlv_reject_ok;
+        && tlv_reject_ok
+        && trace_roundtrip_ok;
 
     Ok(Mn0SimReport {
         ops_verified,

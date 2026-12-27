@@ -137,6 +137,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "kv-check",
+        "mn-kv-check",
+        "--json",
+        "Verify Lineage+IFC PagedKvPool isolation, lattice rules, and epoch pinning.",
+    ),
+    (
+        "mn",
         "lock-check",
         "mn-lock-check",
         "--json,--path",
@@ -190,6 +197,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-vmm-plan",
         "--cid,--json,--kernel,--rootfs,--vsock",
         "Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.",
+    ),
+    (
+        "mn",
+        "watchdog-check",
+        "mn-watchdog-check",
+        "--json",
+        "Verify VMGenID PRNG reseed barriers and userfaultfd watchdog CoW reclamation.",
     ),
 ];
 

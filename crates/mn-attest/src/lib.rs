@@ -3,6 +3,7 @@
 
 pub mod blake3;
 pub mod depot;
+pub mod kv_pool;
 
 use crate::blake3::{blake3_hash, ct_eq_32, to_lower_hex_32};
 use mn_abi::{AttestTier, ExtTlvHeader, HardwareTrustAttrs, MemSafety, TLV_HEADER_BYTES};

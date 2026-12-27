@@ -8,3 +8,5 @@ kata: 03-branch-budget|architect|intermediate|rustc_test|main.rs|enforces_16gib_
 hint: 03-branch-budget|Require max_branches > 0 && max_branches <= 4 && pixman_ram_mib <= 64.
 kata: 04-ring0-iommu|architect|intermediate|rustc_test|main.rs|enforces_disjoint_unprivileged_dma_windows|Enforce Disjoint Ring-0 IOMMU Windows|Reject privileged drivers, zero-length ranges, and overlapping DMA windows.
 hint: 04-ring0-iommu|Require unprivileged, len > 0, no checked_add overflow, and disjoint [base, end) ranges.
+kata: 05-kv-ifc-lattice|architect|intermediate|rustc_test|main.rs|enforces_kv_ifc_lattice_and_lineage_isolation|Enforce KV IFC Lattice and Lineage|Require L_prefix <= L_branch, matching lineage, and matching epoch before slab reuse.
+hint: 05-kv-ifc-lattice|Check prefix_label <= branch_label && prefix_lineage == branch_lineage && prefix_epoch == current_epoch.

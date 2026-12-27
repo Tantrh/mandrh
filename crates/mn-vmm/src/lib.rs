@@ -1,6 +1,7 @@
 //! MicroVM policy, two-tier `fork_world()`, `AirgapLocal` membrane, and headless Wayland caps.
 
 pub mod firecracker;
+pub mod watchdog;
 
 use mn_abi::{BranchBudget, IntentPatch};
 
@@ -94,6 +95,10 @@ pub enum VmmError {
     InvalidVcpuOrRam,
     InvalidGuestCid,
     InvalidPath,
+    VmGenIdNotAdvanced,
+    PrngReseedRequired,
+    InvalidWatchdogTimeout,
+    DuplicateBranchId,
 }
 
 /// Parses a `major.minor.patch` version string (stripping any `-prerelease` suffix).

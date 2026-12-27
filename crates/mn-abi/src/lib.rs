@@ -3,6 +3,7 @@
 #![no_std]
 
 pub mod rpc;
+pub mod trace;
 
 /// Maximum number of frozen Ring-0 operations in `mn-abi-v1`.
 pub const MAX_RING0_OPS: usize = 12;
@@ -205,6 +206,7 @@ pub enum TlvError {
     TruncatedPayload,
     ReservedFlagsSet,
     UnsupportedCriticalTag(u16),
+    InvalidPayload,
 }
 
 /// Additive Ring-1 TLV frame header (`mandrh:abi@0.1.0-preview`).

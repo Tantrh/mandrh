@@ -75,6 +75,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "flash"),
         ("mn", "hw-probe"),
         ("mn", "init-sim"),
+        ("mn", "kv-check"),
         ("mn", "lock-check"),
         ("mn", "ring0-sim"),
         ("mn", "rpc-sim"),
@@ -83,6 +84,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "uki-plan"),
         ("mn", "vmm-check"),
         ("mn", "vmm-plan"),
+        ("mn", "watchdog-check"),
     ] {
         assert!(
             CMD_ROWS

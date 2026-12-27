@@ -2,7 +2,8 @@
 
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
 use mn_attest::{
-    AttestError, QuoteBinding, compute_binding_digest, run_mn2_attest_conformance, verify_quote,
+    AttestError, QuoteBinding, compute_binding_digest, kv_pool::run_kv_pool_conformance,
+    run_mn2_attest_conformance, verify_quote,
 };
 use mn_cli::rpc_router::run_rpc_conformance;
 use mn_init::{
@@ -18,6 +19,7 @@ use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
 use mn_vmm::{
     MIN_FIRECRACKER_VERSION, MicroVmLaunchSpec, PixmanWaylandCaps, VirtioTransport,
     firecracker::build_firecracker_config, run_vmm_launch_conformance,
+    watchdog::run_watchdog_conformance,
 };
 use std::env;
 use std::fs;
@@ -35,6 +37,8 @@ struct DoctorReport {
     ring0_sim_ok: bool,
     vmm_check_ok: bool,
     vmm_plan_ok: bool,
+    watchdog_ok: bool,
+    kv_pool_ok: bool,
     breakglass_ok: bool,
     rpc_sim_ok: bool,
     rpc_stream_ok: bool,
@@ -96,6 +100,8 @@ fn run_doctor_checks() -> DoctorReport {
         3,
     )
     .is_ok();
+    let watchdog_ok = run_watchdog_conformance().all_passed;
+    let kv_pool_ok = run_kv_pool_conformance().all_passed;
     let breakglass_ok = run_breakglass_conformance().is_ok_and(|r| r.all_passed);
     let rpc_report = run_rpc_conformance().ok();
     let rpc_sim_ok = rpc_report.is_some_and(|r| r.all_passed);
@@ -111,6 +117,8 @@ fn run_doctor_checks() -> DoctorReport {
         && ring0_sim_ok
         && vmm_check_ok
         && vmm_plan_ok
+        && watchdog_ok
+        && kv_pool_ok
         && breakglass_ok
         && rpc_sim_ok
         && rpc_stream_ok;
@@ -125,6 +133,8 @@ fn run_doctor_checks() -> DoctorReport {
         ring0_sim_ok,
         vmm_check_ok,
         vmm_plan_ok,
+        watchdog_ok,
+        kv_pool_ok,
         breakglass_ok,
         rpc_sim_ok,
         rpc_stream_ok,
@@ -207,7 +217,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"watchdog_ok\":{},\"kv_pool_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.pcr11_ok,
                     report.pixman_ok,
@@ -218,6 +228,8 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.ring0_sim_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
+                    report.watchdog_ok,
+                    report.kv_pool_ok,
                     report.breakglass_ok,
                     report.rpc_sim_ok,
                     report.rpc_stream_ok,
@@ -225,7 +237,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | watchdog_ok={} | kv_pool_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -236,6 +248,8 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.ring0_sim_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
+                    report.watchdog_ok,
+                    report.kv_pool_ok,
                     report.breakglass_ok,
                     report.rpc_sim_ok,
                     report.rpc_stream_ok
@@ -481,6 +495,58 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             };
             (0, out)
         }
+        "kv-check" => {
+            let report = run_kv_pool_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"exceeds_two_slots\":{},\"cross_lineage_isolated\":{},\"ifc_lattice_enforced\":{},\"epoch_pinning_enforced\":{},\"read_only_and_timing_hidden\":{},\"all_passed\":{}}}",
+                    report.exceeds_two_slots,
+                    report.cross_lineage_isolated,
+                    report.ifc_lattice_enforced,
+                    report.epoch_pinning_enforced,
+                    report.read_only_and_timing_hidden,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn kv-check | gt2={} | lineage={} | ifc={} | epoch={} | ro_hidden={} | all_passed={}",
+                    report.exceeds_two_slots,
+                    report.cross_lineage_isolated,
+                    report.ifc_lattice_enforced,
+                    report.epoch_pinning_enforced,
+                    report.read_only_and_timing_hidden,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
+        "watchdog-check" => {
+            let report = run_watchdog_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"vmgenid_monotonic_enforced\":{},\"prng_barriers_enforced\":{},\"stalled_branch_reaped\":{},\"active_branch_survived\":{},\"budget_reclaimed_ok\":{},\"all_passed\":{}}}",
+                    report.vmgenid_monotonic_enforced,
+                    report.prng_barriers_enforced,
+                    report.stalled_branch_reaped,
+                    report.active_branch_survived,
+                    report.budget_reclaimed_ok,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn watchdog-check | vmgenid={} | prng={} | reaped={} | alive={} | reclaimed={} | all_passed={}",
+                    report.vmgenid_monotonic_enforced,
+                    report.prng_barriers_enforced,
+                    report.stalled_branch_reaped,
+                    report.active_branch_survived,
+                    report.budget_reclaimed_ok,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
         "breakglass-check" => match run_breakglass_conformance() {
             Ok(report) => {
                 let code = if report.all_passed { 0 } else { 1 };
@@ -660,7 +726,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | breakglass-check [--json] | ring0-sim [--json] | rpc-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | hw-probe [--json] | uki-plan [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | breakglass-check [--json] | kv-check [--json] | ring0-sim [--json] | rpc-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -708,9 +774,30 @@ mod tests {
         assert!(out.contains("\"ring0_sim_ok\":true"));
         assert!(out.contains("\"vmm_check_ok\":true"));
         assert!(out.contains("\"vmm_plan_ok\":true"));
+        assert!(out.contains("\"watchdog_ok\":true"));
+        assert!(out.contains("\"kv_pool_ok\":true"));
         assert!(out.contains("\"breakglass_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
         assert!(out.contains("\"rpc_stream_ok\":true"));
+    }
+
+    #[test]
+    fn kv_check_and_watchdog_check_json_report_all_passed() {
+        let (kv_code, kv_out) = run_cli(&args(&["kv-check", "--json"]));
+        assert_eq!(kv_code, 0);
+        assert!(kv_out.contains("\"all_passed\":true"));
+        assert!(kv_out.contains("\"exceeds_two_slots\":true"));
+        assert!(kv_out.contains("\"cross_lineage_isolated\":true"));
+        assert!(kv_out.contains("\"ifc_lattice_enforced\":true"));
+        assert!(kv_out.contains("\"epoch_pinning_enforced\":true"));
+
+        let (wd_code, wd_out) = run_cli(&args(&["watchdog-check", "--json"]));
+        assert_eq!(wd_code, 0);
+        assert!(wd_out.contains("\"all_passed\":true"));
+        assert!(wd_out.contains("\"vmgenid_monotonic_enforced\":true"));
+        assert!(wd_out.contains("\"prng_barriers_enforced\":true"));
+        assert!(wd_out.contains("\"stalled_branch_reaped\":true"));
+        assert!(wd_out.contains("\"budget_reclaimed_ok\":true"));
     }
 
     #[test]
