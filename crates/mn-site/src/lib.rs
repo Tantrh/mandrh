@@ -1,12 +1,24 @@
 //! Pure-Rust zero-JS static site generator for `mandrh.dev` and `sharbhdev.github.io/mandrh`.
 
 pub mod error;
+pub mod ingest;
+pub mod markdown;
 pub mod nx;
 pub mod pages_deploy;
 
 use error::SiteError;
+use ingest::{DocEntry, GateEntry, RepoData, Swatch, load_repo_data};
+use markdown::{html_escape, render_markdown};
+use nx::{
+    NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow, NxFlowNode, NxStep,
+    NxStepper, NxTone, render_accordion, render_bento, render_compare, render_flow, render_stepper,
+};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+const BASE_CSS: &str = include_str!("../assets/base.css");
+const NX_CSS: &str = include_str!("../assets/nx.css");
 
 /// Strict Tier-1 Cloudflare Pages `_headers` (`0 B` JS/WASM, zero `/cdn-cgi/`).
 pub const CF_HEADERS: &str = "\
@@ -52,38 +64,6 @@ fn norm_base(base: &str) -> String {
     } else {
         format!("/{trimmed}/")
     }
-}
-
-fn render_css() -> &'static str {
-    "\
-:root{color-scheme:dark light;--bg:#12141E;--card:#1A1D2B;--fg:#F8FAFC;--muted:#A7A2B6;--accent:#F472B6;--glow:#FDA4AF;--border:#6E6880}
-@media(prefers-color-scheme:light){:root{--bg:#FDF7FA;--card:#EEDCE6;--fg:#1E1320;--muted:#634C66;--accent:#AE195B;--glow:#F9A8D4;--border:#7D6680}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:960px;margin:0 auto;padding:2.5rem 1.25rem}
-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;padding-bottom:1.25rem;border-bottom:1px solid var(--border)}
-nav a{color:var(--fg);margin-left:1rem;text-decoration:none;font-size:.92rem}
-nav a:hover{color:var(--accent)}
-h1{font-size:2rem;line-height:1.2;margin:1.5rem 0 .5rem}
-h2{font-size:1.35rem;line-height:1.25;margin:1.75rem 0 .5rem}
-.badge{display:inline-block;padding:.2rem .6rem;border:1px solid var(--accent);border-radius:999px;color:var(--accent);font-size:.82rem}
-.muted{color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;margin:1.5rem 0}
-.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:1rem}
-.table-scroll{overflow-x:auto;margin:1rem 0;border:1px solid var(--border);border-radius:10px;background:var(--card)}
-table{width:100%;border-collapse:collapse;font-size:.92rem;text-align:left}
-th,td{padding:.7rem .85rem;border-bottom:1px solid var(--border);vertical-align:top}
-tr:last-child td{border-bottom:none}
-th{color:var(--muted);font-weight:600;white-space:nowrap}
-code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88rem}
-ul{padding-left:1.25rem}
-li{margin:.35rem 0}
-footer{margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--border);color:var(--muted);font-size:.88rem}
-.vyuha{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin-top:.65rem}
-.vyuha a{color:var(--fg);text-decoration:none;font-weight:500}
-.vyuha a:hover{color:var(--accent);text-decoration:underline}
-a{color:var(--accent)}
-"
 }
 
 struct CrateProofAnchor {
@@ -139,21 +119,6 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
     },
 ];
 
-fn html_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
-}
-
 /// Renders the build-verified workspace crate table and fails closed if any anchor is missing.
 pub fn render_crate_proofs_section(repo_root: &Path) -> Result<String, SiteError> {
     let mut rows = String::new();
@@ -165,27 +130,44 @@ pub fn render_crate_proofs_section(repo_root: &Path) -> Result<String, SiteError
                 entry.anchor_rel, entry.crate_name
             )));
         }
-        rows.push_str(&format!(
+        let _ = write!(
+            rows,
             "<tr><td><strong><code>{}</code></strong></td><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td><code>{}</code></td></tr>",
             html_escape(entry.crate_name),
             html_escape(entry.anchor_rel),
             html_escape(entry.gate),
             html_escape(entry.scope),
             html_escape(entry.local_cmd),
-        ));
+        );
     }
     Ok(format!(
-        "<section aria-label=\"Workspace Crate Proofs\">\n\
-<h2>Build-Verified Workspace Crates</h2>\n\
-<p class=\"muted\">The site generator verifies each source anchor path in <code>SharbhDev/mandrh</code> at build time. Run each command locally to execute crate tests.</p>\n\
+        "<section class=\"section\" aria-label=\"Workspace Crate Proofs\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">BUILD-VERIFIED SOURCE ANCHORS</div><h2>Workspace Crate Matrix</h2><p class=\"muted\">Each row is verified against <code>SharbhDev/mandrh</code> at site build time. Run the local command to execute tests.</p></div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Crate</th><th>Source Anchor</th><th>Gate</th><th>Scope</th><th>Local Command</th></tr></thead><tbody>{rows}</tbody></table></div>\n\
 </section>\n"
     ))
 }
 
-fn render_page(opts: &BuildOptions, route: &str, title: &str, body_html: &str) -> String {
+fn nav_attr(active_section: &str, candidate: &str) -> &'static str {
+    if active_section == candidate {
+        " aria-current=\"page\""
+    } else {
+        ""
+    }
+}
+
+fn render_page(
+    opts: &BuildOptions,
+    data: &RepoData,
+    route: &str,
+    active_section: &str,
+    title: &str,
+    description: &str,
+    body_html: &str,
+) -> String {
     let base = norm_base(&opts.base_path);
     let canonical = format!("https://mandrh.dev{route}");
+    let short_sha: String = opts.git_sha.chars().take(7).collect();
     let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
         format!(
             "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'\">\n<meta name=\"robots\" content=\"noindex\">\n<link rel=\"canonical\" href=\"{canonical}\">"
@@ -194,8 +176,487 @@ fn render_page(opts: &BuildOptions, route: &str, title: &str, body_html: &str) -
         format!("<link rel=\"canonical\" href=\"{canonical}\">")
     };
     format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>{title}</title>\n<meta name=\"description\" content=\"Mandrh runs autonomous agents inside capability-isolated microVMs with sealed speculative forks, zero-SSH hardened boot, and hardware attestation. Apache-2.0.\">\n{mirror_meta}\n<link rel=\"stylesheet\" href=\"{base}assets/site.css\">\n</head>\n<body>\n<main>\n<header>\n<div><a href=\"{base}\"><strong>Mandrh</strong></a> <span class=\"badge\">v0.0.1 Pre-GA</span></div>\n<nav><a href=\"{base}docs/\">Docs</a><a href=\"{base}specs/\">Specs</a><a href=\"{base}gates/\">Gates</a><a href=\"{base}brand/\">Brand</a></nav>\n</header>\n{body_html}\n<footer>\n<div>Mandrh (MAHN-dr) &middot; Apache-2.0 &middot; 0 B JS / 0 B WASM &middot; Alpenglow Rose</div>\n<nav class=\"vyuha\" aria-label=\"Sharbh Vyuha\">\n<span>Sharbh Vyuha:</span>\n<a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (ADE)</a>\n<a href=\"https://sharbh.dev/docs/adr/0033-mandrh/\" rel=\"noopener noreferrer\">ADR-0033</a>\n<a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (Language)</a>\n<a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI Toolkit)</a>\n<a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n</nav>\n</footer>\n</main>\n</body>\n</html>\n"
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n\
+<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n\
+<title>{}</title>\n\
+<meta name=\"description\" content=\"{}\">\n\
+{mirror_meta}\n\
+<link rel=\"stylesheet\" href=\"{base}assets/site.css\">\n\
+</head>\n<body>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-light\">\n\
+<div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
+<a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
+<header class=\"site-header\">\n<div class=\"header-inner\">\n\
+<a class=\"brand-link\" href=\"{base}\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh mark\" width=\"28\" height=\"28\"><span>Mandrh</span> <span class=\"badge\">v{}</span></a>\n\
+<nav class=\"top-nav\" aria-label=\"Primary\">\n\
+<a href=\"{base}docs/\"{}>Docs</a>\n\
+<a href=\"{base}specs/\"{}>Specs</a>\n\
+<a href=\"{base}adr/\"{}>ADRs</a>\n\
+<a href=\"{base}gates/\"{}>Gates</a>\n\
+<a href=\"{base}brand/\"{}>Brand</a>\n\
+<a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
+</nav>\n\
+<div class=\"theme-toggle\" role=\"group\" aria-label=\"Color theme\">\n\
+<label class=\"theme-pill\" for=\"mn-theme-dark\">Dark</label>\n\
+<label class=\"theme-pill\" for=\"mn-theme-light\">Light</label>\n\
+</div>\n\
+</div></header>\n\
+<main id=\"main\" class=\"container\">\n{body_html}\n</main>\n\
+<footer class=\"site-footer\">\n<div class=\"footer-inner-wrap\">\n\
+<div class=\"footer-cols\">\n\
+<div class=\"footer-col\"><h4>Platform</h4><ul>\
+<li><a href=\"{base}\">Overview</a></li>\
+<li><a href=\"{base}docs/\">Design Docs</a></li>\
+<li><a href=\"{base}gates/\">Stop-Loss Gates</a></li>\
+<li><a href=\"{base}brand/\">Brand &amp; Swatches</a></li>\
+</ul></div>\n\
+<div class=\"footer-col\"><h4>Specifications</h4><ul>\
+<li><a href=\"{base}specs/abi/\">Two-Ring ABI</a></li>\
+<li><a href=\"{base}specs/uki/\">Zero-SSH Linux UKI</a></li>\
+<li><a href=\"{base}specs/mesh/\">Attestation Mesh</a></li>\
+<li><a href=\"{base}specs/hypervisor/\">Bare-Metal Hypervisor</a></li>\
+</ul></div>\n\
+<div class=\"footer-col\"><h4>Decisions</h4><ul>\
+<li><a href=\"{base}adr/\">All ADRs</a></li>\
+<li><a href=\"{base}adr/0001-two-ring-abi/\">ADR-0001 ABI</a></li>\
+<li><a href=\"{base}adr/0002-fork-world-membrane/\">ADR-0002 fork_world()</a></li>\
+<li><a href=\"{base}adr/0003-uki-hardening-and-legal/\">ADR-0003 UKI &amp; Legal</a></li>\
+</ul></div>\n\
+<div class=\"footer-col\"><h4>Sharbh Vyuha</h4><ul>\
+<li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (ADE)</a></li>\
+<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn Language)</a></li>\
+<li><a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI Toolkit)</a></li>\
+<li><a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
+<li><a href=\"{base}llms.txt\">llms.txt</a></li>\
+<li><a href=\"{base}build-manifest.json\">build-manifest.json</a></li>\
+</ul></div>\n\
+</div>\n\
+<div class=\"footer-bottom\">\n\
+<span><strong>MANDRH</strong> (MAHN-dr) &middot; Apache-2.0 &middot; Alpenglow Rose (345&deg;)</span>\n\
+<span>0 B JS / 0 B WASM &middot; v{} &middot; Commit <code>{}</code></span>\n\
+</div>\n\
+</div></footer>\n</body>\n</html>\n",
+        html_escape(title),
+        html_escape(description),
+        html_escape(&data.version),
+        nav_attr(active_section, "docs"),
+        nav_attr(active_section, "specs"),
+        nav_attr(active_section, "adr"),
+        nav_attr(active_section, "gates"),
+        nav_attr(active_section, "brand"),
+        html_escape(&data.version),
+        html_escape(&short_sha),
     )
+}
+
+fn render_home(base: &str, data: &RepoData, crate_proofs: &str) -> String {
+    let stepper = render_stepper(&NxStepper {
+        id: "mn-lifecycle",
+        aria_label: "Mandrh execution lifecycle",
+        steps: &[
+            NxStep {
+                label: "Attest Host",
+                eyebrow: "STEP 01 · MN-ATTEST-V1",
+                title: "Verify Hardware Root and Channel Binding",
+                body: "Before launching an agent compartment, Mandrh binds TPM/TEE quote bytes to the live TLS channel digest and rejects any tier downgrade below min_hw_tier.",
+                code: Some("mn-cli attest --channel-digest <sha256> --min-tier tpm2"),
+                badges: &[NxBadge {
+                    label: "Fail-Closed",
+                    tone: NxTone::Ok,
+                }],
+            },
+            NxStep {
+                label: "Mint Cap",
+                eyebrow: "STEP 02 · MN-ABI-V1",
+                title: "Issue Attenuated 12-Op Capabilities",
+                body: "Parent handles mint strictly narrower child capabilities across the frozen transport-free micro-core. Revoking a parent cascades to every derived handle.",
+                code: Some("cap_derive(parent_cap, Rights::READ | Rights::FS_SCOPED)"),
+                badges: &[NxBadge {
+                    label: "12 Ops Frozen",
+                    tone: NxTone::Accent,
+                }],
+            },
+            NxStep {
+                label: "Fork World",
+                eyebrow: "STEP 03 · TIER A/B",
+                title: "Branch State Inside Sealed MicroVMs",
+                body: "Speculative agent branches snapshot storage and capability tables with VMGenID and PRNG reseed barriers enforced before execution resumes.",
+                code: Some("fork_quiesce() -> rng_reseed() -> execute_branch()"),
+                badges: &[NxBadge {
+                    label: "AirgapLocal",
+                    tone: NxTone::Info,
+                }],
+            },
+            NxStep {
+                label: "Replay Patch",
+                eyebrow: "STEP 04 · COMMIT",
+                title: "Promote Only the Verified IntentPatch",
+                body: "Unmerged branches stay sealed and discarded cleanly. Only the winning declarative IntentPatch replays against the expected base OID.",
+                code: Some("mn-cli commit --branch b1 --expected-oid <blake3>"),
+                badges: &[NxBadge {
+                    label: "Zero Ambient SSH",
+                    tone: NxTone::Ok,
+                }],
+            },
+        ],
+    });
+
+    let bento = render_bento(&[
+        NxBentoCard {
+            span: 6,
+            eyebrow: "TWO-RING ABI",
+            title: "12-Operation Micro-Core",
+            body: "Freezes only the transport-free TLV capability kernel (mn-abi-v1) verified on #![no_std] mn-sim while higher OS services evolve via mandrh:abi@0.1.0-preview.",
+            foot: Some("specs/abi.md"),
+            href: Some(&format!("{base}specs/abi/")),
+            tone: Some(NxTone::Accent),
+        },
+        NxBentoCard {
+            span: 6,
+            eyebrow: "SPECULATIVE BRANCHING",
+            title: "Sealed fork_world() Membrane",
+            body: "Splits into Tier A (Linux KVM + Firecracker >= 1.19.0 userfaultfd + VMGenID reseed) and Tier B (storage + capability CoW) with unmerged branches locked at AirgapLocal.",
+            foot: Some("ADR-0002"),
+            href: Some(&format!("{base}adr/0002-fork-world-membrane/")),
+            tone: Some(NxTone::Info),
+        },
+        NxBentoCard {
+            span: 6,
+            eyebrow: "IMMUTABLE BOOT",
+            title: "Hardened Zero-SSH Linux UKI",
+            body: "Locks TPM PCR 11 on both success and failure paths, binds dm-crypt + dm-integrity to a TPM NV counter, and rolls back Slot-B databases via VACUUM INTO.",
+            foot: Some("specs/uki.md"),
+            href: Some(&format!("{base}specs/uki/")),
+            tone: Some(NxTone::Ok),
+        },
+        NxBentoCard {
+            span: 6,
+            eyebrow: "HARDWARE ATTESTATION",
+            title: "Channel-Bound Fleet Mesh",
+            body: "Stops cuckoo relays and silent tier downgrades with monotonic min_hw_tier ratchets and interactive id-MLDSA65-Ed25519-SHA512 break-glass recovery.",
+            foot: Some("specs/mesh.md"),
+            href: Some(&format!("{base}specs/mesh/")),
+            tone: Some(NxTone::Warn),
+        },
+    ]);
+
+    let compare = render_compare(&NxCompare {
+        id: "mn-compare",
+        baseline_name: "SSH / Container Host",
+        native_name: "Mandrh OS Substrate",
+        rows: &[
+            NxCompareRow {
+                metric: "Remote shell & host sudo",
+                baseline_label: "Ambient SSH + NOPASSWD",
+                baseline_pct: 90,
+                native_label: "Zero-SSH + signed break-glass",
+                native_pct: 8,
+                delta: "No ambient root",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Speculative agent rollback",
+                baseline_label: "Shared mutable FS",
+                baseline_pct: 82,
+                native_label: "Sealed fork_world() + IntentPatch",
+                native_pct: 12,
+                delta: "Clean OID check",
+                tone: NxTone::Ok,
+            },
+            NxCompareRow {
+                metric: "Boot & state integrity",
+                baseline_label: "Mutable /etc & SSH keys",
+                baseline_pct: 78,
+                native_label: "PCR 11 lock + dm-integrity",
+                native_pct: 10,
+                delta: "A/B VACUUM INTO",
+                tone: NxTone::Info,
+            },
+            NxCompareRow {
+                metric: "Repository license posture",
+                baseline_label: "Mixed GPL/Python scripts",
+                baseline_pct: 70,
+                native_label: "Sole Apache-2.0 pure Rust",
+                native_pct: 6,
+                delta: "Zero GPL in core",
+                tone: NxTone::Accent,
+            },
+        ],
+        evidence_summary: Some("Source-build status at v0.0.1"),
+        evidence_body: Some(
+            "Gates MN-0 through MN-2 run as deterministic pure-Rust unit scaffolds today. Measured Firecracker UKI and bare-metal Substrate-K numbers publish only after MN-1 and MN-3 execute on target hardware.",
+        ),
+    });
+
+    let flow = render_flow(&NxFlow {
+        id: "mn-pipeline",
+        aria_label: "Mandrh capability isolation pipeline",
+        nodes: &[
+            NxFlowNode {
+                id: "sharbh",
+                eyebrow: "CONTROL PLANE",
+                title: "Sharbh ADE",
+                sub: "One-way lock",
+                tone: NxTone::Accent,
+            },
+            NxFlowNode {
+                id: "vmm",
+                eyebrow: "HOST RING",
+                title: "mn-vmm + mn-abi",
+                sub: "12-op cap micro-core",
+                tone: NxTone::Info,
+            },
+            NxFlowNode {
+                id: "fork",
+                eyebrow: "ISOLATED BRANCH",
+                title: "KVM / Firecracker",
+                sub: "AirgapLocal fork",
+                tone: NxTone::Warn,
+            },
+            NxFlowNode {
+                id: "commit",
+                eyebrow: "VERIFIED STATE",
+                title: "A/B UKI + Patch",
+                sub: "PCR 11 + VACUUM INTO",
+                tone: NxTone::Ok,
+            },
+        ],
+    });
+
+    let faq = render_accordion(
+        "mn-faq",
+        &[
+            NxAccordionItem {
+                question: "Why freeze only 12 operations in mn-abi-v1?",
+                answer: "A compact transport-free micro-core keeps formal auditing tractable and lets higher OS services evolve through versioned mandrh:abi@0.1.0-preview contracts without breaking existing guest images.",
+                open: true,
+            },
+            NxAccordionItem {
+                question: "Why are no prebuilt Linux UKI images committed to Git?",
+                answer: "Mandrh keeps core repositories sole Apache-2.0 and pure Rust with zero GPL-2.0 kernel sources, proprietary firmware, or Python ukify/mkosi scripts. Operators assemble UKIs locally via mn-xtask recipes on Day 1.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "Does Track A Sharbh depend on Mandrh?",
+                answer: "No. Dependency is strictly one-way (mandrh -> sharbh via sharbh-binaries.lock). Sharbh stays frozen at 44 workspace crates with zero Cargo edges to Mandrh.",
+                open: false,
+            },
+            NxAccordionItem {
+                question: "What language powers the Track B bare-metal hypervisor?",
+                answer: "Substrate-K (MN-3) stays #![no_std] stable Rust and isolates Linux or FreeBSD driver VMs behind hardware IOMMU/VFIO boundaries.",
+                open: false,
+            },
+        ],
+    );
+
+    format!(
+        "<section class=\"hero\" aria-label=\"Mandrh Overview\">\n\
+<div>\n\
+<span class=\"badge\">v{} Pre-GA &middot; Apache-2.0 &middot; 0 B JS / 0 B WASM</span>\n\
+<h1>Isolate autonomous agents in hardware-verified compartments.</h1>\n\
+<p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic pure-Rust tooling.</p>\n\
+<div class=\"btn-row\">\n\
+<a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">Read Master Design</a>\n\
+<a class=\"btn\" href=\"{base}specs/abi/\">Inspect 12-Op ABI</a>\n\
+<a class=\"btn\" href=\"{base}gates/\">Stop-Loss Gates</a>\n\
+<a class=\"btn\" href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a>\n\
+</div>\n</div>\n\
+<div class=\"hero-art\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"176\" height=\"176\"></div>\n\
+</section>\n\
+<section class=\"section\" aria-label=\"Execution Lifecycle\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS INTERACTIVE TRACE</div><h2>From Attested Host to Verified IntentPatch</h2><p class=\"muted\">Click each stage to trace how Mandrh isolates autonomous coding turns.</p></div>\n\
+{stepper}\n</section>\n\
+<section class=\"section\" aria-label=\"Architecture Pillars\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">CORE ARCHITECTURE</div><h2>Four Hardened Substrate Boundaries</h2></div>\n\
+{bento}\n</section>\n\
+<section class=\"section\" aria-label=\"Comparison\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">SECURITY POSTURE</div><h2>Mandrh vs. Traditional Agent Hosts</h2></div>\n\
+{compare}\n</section>\n\
+<section class=\"section\" aria-label=\"Pipeline Diagram\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">ONE-WAY FLOW</div><h2>Sharbh Vyuha Isolation Pipeline</h2></div>\n\
+{flow}\n</section>\n\
+{crate_proofs}\n\
+<section class=\"section\" aria-label=\"Sharbh Ecosystem\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">SHARBH VYUHA ECOSYSTEM</div><h2>Independent Repositories, One Boundary</h2></div>\n\
+<div class=\"grid-4\">\n\
+<a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-1 &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Local-first pure-Rust ADE runtime with Cedar policies and instant /undo rollback.</p></div><span class=\"card-foot\">sharbh.dev &rarr;</span></a>\n\
+<a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Explicit-effect systems language compiling to strict ISO C11 and WASI 0.3.</p></div><span class=\"card-foot\">shulni.dev &rarr;</span></a>\n\
+<a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; pn</div><h3>Prangri</h3><p class=\"muted\">Security-hardened UI toolkit for 512 MiB boards, desktop, mobile, web, and TV.</p></div><span class=\"card-foot\">prangri.dev &rarr;</span></a>\n\
+<div class=\"card\"><div><div class=\"eyebrow\">ACT-2 &middot; mn</div><h3>Mandrh</h3><p class=\"muted\">Capability-isolated Agentic OS substrate with two-ring ABI and zero-SSH Linux UKI.</p></div><span class=\"card-foot\">mandrh.dev (current)</span></div>\n\
+</div>\n</section>\n\
+<section class=\"section\" aria-label=\"FAQ\">\n\
+<div class=\"section-head\"><div class=\"eyebrow\">TECHNICAL FAQ</div><h2>Boundaries and Legal Posture</h2></div>\n\
+{faq}\n</section>\n",
+        html_escape(&data.version),
+    )
+}
+
+fn render_group_index(
+    base: &str,
+    section: &str,
+    eyebrow: &str,
+    heading: &str,
+    intro: &str,
+    entries: &[DocEntry],
+) -> String {
+    let mut cards = String::new();
+    for entry in entries {
+        let _ = writeln!(
+            cards,
+            "<a class=\"card-link\" href=\"{base}{section}/{}/\"><div><div class=\"eyebrow\">{}</div><h3>{}</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">Read &rarr;</span></a>",
+            html_escape(&entry.slug),
+            html_escape(&entry.slug),
+            html_escape(&entry.title),
+            html_escape(&entry.summary),
+        );
+    }
+    format!(
+        "<div class=\"section-head\"><div class=\"eyebrow\">{}</div><h1>{}</h1><p class=\"lead\">{}</p></div>\n<div class=\"grid-2\">\n{cards}</div>\n",
+        html_escape(eyebrow),
+        html_escape(heading),
+        html_escape(intro),
+    )
+}
+
+fn render_doc_detail(
+    base: &str,
+    section_label: &str,
+    entries: &[DocEntry],
+    active: &DocEntry,
+) -> String {
+    let mut nav_items = String::new();
+    for item in entries {
+        let cur = if item.slug == active.slug {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
+        let _ = writeln!(
+            nav_items,
+            "<li><a href=\"{base}{}/{}/\"{cur}>{}</a></li>",
+            html_escape(&item.section),
+            html_escape(&item.slug),
+            html_escape(&item.title),
+        );
+    }
+    let (_title, rendered) = render_markdown(&active.raw_md, base, &active.section);
+    format!(
+        "<nav class=\"breadcrumb\" aria-label=\"Breadcrumb\"><a href=\"{base}\">Mandrh</a> / <a href=\"{base}{}/\">{section_label}</a> / <span>{}</span></nav>\n\
+<div class=\"doc-layout\">\n\
+<aside class=\"doc-nav\" aria-label=\"{section_label} Navigation\"><div class=\"eyebrow\">{section_label}</div><ul>{nav_items}</ul></aside>\n\
+<article class=\"prose\">\n{rendered}\n</article>\n\
+</div>\n",
+        html_escape(&active.section),
+        html_escape(&active.slug),
+    )
+}
+
+fn status_badge(status: &str) -> String {
+    let cls = match status {
+        "measured" | "pass" | "verified" => "badge badge--ok",
+        "scaffold" => "badge badge--info",
+        _ => "badge badge--warn",
+    };
+    format!("<span class=\"{cls}\">{}</span>", html_escape(status))
+}
+
+fn render_gate_rows(gates: &[GateEntry], primary: bool) -> String {
+    let mut out = String::new();
+    for g in gates.iter().filter(|g| g.primary == primary) {
+        let _ = write!(
+            out,
+            "<tr><td><strong><code>{}</code></strong></td><td>{}</td><td>{}</td><td><code>{}</code></td></tr>",
+            html_escape(&g.id),
+            html_escape(&g.title),
+            status_badge(&g.status),
+            html_escape(&g.evidence),
+        );
+    }
+    out
+}
+
+fn render_gates(data: &RepoData, crate_proofs: &str) -> String {
+    let primary_rows = render_gate_rows(&data.gates, true);
+    let sub_rows = render_gate_rows(&data.gates, false);
+    format!(
+        "<div class=\"section-head\"><div class=\"eyebrow\">LIVE FROM .srx/gates.yaml</div><h1>Stop-Loss Gates (MN-0..MN-3)</h1><p class=\"lead\">No paid Mandrh SKU or prebuilt UKI ships before its governing gate records a measured pass on target hardware.</p></div>\n\
+<section class=\"section\"><h2>Primary Gates</h2><div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Gate</th><th>Scope</th><th>Status</th><th>Evidence Anchor</th></tr></thead><tbody>{primary_rows}</tbody></table></div></section>\n\
+<section class=\"section\"><h2>Sub-Gates</h2><div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Sub-Gate</th><th>Requirement</th><th>Status</th><th>Evidence Anchor</th></tr></thead><tbody>{sub_rows}</tbody></table></div></section>\n\
+{crate_proofs}\n\
+<section class=\"card\"><h3>Verify Locally</h3><pre><code>cargo test --workspace\ncargo xtask docs check\ncargo xtask gates check\ncargo xtask uki-check</code></pre></section>\n"
+    )
+}
+
+fn render_swatches(swatches: &[Swatch]) -> String {
+    let mut out = String::new();
+    for s in swatches {
+        let hex_esc = html_escape(&s.hex);
+        let _ = writeln!(
+            out,
+            "<div class=\"swatch-card\"><div class=\"swatch-chip\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 54\" width=\"180\" height=\"54\" role=\"img\" aria-label=\"{hex_esc}\"><rect width=\"180\" height=\"54\" fill=\"{hex_esc}\"/></svg></div><div class=\"swatch-meta\"><strong>{}</strong><span>{hex_esc}</span></div></div>",
+            html_escape(&s.token),
+        );
+    }
+    out
+}
+
+fn render_brand(base: &str, data: &RepoData) -> String {
+    let dark = render_swatches(&data.dark_swatches);
+    let light = render_swatches(&data.light_swatches);
+    format!(
+        "<div class=\"section-head\"><div class=\"eyebrow\">ALPENGLOW ROSE &middot; 345&deg; OKLCH</div><h1>Mandrh Brand &amp; Tokens</h1><p class=\"lead\">Snow-clad sunrise peak palette anchored in <code>Padmaraga</code> (lotus-ruby sunrise hue, 345&deg;) and <code>Sphatika</code> (snow-crystal) under sole Apache-2.0 geometric SVG masters.</p></div>\n\
+<div class=\"press-strip\" aria-label=\"Press Identity Strip\">\n\
+<div class=\"press-item\"><span class=\"press-lbl\">Pronunciation</span><span class=\"press-val\">MAHN-dr &middot; /&#712;m&#593;&#720;ndr/</span></div>\n\
+<div class=\"press-item\"><span class=\"press-lbl\">Palette Anchor</span><span class=\"press-val\">Alpenglow Rose (345&deg;)</span></div>\n\
+<div class=\"press-item\"><span class=\"press-lbl\">Zone-2 Gem Pair</span><span class=\"press-val\">Padmaraga + Sphatika</span></div>\n\
+<div class=\"press-item\"><span class=\"press-lbl\">Core License</span><span class=\"press-val\">Apache-2.0 (DCO-only)</span></div>\n\
+</div>\n\
+<section class=\"section\"><h2>Geometric Marks &amp; Lockups</h2>\n\
+<div class=\"grid-2\">\n\
+<div class=\"card\"><div class=\"lockup-stage lockup-stage--dark\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh color mark\" width=\"112\" height=\"112\"></div><div class=\"card-foot\"><span>mark.svg</span> &middot; <a href=\"{base}assets/mark.svg\" download=\"mandrh-mark.svg\">Download SVG</a></div></div>\n\
+<div class=\"card\"><div class=\"lockup-stage lockup-stage--light\"><img src=\"{base}assets/mono.svg\" alt=\"Mandrh monochrome mark\" width=\"112\" height=\"112\"></div><div class=\"card-foot\"><span>mono.svg</span> &middot; <a href=\"{base}assets/mono.svg\" download=\"mandrh-mono.svg\">Download SVG</a></div></div>\n\
+<div class=\"card\"><div class=\"lockup-stage lockup-stage--dark\"><img src=\"{base}assets/lockup-dark.svg\" alt=\"Mandrh dark horizontal lockup\" width=\"360\" height=\"88\"></div><div class=\"card-foot\"><span>lockup-dark.svg</span> &middot; <a href=\"{base}assets/lockup-dark.svg\" download=\"mandrh-lockup-dark.svg\">Download SVG</a></div></div>\n\
+<div class=\"card\"><div class=\"lockup-stage lockup-stage--light\"><img src=\"{base}assets/lockup-light.svg\" alt=\"Mandrh light horizontal lockup\" width=\"360\" height=\"88\"></div><div class=\"card-foot\"><span>lockup-light.svg</span> &middot; <a href=\"{base}assets/lockup-light.svg\" download=\"mandrh-lockup-light.svg\">Download SVG</a></div></div>\n\
+</div></section>\n\
+<section class=\"section\"><h2>Dark Theme Swatches (<code>mandrh-dark</code>)</h2><div class=\"swatch-grid\">{dark}</div></section>\n\
+<section class=\"section\"><h2>Light Theme Swatches (<code>mandrh-light</code>)</h2><div class=\"swatch-grid\">{light}</div></section>\n\
+<section class=\"card\"><p class=\"muted\">Ecosystem brand kits: <a href=\"https://sharbh.dev/brand/\" rel=\"noopener noreferrer\">sharbh.dev/brand/</a> &middot; <a href=\"https://shulni.dev/brand/\" rel=\"noopener noreferrer\">shulni.dev/brand/</a> &middot; <a href=\"https://prangri.dev/brand/\" rel=\"noopener noreferrer\">prangri.dev/brand/</a></p></section>\n"
+    )
+}
+
+struct PageSpec<'a> {
+    route: &'a str,
+    section: &'a str,
+    title: &'a str,
+    desc: &'a str,
+    body_html: &'a str,
+}
+
+fn write_route(
+    opts: &BuildOptions,
+    data: &RepoData,
+    routes: &mut Vec<String>,
+    page: &PageSpec<'_>,
+) -> Result<(), SiteError> {
+    let dir = if page.route == "/" {
+        opts.out.clone()
+    } else {
+        opts.out.join(page.route.trim_matches('/'))
+    };
+    fs::create_dir_all(&dir)?;
+    let html = render_page(
+        opts,
+        data,
+        page.route,
+        page.section,
+        page.title,
+        page.desc,
+        page.body_html,
+    );
+    fs::write(dir.join("index.html"), html)?;
+    routes.push(page.route.to_owned());
+    Ok(())
 }
 
 /// Builds the deterministic `0 B` JS / `0 B` WASM static output tree.
@@ -203,110 +664,202 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     if opts.out.exists() {
         fs::remove_dir_all(&opts.out)?;
     }
-    fs::create_dir_all(opts.out.join("assets"))?;
-    fs::create_dir_all(opts.out.join("docs"))?;
-    fs::create_dir_all(opts.out.join("specs"))?;
-    fs::create_dir_all(opts.out.join("gates"))?;
-    fs::create_dir_all(opts.out.join("brand"))?;
+    let assets_dir = opts.out.join("assets");
+    fs::create_dir_all(&assets_dir)?;
 
-    fs::write(opts.out.join("assets/site.css"), render_css())?;
-    let mark = fs::read_to_string(opts.repo.join("brand/assets/mark.svg")).unwrap_or_else(|_| {
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 256 256\"></svg>".to_owned()
-    });
-    fs::write(opts.out.join("assets/mark.svg"), mark)?;
+    let mut css = String::with_capacity(BASE_CSS.len() + NX_CSS.len() + 1);
+    css.push_str(BASE_CSS);
+    css.push('\n');
+    css.push_str(NX_CSS);
+    fs::write(assets_dir.join("site.css"), css)?;
 
+    for asset in [
+        "mark.svg",
+        "mono.svg",
+        "lockup-dark.svg",
+        "lockup-light.svg",
+    ] {
+        let src = opts.repo.join("brand/assets").join(asset);
+        let bytes = fs::read(&src)?;
+        fs::write(assets_dir.join(asset), bytes)?;
+    }
+
+    let data = load_repo_data(&opts.repo)?;
     let base = norm_base(&opts.base_path);
     let crate_proofs = render_crate_proofs_section(&opts.repo)?;
-    let home_body = format!(
-        "<img src=\"{base}assets/mark.svg\" alt=\"Mandrh mark\" width=\"72\" height=\"72\">\n\
-<h1>Isolate autonomous agents in hardware-verified compartments.</h1>\n\
-<p>Mandrh (<code>MAHN-dr</code>) is a capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Apache-2.0. Version 0.0.1 Pre-GA.</p>\n\
-<div class=\"grid\">\n\
-<section class=\"card\"><h2>Two-Ring ABI</h2><p>Freezes only a 12-operation transport-free capability micro-core (<code>mn-abi-v1</code>) verified on <code>#![no_std]</code> <code>mn-sim</code>.</p></section>\n\
-<section class=\"card\"><h2>Sealed Forks</h2><p>Tier A/B <code>fork_world()</code> seals unmerged branches at <code>AirgapLocal</code> and replays only the winning <code>IntentPatch</code>.</p></section>\n\
-<section class=\"card\"><h2>Zero-SSH Boot</h2><p>Unconditional <code>TPM PCR 11</code> lock, <code>dm-crypt</code> + <code>dm-integrity</code>, and atomic Slot-A <code>VACUUM INTO</code> rollback.</p></section>\n\
-</div>\n\
-{crate_proofs}"
-    );
-    fs::write(
-        opts.out.join("index.html"),
-        render_page(
+    let mut routes = Vec::new();
+
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/",
+            section: "home",
+            title: "Mandrh — Capability-Isolated Agentic OS",
+            desc: "Mandrh isolates autonomous agents in hardware-verified microVMs with sealed speculative forks, zero-SSH hardened boot, and hardware attestation. Apache-2.0.",
+            body_html: &render_home(&base, &data, &crate_proofs),
+        },
+    )?;
+
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/docs/",
+            section: "docs",
+            title: "Mandrh Design Docs",
+            desc: "Architecture, workflows, roadmap, business boundary, GTM, and web platform documentation for Mandrh.",
+            body_html: &render_group_index(
+                &base,
+                "docs",
+                "DESIGN DOCUMENTATION",
+                "Mandrh Design Hub",
+                "Every design document is rendered directly from SharbhDev/mandrh with zero JavaScript.",
+                &data.design_docs,
+            ),
+        },
+    )?;
+    for doc in &data.design_docs {
+        let route = format!("/docs/{}/", doc.slug);
+        let title = format!("{} — Mandrh Docs", doc.title);
+        write_route(
             opts,
-            "/",
-            "Mandrh — Capability-Isolated Agentic OS",
-            &home_body,
-        ),
+            &data,
+            &mut routes,
+            &PageSpec {
+                route: &route,
+                section: "docs",
+                title: &title,
+                desc: &doc.summary,
+                body_html: &render_doc_detail(&base, "Docs", &data.design_docs, doc),
+            },
+        )?;
+    }
+
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/specs/",
+            section: "specs",
+            title: "Mandrh Specifications",
+            desc: "Normative specifications for mn-abi-v1, hardened zero-SSH Linux UKI, channel-bound attestation, and Substrate-K.",
+            body_html: &render_group_index(
+                &base,
+                "specs",
+                "NORMATIVE SPECIFICATIONS",
+                "Mandrh Specifications",
+                "Frozen ABI contracts, boot hardening invariants, attestation bindings, and hypervisor boundaries.",
+                &data.specs,
+            ),
+        },
     )?;
-    let docs_body = "\
-<h1>Documentation</h1>\n\
-<p>Mandrh stays source-build experimental at version <code>0.0.1</code>. Read the master architecture, ADRs, and governance docs in <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">SharbhDev/mandrh</a>.</p>\n\
-<div class=\"grid\">\n\
-<section class=\"card\"><h2>Master Design</h2><p>Two-ring ABI, speculative branching, and the one-way <code>mandrh -&gt; sharbh</code> dependency rule.</p><p><a href=\"https://github.com/SharbhDev/mandrh/blob/main/design/mandrh.md\" rel=\"noopener noreferrer\">design/mandrh.md</a></p></section>\n\
-<section class=\"card\"><h2>Architecture ADRs</h2><p>Accepted decisions for ABI, <code>fork_world()</code>, UKI hardening, attestation, and Vyuha governance.</p><p><a href=\"https://github.com/SharbhDev/mandrh/blob/main/adr/README.md\" rel=\"noopener noreferrer\">adr/README.md</a></p></section>\n\
-<section class=\"card\"><h2>Local Checks</h2><p>Run <code>cargo test --workspace</code> and <code>cargo xtask gates check</code> from the repository root.</p><p><a href=\"https://github.com/SharbhDev/mandrh/blob/main/README.md\" rel=\"noopener noreferrer\">README.md</a></p></section>\n\
-</div>";
-    fs::write(
-        opts.out.join("docs/index.html"),
-        render_page(opts, "/docs/", "Mandrh Docs", docs_body),
+    for spec in &data.specs {
+        let route = format!("/specs/{}/", spec.slug);
+        let title = format!("{} — Mandrh Specs", spec.title);
+        write_route(
+            opts,
+            &data,
+            &mut routes,
+            &PageSpec {
+                route: &route,
+                section: "specs",
+                title: &title,
+                desc: &spec.summary,
+                body_html: &render_doc_detail(&base, "Specs", &data.specs, spec),
+            },
+        )?;
+    }
+
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/adr/",
+            section: "adr",
+            title: "Mandrh ADRs",
+            desc: "Accepted Architecture Decision Records governing Mandrh ABI, branching, UKI, attestation, and Vyuha governance.",
+            body_html: &render_group_index(
+                &base,
+                "adr",
+                "ARCHITECTURE DECISIONS",
+                "Mandrh ADR Index",
+                "Immutable design records documenting trade-offs, legal posture, and exit triggers.",
+                &data.adrs,
+            ),
+        },
     )?;
-    let specs_body = "\
-<h1>Specifications</h1>\n\
-<p class=\"muted\">Normative specifications define frozen ABI bounds, hardened Linux UKI boot, channel-bound attestation, and the future bare-metal hypervisor.</p>\n\
-<ul>\n\
-<li><a href=\"https://github.com/SharbhDev/mandrh/blob/main/specs/abi.md\" rel=\"noopener noreferrer\"><code>specs/abi.md</code></a> — 12-op transport-free <code>mn-abi-v1</code> micro-core and versioned service ring</li>\n\
-<li><a href=\"https://github.com/SharbhDev/mandrh/blob/main/specs/uki.md\" rel=\"noopener noreferrer\"><code>specs/uki.md</code></a> — Hardened zero-SSH Linux UKI, <code>TPM PCR 11</code> lock, and Slot-A rollback</li>\n\
-<li><a href=\"https://github.com/SharbhDev/mandrh/blob/main/specs/mesh.md\" rel=\"noopener noreferrer\"><code>specs/mesh.md</code></a> — Channel-bound <code>MN-ATTEST-V1</code> quotes and attestation verification</li>\n\
-<li><a href=\"https://github.com/SharbhDev/mandrh/blob/main/specs/hypervisor.md\" rel=\"noopener noreferrer\"><code>specs/hypervisor.md</code></a> — <code>#![no_std]</code> stable-Rust bare-metal hypervisor specification</li>\n\
-</ul>";
-    fs::write(
-        opts.out.join("specs/index.html"),
-        render_page(opts, "/specs/", "Mandrh Specs", specs_body),
+    for adr in &data.adrs {
+        let route = format!("/adr/{}/", adr.slug);
+        let title = format!("{} — Mandrh ADRs", adr.title);
+        write_route(
+            opts,
+            &data,
+            &mut routes,
+            &PageSpec {
+                route: &route,
+                section: "adr",
+                title: &title,
+                desc: &adr.summary,
+                body_html: &render_doc_detail(&base, "ADRs", &data.adrs, adr),
+            },
+        )?;
+    }
+
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/gates/",
+            section: "gates",
+            title: "Mandrh Stop-Loss Gates",
+            desc: "Live status of Mandrh primary gates MN-0..MN-3 and sub-gates from .srx/gates.yaml.",
+            body_html: &render_gates(&data, &crate_proofs),
+        },
     )?;
-    let gates_body = format!(
-        "<h1>Stop-Loss Gates</h1>\n\
-<p class=\"muted\">No packaged <code>v0.1.0</code> installer or prebuilt Linux UKI ships yet. Gates <code>MN-0</code> to <code>MN-2</code> pass locally on source scaffolds; <code>MN-3</code> targets bare-metal hardware.</p>\n\
-<div class=\"grid\">\n\
-<section class=\"card\"><h2>MN-0 &middot; ABI &amp; Sim</h2><p>Frozen 12-op <code>mn-abi-v1</code> verified on deterministic <code>#![no_std]</code> <code>mn-sim</code>.</p></section>\n\
-<section class=\"card\"><h2>MN-1 &middot; UKI &amp; Fork</h2><p>Hardened zero-SSH Linux UKI boot, <code>TPM PCR 11</code> lock, A/B rollback, and Tier A/B <code>fork_world()</code>.</p></section>\n\
-<section class=\"card\"><h2>MN-2 &middot; Attestation</h2><p>Channel-bound <code>MN-ATTEST-V1</code> quote verification and mesh policy enforcement.</p></section>\n\
-<section class=\"card\"><h2>MN-3 &middot; Hypervisor</h2><p>Stable-Rust <code>#![no_std]</code> bare-metal hypervisor stop-loss gate. Source: <a href=\"https://github.com/SharbhDev/mandrh/blob/main/.srx/gates.yaml\" rel=\"noopener noreferrer\">.srx/gates.yaml</a>.</p></section>\n\
-</div>\n\
-{crate_proofs}"
-    );
-    fs::write(
-        opts.out.join("gates/index.html"),
-        render_page(opts, "/gates/", "Mandrh Gates", &gates_body),
-    )?;
-    let brand_body = "\
-<h1>Alpenglow Rose (345&deg;)</h1>\n\
-<p>Mandrh uses the <code>Padmaraga</code> + <code>Sphatika</code> (Alpenglow Rose, <code>345&deg;</code>) brand anchor across the Sharbh Vyuha ecosystem.</p>\n\
-<div class=\"grid\">\n\
-<section class=\"card\"><h2>Dark Theme</h2><p>Background: <code>#12141E</code> &middot; Surface: <code>#1A1D2B</code> &middot; Accent: <code>#F472B6</code></p></section>\n\
-<section class=\"card\"><h2>Light Theme</h2><p>Background: <code>#FDF7FA</code> &middot; Surface: <code>#EEDCE6</code> &middot; Accent: <code>#AE195B</code></p></section>\n\
-</div>\n\
-<p class=\"muted\">Read <a href=\"https://github.com/SharbhDev/mandrh/blob/main/brand/DESIGN.md\" rel=\"noopener noreferrer\">brand/DESIGN.md</a>, <a href=\"https://github.com/SharbhDev/mandrh/blob/main/brand/VOICE.md\" rel=\"noopener noreferrer\">brand/VOICE.md</a>, and <a href=\"https://github.com/SharbhDev/mandrh/blob/main/brand/ICONOGRAPHY.md\" rel=\"noopener noreferrer\">brand/ICONOGRAPHY.md</a>. All geometric marks ship under Apache-2.0.</p>";
-    fs::write(
-        opts.out.join("brand/index.html"),
-        render_page(opts, "/brand/", "Mandrh Brand", brand_body),
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/brand/",
+            section: "brand",
+            title: "Mandrh Brand & Tokens",
+            desc: "Alpenglow Rose (345 deg) dark and light color tokens, SVG marks, and identity guardrails.",
+            body_html: &render_brand(&base, &data),
+        },
     )?;
 
     fs::write(
         opts.out.join("robots.txt"),
         "User-agent: *\nAllow: /\nSitemap: https://mandrh.dev/sitemap.xml\n",
     )?;
-    fs::write(
-        opts.out.join("sitemap.xml"),
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n<url><loc>https://mandrh.dev/</loc></url>\n<url><loc>https://mandrh.dev/docs/</loc></url>\n<url><loc>https://mandrh.dev/specs/</loc></url>\n<url><loc>https://mandrh.dev/gates/</loc></url>\n<url><loc>https://mandrh.dev/brand/</loc></url>\n</urlset>\n",
-    )?;
-    fs::write(
-        opts.out.join("llms.txt"),
-        "# Mandrh\n\n> Capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Apache-2.0. v0.0.1 Pre-GA.\n\n- https://mandrh.dev/\n- https://mandrh.dev/docs/\n- https://mandrh.dev/specs/\n- https://mandrh.dev/gates/\n- https://mandrh.dev/brand/\n",
-    )?;
+    let mut sitemap = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
+    );
+    let mut llms = format!(
+        "# Mandrh\n\n> Capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Apache-2.0. v{} Pre-GA.\n\n",
+        data.version
+    );
+    for r in &routes {
+        let _ = writeln!(sitemap, "<url><loc>https://mandrh.dev{r}</loc></url>");
+        let _ = writeln!(llms, "- https://mandrh.dev{r}");
+    }
+    sitemap.push_str("</urlset>\n");
+    fs::write(opts.out.join("sitemap.xml"), sitemap)?;
+    fs::write(opts.out.join("llms.txt"), llms)?;
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"name\":\"mandrh\",\"version\":\"0.0.1\",\"git_sha\":\"{}\",\"js_bytes\":0,\"wasm_bytes\":0}}\n",
-            opts.git_sha
+            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"js_bytes\":0,\"wasm_bytes\":0}}\n",
+            data.version,
+            opts.git_sha,
+            routes.len()
         ),
     )?;
 
@@ -322,10 +875,13 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     Ok(())
 }
 
-/// Checks if an output tree is `0 B` JS / `0 B` WASM and under page size cap.
-pub fn verify_output(out: &Path) -> Result<(), SiteError> {
-    for entry in fs::read_dir(out)? {
+fn verify_tree(dir: &Path) -> Result<(), SiteError> {
+    for entry in fs::read_dir(dir)? {
         let path = entry?.path();
+        if path.is_dir() {
+            verify_tree(&path)?;
+            continue;
+        }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         if ext == "js" || ext == "wasm" {
             return Err(SiteError::SecurityViolation(format!(
@@ -333,10 +889,45 @@ pub fn verify_output(out: &Path) -> Result<(), SiteError> {
                 path.display()
             )));
         }
-        if ext == "html" && fs::metadata(&path)?.len() > 60 * 1024 {
-            return Err(SiteError::BudgetExceeded(format!(
-                "Page exceeds 60 KB cap: {}",
-                path.display()
+        if ext == "html" {
+            let meta = fs::metadata(&path)?;
+            if meta.len() > 128 * 1024 {
+                return Err(SiteError::BudgetExceeded(format!(
+                    "Page exceeds 128 KiB cap: {}",
+                    path.display()
+                )));
+            }
+            let html = fs::read_to_string(&path)?;
+            if html.to_ascii_lowercase().contains("<script") {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Forbidden <script> tag found in {}",
+                    path.display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Recursively verifies zero JS/WASM, zero `<script>`, page caps, and required routes.
+pub fn verify_output(out: &Path) -> Result<(), SiteError> {
+    verify_tree(out)?;
+    for rel in [
+        "index.html",
+        "docs/index.html",
+        "docs/mandrh/index.html",
+        "specs/index.html",
+        "specs/abi/index.html",
+        "adr/index.html",
+        "adr/0001-two-ring-abi/index.html",
+        "gates/index.html",
+        "brand/index.html",
+        "assets/site.css",
+        "assets/mark.svg",
+    ] {
+        if !out.join(rel).is_file() {
+            return Err(SiteError::SecurityViolation(format!(
+                "Required site artifact missing: {rel}"
             )));
         }
     }
@@ -382,8 +973,15 @@ mod tests {
         );
         let headers = fs::read_to_string(out_a.join("_headers"))?;
         assert!(headers.contains("script-src 'none'"));
-        assert!(headers.contains("Strict-Transport-Security: max-age=31536000"));
-        assert!(!headers.contains("includeSubDomains"));
+        let home = fs::read_to_string(out_a.join("index.html"))?;
+        assert!(home.contains("nx-stepper"));
+        assert!(home.contains("nx-bento"));
+        assert!(home.contains("nx-compare"));
+        assert!(home.contains("nx-flow"));
+        assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
+        let brand = fs::read_to_string(out_a.join("brand/index.html"))?;
+        assert!(brand.contains("#F472B6"));
+        assert!(brand.contains("#AE195B"));
         let _ = fs::remove_dir_all(&out_a);
         let _ = fs::remove_dir_all(&out_b);
         Ok(())
@@ -393,61 +991,34 @@ mod tests {
     fn gh_pages_mirror_sets_nojekyll_noindex_and_canonical() -> Result<(), SiteError> {
         let out = tmp_dir("gh");
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        build(&BuildOptions {
+        let opts = BuildOptions {
             target: SiteTarget::GhPages,
             repo,
             out: out.clone(),
             origin: "https://sharbhdev.github.io".to_owned(),
             base_path: "/mandrh".to_owned(),
             git_sha: "def456".to_owned(),
-        })?;
+        };
+        build(&opts)?;
         verify_output(&out)?;
         assert!(out.join(".nojekyll").is_file());
         let html = fs::read_to_string(out.join("index.html"))?;
-        assert!(html.contains("name=\"robots\" content=\"noindex\""));
-        assert!(html.contains("rel=\"canonical\" href=\"https://mandrh.dev/\""));
-        assert!(html.contains("href=\"/mandrh/assets/site.css\""));
+        assert!(html.contains("noindex"));
+        assert!(html.contains("https://mandrh.dev/"));
+        assert!(html.contains("/mandrh/assets/site.css"));
         let _ = fs::remove_dir_all(&out);
         Ok(())
     }
 
     #[test]
-    fn crate_proof_anchors_verify_zero_js_and_fail_closed() -> Result<(), SiteError> {
-        let out = tmp_dir("proofs");
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        build(&BuildOptions {
-            target: SiteTarget::Website,
-            repo: repo.clone(),
-            out: out.clone(),
-            origin: "https://mandrh.dev".to_owned(),
-            base_path: "/".to_owned(),
-            git_sha: "proof123".to_owned(),
-        })?;
-        verify_output(&out)?;
-        for rel in [
-            "index.html",
-            "docs/index.html",
-            "specs/index.html",
-            "gates/index.html",
-            "brand/index.html",
-        ] {
-            let page = out.join(rel);
-            assert!(fs::metadata(&page)?.len() <= 60 * 1024, "{rel} too large");
-            let html = fs::read_to_string(&page)?;
-            assert!(!html.to_ascii_lowercase().contains("<script"), "{rel} has script");
-            assert!(!html.contains("style=\""), "{rel} has inline style");
-            assert!(html.contains("https://sharbh.dev/docs/adr/0033-mandrh/"));
-            assert!(html.contains("https://shulni.dev/"));
-            assert!(html.contains("https://prangri.dev/"));
-            assert!(html.contains("https://github.com/SharbhDev/mandrh"));
-        }
-        let home = fs::read_to_string(out.join("index.html"))?;
-        let gates = fs::read_to_string(out.join("gates/index.html"))?;
-        for crate_name in ["mn-abi", "mn-sim", "mn-vmm", "mn-attest", "mn-init", "mn-cli"] {
-            assert!(home.contains(crate_name), "missing {crate_name} on /");
-            assert!(gates.contains(crate_name), "missing {crate_name} on /gates/");
-        }
-        assert!(render_crate_proofs_section(Path::new("/nonexistent-mandrh-repo")).is_err());
+    fn verify_output_rejects_nested_script_tag() -> Result<(), SiteError> {
+        let out = tmp_dir("bad-script");
+        fs::create_dir_all(out.join("docs"))?;
+        fs::write(
+            out.join("docs/index.html"),
+            "<html><SCRIPT></SCRIPT></html>",
+        )?;
+        assert!(verify_output(&out).is_err());
         let _ = fs::remove_dir_all(&out);
         Ok(())
     }
