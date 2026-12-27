@@ -10,7 +10,7 @@ use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
 use mn_attest::{
     AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
     kv_pool::run_kv_pool_conformance, migration::run_migration_conformance,
-    run_mn2_attest_conformance, verify_quote,
+    policy::run_policy_conformance, run_mn2_attest_conformance, verify_quote,
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, breakglass::run_breakglass_conformance,
@@ -490,6 +490,7 @@ impl CompartmentStudio {
         let kv_pool_ok = run_kv_pool_conformance().all_passed;
         let migration_ok = run_migration_conformance().all_passed;
         let audit_chain_ok = run_audit_chain_conformance().all_passed;
+        let policy_ok = run_policy_conformance().all_passed;
         let pairing_ok = run_pairing_conformance().all_passed;
         let breakglass_ok = run_breakglass_conformance().is_ok_and(|r| r.all_passed);
         let ok = budget_ok
@@ -510,10 +511,11 @@ impl CompartmentStudio {
             && kv_pool_ok
             && migration_ok
             && audit_chain_ok
+            && policy_ok
             && pairing_ok
             && breakglass_ok;
         let out = format!(
-            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
+            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
             AbiOp::ALL.len(),
             BranchBudget::laptop_16gib_default().max_branches,
             PixmanWaylandCaps::quarantined_default().max_compositor_ram_mib
@@ -560,6 +562,7 @@ mod tests {
             "\"kv_pool_ok\": true",
             "\"migration_ok\": true",
             "\"audit_chain_ok\": true",
+            "\"policy_ok\": true",
             "\"pairing_ok\": true",
             "\"breakglass_ok\": true",
         ] {

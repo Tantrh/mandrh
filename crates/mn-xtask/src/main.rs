@@ -166,6 +166,11 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "policy-check",
+        &["\"all_passed\":true", "\"forbid_overrides_permit\":true"],
+    )?;
     run_mn_json_check(repo_root, "gui-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
         repo_root,

@@ -1160,7 +1160,6 @@ pub fn call_unix_socket(
     seq: u32,
     req: &HostRpcRequest,
 ) -> Result<HostRpcReply, HostRpcError> {
-    use std::net::Shutdown;
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
@@ -1179,9 +1178,6 @@ pub fn call_unix_socket(
         .write_all(&frame)
         .map_err(|_| HostRpcError::IoError)?;
     stream.flush().map_err(|_| HostRpcError::IoError)?;
-    stream
-        .shutdown(Shutdown::Write)
-        .map_err(|_| HostRpcError::IoError)?;
 
     let mut hdr = [0u8; RPC_HEADER_BYTES];
     stream

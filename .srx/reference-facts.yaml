@@ -28,6 +28,7 @@ cmd: mn|lock-check|mn-lock-check|shipped|--json,--path|Validate sharbh-binaries.
 cmd: mn|membrane-check|mn-membrane-check|shipped|--json|Verify four-lane AirgapLocal egress blocking, ARIA guard, and single-replay intents.
 cmd: mn|migration-check|mn-migration-check|shipped|--json|Verify warm microVM key zeroize and cross-ISA semantic checkpoint migration.
 cmd: mn|pair-check|mn-pair-check|shipped|--json|Verify zero-TOFU SAS pairing, 3-strike lockout, and zero-LAN maintenance guards.
+cmd: mn|policy-check|mn-policy-check|shipped|--json|Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.
 cmd: mn|proxy-check|mn-proxy-check|shipped|--json|Verify virtio-vsock credential proxy airlock, SSRF guard, and secret redaction.
 cmd: mn|ring0-sim|mn-ring0-sim|shipped|--json|Simulate #![no_std] Substrate-K IOMMU isolation and fault quarantine.
 cmd: mn|rpc-call|mn-rpc-call|shipped|--depth,--dirty-disk,--dirty-ram,--json,--op,--seq,--socket|Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.

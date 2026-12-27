@@ -83,6 +83,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "membrane-check"),
         ("mn", "migration-check"),
         ("mn", "pair-check"),
+        ("mn", "policy-check"),
         ("mn", "proxy-check"),
         ("mn", "ring0-sim"),
         ("mn", "rpc-call"),

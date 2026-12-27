@@ -193,6 +193,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "policy-check",
+        "mn-policy-check",
+        "--json",
+        "Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.",
+    ),
+    (
+        "mn",
         "proxy-check",
         "mn-proxy-check",
         "--json",
