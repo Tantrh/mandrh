@@ -1789,6 +1789,18 @@ fn render_flagship_page(
     hud_html.push_str(
         "<div class=\"arcade-stat\"><span>Grade</span><strong id=\"fs-grade\">C</strong></div>",
     );
+    let (kata_anchor, kata_label) = match game.id {
+        1 => ("kata-01-pcr11-ratchet", "Kata 01: PCR 11 Ratchet"),
+        2 => ("kata-02-quote-binding", "Kata 02: Quote Binding"),
+        3 => ("kata-03-branch-budget", "Kata 03: Branch Budget"),
+        4 => ("kata-04-ring0-iommu", "Kata 04: Ring-0 IOMMU"),
+        5 => ("kata-05-kv-ifc-lattice", "Kata 05: KV IFC Lattice"),
+        6 => ("kata-06-vfio-flr-guard", "Kata 06: VFIO FLR Guard"),
+        7 => ("kata-07-rpc-cap-gate", "Kata 07: RPC Cap Gate"),
+        8 => ("kata-08-breakglass-ttl", "Kata 08: Break-Glass TTL"),
+        9 => ("kata-09-qoi-tile-caps", "Kata 09: QOI Tile Caps"),
+        _ => ("kata-10-scene-aria-guard", "Kata 10: Scene ARIA Guard"),
+    };
     let mut btn_html = String::new();
     for (idx, (label, bit)) in game.buttons.iter().enumerate() {
         let cls = if idx == 2 { "btn btn-primary" } else { "btn" };
@@ -1827,7 +1839,7 @@ fn render_flagship_page(
 <button type=\"button\" id=\"fs-copy\" class=\"btn\">Copy Summary</button>\
 </div>\n\
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
-<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
+<p class=\"muted\">Under the hood: <strong><a href=\"{base}learn/katas/#{kata_anchor}\">{kata_label}</a></strong> &middot; <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}learn/katas/#kata-08-breakglass-ttl\">Kata 08</a> &middot; <a href=\"{base}learn/katas/#kata-09-qoi-tile-caps\">Kata 09</a> &middot; <a href=\"{base}learn/katas/#kata-10-scene-aria-guard\">Kata 10</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
 <section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Directory (40 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
         html_escape(game.title),
@@ -1944,7 +1956,7 @@ fn render_play_studio(base: &str, island_script: Option<&str>) -> String {
 <div class=\"nx-studio-actions\"><button type=\"button\" id=\"mn-run\" class=\"btn btn-primary nx-studio-btn\">Run Probe</button><button type=\"button\" id=\"studio-copy\" class=\"btn nx-studio-btn\">Copy Permalink</button><button type=\"button\" id=\"studio-reset\" class=\"btn nx-studio-btn\">Reset</button></div>\n\
 <div id=\"studio-status\" class=\"nx-studio-banner\" data-state=\"ok\">{}</div>\n\
 <pre id=\"studio-out\" class=\"studio-out\"><code>{}</code></pre>\n\
-<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/\">7 Practice Katas</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}reference/\">Reference Catalog</a></p>\n\
+<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/\">10 Practice Katas</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}reference/\">Reference Catalog</a></p>\n\
 </div></section>{script_html}<!--/email_off-->\n",
         html_escape(&static_status),
         html_escape(&static_out),
