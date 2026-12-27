@@ -47,7 +47,7 @@ pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 pub const INDEX_HTML_GZIP_HARD_CAP: usize = 150 * 1024;
 
 /// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, `mn-density`, and `mn-cvd`.
-pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"mn_morph\"],[\"mn-theme\",\"mn_theme\"],[\"mn-density\",\"mn_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"mn_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"mn_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
+pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"mn_morph\"],[\"mn-theme\",\"mn_theme_v2\"],[\"mn-density\",\"mn_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"mn_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"mn_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
 
 const SHA256_K: [u32; 64] = [
     0x428a_2f98,
@@ -599,7 +599,7 @@ fn render_page(
 <link rel=\"alternate\" type=\"application/rss+xml\" title=\"Mandrh Releases\" href=\"{base}rss.xml\">{hero_preload}\n\
 <meta name=\"color-scheme\" content=\"light dark\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#181021\">\n\
-<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#F6E5F0\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FAF7F9\">\n\
 <link rel=\"icon\" href=\"{base}favicon.ico\" sizes=\"32x32\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{base}assets/mark.svg\">\n\
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{base}assets/favicon-32x32.png\">\n\
@@ -977,9 +977,9 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
         "<section id=\"overview\" class=\"home-band hero-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
 <div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
 <div class=\"hero-center\">\n\
-<img class=\"hero-mark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"76\" height=\"76\">\n\
-<div class=\"hero-pills\"><span class=\"eyebrow\">MANDRH &middot; CAPABILITY-ISOLATED AGENTIC OS</span><span class=\"status-pill status-pill--ok\"><span class=\"beacon-dot\"></span>v{ver} Pre-GA &middot; Apache-2.0</span></div>\n\
-<h1 class=\"gradient-text\">Isolate autonomous agents in hardware-verified compartments.</h1>\n\
+<img class=\"hero-mark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"64\" height=\"64\">\n\
+<div class=\"hero-badge\"><span>MANDRH</span><span class=\"hero-sep\">&middot;</span><span>AGENTIC OS SUBSTRATE</span><span class=\"hero-sep\">&middot;</span><span>v{ver}</span></div>\n\
+<h1 class=\"gradient-text\">Isolate agents in hardware-verified compartments.</h1>\n\
 <p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic native tooling.</p>\n\
 <div class=\"btn-row\">\n\
 <a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">{book_icon} Read Master Design {arrow_icon}</a>\n\
@@ -3763,12 +3763,37 @@ fn verify_no_duplicate_keyframes(css: &str) -> Result<(), SiteError> {
     Ok(())
 }
 
-/// Clean-room `Apache-2.0` inline SVG icons rendered from the mirrored `srx-icons` packed `0.25 px` vector IR.
+/// Clean-room `Apache-2.0` inline SVG icons. Utility-bar icons use the canonical Vyuha 16x16 paths; remaining icons render from `srx-icons` packed `0.25 px` vector IR.
 pub fn icon(name: &str) -> &'static str {
     use crate::ir::{IconStyle, OpticalSize, render_svg_inner};
     use crate::ui_icons::lookup_ui_icon;
     use std::collections::HashMap;
     use std::sync::OnceLock;
+
+    match name {
+        "layers" => {
+            return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8Z"/></svg>"#;
+        }
+        "rows" => {
+            return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6H20M4 12H20M4 18H20"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="11" cy="18" r="2" fill="currentColor" stroke="none"/></svg>"#;
+        }
+        "sun" => {
+            return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3V5M12 19V21M3 12H5M19 12H21M5.6 5.6L7 7M17 17L18.4 18.4M5.6 18.4L7 17M17 7L18.4 5.6"/></svg>"#;
+        }
+        "sun-moon" => {
+            return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20H16M12 16V20"/></svg>"#;
+        }
+        "moon" => {
+            return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4A6.5 6.5 0 0 0 20 14.5Z"/></svg>"#;
+        }
+        "eye" => {
+            return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12C4.5 7.5 8 5.5 12 5.5C16 5.5 19.5 7.5 22 12C19.5 16.5 16 18.5 12 18.5C8 18.5 4.5 16.5 2 12Z"/><circle cx="12" cy="12" r="2.75"/></svg>"#;
+        }
+        "github" => {
+            return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.79 23.4c.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.66-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5Z"/></svg>"#;
+        }
+        _ => {}
+    }
 
     const FALLBACK: &str = r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>"#;
     const ICON_NAMES: &[&str] = &[
@@ -3779,17 +3804,10 @@ pub fn icon(name: &str) -> &'static str {
         "check",
         "download",
         "code",
-        "github",
         "x",
-        "sun",
-        "sun-moon",
-        "moon",
-        "eye",
         "play",
         "book-open",
         "cpu",
-        "layers",
-        "rows",
     ];
     static CACHE: OnceLock<HashMap<&'static str, String>> = OnceLock::new();
 
@@ -3799,7 +3817,6 @@ pub fn icon(name: &str) -> &'static str {
             let ir_id = match site_name {
                 "x" => "close",
                 "code" => "file-code",
-                "github" => "git-forge",
                 other => other,
             };
             let Some(spec) = lookup_ui_icon(ir_id) else {
@@ -4085,7 +4102,7 @@ mod tests {
         assert!(BASE_CSS.contains("clip-path: inset(50%);"));
         assert!(!BASE_CSS.contains("clip: rect(0, 0, 0, 0);"));
         assert!(css.contains("user-select: all;"));
-        assert!(css.contains("scroll-snap-type: x proximity;"));
+        assert!(css.contains("grid-template-columns: repeat(2, minmax(0, 1fr));"));
         assert!(css.contains(".cli-strip"));
         assert!(css.contains(".proof-receipt"));
         let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
@@ -4141,7 +4158,7 @@ mod tests {
             "hero-bg",
             "hero-center",
             "hero-mark",
-            "hero-pills",
+            "hero-badge",
             "stage-card",
             "telemetry-rail",
             "mobile-nav",
@@ -4185,7 +4202,7 @@ mod tests {
         );
         assert!(PREFS_JS.contains("mn-cvd"));
         assert!(PREFS_JS.contains("mn_morph"));
-        assert!(PREFS_JS.contains("mn_theme"));
+        assert!(PREFS_JS.contains("mn_theme_v2"));
         assert!(PREFS_JS.contains("mn_density"));
         assert!(PREFS_JS.contains("mn_cvd"));
         assert!(!PREFS_JS.contains("srx_"));
