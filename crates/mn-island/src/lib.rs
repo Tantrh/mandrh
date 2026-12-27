@@ -94,6 +94,9 @@ fn attest_err_name(err: AttestError) -> &'static str {
         AttestError::InvalidTlvFrame => "InvalidTlvFrame",
         AttestError::SemanticFrontierTooLarge { .. } => "SemanticFrontierTooLarge",
         AttestError::CollateralExpired { .. } => "CollateralExpired",
+        AttestError::InvalidDepotManifest => "InvalidDepotManifest",
+        AttestError::CollateralDigestMismatch => "CollateralDigestMismatch",
+        AttestError::CrlEpochRollback { .. } => "CrlEpochRollback",
     }
 }
 

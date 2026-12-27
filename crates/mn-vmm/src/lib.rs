@@ -1,5 +1,7 @@
 //! MicroVM policy, two-tier `fork_world()`, `AirgapLocal` membrane, and headless Wayland caps.
 
+pub mod firecracker;
+
 use mn_abi::{BranchBudget, IntentPatch};
 
 /// Minimum pinned Firecracker version for Tier A `virtio-mmio` defaults (`CVE-2026-5747`).
@@ -90,6 +92,8 @@ pub enum VmmError {
     UnverifiedVirtioPci,
     TierARequiresKvmUffdVmGenId,
     InvalidVcpuOrRam,
+    InvalidGuestCid,
+    InvalidPath,
 }
 
 /// Parses a `major.minor.patch` version string (stripping any `-prerelease` suffix).

@@ -1,5 +1,6 @@
 //! Hardened zero-SSH boot state machine (`MN-1.1` and `MN-1.2` measured sub-gates).
 
+pub mod breakglass;
 pub mod lockfile;
 pub mod sha256;
 
@@ -74,6 +75,11 @@ pub enum InitError {
     ChallengeExpired,
     ChallengeMismatch,
     TpmBackendFault,
+    InvalidBreakGlassDeviceId,
+    InvalidBreakGlassAlgorithm,
+    InvalidBreakGlassSignature,
+    RevokedKeyEpoch,
+    InvalidBreakGlassTtl,
 }
 
 /// Hardware or software `TPM PCR 11` backend interface.

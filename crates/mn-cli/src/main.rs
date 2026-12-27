@@ -7,6 +7,7 @@ use mn_attest::{
 use mn_cli::rpc_router::run_rpc_conformance;
 use mn_init::{
     BootPhase, Pcr11Ratchet,
+    breakglass::run_breakglass_conformance,
     lockfile::{
         LockError, lockfile_summary, parse_and_validate_allowed_signers,
         parse_and_validate_lockfile, verify_binary_bytes,
@@ -14,7 +15,10 @@ use mn_init::{
     run_mn1_init_conformance, validate_seed_yaml,
 };
 use mn_sim::{ring0::run_mn3_ring0_conformance, run_mn0_conformance};
-use mn_vmm::{PixmanWaylandCaps, run_vmm_launch_conformance};
+use mn_vmm::{
+    MIN_FIRECRACKER_VERSION, MicroVmLaunchSpec, PixmanWaylandCaps, VirtioTransport,
+    firecracker::build_firecracker_config, run_vmm_launch_conformance,
+};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,6 +34,8 @@ struct DoctorReport {
     attest_sim_ok: bool,
     ring0_sim_ok: bool,
     vmm_check_ok: bool,
+    vmm_plan_ok: bool,
+    breakglass_ok: bool,
     rpc_sim_ok: bool,
     rpc_stream_ok: bool,
     max_branches: u8,
@@ -71,6 +77,26 @@ fn run_doctor_checks() -> DoctorReport {
     let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
     let ring0_sim_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
     let vmm_check_ok = run_vmm_launch_conformance().all_passed;
+    let default_spec = MicroVmLaunchSpec {
+        firecracker_version: MIN_FIRECRACKER_VERSION,
+        transport: VirtioTransport::Mmio,
+        allow_audited_pci: false,
+        has_kvm: true,
+        uffd_enabled: true,
+        vmgenid_enabled: true,
+        vcpu_count: 2,
+        mem_mib: 512,
+        wayland_caps: PixmanWaylandCaps::quarantined_default(),
+    };
+    let vmm_plan_ok = build_firecracker_config(
+        &default_spec,
+        "/boot/mandrh-vmlinux",
+        "/var/lib/mandrh/rootfs.erofs",
+        "/run/mandrh/vsock.sock",
+        3,
+    )
+    .is_ok();
+    let breakglass_ok = run_breakglass_conformance().is_ok_and(|r| r.all_passed);
     let rpc_report = run_rpc_conformance().ok();
     let rpc_sim_ok = rpc_report.is_some_and(|r| r.all_passed);
     let rpc_stream_ok = rpc_report.is_some_and(|r| r.stream_frame_roundtrip_ok);
@@ -84,6 +110,8 @@ fn run_doctor_checks() -> DoctorReport {
         && attest_sim_ok
         && ring0_sim_ok
         && vmm_check_ok
+        && vmm_plan_ok
+        && breakglass_ok
         && rpc_sim_ok
         && rpc_stream_ok;
     DoctorReport {
@@ -96,6 +124,8 @@ fn run_doctor_checks() -> DoctorReport {
         attest_sim_ok,
         ring0_sim_ok,
         vmm_check_ok,
+        vmm_plan_ok,
+        breakglass_ok,
         rpc_sim_ok,
         rpc_stream_ok,
         max_branches,
@@ -177,7 +207,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"ring0_sim_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.pcr11_ok,
                     report.pixman_ok,
@@ -187,13 +217,15 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.attest_sim_ok,
                     report.ring0_sim_ok,
                     report.vmm_check_ok,
+                    report.vmm_plan_ok,
+                    report.breakglass_ok,
                     report.rpc_sim_ok,
                     report.rpc_stream_ok,
                     report.max_branches
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | init_sim_ok={} | attest_sim_ok={} | ring0_sim_ok={} | vmm_check_ok={} | vmm_plan_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.pcr11_ok,
                     report.max_branches,
                     report.pixman_ok,
@@ -203,6 +235,8 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.attest_sim_ok,
                     report.ring0_sim_ok,
                     report.vmm_check_ok,
+                    report.vmm_plan_ok,
+                    report.breakglass_ok,
                     report.rpc_sim_ok,
                     report.rpc_stream_ok
                 )
@@ -447,6 +481,78 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             };
             (0, out)
         }
+        "breakglass-check" => match run_breakglass_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"algorithm_enforced\":{},\"replay_rejected\":{},\"revoked_epoch_rejected\":{},\"ttl_enforced\":{},\"tampered_sig_rejected\":{},\"valid_scope_accepted\":{},\"all_passed\":{}}}",
+                        report.algorithm_enforced,
+                        report.replay_rejected,
+                        report.revoked_epoch_rejected,
+                        report.ttl_enforced,
+                        report.tampered_sig_rejected,
+                        report.valid_scope_accepted,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn breakglass-check | alg={} | replay={} | epoch={} | ttl={} | sig={} | scope={} | all_passed={}",
+                        report.algorithm_enforced,
+                        report.replay_rejected,
+                        report.revoked_epoch_rejected,
+                        report.ttl_enforced,
+                        report.tampered_sig_rejected,
+                        report.valid_scope_accepted,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn breakglass-check failed: {err:?}")),
+        },
+        "vmm-plan" => {
+            let kernel = flag_value(args, "--kernel").unwrap_or("/boot/mandrh-vmlinux");
+            let rootfs = flag_value(args, "--rootfs").unwrap_or("/var/lib/mandrh/rootfs.erofs");
+            let vsock = flag_value(args, "--vsock").unwrap_or("/run/mandrh/vsock.sock");
+            let cid = match flag_value(args, "--cid") {
+                Some(raw) => match raw.parse::<u32>() {
+                    Ok(v) => v,
+                    Err(_) => return (2, format!("ERR: invalid --cid value '{raw}'.")),
+                },
+                None => 3,
+            };
+            let spec = MicroVmLaunchSpec {
+                firecracker_version: MIN_FIRECRACKER_VERSION,
+                transport: VirtioTransport::Mmio,
+                allow_audited_pci: false,
+                has_kvm: true,
+                uffd_enabled: true,
+                vmgenid_enabled: true,
+                vcpu_count: 2,
+                mem_mib: 512,
+                wayland_caps: PixmanWaylandCaps::quarantined_default(),
+            };
+            match build_firecracker_config(&spec, kernel, rootfs, vsock, cid) {
+                Ok(plan) => {
+                    let out = if json {
+                        plan.render_json()
+                    } else {
+                        format!(
+                            "OK: mn vmm-plan | tier=TierAQuiescedUffd | transport=virtio-mmio | cid={} | vcpus={} | mem_mib={} | ro_rootfs={} | smt={} | seccomp_level={}",
+                            plan.guest_cid,
+                            plan.vcpu_count,
+                            plan.mem_size_mib,
+                            plan.ro_rootfs,
+                            plan.smt,
+                            plan.seccomp_level
+                        )
+                    };
+                    (0, out)
+                }
+                Err(err) => (2, format!("ERR: invalid vmm-plan config: {err:?}")),
+            }
+        }
         "vmm-check" => {
             let report = run_vmm_launch_conformance();
             let code = if report.all_passed { 0 } else { 1 };
@@ -554,7 +660,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | ring0-sim [--json] | rpc-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | hw-probe [--json] | uki-plan [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | breakglass-check [--json] | ring0-sim [--json] | rpc-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | hw-probe [--json] | uki-plan [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -601,8 +707,38 @@ mod tests {
         assert!(out.contains("\"attest_sim_ok\":true"));
         assert!(out.contains("\"ring0_sim_ok\":true"));
         assert!(out.contains("\"vmm_check_ok\":true"));
+        assert!(out.contains("\"vmm_plan_ok\":true"));
+        assert!(out.contains("\"breakglass_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
         assert!(out.contains("\"rpc_stream_ok\":true"));
+    }
+
+    #[test]
+    fn breakglass_check_json_reports_all_passed() {
+        let (code, out) = run_cli(&args(&["breakglass-check", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        assert!(out.contains("\"algorithm_enforced\":true"));
+        assert!(out.contains("\"replay_rejected\":true"));
+        assert!(out.contains("\"revoked_epoch_rejected\":true"));
+        assert!(out.contains("\"ttl_enforced\":true"));
+    }
+
+    #[test]
+    fn vmm_plan_json_and_validation_fail_closed() {
+        let (code, out) = run_cli(&args(&["vmm-plan", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"guest_cid\":3"));
+        assert!(out.contains("\"is_read_only\":true"));
+        assert!(out.contains("pci=off"));
+        assert!(out.contains("\"network-interfaces\":[]"));
+
+        let (bad_cid, _) = run_cli(&args(&["vmm-plan", "--cid", "2", "--json"]));
+        assert_eq!(bad_cid, 2);
+        let (non_num_cid, _) = run_cli(&args(&["vmm-plan", "--cid", "abc"]));
+        assert_eq!(non_num_cid, 2);
+        let (bad_path, _) = run_cli(&args(&["vmm-plan", "--kernel", "/boot/../evil"]));
+        assert_eq!(bad_path, 2);
     }
 
     #[test]

@@ -102,6 +102,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "breakglass-check",
+        "mn-breakglass-check",
+        "--json",
+        "Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.",
+    ),
+    (
+        "mn",
         "doctor",
         "mn-doctor",
         "--json",
@@ -176,6 +183,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-vmm-check",
         "--json",
         "Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.",
+    ),
+    (
+        "mn",
+        "vmm-plan",
+        "mn-vmm-plan",
+        "--cid,--json,--kernel,--rootfs,--vsock",
+        "Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.",
     ),
 ];
 

@@ -2,6 +2,7 @@
 //! `EXT_TAG_MANDRH_ATTEST` wire codec, `JCS` audit formatting, and migration classes (`MN-2.1`).
 
 pub mod blake3;
+pub mod depot;
 
 use crate::blake3::{blake3_hash, ct_eq_32, to_lower_hex_32};
 use mn_abi::{AttestTier, ExtTlvHeader, HardwareTrustAttrs, MemSafety, TLV_HEADER_BYTES};
@@ -50,6 +51,9 @@ pub enum AttestError {
     InvalidTlvFrame,
     SemanticFrontierTooLarge { len: usize, max: usize },
     CollateralExpired { expires_at: u64, now: u64 },
+    InvalidDepotManifest,
+    CollateralDigestMismatch,
+    CrlEpochRollback { bundle: u64, min: u64 },
 }
 
 /// Verifies quote channel binding in constant time and rejects downgrades below `min_hw_tier`.
@@ -456,11 +460,27 @@ pub fn run_mn2_attest_conformance() -> Result<Mn2AttestReport, AttestError> {
         expires_at_secs: 200,
         bundle_blake3: digest_a,
     };
+    let payload = b"mandrh-depot-amd-kds-bundle";
+    let payload_hex = to_lower_hex_32(&blake3_hash(payload));
+    let manifest = format!(
+        "schema_version: 1\nentries:\n  - vendor: \"amd_kds\"\n    file: \"milan/cek.cert\"\n    issued_at_secs: 100\n    expires_at_secs: 200\n    crl_epoch: 5\n    blake3: \"{payload_hex}\"\n"
+    );
+    let depot_entries = depot::parse_depot_manifest(&manifest)?;
+    let depot_ok = depot_entries.len() == 1
+        && depot::verify_depot_collateral(&depot_entries[0], payload, 150, 5).is_ok()
+        && depot::verify_depot_collateral(&depot_entries[0], b"tampered", 150, 5)
+            == Err(AttestError::CollateralDigestMismatch)
+        && matches!(
+            depot::verify_depot_collateral(&depot_entries[0], payload, 150, 6),
+            Err(AttestError::CrlEpochRollback { bundle: 5, min: 6 })
+        );
+
     let migration_and_collateral_ok = bundle.verify_freshness(150).is_ok()
         && matches!(
             bundle.verify_freshness(200),
             Err(AttestError::CollateralExpired { .. })
         )
+        && depot_ok
         && select_migration_class(HostIsa::X86_64, HostIsa::X86_64, true)
             == MigrationClass::HomogeneousWarmMicroVm
         && select_migration_class(HostIsa::X86_64, HostIsa::Arm64, true)

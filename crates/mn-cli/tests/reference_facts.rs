@@ -70,6 +70,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("cargo", "xtask mn2"),
         ("cargo", "xtask mn3"),
         ("mn", "attest-sim"),
+        ("mn", "breakglass-check"),
         ("mn", "doctor"),
         ("mn", "flash"),
         ("mn", "hw-probe"),
@@ -81,6 +82,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "status"),
         ("mn", "uki-plan"),
         ("mn", "vmm-check"),
+        ("mn", "vmm-plan"),
     ] {
         assert!(
             CMD_ROWS
