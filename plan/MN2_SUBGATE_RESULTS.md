@@ -22,7 +22,12 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `PairedPeerLedger` rejects unregistered peers and enforces monotonic `min_hw_tier` ratchets with zero silent downgrade.
 * `AttestWirePayload` encodes and decodes the `45`-byte non-critical `EXT_TAG_MANDRH_ATTEST` (`0x0007`) TLV frame with zero reserved bytes.
 * `AttestationAuditRecord` formats canonical RFC 8785 `JCS` JSON with sorted keys and computes its `BLAKE3` digest.
-* `CollateralBundle` rejects expired offline collateral, and `select_migration_class` separates Homogeneous Warm from Heterogeneous Semantic (`< 10 KiB`) migration.
+* Offline `.srx-depot/` collateral parsing (`amd_kds`, `intel_pcs`, `arm_cca`) checks freshness, monotonic `crl_epoch`, and `BLAKE3` digests.
+* `mn migration-check --json` enforces destination quote before `K_comp` re-wrap, origin key zeroize, and `< 10 KiB` semantic checkpoints.
+* `mn kv-check --json` enforces Lineage+IFC `PagedKvPool` slab isolation, epoch pinning, and hidden prefill timing.
+* `mn audit-check --json` verifies frozen `user_version = 1` `JCS` audit hash chains, monotonic timestamps, and tamper detection.
+* `mn gui-check --json` enforces 1-app-per-`XWayland` `pixman` caps, host driver unbind, and mandatory FLR reset.
+* `mn vfio-plan --json` emits Cloud Hypervisor pinned `VFIO` JSON with `iommu=true`, `shared=false`, `readonly=true`, `forkable=false`, and `migratable=false`.
 * `mn attest-sim --json` and `mn doctor --json` both report `all_passed=true` and `attest_sim_ok=true`.
 
 ## Primary Gate Status

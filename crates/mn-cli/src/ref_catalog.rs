@@ -200,6 +200,20 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "rpc-call",
+        "mn-rpc-call",
+        "--json,--op,--seq,--socket",
+        "Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.",
+    ),
+    (
+        "mn",
+        "rpc-serve",
+        "mn-rpc-serve",
+        "--json,--max-requests,--socket",
+        "Serve framed ADR-0033 Host RPC (0x0D90..=0x0D96) on an owner-only AF_UNIX socket.",
+    ),
+    (
+        "mn",
         "rpc-sim",
         "mn-rpc-sim",
         "--json",

@@ -12,3 +12,5 @@ kata: 05-kv-ifc-lattice|architect|intermediate|rustc_test|main.rs|enforces_kv_if
 hint: 05-kv-ifc-lattice|Check prefix_label <= branch_label && prefix_lineage == branch_lineage && prefix_epoch == current_epoch.
 kata: 06-vfio-flr-guard|architect|intermediate|rustc_test|main.rs|enforces_vfio_flr_and_non_forkable_guard|Enforce VFIO FLR and Non-Forkable Guard|Require host unbind, FLR reset, no fork, and no live migration before GPU assignment.
 hint: 06-vfio-flr-guard|Require host_driver_unbound && flr_reset_done && !allow_fork && !allow_live_migration.
+kata: 07-rpc-cap-gate|developer|beginner|rustc_test|main.rs|enforces_adr0033_rpc_capability_bit_and_opcode_range|Enforce ADR-0033 RPC Capability Gate|Require bit 37 on both client and host plus opcode in 0x0D90..=0x0D96.
+hint: 07-rpc-cap-gate|Check (client_caps & (1u64 << 37)) != 0 && (host_caps & (1u64 << 37)) != 0 && (0x0D90..=0x0D96).contains(&opcode).

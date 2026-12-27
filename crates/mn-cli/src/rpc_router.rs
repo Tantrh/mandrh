@@ -12,6 +12,7 @@ use mn_attest::{
 use mn_init::{AbBootManager, InitError, Pcr11Ratchet, RollbackOutcome, UkSlot};
 use mn_vmm::{ForkTier, ForkWorldSession, PixmanWaylandCaps, VmmError};
 use std::io::{Cursor, Read, Write};
+use std::path::{Component, Path};
 
 /// Maximum permitted binary payload size for one `ADR-0033` Host RPC frame.
 pub const MAX_RPC_PAYLOAD_BYTES: usize = 64 * 1024;
@@ -1055,6 +1056,169 @@ pub fn run_rpc_conformance() -> Result<RpcConformanceReport, HostRpcError> {
     })
 }
 
+/// Validates a local `AF_UNIX` socket path before bind or connect.
+pub fn validate_socket_path(path: &Path) -> Result<(), HostRpcError> {
+    if path.as_os_str().is_empty() {
+        return Err(HostRpcError::InvalidRequest);
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(HostRpcError::InvalidRequest);
+    }
+    if let Some(s) = path.to_str()
+        && s.bytes()
+            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+    {
+        return Err(HostRpcError::InvalidRequest);
+    }
+    Ok(())
+}
+
+/// Binds an owner-only (`0o600`) `AF_UNIX` listener without replacing non-socket files.
+#[cfg(unix)]
+pub fn bind_unix_socket(
+    socket_path: &Path,
+) -> Result<std::os::unix::net::UnixListener, HostRpcError> {
+    use std::fs;
+    use std::io::ErrorKind;
+    use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+    use std::os::unix::net::UnixListener;
+
+    validate_socket_path(socket_path)?;
+    match fs::symlink_metadata(socket_path) {
+        Ok(meta) => {
+            if !meta.file_type().is_socket() {
+                return Err(HostRpcError::InvalidRequest);
+            }
+            fs::remove_file(socket_path).map_err(|_| HostRpcError::IoError)?;
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(_) => return Err(HostRpcError::IoError),
+    }
+
+    let listener = UnixListener::bind(socket_path).map_err(|_| HostRpcError::IoError)?;
+    fs::set_permissions(socket_path, fs::Permissions::from_mode(0o600))
+        .map_err(|_| HostRpcError::IoError)?;
+    Ok(listener)
+}
+
+/// Serves framed `ADR-0033` Host RPC calls on an already-bound `UnixListener`.
+#[cfg(unix)]
+pub fn serve_unix_listener(
+    listener: std::os::unix::net::UnixListener,
+    max_requests: usize,
+) -> Result<usize, HostRpcError> {
+    use std::time::Duration;
+
+    let mut router = HostRpcRouter::new(
+        CAP_FLAG_MANDRH_HOST_V1,
+        ForkTier::TierAQuiescedUffd,
+        BranchBudget::laptop_16gib_default(),
+    );
+    let _ = router.pcr11.finish_mount_attempt(true);
+
+    let timeout = Some(Duration::from_secs(5));
+    let mut served = 0usize;
+    for incoming in listener.incoming() {
+        if max_requests > 0 && served >= max_requests {
+            break;
+        }
+        let mut stream = incoming.map_err(|_| HostRpcError::IoError)?;
+        stream
+            .set_read_timeout(timeout)
+            .map_err(|_| HostRpcError::IoError)?;
+        stream
+            .set_write_timeout(timeout)
+            .map_err(|_| HostRpcError::IoError)?;
+        let mut writer = stream.try_clone().map_err(|_| HostRpcError::IoError)?;
+        let _ = router.serve_one_stream(&mut stream, &mut writer)?;
+        served = served.saturating_add(1);
+        if max_requests > 0 && served >= max_requests {
+            break;
+        }
+    }
+    Ok(served)
+}
+
+/// Binds an owner-only `AF_UNIX` socket and serves up to `max_requests` (`0` = unbounded).
+#[cfg(unix)]
+pub fn serve_unix_socket(socket_path: &Path, max_requests: usize) -> Result<usize, HostRpcError> {
+    let listener = bind_unix_socket(socket_path)?;
+    let result = serve_unix_listener(listener, max_requests);
+    if max_requests > 0 {
+        let _ = std::fs::remove_file(socket_path);
+    }
+    result
+}
+
+/// Sends one framed `ADR-0033` Host RPC request over a local `AF_UNIX` socket.
+#[cfg(unix)]
+pub fn call_unix_socket(
+    socket_path: &Path,
+    seq: u32,
+    req: &HostRpcRequest,
+) -> Result<HostRpcReply, HostRpcError> {
+    use std::net::Shutdown;
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    validate_socket_path(socket_path)?;
+    let mut stream = UnixStream::connect(socket_path).map_err(|_| HostRpcError::IoError)?;
+    let timeout = Some(Duration::from_secs(5));
+    stream
+        .set_read_timeout(timeout)
+        .map_err(|_| HostRpcError::IoError)?;
+    stream
+        .set_write_timeout(timeout)
+        .map_err(|_| HostRpcError::IoError)?;
+
+    let frame = encode_request_frame(seq, req)?;
+    stream
+        .write_all(&frame)
+        .map_err(|_| HostRpcError::IoError)?;
+    stream.flush().map_err(|_| HostRpcError::IoError)?;
+    stream
+        .shutdown(Shutdown::Write)
+        .map_err(|_| HostRpcError::IoError)?;
+
+    let mut hdr = [0u8; RPC_HEADER_BYTES];
+    stream
+        .read_exact(&mut hdr)
+        .map_err(|_| HostRpcError::IoError)?;
+    let header = HostRpcFrameHeader::decode(&hdr)?;
+    if header.payload_len as usize > MAX_RPC_PAYLOAD_BYTES {
+        return Err(HostRpcError::PayloadTooLarge(header.payload_len));
+    }
+    let mut reply_frame = Vec::with_capacity(RPC_HEADER_BYTES + header.payload_len as usize);
+    reply_frame.extend_from_slice(&hdr);
+    let mut payload = vec![0u8; header.payload_len as usize];
+    stream
+        .read_exact(&mut payload)
+        .map_err(|_| HostRpcError::IoError)?;
+    reply_frame.extend_from_slice(&payload);
+
+    let (reply_seq, reply_op, reply) = decode_reply_frame(&reply_frame)?;
+    if reply_seq != seq || reply_op != req.op() {
+        return Err(HostRpcError::InvalidPayload);
+    }
+    Ok(reply)
+}
+
+/// Non-Unix stub returning `HostRpcError::IoError`.
+#[cfg(not(unix))]
+pub fn serve_unix_socket(_socket_path: &Path, _max_requests: usize) -> Result<usize, HostRpcError> {
+    Err(HostRpcError::IoError)
+}
+
+/// Non-Unix stub returning `HostRpcError::IoError`.
+#[cfg(not(unix))]
+pub fn call_unix_socket(
+    _socket_path: &Path,
+    _seq: u32,
+    _req: &HostRpcRequest,
+) -> Result<HostRpcReply, HostRpcError> {
+    Err(HostRpcError::IoError)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1261,6 +1425,81 @@ mod tests {
             } if AttestWirePayload::decode_ext_tlv(&ext_tlv_frame)
                 .is_ok_and(|p| p.report_data_blake3 == digest)
         ));
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bind_unix_socket_rejects_regular_file_and_bad_paths() -> Result<(), HostRpcError> {
+        let dir = std::env::temp_dir().join(format!("mn-rpc-err-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let regular = dir.join("not-a-sock");
+        std::fs::write(&regular, b"keep-me").map_err(|_| HostRpcError::IoError)?;
+
+        assert_eq!(
+            bind_unix_socket(&regular).err(),
+            Some(HostRpcError::InvalidRequest)
+        );
+        assert_eq!(
+            bind_unix_socket(Path::new("")).err(),
+            Some(HostRpcError::InvalidRequest)
+        );
+        assert_eq!(
+            bind_unix_socket(Path::new("/tmp/../bad.sock")).err(),
+            Some(HostRpcError::InvalidRequest)
+        );
+        assert_eq!(
+            bind_unix_socket(Path::new("/tmp/bad path.sock")).err(),
+            Some(HostRpcError::InvalidRequest)
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_socket_listener_serves_status_and_uki_status_with_0600_mode() -> Result<(), HostRpcError>
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let sock = std::env::temp_dir().join(format!("mn-rpc-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&sock);
+        let listener = bind_unix_socket(&sock)?;
+        let mode = std::fs::symlink_metadata(&sock)
+            .map_err(|_| HostRpcError::IoError)?
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+
+        let server = std::thread::spawn(move || serve_unix_listener(listener, 2));
+
+        let status = call_unix_socket(&sock, 7, &HostRpcRequest::HostStatus)?;
+        assert_eq!(
+            status,
+            HostRpcReply::HostStatus {
+                abi_ops: 12,
+                pcr11_locked: true,
+                gui_max_ram_mib: 256,
+                active_branches: 0,
+            }
+        );
+
+        let uki = call_unix_socket(&sock, 8, &HostRpcRequest::UkiStatus)?;
+        assert_eq!(
+            uki,
+            HostRpcReply::UkiStatus {
+                active_slot: UkSlot::SlotA,
+                pending_slot: None,
+                tries_left: 0,
+                pcr11_locked: true,
+            }
+        );
+
+        let served = server.join().map_err(|_| HostRpcError::IoError)??;
+        assert_eq!(served, 2);
+        let _ = std::fs::remove_file(&sock);
         Ok(())
     }
 }

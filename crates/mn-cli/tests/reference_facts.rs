@@ -84,6 +84,8 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "migration-check"),
         ("mn", "pair-check"),
         ("mn", "ring0-sim"),
+        ("mn", "rpc-call"),
+        ("mn", "rpc-serve"),
         ("mn", "rpc-sim"),
         ("mn", "sim"),
         ("mn", "status"),

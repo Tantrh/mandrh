@@ -6,7 +6,9 @@ use mn_attest::{
     kv_pool::run_kv_pool_conformance, migration::run_migration_conformance,
     run_mn2_attest_conformance, verify_quote,
 };
-use mn_cli::rpc_router::run_rpc_conformance;
+use mn_cli::rpc_router::{
+    HostRpcReply, HostRpcRequest, call_unix_socket, run_rpc_conformance, serve_unix_socket,
+};
 use mn_init::{
     BootPhase, Pcr11Ratchet, UkSlot,
     breakglass::run_breakglass_conformance,
@@ -497,6 +499,105 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     1,
                     format!("ERR: failed reading {}: {err}", lock_path.display()),
                 ),
+            }
+        }
+        "rpc-serve" => {
+            let Some(socket) = flag_value(args, "--socket") else {
+                return (2, "ERR: --socket <path> is required for rpc-serve.".to_owned());
+            };
+            let max_requests = match flag_value(args, "--max-requests") {
+                Some(raw) => match raw.parse::<usize>() {
+                    Ok(v) => v,
+                    Err(_) => {
+                        return (2, format!("ERR: invalid --max-requests value '{raw}'."));
+                    }
+                },
+                None => 0,
+            };
+            match serve_unix_socket(Path::new(socket), max_requests) {
+                Ok(served) => {
+                    let out = if json {
+                        format!("{{\"ok\":true,\"socket\":\"{socket}\",\"served\":{served}}}")
+                    } else {
+                        format!("OK: mn rpc-serve | socket={socket} | served={served}")
+                    };
+                    (0, out)
+                }
+                Err(err) => (2, format!("ERR: mn rpc-serve failed: {err:?}")),
+            }
+        }
+        "rpc-call" => {
+            let Some(socket) = flag_value(args, "--socket") else {
+                return (2, "ERR: --socket <path> is required for rpc-call.".to_owned());
+            };
+            let op_name = flag_value(args, "--op").unwrap_or("status");
+            let req = match op_name {
+                "status" => HostRpcRequest::HostStatus,
+                "uki-status" => HostRpcRequest::UkiStatus,
+                other => {
+                    return (
+                        2,
+                        format!("ERR: invalid --op value '{other}'; use status or uki-status."),
+                    );
+                }
+            };
+            let seq = match flag_value(args, "--seq") {
+                Some(raw) => match raw.parse::<u32>() {
+                    Ok(v) => v,
+                    Err(_) => return (2, format!("ERR: invalid --seq value '{raw}'.")),
+                },
+                None => 1,
+            };
+            match call_unix_socket(Path::new(socket), seq, &req) {
+                Ok(HostRpcReply::HostStatus {
+                    abi_ops,
+                    pcr11_locked,
+                    gui_max_ram_mib,
+                    active_branches,
+                }) => {
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"status\",\"abi_ops\":{abi_ops},\"pcr11_locked\":{pcr11_locked},\"gui_max_ram_mib\":{gui_max_ram_mib},\"active_branches\":{active_branches}}}"
+                        )
+                    } else {
+                        format!(
+                            "OK: mn rpc-call | op=status | abi_ops={abi_ops} | pcr11_locked={pcr11_locked} | gui_max_ram_mib={gui_max_ram_mib} | active_branches={active_branches}"
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(HostRpcReply::UkiStatus {
+                    active_slot,
+                    pending_slot,
+                    tries_left,
+                    pcr11_locked,
+                }) => {
+                    let slot_label = |s: UkSlot| match s {
+                        UkSlot::SlotA => "SlotA",
+                        UkSlot::SlotB => "SlotB",
+                    };
+                    let active_str = slot_label(active_slot);
+                    let pending_json = match pending_slot {
+                        Some(s) => format!("\"{}\"", slot_label(s)),
+                        None => "null".to_owned(),
+                    };
+                    let pending_txt = match pending_slot {
+                        Some(s) => slot_label(s),
+                        None => "none",
+                    };
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"uki-status\",\"active_slot\":\"{active_str}\",\"pending_slot\":{pending_json},\"tries_left\":{tries_left},\"pcr11_locked\":{pcr11_locked}}}"
+                        )
+                    } else {
+                        format!(
+                            "OK: mn rpc-call | op=uki-status | active_slot={active_str} | pending_slot={pending_txt} | tries_left={tries_left} | pcr11_locked={pcr11_locked}"
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(_) => (2, "ERR: unexpected Host RPC reply variant.".to_owned()),
+                Err(err) => (2, format!("ERR: mn rpc-call failed: {err:?}")),
             }
         }
         "rpc-sim" => match run_rpc_conformance() {
@@ -1013,7 +1114,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-sim [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | migration-check [--json] | pair-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status>] [--seq <u32>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1190,6 +1291,89 @@ mod tests {
         assert_eq!(non_num_cid, 2);
         let (bad_path, _) = run_cli(&args(&["vmm-plan", "--kernel", "/boot/../evil"]));
         assert_eq!(bad_path, 2);
+    }
+
+    #[test]
+    fn rpc_cli_validation_fails_closed() {
+        let (no_srv_sock, _) = run_cli(&args(&["rpc-serve"]));
+        assert_eq!(no_srv_sock, 2);
+        let (bad_max, _) = run_cli(&args(&[
+            "rpc-serve",
+            "--socket",
+            "/tmp/mn-unused.sock",
+            "--max-requests",
+            "abc",
+        ]));
+        assert_eq!(bad_max, 2);
+        let (no_call_sock, _) = run_cli(&args(&["rpc-call"]));
+        assert_eq!(no_call_sock, 2);
+        let (bad_op, _) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            "/tmp/mn-unused.sock",
+            "--op",
+            "bogus",
+        ]));
+        assert_eq!(bad_op, 2);
+        let (bad_seq, _) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            "/tmp/mn-unused.sock",
+            "--seq",
+            "nope",
+        ]));
+        assert_eq!(bad_seq, 2);
+        let (missing_sock, _) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            "/tmp/mn-does-not-exist-99999.sock",
+            "--op",
+            "status",
+        ]));
+        assert_eq!(missing_sock, 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rpc_call_roundtrips_against_live_unix_socket() {
+        use mn_cli::rpc_router::{bind_unix_socket, serve_unix_listener};
+        use std::path::PathBuf;
+
+        let sock: PathBuf =
+            std::env::temp_dir().join(format!("mn-cli-rpc-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&sock);
+        let listener = match bind_unix_socket(&sock) {
+            Ok(l) => l,
+            Err(err) => panic!("bind_unix_socket failed: {err:?}"),
+        };
+        let sock_str = sock.to_string_lossy().into_owned();
+        let server = std::thread::spawn(move || serve_unix_listener(listener, 2));
+
+        let (c1, o1) = run_cli(&args(&[
+            "rpc-call", "--socket", &sock_str, "--op", "status", "--json",
+        ]));
+        assert_eq!(c1, 0);
+        assert!(o1.contains("\"abi_ops\":12"));
+        assert!(o1.contains("\"pcr11_locked\":true"));
+
+        let (c2, o2) = run_cli(&args(&[
+            "rpc-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "uki-status",
+            "--seq",
+            "2",
+            "--json",
+        ]));
+        assert_eq!(c2, 0);
+        assert!(o2.contains("\"active_slot\":\"SlotA\""));
+        assert!(o2.contains("\"pending_slot\":null"));
+        assert!(o2.contains("\"pcr11_locked\":true"));
+
+        let joined = server.join();
+        assert!(matches!(joined, Ok(Ok(2))));
+        let _ = std::fs::remove_file(&sock);
     }
 
     #[test]

@@ -13,19 +13,25 @@ This receipt records the `MN-0` measured gate results for `SharbhDev/mandrh` wit
 | Gate | Scope | Status | Evidence |
 | :--- | :--- | :--- | :--- |
 | `MN-0` | Capability micro-core (`mn-abi-v1`) and `#![no_std]` simulator (`mn-sim`) | **Measured** | `cargo xtask mn0` (`12/12` opcodes, `32`-slot reuse, `4`-level cascade revoke) |
-| `MN-0.1` | `mn-abi-v1` `<= 12`-op transport-free TLV contract | **Measured** | `crates/mn-abi/src/lib.rs` (`TLV_HEADER_BYTES = 5`, `walk_tlv_stream`) |
+| `MN-0.1` | `mn-abi-v1` `<= 12`-op transport-free TLV contract and `EXT_TAG_TRACE_CTX` | **Measured** | `crates/mn-abi/src/lib.rs` (`TLV_HEADER_BYTES = 5`), `crates/mn-abi/src/trace.rs` |
 | `MN-0.2` | Tier A/B `fork_world()`, `BranchBudget`, and `AirgapLocal` membrane | **Measured** | `crates/mn-vmm/src/lib.rs` (`ForkWorldSession`, `7`-dimension budget) |
 | `MN-0.3` | Pure-CPU `pixman` Wayland caps and `1`-app-per-`XWayland` isolation | **Measured** | `crates/mn-vmm/src/lib.rs` (`PixmanWaylandCaps::validate`) |
 
 ## Measured CLI Output
 
 * `mn sim --json`: `ops_verified=12`, `slots_tested=32`, `generation_reuse_ok=true`, `cascade_revocations=3`, `reseed_barrier_enforced=true`, `tlv_entries_walked=2`, `all_passed=true`.
-* `mn doctor --json`: `ok=true`, `pcr11_unconditional=true`, `pixman_cap_ok=true`, `cuckoo_rejected=true`, `sim_ok=true`, `max_branches_16gib=1`.
+* `mn rpc-sim --json`: `ops_dispatched=7`, `cap_negotiation_enforced=true`, `attest_tlv_roundtrip_ok=true`, `uki_bless_guard_ok=true`, `stream_frame_roundtrip_ok=true`, `all_passed=true`.
+* `mn rpc-serve` and `mn rpc-call`: serve and call framed `ADR-0033` Host RPC (`0x0D90..=0x0D96`) over an owner-only (`0o600`) local `AF_UNIX` socket.
+* `mn vmm-check --json`: `firecracker_min_enforced=true`, `virtio_mmio_enforced=true`, `tier_a_reseed_enforced=true`, `tier_b_honest_fallback=true`, `all_passed=true`.
+* `mn vmm-plan --json`: emits hardened `Firecracker >= 1.19.0` `virtio-mmio` JSON with `is_read_only=true`, `pci=off`, and zero network interfaces.
+* `mn doctor --json`: reports `ok=true` across all simulator, policy, and codec checks.
+* Learning portal: ships four Diataxis cookbooks (`cookbook-mn0` through `cookbook-mn3`) and seven offline `rustc_test` katas.
 
 ## Reproduce Locally
 
 ```sh
 cargo xtask mn0
+cargo xtask learn check --all
 cargo xtask docs check
 cargo xtask gates check
 ```

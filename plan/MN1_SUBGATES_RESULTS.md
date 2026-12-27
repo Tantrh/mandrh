@@ -15,13 +15,19 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 | `MN-1` | Immutable A/B Linux `UKI`, `PCR 11` lock, `dm-integrity`, and `VACUUM INTO` rollback | **Scaffold** | Pending live Linux KVM `Firecracker >= 1.19.0` boot measurement |
 | `MN-1.1` | Unconditional `TPM PCR 11` extend and lock on success, error, and fault paths | **Measured** | `crates/mn-init/src/lib.rs` (`TpmPcrBackend`, `SoftwareTpmPcr11`, `PCR11_LOCK_SEPARATOR`) |
 | `MN-1.2` | `dm-crypt` + `dm-integrity` `STATE`, `TPM` NV monotonic counter, and `VACUUM INTO` rollback | **Measured** | `crates/mn-init/src/lib.rs` (`StateSuperblock`, `StateMountGuard`, `AbBootManager`) |
-| `MN-1.3` | Zero-Python pure-Rust `UKI` assembly recipe check and dry-run planner | **Measured** | `crates/mn-xtask/src/uki.rs` (`parse_uki_recipe`, `validate_uki_recipe`, `build_plan`) |
+| `MN-1.3` | Zero-Python pure-Rust `UKI` assembly recipe check and dry-run planner | **Measured** | `crates/mn-xtask/src/uki.rs` and `crates/mn-init/src/uki.rs` |
 
 ## Measured Checks
 
 * `crates/mn-init/src/sha256.rs` passes NIST FIPS 180-4 `SHA-256` vectors and RFC 4231 `HMAC-SHA256` Test Cases `1` and `2`.
 * `mn init-sim --json` passes `pcr11_locked_on_error=true`, `pcr11_locked_on_tpm_fault=true`, `rollback_detected=true`, `ab_rollback_verified=true`, `seed_rejects_secrets=true`, `breakglass_ttl_enforced=true`, and `all_passed=true`.
-* `mn uki-plan --json` emits `zero_python=true`, `slot=SlotB`, `tries_left=3`, and steps `mkfs.erofs`, `veritysetup`, and `sbsign`.
+* `mn breakglass-check --json` validates offline `id-MLDSA65-Ed25519-SHA512` transcript rules, replay rejection, revoked epoch rejection, and TTL guards.
+* `mn pair-check --json` enforces zero-TOFU SAS pairing, 3-strike lockout, and zero LAN maintenance listeners.
+* `mn lock-check --json` validates `sharbh-binaries.lock`, fail-closed pending execution, and SSHSIG `.srx/allowed_signers`.
+* `mn watchdog-check --json` verifies `VMGenID` `PRNG` reseed barriers and `userfaultfd` stall reaping with budget reclamation.
+* `mn membrane-check --json` verifies four-lane `AirgapLocal` egress sealing, hidden-ARIA prompt-injection blocking, and single-replay intents.
+* `mn uki-plan --json` emits `zero_python=true`, `slot=SlotB`, `tries_left=3`, and steps `mkfs.erofs`, `veritysetup`, and `sbsign` from `.srx/uki-recipe.yaml`.
+* `mn hw-probe --json` reports host `KVM`, `TPM`, and `UKI` tool readiness honestly with `mn3_hw_ready=false`.
 * `cargo xtask uki-check` confirms zero `.py`, `.uki`, `.erofs`, `.iso`, `.img`, `.qcow2`, or `.vmlinuz` files and zero `ukify` or `mkosi` workflow commands.
 
 ## Primary Gate Status
