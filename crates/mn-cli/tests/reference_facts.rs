@@ -75,6 +75,7 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "init-sim"),
         ("mn", "lock-check"),
         ("mn", "ring0-sim"),
+        ("mn", "rpc-sim"),
         ("mn", "sim"),
         ("mn", "status"),
         ("mn", "uki-plan"),

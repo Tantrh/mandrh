@@ -2,6 +2,8 @@
 
 #![no_std]
 
+pub mod rpc;
+
 /// Maximum number of frozen Ring-0 operations in `mn-abi-v1`.
 pub const MAX_RING0_OPS: usize = 12;
 

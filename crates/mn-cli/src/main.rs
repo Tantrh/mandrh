@@ -4,6 +4,7 @@ use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, MemSafety};
 use mn_attest::{
     AttestError, QuoteBinding, compute_binding_digest, run_mn2_attest_conformance, verify_quote,
 };
+use mn_cli::rpc_router::run_rpc_conformance;
 use mn_init::{
     BootPhase, Pcr11Ratchet,
     lockfile::{LockError, lockfile_summary, parse_and_validate_lockfile, verify_binary_bytes},
@@ -16,7 +17,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, bool, u8) {
+fn run_doctor_checks() -> (
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+    u8,
+) {
     let budget_ok = BranchBudget::laptop_16gib_default().validate();
     let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
     let mut ratchet = Pcr11Ratchet::new();
@@ -52,6 +65,7 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, bool,
     let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
     let ring0_sim_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
     let vmm_check_ok = run_vmm_launch_conformance().all_passed;
+    let rpc_sim_ok = run_rpc_conformance().is_ok_and(|r| r.all_passed);
     let max_branches = BranchBudget::laptop_16gib_default().max_branches;
     (
         budget_ok
@@ -62,7 +76,8 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, bool,
             && init_sim_ok
             && attest_sim_ok
             && ring0_sim_ok
-            && vmm_check_ok,
+            && vmm_check_ok
+            && rpc_sim_ok,
         pixman_ok,
         pcr11_ok,
         cuckoo_rejected,
@@ -71,6 +86,7 @@ fn run_doctor_checks() -> (bool, bool, bool, bool, bool, bool, bool, bool, bool,
         attest_sim_ok,
         ring0_sim_ok,
         vmm_check_ok,
+        rpc_sim_ok,
         max_branches,
     )
 }
@@ -110,16 +126,17 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 attest_sim_ok,
                 ring0_sim_ok,
                 vmm_check_ok,
+                rpc_sim_ok,
                 max_branches,
             ) = run_doctor_checks();
             let code = if ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"attest_sim_ok\":{attest_sim_ok},\"ring0_sim_ok\":{ring0_sim_ok},\"vmm_check_ok\":{vmm_check_ok},\"max_branches_16gib\":{max_branches}}}"
+                    "{{\"ok\":{ok},\"pcr11_unconditional\":{pcr11_ok},\"pixman_cap_ok\":{pixman_ok},\"cuckoo_rejected\":{cuckoo_rejected},\"sim_ok\":{sim_ok},\"init_sim_ok\":{init_sim_ok},\"attest_sim_ok\":{attest_sim_ok},\"ring0_sim_ok\":{ring0_sim_ok},\"vmm_check_ok\":{vmm_check_ok},\"rpc_sim_ok\":{rpc_sim_ok},\"max_branches_16gib\":{max_branches}}}"
                 )
             } else {
                 format!(
-                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok} | attest_sim_ok={attest_sim_ok} | ring0_sim_ok={ring0_sim_ok} | vmm_check_ok={vmm_check_ok}"
+                    "OK: mn doctor | pcr11_locked={pcr11_ok} | 16gib_max_branches={max_branches} | pixman_cap_ok={pixman_ok} | cuckoo_rejected={cuckoo_rejected} | sim_ok={sim_ok} | init_sim_ok={init_sim_ok} | attest_sim_ok={attest_sim_ok} | ring0_sim_ok={ring0_sim_ok} | vmm_check_ok={vmm_check_ok} | rpc_sim_ok={rpc_sim_ok}"
                 )
             };
             (code, out)
@@ -285,6 +302,34 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 ),
             }
         }
+        "rpc-sim" => match run_rpc_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"cap_negotiation_enforced\":{},\"ops_dispatched\":{},\"fork_commit_abort_ok\":{},\"attest_tlv_roundtrip_ok\":{},\"uki_bless_guard_ok\":{},\"all_passed\":{}}}",
+                        report.cap_negotiation_enforced,
+                        report.ops_dispatched,
+                        report.fork_commit_abort_ok,
+                        report.attest_tlv_roundtrip_ok,
+                        report.uki_bless_guard_ok,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn rpc-sim | cap_gate={} | ops={}/7 | fork_flow={} | tlv={} | uki_guard={} | all_passed={}",
+                        report.cap_negotiation_enforced,
+                        report.ops_dispatched,
+                        report.fork_commit_abort_ok,
+                        report.attest_tlv_roundtrip_ok,
+                        report.uki_bless_guard_ok,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn rpc-sim failed: {err:?}")),
+        },
         "vmm-check" => {
             let report = run_vmm_launch_conformance();
             let code = if report.all_passed { 0 } else { 1 };
@@ -340,7 +385,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | ring0-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | uki-plan [--json] | flash --dry-run>"
+            "Usage: mn <status [--json] | doctor [--json] | sim [--json] | init-sim [--json] | attest-sim [--json] | ring0-sim [--json] | rpc-sim [--json] | lock-check [--path <file>] [--json] | vmm-check [--json] | uki-plan [--json] | flash --dry-run>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -387,6 +432,18 @@ mod tests {
         assert!(out.contains("\"attest_sim_ok\":true"));
         assert!(out.contains("\"ring0_sim_ok\":true"));
         assert!(out.contains("\"vmm_check_ok\":true"));
+        assert!(out.contains("\"rpc_sim_ok\":true"));
+    }
+
+    #[test]
+    fn rpc_sim_json_reports_all_passed() {
+        let (code, out) = run_cli(&args(&["rpc-sim", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        assert!(out.contains("\"ops_dispatched\":7"));
+        assert!(out.contains("\"cap_negotiation_enforced\":true"));
+        assert!(out.contains("\"attest_tlv_roundtrip_ok\":true"));
+        assert!(out.contains("\"uki_bless_guard_ok\":true"));
     }
 
     #[test]

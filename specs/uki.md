@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`MN-1` Scaffold)
+* **Status:** Active (`MN-1.1`..`MN-1.3` Measured; `MN-1` Hardware Scaffold)
 * **Standard:** ASD-STE100 Issue 9
 
 ## Hardened Boot and Recovery Contract

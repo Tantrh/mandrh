@@ -1,0 +1,188 @@
+//! `#![no_std]` `ADR-0033` Mandrh Host RPC wire constants and frame header codec.
+
+/// Negotiated capability flag mirroring `SharbhDev/sharbh` `CapFlags::MANDRH_HOST_V1`.
+pub const CAP_FLAG_MANDRH_HOST_V1: u64 = 1 << 37;
+
+/// Additive non-critical Ring-1 TLV tag mirroring `EXT_TAG_MANDRH_ATTEST`.
+pub const EXT_TAG_MANDRH_ATTEST: u16 = 0x0007;
+
+/// Inclusive start of reserved `ADR-0033` Mandrh Host RPC opcode range.
+pub const MANDRH_RPC_RANGE_START: u16 = 0x0D90;
+
+/// Inclusive end of reserved `ADR-0033` Mandrh Host RPC opcode range.
+pub const MANDRH_RPC_RANGE_END: u16 = 0x0D9F;
+
+/// Fixed byte width of an encoded [`HostRpcFrameHeader`].
+pub const RPC_HEADER_BYTES: usize = 12;
+
+/// Reserved `ADR-0033` Host RPC opcodes shared with `SharbhDev/sharbh`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u16)]
+pub enum HostRpcOp {
+    HostStatus = 0x0D90,
+    WorldFork = 0x0D91,
+    WorldCommit = 0x0D92,
+    WorldAbort = 0x0D93,
+    AttestQuote = 0x0D94,
+    UkiStatus = 0x0D95,
+    UkiBless = 0x0D96,
+}
+
+impl HostRpcOp {
+    /// Complete ordered table of defined `ADR-0033` Host RPC opcodes.
+    pub const ALL: [Self; 7] = [
+        Self::HostStatus,
+        Self::WorldFork,
+        Self::WorldCommit,
+        Self::WorldAbort,
+        Self::AttestQuote,
+        Self::UkiStatus,
+        Self::UkiBless,
+    ];
+
+    /// Parses a 16-bit opcode into a [`HostRpcOp`].
+    pub const fn from_u16(code: u16) -> Option<Self> {
+        match code {
+            0x0D90 => Some(Self::HostStatus),
+            0x0D91 => Some(Self::WorldFork),
+            0x0D92 => Some(Self::WorldCommit),
+            0x0D93 => Some(Self::WorldAbort),
+            0x0D94 => Some(Self::AttestQuote),
+            0x0D95 => Some(Self::UkiStatus),
+            0x0D96 => Some(Self::UkiBless),
+            _ => None,
+        }
+    }
+
+    /// Returns the numeric wire opcode value.
+    pub const fn as_u16(self) -> u16 {
+        self as u16
+    }
+}
+
+/// Typed wire-level errors for `ADR-0033` Host RPC negotiation and header decoding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RpcWireError {
+    CapabilityNotNegotiated,
+    TruncatedHeader,
+    UnknownOpcode(u16),
+    ReservedFlagsSet(u16),
+}
+
+/// Fixed 12-byte little-endian frame header for Mandrh Host RPC calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HostRpcFrameHeader {
+    pub op: HostRpcOp,
+    pub flags: u16,
+    pub seq: u32,
+    pub payload_len: u32,
+}
+
+impl HostRpcFrameHeader {
+    /// Encodes the frame header into 12 canonical little-endian bytes.
+    pub const fn encode(&self) -> [u8; RPC_HEADER_BYTES] {
+        let op = self.op.as_u16().to_le_bytes();
+        let flags = self.flags.to_le_bytes();
+        let seq = self.seq.to_le_bytes();
+        let len = self.payload_len.to_le_bytes();
+        [
+            op[0], op[1], flags[0], flags[1], seq[0], seq[1], seq[2], seq[3], len[0], len[1],
+            len[2], len[3],
+        ]
+    }
+
+    /// Decodes a frame header, failing closed on truncation, unknown opcode, or reserved flags.
+    pub fn decode(bytes: &[u8]) -> Result<Self, RpcWireError> {
+        if bytes.len() < RPC_HEADER_BYTES {
+            return Err(RpcWireError::TruncatedHeader);
+        }
+        let op_raw = u16::from_le_bytes([bytes[0], bytes[1]]);
+        let Some(op) = HostRpcOp::from_u16(op_raw) else {
+            return Err(RpcWireError::UnknownOpcode(op_raw));
+        };
+        let flags = u16::from_le_bytes([bytes[2], bytes[3]]);
+        if flags != 0 {
+            return Err(RpcWireError::ReservedFlagsSet(flags));
+        }
+        let seq = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+        let payload_len = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
+        Ok(Self {
+            op,
+            flags,
+            seq,
+            payload_len,
+        })
+    }
+}
+
+/// Requires `CAP_FLAG_MANDRH_HOST_V1` (`1 << 37`) to be negotiated by the peer.
+pub const fn negotiate_host_capability(peer_cap_flags: u64) -> Result<(), RpcWireError> {
+    if (peer_cap_flags & CAP_FLAG_MANDRH_HOST_V1) == 0 {
+        return Err(RpcWireError::CapabilityNotNegotiated);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opcodes_are_unique_and_inside_adr0033_range() {
+        assert_eq!(CAP_FLAG_MANDRH_HOST_V1, 1 << 37);
+        assert_eq!(EXT_TAG_MANDRH_ATTEST, 0x0007);
+        assert_eq!(HostRpcOp::ALL.len(), 7);
+        for (idx, op) in HostRpcOp::ALL.iter().enumerate() {
+            let code = op.as_u16();
+            assert!((MANDRH_RPC_RANGE_START..=MANDRH_RPC_RANGE_END).contains(&code));
+            assert_eq!(HostRpcOp::from_u16(code), Some(*op));
+            for other in &HostRpcOp::ALL[idx + 1..] {
+                assert_ne!(code, other.as_u16());
+            }
+        }
+        assert_eq!(HostRpcOp::from_u16(0x0D8F), None);
+        assert_eq!(HostRpcOp::from_u16(0x0D97), None);
+    }
+
+    #[test]
+    fn frame_header_round_trips_and_rejects_bad_inputs() {
+        let hdr = HostRpcFrameHeader {
+            op: HostRpcOp::AttestQuote,
+            flags: 0,
+            seq: 42,
+            payload_len: 45,
+        };
+        let encoded = hdr.encode();
+        assert_eq!(HostRpcFrameHeader::decode(&encoded), Ok(hdr));
+        assert_eq!(
+            HostRpcFrameHeader::decode(&encoded[..11]),
+            Err(RpcWireError::TruncatedHeader)
+        );
+        let mut bad_flags = encoded;
+        bad_flags[2] = 0x01;
+        assert_eq!(
+            HostRpcFrameHeader::decode(&bad_flags),
+            Err(RpcWireError::ReservedFlagsSet(1))
+        );
+        let mut bad_op = encoded;
+        bad_op[0] = 0x9F;
+        bad_op[1] = 0x0D;
+        assert_eq!(
+            HostRpcFrameHeader::decode(&bad_op),
+            Err(RpcWireError::UnknownOpcode(0x0D9F))
+        );
+    }
+
+    #[test]
+    fn capability_negotiation_fails_closed() {
+        assert_eq!(
+            negotiate_host_capability(0),
+            Err(RpcWireError::CapabilityNotNegotiated)
+        );
+        assert_eq!(
+            negotiate_host_capability(1 << 36),
+            Err(RpcWireError::CapabilityNotNegotiated)
+        );
+        assert_eq!(negotiate_host_capability(CAP_FLAG_MANDRH_HOST_V1), Ok(()));
+    }
+}

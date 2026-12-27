@@ -137,6 +137,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "rpc-sim",
+        "mn-rpc-sim",
+        "--json",
+        "Simulate ADR-0033 Host RPC opcodes 0x0D90..=0x0D96 and 1<<37 capability gating.",
+    ),
+    (
+        "mn",
         "sim",
         "mn-sim",
         "--json",

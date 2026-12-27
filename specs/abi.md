@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`MN-0` Scaffold)
+* **Status:** Active (`MN-0` Measured)
 * **Standard:** ASD-STE100 Issue 9
 
 ## Ring 0: `mn-abi-v1` (`12` Transport-Free Operations)
