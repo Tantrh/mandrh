@@ -49,6 +49,26 @@ impl Mat4 {
         ])
     }
 
+    pub fn rotate_x(rad: f32) -> Self {
+        let (s, c) = (rad.sin(), rad.cos());
+        Self([
+            1.0, 0.0, 0.0, 0.0, //
+            0.0, c, s, 0.0, //
+            0.0, -s, c, 0.0, //
+            0.0, 0.0, 0.0, 1.0, //
+        ])
+    }
+
+    pub fn rotate_z(rad: f32) -> Self {
+        let (s, c) = (rad.sin(), rad.cos());
+        Self([
+            c, s, 0.0, 0.0, //
+            -s, c, 0.0, 0.0, //
+            0.0, 0.0, 1.0, 0.0, //
+            0.0, 0.0, 0.0, 1.0, //
+        ])
+    }
+
     pub fn perspective(fovy_rad: f32, aspect: f32, near: f32, far: f32) -> Self {
         let f = 1.0 / (fovy_rad * 0.5).tan();
         let nf = 1.0 / (near - far);

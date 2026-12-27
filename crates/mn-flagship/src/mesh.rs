@@ -1,4 +1,4 @@
-//! Procedural 3D mesh builders for `Summit Bastion` (`pos3 + normal3` interleaved).
+//! Procedural 3D mesh builders for `mn-flagship` (`pos3 + normal3` interleaved).
 
 use crate::math::normalize;
 use crate::protocol::MeshId;
@@ -160,8 +160,90 @@ fn build_octa(id: MeshId, r: f32, h: f32) -> MeshData {
     }
 }
 
-/// Returns all 8 procedural meshes uploaded once per WebGL2 session.
-pub fn all_meshes() -> [MeshData; 8] {
+fn build_ball(id: MeshId, r: f32) -> MeshData {
+    let (mut v, mut t, mut l) = (Vec::new(), Vec::new(), Vec::new());
+    let segs = 8usize;
+    let rings = 4usize;
+    for ri in 0..rings {
+        let p0 = (ri as f32 / rings as f32 - 0.5) * core::f32::consts::PI;
+        let p1 = ((ri + 1) as f32 / rings as f32 - 0.5) * core::f32::consts::PI;
+        let (y0, r0) = (p0.sin() * r, p0.cos() * r);
+        let (y1, r1) = (p1.sin() * r, p1.cos() * r);
+        for si in 0..segs {
+            let a0 = (si as f32 / segs as f32) * core::f32::consts::TAU;
+            let a1 = ((si + 1) as f32 / segs as f32) * core::f32::consts::TAU;
+            let p00 = [a0.cos() * r0, y0, a0.sin() * r0];
+            let p10 = [a1.cos() * r0, y0, a1.sin() * r0];
+            let p11 = [a1.cos() * r1, y1, a1.sin() * r1];
+            let p01 = [a0.cos() * r1, y1, a0.sin() * r1];
+            push_tri(&mut v, &mut t, &mut l, p00, p11, p10);
+            push_tri(&mut v, &mut t, &mut l, p00, p01, p11);
+        }
+    }
+    MeshData {
+        id,
+        verts: v,
+        tris: t,
+        lines: l,
+    }
+}
+
+fn build_ring(id: MeshId, outer: f32, thick: f32) -> MeshData {
+    let (mut v, mut t, mut l) = (Vec::new(), Vec::new(), Vec::new());
+    let segs = 8usize;
+    for i in 0..segs {
+        let a = (i as f32 / segs as f32) * core::f32::consts::TAU;
+        let b = ((i + 1) as f32 / segs as f32) * core::f32::consts::TAU;
+        let (c0, s0) = (a.cos(), a.sin());
+        let (c1, s1) = (b.cos(), b.sin());
+        let inner = outer - thick;
+        push_face(
+            &mut v,
+            &mut t,
+            &mut l,
+            [
+                [c0 * inner, s0 * inner, thick * 0.5],
+                [c0 * outer, s0 * outer, thick * 0.5],
+                [c1 * outer, s1 * outer, thick * 0.5],
+                [c1 * inner, s1 * inner, thick * 0.5],
+            ],
+            [0.0, 0.0, 1.0],
+        );
+        push_face(
+            &mut v,
+            &mut t,
+            &mut l,
+            [
+                [c1 * inner, s1 * inner, -thick * 0.5],
+                [c1 * outer, s1 * outer, -thick * 0.5],
+                [c0 * outer, s0 * outer, -thick * 0.5],
+                [c0 * inner, s0 * inner, -thick * 0.5],
+            ],
+            [0.0, 0.0, -1.0],
+        );
+        push_face(
+            &mut v,
+            &mut t,
+            &mut l,
+            [
+                [c0 * outer, s0 * outer, thick * 0.5],
+                [c0 * outer, s0 * outer, -thick * 0.5],
+                [c1 * outer, s1 * outer, -thick * 0.5],
+                [c1 * outer, s1 * outer, thick * 0.5],
+            ],
+            normalize([(c0 + c1) * 0.5, (s0 + s1) * 0.5, 0.0]),
+        );
+    }
+    MeshData {
+        id,
+        verts: v,
+        tris: t,
+        lines: l,
+    }
+}
+
+/// Returns all 12 procedural meshes uploaded once per WebGL2 session.
+pub fn all_meshes() -> [MeshData; 12] {
     let (mut tv, mut tt, mut tl) = (Vec::new(), Vec::new(), Vec::new());
     push_box(
         &mut tv,
@@ -290,6 +372,68 @@ pub fn all_meshes() -> [MeshData; 8] {
         [0.42, 0.25, 0.42],
     );
 
+    // Flipper paddle anchored at pivot (x = 0) extending along +X.
+    let (mut fv, mut ft, mut fl) = (Vec::new(), Vec::new(), Vec::new());
+    push_box(
+        &mut fv,
+        &mut ft,
+        &mut fl,
+        [0.85, 0.16, 0.0],
+        [0.85, 0.16, 0.16],
+    );
+    push_box(
+        &mut fv,
+        &mut ft,
+        &mut fl,
+        [0.12, 0.22, 0.0],
+        [0.24, 0.22, 0.24],
+    );
+
+    // Swept-wing 3D craft chassis pointing along -Z.
+    let (mut kv, mut kt, mut kl) = (Vec::new(), Vec::new(), Vec::new());
+    push_box(
+        &mut kv,
+        &mut kt,
+        &mut kl,
+        [0.0, 0.18, 0.0],
+        [0.28, 0.14, 0.72],
+    );
+    push_box(
+        &mut kv,
+        &mut kt,
+        &mut kl,
+        [0.0, 0.34, -0.08],
+        [0.18, 0.10, 0.34],
+    );
+    push_box(
+        &mut kv,
+        &mut kt,
+        &mut kl,
+        [-0.56, 0.14, 0.24],
+        [0.34, 0.06, 0.30],
+    );
+    push_box(
+        &mut kv,
+        &mut kt,
+        &mut kl,
+        [0.56, 0.14, 0.24],
+        [0.34, 0.06, 0.30],
+    );
+    push_box(
+        &mut kv,
+        &mut kt,
+        &mut kl,
+        [-0.22, 0.14, 0.76],
+        [0.10, 0.10, 0.14],
+    );
+    push_box(
+        &mut kv,
+        &mut kt,
+        &mut kl,
+        [0.22, 0.14, 0.76],
+        [0.10, 0.10, 0.14],
+    );
+
     [
         MeshData {
             id: MeshId::Tile,
@@ -334,5 +478,19 @@ pub fn all_meshes() -> [MeshData; 8] {
             tris: mt,
             lines: ml,
         },
+        build_ball(MeshId::Ball, 0.30),
+        MeshData {
+            id: MeshId::Flipper,
+            verts: fv,
+            tris: ft,
+            lines: fl,
+        },
+        MeshData {
+            id: MeshId::Craft,
+            verts: kv,
+            tris: kt,
+            lines: kl,
+        },
+        build_ring(MeshId::Ring, 1.0, 0.18),
     ]
 }

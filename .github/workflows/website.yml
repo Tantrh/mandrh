@@ -94,11 +94,18 @@ jobs:
           test -f dist/website/play/studio/index.html
           test -f dist/website/play/ratchet/index.html
           test -f dist/website/play/summit/index.html
+          test -f dist/website/play/latch/index.html
+          test -f dist/website/play/vector/index.html
+          test -f dist/website/play/sentinel/index.html
           test -f dist/website/build-manifest.json
           grep -q "script-src 'self'" dist/website/_headers
           grep -q "/play/studio/\*" dist/website/_headers
           grep -q "/play/ratchet/\*" dist/website/_headers
           grep -q "/play/summit/\*" dist/website/_headers
+          grep -q "/play/latch/\*" dist/website/_headers
+          grep -q "/play/vector/\*" dist/website/_headers
+          grep -q "/play/sentinel/\*" dist/website/_headers
+          grep -q "! Content-Security-Policy" dist/website/_headers
           grep -q "Strict-Transport-Security: max-age=31536000" dist/website/_headers
 
       - name: Upload website artifact

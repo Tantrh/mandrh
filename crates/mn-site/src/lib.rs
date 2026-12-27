@@ -1447,47 +1447,60 @@ fn render_arcade_game_page(
     )
 }
 
-fn render_flagship_page(base: &str, flagship_script: Option<&str>) -> String {
-    let drill = &OS_DRILLS[0];
+fn render_flagship_page(
+    base: &str,
+    game: &mn_flagship::FlagshipMeta,
+    flagship_script: Option<&str>,
+) -> String {
+    let drill = &OS_DRILLS[game.drill_idx.min(OS_DRILLS.len() - 1)];
     let script_html = match flagship_script {
         Some(tag) => format!("\n{tag}\n"),
-        None => "\n<p class=\"muted\">Zero-JS mirror mode: open <a href=\"https://mandrh.dev/play/summit/\" rel=\"noopener noreferrer\">mandrh.dev/play/summit/</a> for the live 3D Tower Defense flagship.</p>\n".to_owned(),
+        None => format!(
+            "\n<p class=\"muted\">Zero-JS mirror mode: open <a href=\"https://mandrh.dev/play/{}/\" rel=\"noopener noreferrer\">mandrh.dev/play/{}/</a> for the live 3D flagship game.</p>\n",
+            game.slug, game.slug
+        ),
     };
+    let mut hud_html = String::new();
+    for i in 0..7 {
+        let _ = write!(
+            hud_html,
+            "<div class=\"arcade-stat\"><span>{}</span><strong id=\"fs-m{i}\">{}</strong></div>",
+            html_escape(game.hud_labels[i]),
+            html_escape(game.hud_defaults[i]),
+        );
+    }
+    hud_html.push_str(
+        "<div class=\"arcade-stat\"><span>Grade</span><strong id=\"fs-grade\">C</strong></div>",
+    );
+    let mut btn_html = String::new();
+    for (idx, (label, bit)) in game.buttons.iter().enumerate() {
+        let cls = if idx == 2 { "btn btn-primary" } else { "btn" };
+        let _ = write!(
+            btn_html,
+            "<button type=\"button\" class=\"{cls}\" data-fs=\"{bit}\">{}</button>",
+            html_escape(label),
+        );
+    }
     let mut drill_opts = String::new();
     for (idx, (label, ok)) in drill.options.iter().enumerate() {
-        let id = format!("fs-cls-{idx}");
+        let id = format!("fs-cls-{}-{idx}", game.slug);
         let ans = if *ok { "ok" } else { "bad" };
         let _ = writeln!(
             drill_opts,
-            "<input class=\"sr-only\" type=\"radio\" name=\"fs-cls\" id=\"{id}\" data-answer=\"{ans}\"><label class=\"drill-opt\" for=\"{id}\" data-for=\"{ans}\">{}</label>",
+            "<input class=\"sr-only\" type=\"radio\" name=\"fs-cls-{}\" id=\"{id}\" data-answer=\"{ans}\"><label class=\"drill-opt\" for=\"{id}\" data-for=\"{ans}\">{}</label>",
+            game.slug,
             html_escape(label)
         );
     }
     format!(
-        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{base}\">Home</a> / <a href=\"{base}play/\">Play</a> / Summit Bastion</p>\n\
-<div class=\"section-head\"><div class=\"eyebrow\">3D FLAGSHIP TOWER DEFENSE &middot; MN-1 / MN-2 / MN-3 &middot; SRI-PINNED WASM</div><h1>Summit Bastion</h1><p class=\"lead\">Defend Mandrh&rsquo;s terraced Ring-0 Core along an alpine canyon across six escalating waves. Deploy PCR-11 Locks, BLAKE3 Spires, and IOMMU Rail batteries to shatter the Wave 6 Siege Monolith.</p></div>\n\
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{base}\">Home</a> / <a href=\"{base}play/\">Play</a> / {}</p>\n\
+<div class=\"section-head\"><div class=\"eyebrow\">{} &middot; SRI-PINNED WASM</div><h1>{}</h1><p class=\"lead\">{}</p></div>\n\
 <section class=\"section\"><div id=\"flagship-stage\" class=\"card arcade-stage\">\n\
-<div class=\"arcade-hud\">\
-<div class=\"arcade-stat\"><span>Wave</span><strong id=\"fs-wave\">1</strong></div>\
-<div class=\"arcade-stat\"><span>Core HP</span><strong id=\"fs-hp\">100</strong></div>\
-<div class=\"arcade-stat\"><span>Budget</span><strong id=\"fs-budget\">140</strong></div>\
-<div class=\"arcade-stat\"><span>Score</span><strong id=\"fs-score\">0</strong></div>\
-<div class=\"arcade-stat\"><span>Turrets</span><strong id=\"fs-turrets\">1</strong></div>\
-<div class=\"arcade-stat\"><span>Pad</span><strong id=\"fs-pad\">1</strong></div>\
-<div class=\"arcade-stat\"><span>Overdrive</span><strong id=\"fs-overdrive\">READY</strong></div>\
-<div class=\"arcade-stat\"><span>Grade</span><strong id=\"fs-grade\">C</strong></div>\
-</div>\n\
-<div class=\"arcade-canvas-wrap\"><canvas id=\"flagship-canvas\" class=\"arcade-canvas\" width=\"960\" height=\"540\" aria-label=\"Summit Bastion 3D Tower Defense arena\"></canvas></div>\n\
-<div id=\"fs-status\" class=\"nx-studio-banner\" data-state=\"accent\">Wave 1 incoming! Place PCR-11 [1], BLAKE3 [2], or IOMMU [3].</div>\n\
-<p class=\"muted\">Keys: A/D or Arrows select pad, 1 PCR-11 (40), 2 BLAKE3 (60), 3 IOMMU (90), U Upgrade, Space Overdrive, Q/E Orbit Camera, X X-Ray, M Mute, R Restart.</p>\n\
-<div class=\"arcade-controls\">\
-<button type=\"button\" class=\"btn\" data-fs=\"1\">&larr; Prev Pad</button>\
-<button type=\"button\" class=\"btn\" data-fs=\"2\">Next Pad &rarr;</button>\
-<button type=\"button\" class=\"btn btn-primary\" data-fs=\"4\">1 PCR-11 (40)</button>\
-<button type=\"button\" class=\"btn\" data-fs=\"8\">2 BLAKE3 (60)</button>\
-<button type=\"button\" class=\"btn\" data-fs=\"16\">3 IOMMU (90)</button>\
-<button type=\"button\" class=\"btn\" data-fs=\"32\">U Upgrade</button>\
-<button type=\"button\" class=\"btn\" data-fs=\"64\">Overdrive</button>\
+<div class=\"arcade-hud\">{hud_html}</div>\n\
+<div class=\"arcade-canvas-wrap\"><canvas id=\"flagship-canvas\" class=\"arcade-canvas\" width=\"960\" height=\"540\" aria-label=\"{} {}\"></canvas></div>\n\
+<div id=\"fs-status\" class=\"nx-studio-banner\" data-state=\"accent\">{}</div>\n\
+<p class=\"muted\">{}</p>\n\
+<div class=\"arcade-controls\">{btn_html}\
 <button type=\"button\" id=\"fs-orbit-l\" class=\"btn\">Orbit L</button>\
 <button type=\"button\" id=\"fs-orbit-r\" class=\"btn\">Orbit R</button>\
 <button type=\"button\" class=\"btn\" data-fs=\"128\">X-Ray</button>\
@@ -1499,8 +1512,19 @@ fn render_flagship_page(base: &str, flagship_script: Option<&str>) -> String {
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
 <p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
-<section class=\"section\"><h2>Sharbh Vyuha 3D Tower Defense Quartet</h2>\
-<p class=\"muted\"><a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/beacon/\" rel=\"noopener noreferrer\">Prism Beacon (Prangri)</a> &middot; <strong>Summit Bastion (Mandrh)</strong></p></section>{script_html}<!--/email_off-->\n",
+<section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Quartet</h2>\
+<p class=\"muted\"><strong>Tower Defense:</strong> <a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/beacon/\" rel=\"noopener noreferrer\">Prism Beacon (Prangri)</a> &middot; <a href=\"{base}play/summit/\">Summit Bastion (Mandrh)</a></p>\
+<p class=\"muted\"><strong>Pinball:</strong> <a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/ricochet/\" rel=\"noopener noreferrer\">Prism Ricochet (Prangri)</a> &middot; <a href=\"{base}play/latch/\">Summit Latch (Mandrh)</a></p>\
+<p class=\"muted\"><strong>Drift Racer:</strong> <a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/apex/\" rel=\"noopener noreferrer\">Prism Apex (Prangri)</a> &middot; <a href=\"{base}play/vector/\">Summit Vector (Mandrh)</a></p>\
+<p class=\"muted\"><strong>Space Rail-Shooter:</strong> <a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/pulsar/\" rel=\"noopener noreferrer\">Prism Pulsar (Prangri)</a> &middot; <a href=\"{base}play/sentinel/\">Summit Sentinel (Mandrh)</a></p></section>{script_html}<!--/email_off-->\n",
+        html_escape(game.title),
+        html_escape(game.eyebrow),
+        html_escape(game.title),
+        html_escape(game.lead),
+        html_escape(game.title),
+        html_escape(game.genre),
+        html_escape(game.card_desc),
+        html_escape(game.controls_hint),
         html_escape(drill.title),
         html_escape(drill.prompt),
         html_escape(drill.explain),
@@ -1509,6 +1533,17 @@ fn render_flagship_page(base: &str, flagship_script: Option<&str>) -> String {
 }
 
 fn render_play_hub(base: &str) -> String {
+    let mut flagship_cards = String::new();
+    for g in mn_flagship::FLAGSHIP_GAMES {
+        let _ = writeln!(
+            flagship_cards,
+            "<a class=\"card\" href=\"{base}play/{}/\"><div class=\"eyebrow\">{}</div><h3>{}</h3><p class=\"muted\">{}</p></a>",
+            g.slug,
+            html_escape(g.eyebrow),
+            html_escape(g.title),
+            html_escape(g.card_desc),
+        );
+    }
     let mut game_cards = String::new();
     for g in ARCADE_GAMES {
         let _ = writeln!(
@@ -1548,7 +1583,12 @@ fn render_play_hub(base: &str) -> String {
     }
     format!(
         "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS DRILLS &middot; 0 B WASM HUB</div><h1>Mandrh OS Labs &amp; Invariant Drills</h1><p class=\"lead\">Test capability isolation, unconditional PCR 11 locking, attestation binding, and Ring-0 IOMMU rules with zero JavaScript. Launch the airlocked WASM studio when ready.</p></div>\n\
-<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">3D FLAGSHIP TOWER DEFENSE &middot; VYUHA QUARTET</div><h2>Summit Bastion</h2><p class=\"muted\">Defend Mandrh&rsquo;s terraced Ring-0 Core across 6 escalating waves with PCR-11 Locks, BLAKE3 Spires, and IOMMU Rail batteries. Pure-Rust WebGL2, SRI-pinned, zero external deps.</p><p><a class=\"btn btn-primary\" href=\"{base}play/summit/\">Launch Summit Bastion</a></p></div></section>\n\
+<section class=\"section\"><h2>Four Flagship 3D Games (Vyuha Quartet)</h2>\n<div class=\"grid-2\">\n{flagship_cards}</div></section>\n\
+<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">VYUHA 3D FLAGSHIP QUARTET &middot; 16 GAMES ACROSS 4 REPOS</div><h2>Cross-Repository Flagship Directory</h2>\
+<p class=\"muted\"><strong>Tower Defense:</strong> <a href=\"https://sharbh.dev/learn/play/bastion/\" rel=\"noopener noreferrer\">Cyber Bastion (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/citadel/\" rel=\"noopener noreferrer\">Alloy Citadel (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/beacon/\" rel=\"noopener noreferrer\">Prism Beacon (Prangri)</a> &middot; <a href=\"{base}play/summit/\">Summit Bastion (Mandrh)</a></p>\
+<p class=\"muted\"><strong>Pinball:</strong> <a href=\"https://sharbh.dev/learn/play/pinball/\" rel=\"noopener noreferrer\">Cyber Pinball (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/piston/\" rel=\"noopener noreferrer\">Forge Piston (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/ricochet/\" rel=\"noopener noreferrer\">Prism Ricochet (Prangri)</a> &middot; <a href=\"{base}play/latch/\">Summit Latch (Mandrh)</a></p>\
+<p class=\"muted\"><strong>Drift Racer:</strong> <a href=\"https://sharbh.dev/learn/play/drift/\" rel=\"noopener noreferrer\">Cyber Drift (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/turbo/\" rel=\"noopener noreferrer\">Forge Turbo (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/apex/\" rel=\"noopener noreferrer\">Prism Apex (Prangri)</a> &middot; <a href=\"{base}play/vector/\">Summit Vector (Mandrh)</a></p>\
+<p class=\"muted\"><strong>Space Rail-Shooter:</strong> <a href=\"https://sharbh.dev/learn/play/vanguard/\" rel=\"noopener noreferrer\">Cyber Vanguard (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/starforge/\" rel=\"noopener noreferrer\">Forge Nova (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/pulsar/\" rel=\"noopener noreferrer\">Prism Pulsar (Prangri)</a> &middot; <a href=\"{base}play/sentinel/\">Summit Sentinel (Mandrh)</a></p></div></section>\n\
 <section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">REAL #![NO_STD] RUST &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h2>Mandrh Live Compartment Studio</h2><p class=\"muted\">Run real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> conformance checks in your browser. Zero ambient timers, zero network calls, static fallback when JS is disabled.</p><p><a class=\"btn btn-primary\" href=\"{base}play/studio/\">Open Compartment Studio</a></p></div></section>\n\
 <section class=\"section\"><h2>Six Playable 3D Mandrh OS Games</h2>\n<div class=\"grid-2\">\n{game_cards}</div></section>\n\
 <section class=\"section\"><h2>Six Zero-JS OS Invariant Drills</h2>\n<div class=\"grid-2\">\n{drills}</div></section>\n\
@@ -2078,7 +2118,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     )?;
     let mut flagship_wasm_bytes: usize = 0;
     let mut flagship_boot_bytes: Option<Vec<u8>> = None;
-    let mut flagship_script_tag: Option<String> = None;
+    let mut flagship_sris: Option<(String, String)> = None;
     if matches!(opts.target, SiteTarget::Website)
         && let Some(dir) = &opts.flagship_dir
     {
@@ -2104,23 +2144,31 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         let boot_sri = format!("sha256-{}", base64_encode(&sha256_digest(&boot_bytes)));
         flagship_wasm_bytes = wasm_bytes.len();
         flagship_boot_bytes = Some(boot_bytes);
-        flagship_script_tag = Some(format!(
-            "<script type=\"module\" src=\"{base}assets/flagship/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-flagship=\"summit\" data-wasm-url=\"{base}assets/flagship/mn_flagship.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
-        ));
+        flagship_sris = Some((boot_sri, wasm_sri));
     }
 
-    write_route(
-        opts,
-        &data,
-        &mut routes,
-        &PageSpec {
-            route: "/play/summit/",
-            section: "play",
-            title: "Summit Bastion — Mandrh 3D Flagship Tower Defense",
-            desc: "Defend Mandrh's Ring-0 Core with PCR-11 Locks, BLAKE3 Spires, and IOMMU Rail batteries in pure-Rust WebGL2.",
-            body_html: &render_flagship_page(&base, flagship_script_tag.as_deref()),
-        },
-    )?;
+    for game in &mn_flagship::FLAGSHIP_GAMES {
+        let route = format!("/play/{}/", game.slug);
+        let title = format!("{} — Mandrh 3D Flagship {}", game.title, game.genre);
+        let script_tag = flagship_sris.as_ref().map(|(boot_sri, wasm_sri)| {
+            format!(
+                "<script type=\"module\" src=\"{base}assets/flagship/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-flagship=\"mandrh\" data-game-id=\"{}\" data-wasm-url=\"{base}assets/flagship/mn_flagship.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>",
+                game.id
+            )
+        });
+        write_route(
+            opts,
+            &data,
+            &mut routes,
+            &PageSpec {
+                route: &route,
+                section: "play",
+                title: &title,
+                desc: game.card_desc,
+                body_html: &render_flagship_page(&base, game, script_tag.as_deref()),
+            },
+        )?;
+    }
     for game in ARCADE_GAMES {
         let route = format!("/play/{}/", game.slug);
         let title = format!("{} — Mandrh 3D Arcade", game.title);
@@ -2222,7 +2270,13 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                 headers.push_str(CF_HEADERS_ISLAND);
             }
             if flagship_wasm_bytes > 0 {
-                headers.push_str("\n/play/summit/*\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n");
+                for game in &mn_flagship::FLAGSHIP_GAMES {
+                    let _ = write!(
+                        headers,
+                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
+                        game.slug
+                    );
+                }
             }
             if arcade_wasm_bytes > 0 {
                 for game in ARCADE_GAMES {
@@ -2290,9 +2344,14 @@ fn strip_authorized_arcade_script(
     html.replace(&tag, "")
 }
 
-fn strip_authorized_flagship_script(html: &str, boot_sri: &str, wasm_sri: &str) -> String {
+fn strip_authorized_flagship_script(
+    html: &str,
+    game_id: u32,
+    boot_sri: &str,
+    wasm_sri: &str,
+) -> String {
     let tag = format!(
-        "<script type=\"module\" src=\"/assets/flagship/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-flagship=\"summit\" data-wasm-url=\"/assets/flagship/mn_flagship.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
+        "<script type=\"module\" src=\"/assets/flagship/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-flagship=\"mandrh\" data-game-id=\"{game_id}\" data-wasm-url=\"/assets/flagship/mn_flagship.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
     );
     html.replace(&tag, "")
 }
@@ -2316,7 +2375,6 @@ fn verify_tree(
         .join("flagship")
         .join("mn_flagship.wasm");
     let studio_html = root.join("play").join("studio").join("index.html");
-    let summit_html = root.join("play").join("summit").join("index.html");
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
@@ -2384,10 +2442,14 @@ fn verify_tree(
             {
                 stripped = strip_authorized_island_script(&stripped, boot_sri, wasm_sri);
             }
-            if path == summit_html
-                && let Some((boot_sri, wasm_sri)) = flagship_sris
-            {
-                stripped = strip_authorized_flagship_script(&stripped, boot_sri, wasm_sri);
+            if let Some((boot_sri, wasm_sri)) = flagship_sris {
+                for game in &mn_flagship::FLAGSHIP_GAMES {
+                    if path == root.join("play").join(game.slug).join("index.html") {
+                        stripped = strip_authorized_flagship_script(
+                            &stripped, game.id, boot_sri, wasm_sri,
+                        );
+                    }
+                }
             }
             if let Some((boot_sri, wasm_sri)) = arcade_sris {
                 for game in ARCADE_GAMES {
@@ -3036,14 +3098,20 @@ mod tests {
         assert!(verify_output(&out).is_err());
 
         let headers = fs::read_to_string(out.join("_headers"))?;
-        assert!(headers.contains("/play/summit/*"));
-        let summit_html = fs::read_to_string(out.join("play/summit/index.html"))?;
-        assert!(summit_html.contains("Summit Bastion"));
-        assert!(summit_html.contains("data-flagship=\"summit\""));
-        assert!(summit_html.contains("data-wasm-integrity=\"sha256-"));
         let play_html = fs::read_to_string(out.join("play/index.html"))?;
-        assert!(play_html.contains("play/summit/"));
         assert!(!play_html.contains("assets/flagship/boot.js"));
+        for game in &mn_flagship::FLAGSHIP_GAMES {
+            assert!(headers.contains(&format!(
+                "/play/{}/*\n  ! Content-Security-Policy\n",
+                game.slug
+            )));
+            let html = fs::read_to_string(out.join("play").join(game.slug).join("index.html"))?;
+            assert!(html.contains(game.title));
+            assert!(html.contains("data-flagship=\"mandrh\""));
+            assert!(html.contains(&format!("data-game-id=\"{}\"", game.id)));
+            assert!(html.contains("data-wasm-integrity=\"sha256-"));
+            assert!(play_html.contains(&format!("play/{}/", game.slug)));
+        }
 
         fs::write(out.join("assets/flagship/boot.js"), b"console.log(1);")?;
         assert!(verify_output_with_bundles(&out, false, false, true).is_err());

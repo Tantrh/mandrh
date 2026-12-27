@@ -97,21 +97,23 @@ mod tests {
     fn abi_init_tick_render_round_trip() {
         let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
-        assert_eq!(flagship_init(1, 20261227, 960, 540, 0), RC_OK);
-        assert!(!flagship_input_ptr().is_null());
-        assert!(!flagship_cmd_ptr().is_null());
-        assert_eq!(flagship_resize(1280, 720), RC_OK);
-        assert_eq!(flagship_tick(16_667), RC_OK);
-        assert_eq!(flagship_render(), RC_OK);
-        let mut magic = [0u8; 4];
-        let cmd = flagship_cmd_ptr();
-        // SAFETY: `cmd` points to `CMD_BUF_CAP >= HEADER_SIZE` bytes after `flagship_render`.
-        #[allow(unsafe_code)]
-        unsafe {
-            ptr::copy_nonoverlapping(cmd, magic.as_mut_ptr(), 4);
+        for game_id in 1..=4 {
+            assert_eq!(flagship_init(game_id, 20261227, 960, 540, 0), RC_OK);
+            assert!(!flagship_input_ptr().is_null());
+            assert!(!flagship_cmd_ptr().is_null());
+            assert_eq!(flagship_resize(1280, 720), RC_OK);
+            assert_eq!(flagship_tick(16_667), RC_OK);
+            assert_eq!(flagship_render(), RC_OK);
+            let mut magic = [0u8; 4];
+            let cmd = flagship_cmd_ptr();
+            // SAFETY: `cmd` points to `CMD_BUF_CAP >= HEADER_SIZE` bytes after `flagship_render`.
+            #[allow(unsafe_code)]
+            unsafe {
+                ptr::copy_nonoverlapping(cmd, magic.as_mut_ptr(), 4);
+            }
+            const { assert!(HEADER_SIZE == 64) };
+            assert_eq!(u32::from_le_bytes(magic), FLAGSHIP_MAGIC);
         }
-        const { assert!(HEADER_SIZE == 64) };
-        assert_eq!(u32::from_le_bytes(magic), FLAGSHIP_MAGIC);
         reset();
     }
 

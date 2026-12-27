@@ -1,4 +1,4 @@
-//! Shared binary protocol and layout constants for `mn-flagship` (`Summit Bastion`).
+//! Shared binary protocol and layout constants for `mn-flagship` (4-game 3D Flagship Quartet).
 
 /// Magic constant (`"MNFL"`) at the start of every command buffer.
 pub const FLAGSHIP_MAGIC: u32 = 0x4D4E_464C;
@@ -16,6 +16,12 @@ pub const RC_OVERFLOW: u32 = 3;
 
 /// Supported game ID for `Summit Bastion` (3D Tower Defense).
 pub const GAME_ID_SUMMIT: u32 = 1;
+/// Supported game ID for `Summit Latch` (3D Tactical Pinball).
+pub const GAME_ID_LATCH: u32 = 2;
+/// Supported game ID for `Summit Vector` (3D Isometric Drift Racer).
+pub const GAME_ID_VECTOR: u32 = 3;
+/// Supported game ID for `Summit Sentinel` (3D Space Rail-Shooter).
+pub const GAME_ID_SENTINEL: u32 = 4;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
@@ -40,6 +46,23 @@ pub const IN_BUILD_RAIL: u8 = 1 << 4;
 pub const IN_UPGRADE: u8 = 1 << 5;
 pub const IN_OVERDRIVE: u8 = 1 << 6;
 pub const IN_XRAY: u8 = 1 << 7;
+
+/// Generic action aliases shared across all 4 flagship games (`input[0]`).
+pub const IN_ACT_LEFT: u8 = IN_PREV_PAD;
+pub const IN_ACT_RIGHT: u8 = IN_NEXT_PAD;
+pub const IN_ACT_1: u8 = IN_BUILD_PCR;
+pub const IN_ACT_2: u8 = IN_BUILD_SPIRE;
+pub const IN_ACT_3: u8 = IN_BUILD_RAIL;
+pub const IN_ACT_U: u8 = IN_UPGRADE;
+pub const IN_ACT_SPACE: u8 = IN_OVERDRIVE;
+pub const IN_ACT_XRAY: u8 = IN_XRAY;
+
+/// Continuous held-key bitmask written to `input[4]`.
+pub const HELD_LEFT: u8 = 1 << 0;
+pub const HELD_RIGHT: u8 = 1 << 1;
+pub const HELD_SPACE: u8 = 1 << 2;
+pub const HELD_UP: u8 = 1 << 3;
+pub const HELD_DOWN: u8 = 1 << 4;
 
 /// Input options written to `input[3]`.
 pub const OPT_REDUCED_MOTION: u8 = 1 << 0;
@@ -88,6 +111,10 @@ pub enum MeshId {
     Enemy = 5,
     Beam = 6,
     Boss = 7,
+    Ball = 8,
+    Flipper = 9,
+    Craft = 10,
+    Ring = 11,
 }
 
 /// Fixed 64-byte header at offset `0` of the command buffer.
