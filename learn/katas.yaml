@@ -24,3 +24,5 @@ kata: 11-crl-epoch-monotone|developer|beginner|rustc_test|main.rs|rejects_replay
 hint: 11-crl-epoch-monotone|Return new_epoch > current_epoch.
 kata: 12-tpm-log-replay|architect|intermediate|rustc_test|main.rs|verifies_tpm_event_log_digest_chain_order|Verify TPM 2.0 Event-Log Chain|Verify each event extends the previous PCR digest and rejects empty or tampered event logs.
 hint: 12-tpm-log-replay|Fold events with wrapping_mul/xor starting from 0 and compare final value against expected_pcr.
+kata: 13-vsock-cid-guard|developer|beginner|rustc_test|main.rs|blocks_reserved_vsock_cids_and_allows_guest_cid|Guard Guest vsock CID Bounds|Block reserved vsock CIDs (0, 1, 2, u32::MAX) and allow valid guest CIDs fail-closed.
+hint: 13-vsock-cid-guard|Return (3..u32::MAX).contains(&cid).
