@@ -168,6 +168,11 @@ fn render_page(
     let base = norm_base(&opts.base_path);
     let canonical = format!("https://mandrh.dev{route}");
     let short_sha: String = opts.git_sha.chars().take(7).collect();
+    let nav_docs = nav_attr(active_section, "docs");
+    let nav_specs = nav_attr(active_section, "specs");
+    let nav_adr = nav_attr(active_section, "adr");
+    let nav_gates = nav_attr(active_section, "gates");
+    let nav_brand = nav_attr(active_section, "brand");
     let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
         format!(
             "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'\">\n<meta name=\"robots\" content=\"noindex\">\n<link rel=\"canonical\" href=\"{canonical}\">"
@@ -184,24 +189,86 @@ fn render_page(
 <link rel=\"stylesheet\" href=\"{base}assets/site.css\">\n\
 </head>\n<body>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-auto\" checked>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-light\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-density\" id=\"density-compact\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-density\" id=\"density-normal\" checked>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-density\" id=\"density-comfortable\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-auto\" checked>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f0\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f1\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f2\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f3\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f4\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
 <a class=\"brand-link\" href=\"{base}\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh mark\" width=\"28\" height=\"28\"><span>Mandrh</span> <span class=\"badge\">v{}</span></a>\n\
 <nav class=\"top-nav\" aria-label=\"Primary\">\n\
-<a href=\"{base}docs/\"{}>Docs</a>\n\
-<a href=\"{base}specs/\"{}>Specs</a>\n\
-<a href=\"{base}adr/\"{}>ADRs</a>\n\
-<a href=\"{base}gates/\"{}>Gates</a>\n\
-<a href=\"{base}brand/\"{}>Brand</a>\n\
+<a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
+<a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
+<a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
+<a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
+<a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
 <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
 </nav>\n\
+<div class=\"nav-actions\">\n\
+<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-pop\" aria-label=\"Visual fidelity\"><span class=\"morph-dot\" aria-hidden=\"true\"></span>FX <span class=\"morph-trigger-val\"></span></button>\n\
+<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-pop\" aria-label=\"Spacing density\">Density <span class=\"density-trigger-val\"></span></button>\n\
 <div class=\"theme-toggle\" role=\"group\" aria-label=\"Color theme\">\n\
 <label class=\"theme-pill\" for=\"mn-theme-dark\">Dark</label>\n\
+<label class=\"theme-pill\" for=\"mn-theme-auto\">Auto</label>\n\
 <label class=\"theme-pill\" for=\"mn-theme-light\">Light</label>\n\
 </div>\n\
+<button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
+</div>\n\
 </div></header>\n\
+<div id=\"morph-pop\" popover=\"auto\">\n\
+<div class=\"pop-head\"><span>Visual Fidelity</span><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-pop\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<label class=\"morph-auto-btn\" for=\"morph-auto\">AUTO (Default)</label>\n\
+<div class=\"pop-seg pop-seg--6\" role=\"group\" aria-label=\"Fidelity profile\">\n\
+<label class=\"morph-opt\" for=\"morph-f0\">F0</label>\n\
+<label class=\"morph-opt\" for=\"morph-f1\">F1</label>\n\
+<label class=\"morph-opt\" for=\"morph-f2\">F2</label>\n\
+<label class=\"morph-opt\" for=\"morph-f3\">F3</label>\n\
+<label class=\"morph-opt\" for=\"morph-f4\">F4</label>\n\
+<label class=\"morph-opt\" for=\"morph-f5\">F5</label>\n\
+</div>\n\
+<p class=\"pop-note\">Scales corner radii, elevation, and backdrop blur with zero JavaScript.</p>\n\
+</div>\n\
+<div id=\"density-pop\" popover=\"auto\">\n\
+<div class=\"pop-head\"><span>Spacing Density</span><button type=\"button\" class=\"pop-close\" popovertarget=\"density-pop\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"pop-seg\" role=\"group\" aria-label=\"Spacing density\">\n\
+<label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
+<label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
+<label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
+</div>\n\
+<p class=\"pop-note\">Adjusts margins and card padding without changing font size.</p>\n\
+</div>\n\
+<div id=\"mobile-nav\" popover=\"auto\">\n\
+<div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<nav class=\"mobile-nav-list\" aria-label=\"Mobile navigation\">\n\
+<a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
+<a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
+<a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
+<a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
+<a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
+<a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
+</nav>\n\
+<div class=\"mobile-section-lbl\">Color Theme</div>\n\
+<div class=\"pop-seg\">\n\
+<label class=\"density-opt\" for=\"mn-theme-dark\">Dark</label>\n\
+<label class=\"density-opt\" for=\"mn-theme-auto\">Auto</label>\n\
+<label class=\"density-opt\" for=\"mn-theme-light\">Light</label>\n\
+</div>\n\
+<div class=\"mobile-section-lbl\">Spacing Density</div>\n\
+<div class=\"pop-seg\">\n\
+<label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
+<label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
+<label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
+</div>\n\
+</div>\n\
 <main id=\"main\" class=\"container\">\n{body_html}\n</main>\n\
 <footer class=\"site-footer\">\n<div class=\"footer-inner-wrap\">\n\
 <div class=\"footer-cols\">\n\
@@ -240,11 +307,6 @@ fn render_page(
         html_escape(title),
         html_escape(description),
         html_escape(&data.version),
-        nav_attr(active_section, "docs"),
-        nav_attr(active_section, "specs"),
-        nav_attr(active_section, "adr"),
-        nav_attr(active_section, "gates"),
-        nav_attr(active_section, "brand"),
         html_escape(&data.version),
         html_escape(&short_sha),
     )
@@ -1019,6 +1081,61 @@ mod tests {
             "<html><SCRIPT></SCRIPT></html>",
         )?;
         assert!(verify_output(&out).is_err());
+        let _ = fs::remove_dir_all(&out);
+        Ok(())
+    }
+
+    #[test]
+    fn base_css_and_shell_enforce_trika_density_concentric_radii_and_mobile_44px()
+    -> Result<(), SiteError> {
+        let out = tmp_dir("trika-parity");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "parity2".to_owned(),
+        })?;
+        verify_output(&out)?;
+        let css = fs::read_to_string(out.join("assets/site.css"))?;
+        for needle in [
+            "--mn-r-xs: 6px;",
+            "--mn-r-ctrl: 10px;",
+            "--mn-r-md: 12px;",
+            "--mn-r-lg: 14px;",
+            "--nx-r-ctrl: var(--mn-r-ctrl);",
+            "max-width: 1280px;",
+            "min-height: 44px;",
+            "#density-compact:checked",
+            "#density-normal:checked",
+            "#density-comfortable:checked",
+            "#morph-f0:checked",
+            "#morph-f1:checked",
+            "#morph-f2:checked",
+            "#morph-f3:checked",
+            "#morph-f4:checked",
+            "#morph-f5:checked",
+        ] {
+            assert!(css.contains(needle), "missing CSS token/rule: {needle}");
+        }
+        let html = fs::read_to_string(out.join("index.html"))?;
+        for needle in [
+            "mobile-menu-btn",
+            "morph-pop",
+            "density-pop",
+            "mobile-nav",
+            "density-compact",
+            "density-comfortable",
+            "morph-f0",
+            "morph-f5",
+        ] {
+            assert!(html.contains(needle), "missing shell marker: {needle}");
+        }
+        let lower = html.to_ascii_lowercase();
+        assert!(!lower.contains("<script"));
+        assert!(!lower.contains("style=\""));
         let _ = fs::remove_dir_all(&out);
         Ok(())
     }
