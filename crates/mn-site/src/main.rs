@@ -2,7 +2,7 @@
 
 use mn_site::pages_deploy::{DeployOptions, deploy_pages};
 use mn_site::wallpaper::render_all_wallpapers;
-use mn_site::{BuildOptions, SiteTarget, build, verify_output};
+use mn_site::{BuildOptions, SiteTarget, build, verify_output_with_island};
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -19,6 +19,8 @@ fn main() -> ExitCode {
                 Some("gh-pages") => SiteTarget::GhPages,
                 _ => SiteTarget::Website,
             };
+            let island_dir = arg_val(&args, "--island-dir").map(PathBuf::from);
+            let expect_island = island_dir.is_some() && matches!(target, SiteTarget::Website);
             let opts = BuildOptions {
                 target,
                 repo: PathBuf::from(arg_val(&args, "--repo").unwrap_or_else(|| ".".to_owned())),
@@ -29,8 +31,9 @@ fn main() -> ExitCode {
                     .unwrap_or_else(|| "https://mandrh.dev".to_owned()),
                 base_path: arg_val(&args, "--base-path").unwrap_or_else(|| "/".to_owned()),
                 git_sha: env::var("SRX_GIT_SHA").unwrap_or_else(|_| "0000000".to_owned()),
+                island_dir,
             };
-            build(&opts).and_then(|()| verify_output(&opts.out))
+            build(&opts).and_then(|()| verify_output_with_island(&opts.out, expect_island))
         }
         Some("deploy") => {
             let opts = DeployOptions {

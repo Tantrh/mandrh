@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "mn-island"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "Apache-2.0"
+repository = "https://github.com/SharbhDev/mandrh"
+authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Pure-Rust event-driven WASM Mandrh OS Compartment Studio wrapping mn-abi/mn-sim/mn-vmm/mn-attest/mn-init with zero external dependencies."
+publish = false
+
+[lib]
+name = "mn_island"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mn-island-boot"
+path = "src/bin/mn_island_boot.rs"
+
+[dependencies]
+mn-abi = { path = "../mn-abi", version = "0.0.1" }
+mn-attest = { path = "../mn-attest", version = "0.0.1" }
+mn-init = { path = "../mn-init", version = "0.0.1" }
+mn-sim = { path = "../mn-sim", version = "0.0.1" }
+mn-vmm = { path = "../mn-vmm", version = "0.0.1" }
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"

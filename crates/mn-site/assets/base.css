@@ -1216,3 +1216,62 @@ blockquote {
   }
 }
 @media (max-width: 600px) { .nx-flow-wrap .nx-flow-svg { min-width: 0; } }
+
+/* Zero-JS OS invariant drills (/play/) and WASM Compartment Studio (/play/studio/) */
+.drill-card { display: grid; gap: 0.7rem; }
+.drill-opts { display: grid; gap: 0.45rem; }
+.drill-opt {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--mn-border);
+  border-radius: var(--mn-r-ctrl);
+  background: var(--mn-band);
+  color: var(--mn-ink);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.drill-opt:hover { border-color: var(--mn-accent); }
+.drill-fb {
+  display: none;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--mn-r-ctrl);
+  border-left: 3px solid var(--mn-border);
+  background: var(--mn-panel);
+  font-size: 0.86rem;
+}
+.drill-card:has(input[data-answer="ok"]:checked) .drill-fb--ok {
+  display: block;
+  border-left-color: var(--mn-ok, #34d399);
+}
+.drill-card:has(input[data-answer="bad"]:checked) .drill-fb--bad {
+  display: block;
+  border-left-color: var(--mn-danger);
+}
+.drill-card:has(input[data-answer="ok"]:checked) label[data-for="ok"] {
+  border-color: var(--mn-ok, #34d399);
+  background: var(--mn-panel);
+}
+.drill-card:has(input[data-answer="bad"]:checked) label[data-for="bad"] {
+  border-color: var(--mn-danger);
+}
+.studio-grid { display: grid; gap: 0.9rem; }
+.studio-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+.studio-field { display: grid; gap: 0.35rem; font-size: 0.82rem; font-weight: 600; color: var(--mn-muted); }
+.studio-select, .studio-textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--mn-border);
+  border-radius: var(--mn-r-ctrl);
+  background: var(--mn-band);
+  color: var(--mn-ink);
+  font-family: var(--mn-font-mono);
+  font-size: 0.84rem;
+}
+.studio-textarea { min-height: 112px; resize: vertical; }
+.studio-out { min-height: 200px; overflow-x: auto; }
+@media (forced-colors: active) {
+  .drill-opt, .drill-fb, .studio-select, .studio-textarea { border: 1px solid ButtonText; }
+}

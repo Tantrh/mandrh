@@ -11,6 +11,8 @@ members = [
 exclude = [
     "crates/mn-xtask",
     "crates/mn-site",
+    "crates/mn-island",
+    "crates/mn-island-sys",
 ]
 
 [workspace.package]

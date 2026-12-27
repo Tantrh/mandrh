@@ -236,9 +236,23 @@ pub fn site_css_version_hash() -> String {
 }
 
 /// Strict Tier-1 Cloudflare Pages `_headers` (SRI-pinned `prefs.js`, `0 B` WASM, zero `/cdn-cgi/`).
+pub const MAX_ISLAND_WASM_BYTES: usize = 512 * 1024;
+pub const MAX_ISLAND_BOOT_JS_BYTES: usize = 4_096;
+
 pub const CF_HEADERS: &str = "\
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()
+";
+
+pub const CF_HEADERS_ISLAND: &str = "\
+/play/studio/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
@@ -270,6 +284,7 @@ pub struct BuildOptions {
     pub origin: String,
     pub base_path: String,
     pub git_sha: String,
+    pub island_dir: Option<PathBuf>,
 }
 
 fn norm_base(base: &str) -> String {
@@ -395,6 +410,7 @@ fn render_page(
     let nav_adr = nav_attr(active_section, "adr");
     let nav_gates = nav_attr(active_section, "gates");
     let nav_learn = nav_attr(active_section, "learn");
+    let nav_play = nav_attr(active_section, "play");
     let nav_ref = nav_attr(active_section, "reference");
     let nav_brand = nav_attr(active_section, "brand");
     let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
@@ -448,6 +464,7 @@ fn render_page(
 <a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
 <a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
 <a href=\"{base}learn/\"{nav_learn}>Learn</a>\n\
+<a href=\"{base}play/\"{nav_play}>Play</a>\n\
 <a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
 <a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
 <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
@@ -490,6 +507,7 @@ fn render_page(
 <a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
 <a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
 <a href=\"{base}learn/\"{nav_learn}>Learn</a>\n\
+<a href=\"{base}play/\"{nav_play}>Play</a>\n\
 <a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
 <a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
 <a href=\"https://github.com/SharbhDev/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\n\
@@ -1083,7 +1101,8 @@ fn render_learn_hub(base: &str, data: &RepoData) -> String {
 <section class=\"section\"><h2>Three Entry Doors</h2>\n\
 <div class=\"grid-2\">\n\
 <a class=\"card\" href=\"{base}learn/quickstart/\"><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run offline MN-0 smoke checks with stable Rust 1.92.0+ and zero Docker or SSH setup.</p></a>\n\
-<a class=\"card\" href=\"{base}learn/katas/\"><div class=\"eyebrow\">DOOR 2 &middot; PRACTICE</div><h3>Onboarding Katas</h3><p class=\"muted\">Complete three rustc_test katas in gitignored .srx/learn-scratch/ (not an OS sandbox).</p></a>\n\
+<a class=\"card\" href=\"{base}learn/katas/\"><div class=\"eyebrow\">DOOR 2 &middot; PRACTICE</div><h3>Onboarding Katas</h3><p class=\"muted\">Complete four rustc_test katas in gitignored .srx/learn-scratch/ (not an OS sandbox).</p></a>\n\
+<a class=\"card\" href=\"{base}play/\"><div class=\"eyebrow\">INTERACTIVE LABS</div><h3>Drills &amp; Compartment Studio</h3><p class=\"muted\">Six zero-JS OS invariant drills and the live #![no_std] WASM Compartment Studio.</p></a>\n\
 <a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/CONTRIBUTING.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">DOOR 3 &middot; CONTRIBUTE</div><h3>Fork &amp; DCO Policy</h3><p class=\"muted\">Open a standard fork PR with git commit -s and optional fork SSH signing.</p></a>\n\
 <a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/.agents/doors/onboard.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">AI DOOR</div><h3>/onboard Front-Door</h3><p class=\"muted\">Read-only tour of Mandrh crates, quickstart, and local katas.</p></a>\n\
 </div></section>\n\
@@ -1121,6 +1140,212 @@ fn render_learn_katas(base: &str, data: &RepoData) -> String {
         "</tbody></table></div>\n<p class=\"muted\">Return to <a href=\"{base}learn/\">Learn Mandrh</a> or explore sibling 3D Labs: <a href=\"https://sharbh.dev/learn/play/\" rel=\"noopener noreferrer\">Sharbh</a> &middot; <a href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\">Shulni</a> &middot; <a href=\"https://prangri.dev/play/\" rel=\"noopener noreferrer\">Prangri</a>.</p>\n<!--/email_off-->\n"
     ));
     s
+}
+
+struct DrillSpec {
+    id: &'static str,
+    eyebrow: &'static str,
+    title: &'static str,
+    prompt: &'static str,
+    options: [(&'static str, bool); 3],
+    explain: &'static str,
+    kata_href: &'static str,
+    kata_label: &'static str,
+}
+
+const OS_DRILLS: &[DrillSpec] = &[
+    DrillSpec {
+        id: "pcr11",
+        eyebrow: "DRILL 1 &middot; MN-1.1",
+        title: "PCR-11: RATCHET",
+        prompt: "STATE mount fails inside initramfs. What must happen to TPM PCR 11 and srxd startup?",
+        options: [
+            (
+                "Skip PCR 11 extend so recovery can re-measure later.",
+                false,
+            ),
+            (
+                "Extend PCR11_LOCK_SEPARATOR, lock PCR 11, enter RecoveryLocked, and block srxd.",
+                true,
+            ),
+            ("Start srxd in read-only mode with PCR 11 unlocked.", false),
+        ],
+        explain: "Unconditional locking prevents an unverified root from starting srxd or extending PCR 11 after a mount fault.",
+        kata_href: "learn/katas/#kata-01-pcr11-ratchet",
+        kata_label: "Kata 01: pcr11-ratchet",
+    },
+    DrillSpec {
+        id: "quote",
+        eyebrow: "DRILL 2 &middot; MN-2.1",
+        title: "QUOTE: CUCKOO",
+        prompt: "A peer forwards a valid hardware quote minted for another TLS session nonce. How does mn-attest react?",
+        options: [
+            (
+                "Reject with AttestError::BindingMismatch in constant time.",
+                true,
+            ),
+            ("Accept if the peer certificate chain is valid.", false),
+            ("Downgrade min_hw_tier to MeasuredBoot and warn.", false),
+        ],
+        explain: "BLAKE3(\"MN-ATTEST-V1\" || nonce || node_id || tls_exporter_key) stops Cuckoo relay attacks across sessions.",
+        kata_href: "learn/katas/#kata-02-quote-binding",
+        kata_label: "Kata 02: quote-binding",
+    },
+    DrillSpec {
+        id: "budget",
+        eyebrow: "DRILL 3 &middot; MN-0.2 / MN-0.3",
+        title: "BUDGET: 16GIB",
+        prompt: "A speculative guest requests 9 concurrent branches and 512 MiB pixman compositor RAM. What happens?",
+        options: [
+            ("Throttle FPS to 5 and allow 9 branches.", false),
+            (
+                "Reject both: laptop cap allows <= 4 branches and pixman caps RAM at 256 MiB.",
+                true,
+            ),
+            ("Fall back silently to llvmpipe software rendering.", false),
+        ],
+        explain: "Hard BranchBudget and PixmanWaylandCaps fail closed with use_llvmpipe = false and idle_fps = 0.",
+        kata_href: "learn/katas/#kata-03-branch-budget",
+        kata_label: "Kata 03: branch-budget",
+    },
+    DrillSpec {
+        id: "iommu",
+        eyebrow: "DRILL 4 &middot; MN-3.1",
+        title: "IOMMU: RING0",
+        prompt: "Two unprivileged drivers request overlapping DMA windows in Substrate-K. What enforces isolation?",
+        options: [
+            (
+                "Ring-0 rejects overlapping [base, end) ranges and privileged driver requests.",
+                true,
+            ),
+            ("Drivers share one identity-mapped DMA pool.", false),
+            (
+                "The second driver overwrites the first driver mapping.",
+                false,
+            ),
+        ],
+        explain: "Disjoint non-empty IOMMU windows keep crashing or malicious drivers quarantined from peer memory.",
+        kata_href: "learn/katas/#kata-04-ring0-iommu",
+        kata_label: "Kata 04: ring0-iommu",
+    },
+    DrillSpec {
+        id: "cap",
+        eyebrow: "DRILL 5 &middot; MN-0.1",
+        title: "CAP: ATTENUATE",
+        prompt: "A parent holds a read-only capability handle. What rights can CapGrant delegate to a child?",
+        options: [
+            (
+                "Full read/write rights if the child runs in a microVM.",
+                false,
+            ),
+            (
+                "A strict subset only; capability attenuation never widens rights.",
+                true,
+            ),
+            (
+                "Any rights listed in an untrusted repository config.",
+                false,
+            ),
+        ],
+        explain: "mn-abi-v1 enforces monotonic capability attenuation across all 12 transport-free Ring-0 ops.",
+        kata_href: "specs/abi/",
+        kata_label: "Spec: Two-Ring ABI",
+    },
+    DrillSpec {
+        id: "fork",
+        eyebrow: "DRILL 6 &middot; MN-0.2",
+        title: "FORK: RESEED",
+        prompt: "A Firecracker VM snapshots and forks into two speculative branches. What runs before IntentEmit?",
+        options: [
+            (
+                "ForkQuiesce followed by RngReseed so clones never share PRNG state.",
+                true,
+            ),
+            ("Direct network egress replay from both branches.", false),
+            ("Immediate ClockRead without sealing the branch.", false),
+        ],
+        explain: "AirgapLocal seals speculative branches and mandates RNG reseed before emitting declarative IntentPatch records.",
+        kata_href: "learn/cookbook-mn0/",
+        kata_label: "Cookbook: MN-0",
+    },
+];
+
+fn render_play_hub(base: &str) -> String {
+    let mut drills = String::new();
+    for d in OS_DRILLS {
+        let mut opts_html = String::new();
+        for (idx, (label, ok)) in d.options.iter().enumerate() {
+            let id = format!("drill-{}-{idx}", d.id);
+            let name = format!("drill-{}", d.id);
+            let ans = if *ok { "ok" } else { "bad" };
+            let _ = writeln!(
+                opts_html,
+                "<input class=\"sr-only\" type=\"radio\" name=\"{name}\" id=\"{id}\" data-answer=\"{ans}\"><label class=\"drill-opt\" for=\"{id}\" data-for=\"{ans}\">{}</label>",
+                html_escape(label)
+            );
+        }
+        let _ = writeln!(
+            drills,
+            "<article class=\"card drill-card\"><div class=\"eyebrow\">{}</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{opts_html}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div><p class=\"muted\"><a href=\"{base}{}\">Under the hood: {}</a></p></article>",
+            d.eyebrow,
+            html_escape(d.title),
+            html_escape(d.prompt),
+            html_escape(d.explain),
+            html_escape(d.explain),
+            d.kata_href,
+            html_escape(d.kata_label),
+        );
+    }
+    format!(
+        "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS DRILLS &middot; 0 B WASM HUB</div><h1>Mandrh OS Labs &amp; Invariant Drills</h1><p class=\"lead\">Test capability isolation, unconditional PCR 11 locking, attestation binding, and Ring-0 IOMMU rules with zero JavaScript. Launch the airlocked WASM studio when ready.</p></div>\n\
+<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">REAL #![NO_STD] RUST &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h2>Mandrh Live Compartment Studio</h2><p class=\"muted\">Run real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> conformance checks in your browser. Zero ambient timers, zero network calls, static fallback when JS is disabled.</p><p><a class=\"btn btn-primary\" href=\"{base}play/studio/\">Open Compartment Studio</a></p></div></section>\n\
+<section class=\"section\"><h2>Six Zero-JS OS Invariant Drills</h2>\n<div class=\"grid-2\">\n{drills}</div></section>\n\
+<section class=\"section\"><h2>Sharbh Vyuha Arcades &amp; Studios</h2>\n<div class=\"grid-2\">\n\
+<a class=\"card\" href=\"https://sharbh.dev/learn/play/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>Sharbh Arcade &amp; Proof Studio</h3><p class=\"muted\">Play ADE defense games and inspect Cedar/Undo proofs at sharbh.dev/learn/studio/.</p></a>\n\
+<a class=\"card\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">SHULNI LANGUAGE &middot; sn / .sn</div><h3>Shulni Arcade &amp; Compiler Studio</h3><p class=\"muted\">Run effect-checker drills and live C11 emission at shulni.dev/learn/studio/.</p></a>\n\
+<a class=\"card\" href=\"https://prangri.dev/play/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pn</div><h3>Prangri Arcade &amp; SBC Studio</h3><p class=\"muted\">Explore capsule occlusion games and software framebuffer studio at prangri.dev/play/studio/.</p></a>\n\
+</div></section>\n<!--/email_off-->\n"
+    )
+}
+
+fn render_play_studio(base: &str, island_script: Option<&str>) -> String {
+    let mut studio = mn_island::CompartmentStudio::new();
+    let (_, static_out, static_status) = studio.eval_str("", 5);
+    let script_html = match island_script {
+        Some(tag) => format!("\n{tag}\n"),
+        None => "\n<p class=\"muted\">Static fallback mode (zero JS / zero WASM in this mirror). Open <a href=\"https://mandrh.dev/play/studio/\" rel=\"noopener noreferrer\">mandrh.dev/play/studio/</a> for live WASM execution.</p>\n".to_owned(),
+    };
+    format!(
+        "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{base}\">Home</a> / <a href=\"{base}play/\">Play</a> / Studio</p>\n\
+<div class=\"section-head\"><div class=\"eyebrow\">REAL #![NO_STD] RUST &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h1>Mandrh Compartment Studio</h1><p class=\"lead\">Execute real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> invariants directly in your browser. Runs strictly on button/key events with static pre-rendered output as fallback.</p></div>\n\
+<section class=\"section\"><div id=\"studio-stage\" class=\"card studio-grid\">\n\
+<div class=\"studio-controls\">\n\
+<label class=\"studio-field\" for=\"mn-preset\">Preset Probe<select id=\"mn-preset\" class=\"studio-select\">\n\
+<option value=\"0\" data-mode=\"5\" data-cfg=\"\" selected>Full Doctor (MN-0..MN-3)</option>\n\
+<option value=\"1\" data-mode=\"1\" data-cfg=\"mount_ok=false&#10;tpm_fault=false&#10;\">MN-1: Mount Fault Locks PCR 11</option>\n\
+<option value=\"2\" data-mode=\"1\" data-cfg=\"mount_ok=true&#10;tpm_fault=false&#10;\">MN-1: Clean Mount (Still Locked)</option>\n\
+<option value=\"3\" data-mode=\"2\" data-cfg=\"tamper=true&#10;tier=measured&#10;min_tier=measured&#10;\">MN-2: Cuckoo Relay Rejection</option>\n\
+<option value=\"4\" data-mode=\"4\" data-cfg=\"branches=9&#10;pixman_ram_mib=512&#10;use_llvmpipe=true&#10;\">Budget: Reject Oversize Fork &amp; RAM</option>\n\
+<option value=\"5\" data-mode=\"3\" data-cfg=\"\">MN-3: Ring-0 IOMMU Isolation</option>\n\
+</select></label>\n\
+<label class=\"studio-field\" for=\"mn-mode\">Verifier Mode<select id=\"mn-mode\" class=\"studio-select\">\n\
+<option value=\"0\">0 &middot; MN-0 Micro-Core (mn-abi-v1)</option>\n\
+<option value=\"1\">1 &middot; MN-1 PCR 11 Ratchet (mn-init)</option>\n\
+<option value=\"2\">2 &middot; MN-2 Attestation Binding (mn-attest)</option>\n\
+<option value=\"3\">3 &middot; MN-3 Ring-0 IOMMU (mn-sim::ring0)</option>\n\
+<option value=\"4\">4 &middot; BranchBudget + Pixman Caps</option>\n\
+<option value=\"5\" selected>5 &middot; Full Doctor (MN-0..MN-3)</option>\n\
+</select></label>\n\
+</div>\n\
+<label class=\"studio-field\" for=\"mn-src\">Probe Parameters (<code>key=value</code>, Ctrl/Cmd+Enter to run)<textarea id=\"mn-src\" class=\"studio-textarea\" rows=\"4\" spellcheck=\"false\" placeholder=\"mount_ok=false\ntpm_fault=false\"></textarea></label>\n\
+<div class=\"nx-studio-actions\"><button type=\"button\" id=\"mn-run\" class=\"btn btn-primary nx-studio-btn\">Run Probe</button><button type=\"button\" id=\"studio-copy\" class=\"btn nx-studio-btn\">Copy Permalink</button><button type=\"button\" id=\"studio-reset\" class=\"btn nx-studio-btn\">Reset</button></div>\n\
+<div id=\"studio-status\" class=\"nx-studio-banner\" data-state=\"ok\">{}</div>\n\
+<pre id=\"studio-out\" class=\"studio-out\"><code>{}</code></pre>\n\
+<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/\">4 Practice Katas</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}reference/\">Reference Catalog</a></p>\n\
+</div></section>{script_html}<!--/email_off-->\n",
+        html_escape(&static_status),
+        html_escape(&static_out),
+    )
 }
 
 fn render_reference_page(base: &str, data: &RepoData) -> String {
@@ -1511,6 +1736,63 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             body_html: &render_learn_katas(&base, &data),
         },
     )?;
+    let mut island_wasm_bytes: usize = 0;
+    let mut island_script_tag: Option<String> = None;
+    let mut island_boot_bytes: Option<Vec<u8>> = None;
+    if matches!(opts.target, SiteTarget::Website)
+        && let Some(dir) = &opts.island_dir
+    {
+        let wasm_bytes = fs::read(dir.join("mn_island.wasm"))?;
+        if wasm_bytes.len() > MAX_ISLAND_WASM_BYTES || !wasm_bytes.starts_with(b"\0asm") {
+            return Err(SiteError::SecurityViolation(format!(
+                "Invalid or oversized mn_island.wasm ({} B).",
+                wasm_bytes.len()
+            )));
+        }
+        let boot_bytes = fs::read(dir.join("boot.js"))?;
+        if boot_bytes.is_empty() || boot_bytes.len() > MAX_ISLAND_BOOT_JS_BYTES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "Invalid or oversized island boot.js ({} B).",
+                boot_bytes.len()
+            )));
+        }
+        let island_dst = assets_dir.join("island");
+        fs::create_dir_all(&island_dst)?;
+        fs::write(island_dst.join("mn_island.wasm"), &wasm_bytes)?;
+        fs::write(island_dst.join("boot.js"), &boot_bytes)?;
+        let wasm_sri = format!("sha256-{}", base64_encode(&sha256_digest(&wasm_bytes)));
+        let boot_sri = format!("sha256-{}", base64_encode(&sha256_digest(&boot_bytes)));
+        island_wasm_bytes = wasm_bytes.len();
+        island_boot_bytes = Some(boot_bytes);
+        island_script_tag = Some(format!(
+            "<script type=\"module\" src=\"{base}assets/island/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-island=\"studio\" data-wasm-url=\"{base}assets/island/mn_island.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
+        ));
+    }
+
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/play/",
+            section: "play",
+            title: "Mandrh OS Labs & Invariant Drills",
+            desc: "Six zero-JS OS invariant drills and the airlocked #![no_std] WASM Compartment Studio.",
+            body_html: &render_play_hub(&base),
+        },
+    )?;
+    write_route(
+        opts,
+        &data,
+        &mut routes,
+        &PageSpec {
+            route: "/play/studio/",
+            section: "play",
+            title: "Mandrh Compartment Studio — Live WASM",
+            desc: "Execute real #![no_std] mn-abi, mn-sim, mn-init, mn-attest, and mn-vmm invariants in your browser.",
+            body_html: &render_play_studio(&base, island_script_tag.as_deref()),
+        },
+    )?;
     write_route(
         opts,
         &data,
@@ -1565,19 +1847,26 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"wasm_bytes\":0}}\n",
+            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{}}}\n",
             data.version,
             opts.git_sha,
             routes.len(),
             data.ref_facts.cmds.len(),
             data.ref_facts.diags.len(),
-            PREFS_JS.len()
+            PREFS_JS.len() + island_boot_bytes.as_ref().map_or(0, Vec::len),
+            island_wasm_bytes,
+            island_wasm_bytes
         ),
     )?;
 
     match opts.target {
         SiteTarget::Website => {
-            fs::write(opts.out.join("_headers"), CF_HEADERS)?;
+            let headers = if island_wasm_bytes > 0 {
+                format!("{CF_HEADERS}\n{CF_HEADERS_ISLAND}")
+            } else {
+                CF_HEADERS.to_owned()
+            };
+            fs::write(opts.out.join("_headers"), headers)?;
             fs::write(opts.out.join("_redirects"), CF_REDIRECTS)?;
         }
         SiteTarget::GhPages => {
@@ -1615,27 +1904,50 @@ fn strip_authorized_prefs_script(html: &str, sri: &str) -> String {
     out
 }
 
-fn verify_tree(root: &Path, dir: &Path, prefs_sri: &str) -> Result<(), SiteError> {
+fn strip_authorized_island_script(html: &str, boot_sri: &str, wasm_sri: &str) -> String {
+    let tag = format!(
+        "<script type=\"module\" src=\"/assets/island/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-island=\"studio\" data-wasm-url=\"/assets/island/mn_island.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
+    );
+    html.replace(&tag, "")
+}
+
+fn verify_tree(
+    root: &Path,
+    dir: &Path,
+    prefs_sri: &str,
+    island_sris: Option<(&str, &str)>,
+) -> Result<(), SiteError> {
     let allowed_js = root.join("assets").join("prefs.js");
+    let allowed_island_js = root.join("assets").join("island").join("boot.js");
+    let allowed_island_wasm = root.join("assets").join("island").join("mn_island.wasm");
+    let studio_html = root.join("play").join("studio").join("index.html");
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
-            verify_tree(root, &path, prefs_sri)?;
+            verify_tree(root, &path, prefs_sri, island_sris)?;
             continue;
         }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         if ext == "wasm" {
-            return Err(SiteError::SecurityViolation(format!(
-                "Unexpected wasm artifact: {}",
-                path.display()
-            )));
+            let ok = island_sris.is_some()
+                && path == allowed_island_wasm
+                && fs::metadata(&path)?.len() <= MAX_ISLAND_WASM_BYTES as u64;
+            if !ok {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Unexpected wasm artifact: {}",
+                    path.display()
+                )));
+            }
         }
         if ext == "js" {
             let meta = fs::metadata(&path)?;
-            if path != allowed_js
-                || meta.len() > PREFS_JS_CAP_BYTES as u64
-                || fs::read(&path)? != PREFS_JS.as_bytes()
-            {
+            let is_prefs = path == allowed_js
+                && meta.len() <= PREFS_JS_CAP_BYTES as u64
+                && fs::read(&path)? == PREFS_JS.as_bytes();
+            let is_island_boot = island_sris.is_some()
+                && path == allowed_island_js
+                && meta.len() <= MAX_ISLAND_BOOT_JS_BYTES as u64;
+            if !is_prefs && !is_island_boot {
                 return Err(SiteError::SecurityViolation(format!(
                     "Unauthorized or tampered script artifact: {}",
                     path.display()
@@ -1651,7 +1963,12 @@ fn verify_tree(root: &Path, dir: &Path, prefs_sri: &str) -> Result<(), SiteError
                 )));
             }
             let html = fs::read_to_string(&path)?;
-            let stripped = strip_authorized_prefs_script(&html, prefs_sri);
+            let mut stripped = strip_authorized_prefs_script(&html, prefs_sri);
+            if path == studio_html
+                && let Some((boot_sri, wasm_sri)) = island_sris
+            {
+                stripped = strip_authorized_island_script(&stripped, boot_sri, wasm_sri);
+            }
             if stripped.to_ascii_lowercase().contains("<script") {
                 return Err(SiteError::SecurityViolation(format!(
                     "Forbidden <script> tag found in {}",
@@ -1663,10 +1980,36 @@ fn verify_tree(root: &Path, dir: &Path, prefs_sri: &str) -> Result<(), SiteError
     Ok(())
 }
 
-/// Recursively verifies SRI-pinned `prefs.js`, zero WASM, no unauthorized `<script>`, page caps, and required routes.
+/// Recursively verifies zero-WASM static builds (fail-closed if any `.wasm` appears).
 pub fn verify_output(out: &Path) -> Result<(), SiteError> {
+    verify_output_with_island(out, false)
+}
+
+/// Recursively verifies SRI-pinned `prefs.js`, optional airlocked `mn-island` WASM bundle,
+/// no unauthorized `<script>`, page caps, and required routes.
+pub fn verify_output_with_island(out: &Path, expect_island: bool) -> Result<(), SiteError> {
     let sri = prefs_js_sri();
-    verify_tree(out, out, &sri)?;
+    let island_owned = if expect_island {
+        let boot_bytes = fs::read(out.join("assets/island/boot.js"))?;
+        let wasm_bytes = fs::read(out.join("assets/island/mn_island.wasm"))?;
+        if !wasm_bytes.starts_with(b"\0asm") || wasm_bytes.len() > MAX_ISLAND_WASM_BYTES {
+            return Err(SiteError::SecurityViolation(
+                "Invalid or oversized assets/island/mn_island.wasm.".to_owned(),
+            ));
+        }
+        let boot_sri = format!("sha256-{}", base64_encode(&sha256_digest(&boot_bytes)));
+        let wasm_sri = format!("sha256-{}", base64_encode(&sha256_digest(&wasm_bytes)));
+        if boot_bytes != mn_island::boot::STUDIO_BOOT_JS.as_bytes() {
+            return Err(SiteError::SecurityViolation(
+                "Tampered assets/island/boot.js.".to_owned(),
+            ));
+        }
+        Some((boot_sri, wasm_sri))
+    } else {
+        None
+    };
+    let island_sris = island_owned.as_ref().map(|(b, w)| (b.as_str(), w.as_str()));
+    verify_tree(out, out, &sri, island_sris)?;
     for rel in [
         "index.html",
         "docs/index.html",
@@ -1681,6 +2024,8 @@ pub fn verify_output(out: &Path) -> Result<(), SiteError> {
         "learn/katas/index.html",
         "learn/troubleshooting/index.html",
         "learn/cookbook-mn0/index.html",
+        "play/index.html",
+        "play/studio/index.html",
         "reference/index.html",
         "docs/search/index.html",
         "showcase/index.html",
@@ -1805,6 +2150,7 @@ mod tests {
             origin: "https://mandrh.dev".to_owned(),
             base_path: "/".to_owned(),
             git_sha: "abc123".to_owned(),
+            island_dir: None,
         };
         let opts_b = BuildOptions {
             out: out_b.clone(),
@@ -1876,6 +2222,7 @@ mod tests {
             origin: "https://sharbhdev.github.io".to_owned(),
             base_path: "/mandrh".to_owned(),
             git_sha: "def456".to_owned(),
+            island_dir: None,
         };
         build(&opts)?;
         verify_output(&out)?;
@@ -1925,6 +2272,7 @@ mod tests {
             origin: "https://mandrh.dev".to_owned(),
             base_path: "/".to_owned(),
             git_sha: "badjs1".to_owned(),
+            island_dir: None,
         })?;
         fs::write(out.join("assets/evil.js"), "console.log(1);")?;
         assert!(verify_output(&out).is_err());
@@ -1944,6 +2292,7 @@ mod tests {
             origin: "https://mandrh.dev".to_owned(),
             base_path: "/".to_owned(),
             git_sha: "parity2".to_owned(),
+            island_dir: None,
         })?;
         verify_output(&out)?;
         let css = fs::read_to_string(out.join("assets/site.css"))?;
@@ -2053,5 +2402,47 @@ mod tests {
         }
         assert!(!file_icons::FILE_ICON_SPECS.is_empty());
         assert!(!trinity_vectors::TRINITY_VECTORS.is_empty());
+    }
+
+    #[test]
+    fn studio_island_airlock_pins_sri_and_blocks_tampering() -> Result<(), SiteError> {
+        let island_dir = tmp_dir("island-src");
+        let out = tmp_dir("island-site");
+        fs::create_dir_all(&island_dir)?;
+        fs::write(island_dir.join("mn_island.wasm"), b"\0asm\x01\x00\x00\x00")?;
+        fs::write(
+            island_dir.join("boot.js"),
+            mn_island::boot::STUDIO_BOOT_JS.as_bytes(),
+        )?;
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "island1".to_owned(),
+            island_dir: Some(island_dir.clone()),
+        })?;
+        verify_output_with_island(&out, true)?;
+        assert!(verify_output(&out).is_err());
+
+        let headers = fs::read_to_string(out.join("_headers"))?;
+        assert!(headers.contains("/play/studio/*"));
+        assert!(headers.contains("'wasm-unsafe-eval'"));
+        let play_html = fs::read_to_string(out.join("play/index.html"))?;
+        assert!(play_html.contains("PCR-11: RATCHET"));
+        assert!(!play_html.contains("assets/island/boot.js"));
+        let studio_html = fs::read_to_string(out.join("play/studio/index.html"))?;
+        assert!(studio_html.contains("data-island=\"studio\""));
+        assert!(studio_html.contains("data-wasm-integrity=\"sha256-"));
+
+        // Tampered boot.js must fail verification.
+        fs::write(out.join("assets/island/boot.js"), b"console.log(1);")?;
+        assert!(verify_output_with_island(&out, true).is_err());
+
+        let _ = fs::remove_dir_all(&island_dir);
+        let _ = fs::remove_dir_all(&out);
+        Ok(())
     }
 }

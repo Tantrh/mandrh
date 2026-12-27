@@ -174,6 +174,16 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
         "Unconditional TPM PCR 11 ratchet and A/B rollback logic.",
     ),
     (
+        "mn-island",
+        true,
+        "Pure-Rust event-driven WASM Mandrh OS Compartment Studio engine.",
+    ),
+    (
+        "mn-island-sys",
+        true,
+        "Minimal cdylib C-ABI leaf exporting 8 mn-island WASM functions.",
+    ),
+    (
         "mn-sim",
         true,
         "Deterministic #![no_std] mn-abi-v1 and Substrate-K Ring-0 simulator.",

@@ -26,6 +26,8 @@ crate: mn-abi|true|shipped|12-op transport-free capability micro-core (mn-abi-v1
 crate: mn-attest|true|shipped|Channel-bound BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and JCS records.
 crate: mn-cli|true|shipped|Host-OS lifecycle CLI binary (mn) and reference catalog.
 crate: mn-init|true|shipped|Unconditional TPM PCR 11 ratchet and A/B rollback logic.
+crate: mn-island|true|shipped|Pure-Rust event-driven WASM Mandrh OS Compartment Studio engine.
+crate: mn-island-sys|true|shipped|Minimal cdylib C-ABI leaf exporting 8 mn-island WASM functions.
 crate: mn-sim|true|shipped|Deterministic #![no_std] mn-abi-v1 and Substrate-K Ring-0 simulator.
 crate: mn-site|false|shipped|Static site generator for mandrh.dev and gh-pages.
 crate: mn-vmm|true|shipped|Tier A/B fork_world() BranchBudget and PixmanWaylandCaps.

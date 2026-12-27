@@ -12,7 +12,7 @@ path = [
   "SECURITY.md", "SUPPORT.md", "CONDUCT.md", "CHANGELOG.md", "DEFERRED.md",
   "LICENSE", "NOTICE", "DCO", "TRADEMARKS.md", "sharbh-binaries.lock",
   "crates/mn-abi/**", "crates/mn-sim/**", "crates/mn-vmm/**", "crates/mn-attest/**", "crates/mn-init/**", "crates/mn-cli/**",
-  "crates/mn-xtask/**", "crates/mn-site/**",
+  "crates/mn-xtask/**", "crates/mn-site/**", "crates/mn-island/**", "crates/mn-island-sys/**",
   "adr/**", "brand/**", "design/**", "dossiers/**", "features/**", "learn/**",
   "plan/**", "principles/**", "research/**", "specs/**"
 ]

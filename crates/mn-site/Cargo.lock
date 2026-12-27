@@ -100,12 +100,53 @@ dependencies = [
 ]
 
 [[package]]
+name = "mn-abi"
+version = "0.0.1"
+
+[[package]]
+name = "mn-attest"
+version = "0.0.1"
+dependencies = [
+ "mn-abi",
+]
+
+[[package]]
+name = "mn-init"
+version = "0.0.1"
+
+[[package]]
+name = "mn-island"
+version = "0.0.1"
+dependencies = [
+ "mn-abi",
+ "mn-attest",
+ "mn-init",
+ "mn-sim",
+ "mn-vmm",
+]
+
+[[package]]
+name = "mn-sim"
+version = "0.0.1"
+dependencies = [
+ "mn-abi",
+]
+
+[[package]]
 name = "mn-site"
 version = "0.0.1"
 dependencies = [
  "flate2",
+ "mn-island",
  "rustls",
  "rustls-native-certs",
+]
+
+[[package]]
+name = "mn-vmm"
+version = "0.0.1"
+dependencies = [
+ "mn-abi",
 ]
 
 [[package]]

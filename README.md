@@ -15,9 +15,10 @@ Mandrh (`MAHN-dr`, `/ˈmɑːndr/`) is a capability-isolated Agentic Operating Sy
 | Path | Goal | Entry Link |
 | :--- | :--- | :--- |
 | **1. First Run** | Run `mn doctor --json` and `mn sim --json` offline in under 5 minutes. | [learn/quickstart.md](./learn/quickstart.md) |
-| **2. Practice Katas** | Run 3 `rustc_test` katas in `.srx/learn-scratch/` (not an OS sandbox). | [learn/katas.yaml](./learn/katas.yaml) · `cargo xtask learn list` |
-| **3. First PR** | Fork, install hooks, and commit with DCO 1.1 (`git commit -s`). | [CONTRIBUTING.md](./CONTRIBUTING.md) |
-| **4. AI Tour** | Open a read-only onboarding tour across the repository. | [.agents/doors/onboard.md](./.agents/doors/onboard.md) · [mandrh.dev/learn/](https://mandrh.dev/learn/) |
+| **2. Practice Katas** | Run 4 `rustc_test` katas in `.srx/learn-scratch/` (not an OS sandbox). | [learn/katas.yaml](./learn/katas.yaml) · `cargo xtask learn list` |
+| **3. Interactive Labs** | Try 6 zero-JS OS drills and the live `#![no_std]` WASM studio. | [mandrh.dev/play/](https://mandrh.dev/play/) · [mandrh.dev/play/studio/](https://mandrh.dev/play/studio/) |
+| **4. First PR** | Fork, install hooks, and commit with DCO 1.1 (`git commit -s`). | [CONTRIBUTING.md](./CONTRIBUTING.md) |
+| **5. AI Tour** | Open a read-only onboarding tour across the repository. | [.agents/doors/onboard.md](./.agents/doors/onboard.md) · [mandrh.dev/learn/](https://mandrh.dev/learn/) |
 
 ## What Mandrh Delivers
 
