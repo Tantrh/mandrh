@@ -261,10 +261,11 @@ body {
   pointer-events: none;
   z-index: -1;
   background-image:
-    radial-gradient(ellipse 80% 45% at 50% -8%, var(--mn-accent-soft), transparent 70%),
+    radial-gradient(ellipse 64% 48% at 50% 0%, var(--mn-accent-soft), transparent 72%),
+    radial-gradient(ellipse 40% 44% at 82% 72%, var(--mn-accent-soft), transparent 72%),
     linear-gradient(to right, var(--mn-grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--mn-grid) 1px, transparent 1px);
-  background-size: 100% 100%, 56px 56px, 56px 56px;
+  background-size: 100% 100%, 100% 100%, 64px 64px, 64px 64px;
 }
 
 .skip-link {
@@ -1015,12 +1016,8 @@ a:focus-visible, summary:focus-visible {
 .nav-pill-hide { display: none; }
 @media (min-width: 1361px) { .nav-pill-hide { display: inline-flex; } }
 
-:root:has(.hero-band) .page-backdrop {
-  background-image: radial-gradient(ellipse 80% 45% at 50% -8%, var(--mn-accent-soft), transparent 70%);
-}
 .hero-band {
   position: relative;
-  isolation: isolate;
 }
 .hero-band > .hero-center,
 .hero-band > .telemetry-rail {
@@ -1028,13 +1025,13 @@ a:focus-visible, summary:focus-visible {
   z-index: 1;
 }
 .hero-bg {
-  position: absolute;
-  inset: calc(-1 * var(--mn-sp-5)) calc(-1 * clamp(14px, 3.6vw, 24px)) 0;
-  z-index: 0;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
   pointer-events: none;
   background-image:
-    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 42%, transparent) 68%, var(--mn-bg) 100%),
-    linear-gradient(90deg, var(--mn-bg) 0%, transparent 14%, transparent 86%, var(--mn-bg) 100%),
+    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 36%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
+    linear-gradient(90deg, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 100%),
     url("brand/hero-grid-dark.svg");
   background-position: center top;
   background-size: cover;
@@ -1044,30 +1041,30 @@ a:focus-visible, summary:focus-visible {
   :root:has(#mn-theme-auto:checked) .hero-bg,
   :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .hero-bg {
     background-image:
-      linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 48%, transparent) 68%, var(--mn-bg) 100%),
-      linear-gradient(90deg, var(--mn-bg) 0%, transparent 14%, transparent 86%, var(--mn-bg) 100%),
+      linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 24%, transparent) 72%, color-mix(in srgb, var(--mn-bg) 42%, transparent) 100%),
+      linear-gradient(90deg, color-mix(in srgb, var(--mn-bg) 32%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--mn-bg) 32%, transparent) 100%),
       url("brand/hero-grid-light.svg");
   }
 }
 :root:has(#mn-theme-light:checked) .hero-bg {
   background-image:
-    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 48%, transparent) 68%, var(--mn-bg) 100%),
-    linear-gradient(90deg, var(--mn-bg) 0%, transparent 14%, transparent 86%, var(--mn-bg) 100%),
+    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 24%, transparent) 72%, color-mix(in srgb, var(--mn-bg) 42%, transparent) 100%),
+    linear-gradient(90deg, color-mix(in srgb, var(--mn-bg) 32%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--mn-bg) 32%, transparent) 100%),
     url("brand/hero-grid-light.svg");
 }
 @media (min-width: 720px) {
   @media (prefers-color-scheme: dark) {
     :root:not(:has(#mn-theme-light:checked)) .hero-bg {
       background-image:
-        radial-gradient(ellipse 58% 62% at 50% 34%, color-mix(in srgb, var(--mn-bg) 86%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 90%, transparent) 55%, var(--mn-bg) 100%),
-        linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 72%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 84%, transparent) 58%, var(--mn-bg) 100%),
+        radial-gradient(ellipse 76% 68% at 50% 28%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 84%, transparent) 66%, color-mix(in srgb, var(--mn-bg) 92%, transparent) 100%),
+        linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 48%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 76%, transparent) 100%),
         url("brand/foundry-hero.jpg");
     }
   }
   :root:has(#mn-theme-dark:checked) .hero-bg {
     background-image:
-      radial-gradient(ellipse 58% 62% at 50% 34%, color-mix(in srgb, var(--mn-bg) 86%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 90%, transparent) 55%, var(--mn-bg) 100%),
-      linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 72%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 84%, transparent) 58%, var(--mn-bg) 100%),
+      radial-gradient(ellipse 76% 68% at 50% 28%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 84%, transparent) 66%, color-mix(in srgb, var(--mn-bg) 92%, transparent) 100%),
+      linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 48%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 76%, transparent) 100%),
       url("brand/foundry-hero.jpg");
   }
 }
