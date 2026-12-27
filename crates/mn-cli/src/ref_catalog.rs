@@ -235,6 +235,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "tile-check",
+        "mn-tile-check",
+        "--json",
+        "Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.",
+    ),
+    (
+        "mn",
         "uki-plan",
         "mn-uki-plan",
         "--json,--path,--slot",

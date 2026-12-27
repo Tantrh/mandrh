@@ -233,6 +233,11 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     }
     run_mn_json_check(repo_root, "sim", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "rpc-sim", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "tile-check",
+        &["\"all_passed\":true", "\"qoi_roundtrip_verified\":true"],
+    )?;
     run_mn_json_check(repo_root, "vmm-check", &["\"all_passed\":true"])?;
     run_mn_json_check(
         repo_root,

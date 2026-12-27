@@ -34,6 +34,7 @@ cmd: mn|rpc-serve|mn-rpc-serve|shipped|--json,--max-requests,--socket|Serve fram
 cmd: mn|rpc-sim|mn-rpc-sim|shipped|--json|Simulate ADR-0033 Host RPC opcodes 0x0D90..=0x0D96 and 1<<37 capability gating.
 cmd: mn|sim|mn-sim|shipped|--json|Run the 12-operation #![no_std] mn-abi-v1 conformance suite.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
+cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
 cmd: mn|vfio-plan|mn-vfio-plan|shipped|--bdf,--cid,--iommu-group,--json|Emit Cloud Hypervisor pinned VFIO GPU JSON launch config (non-forkable).
 cmd: mn|vmm-check|mn-vmm-check|shipped|--json|Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.

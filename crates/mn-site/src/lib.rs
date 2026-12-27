@@ -2981,8 +2981,8 @@ mod tests {
         assert!(home.contains("Live Studio"));
         assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
         let learn_html = fs::read_to_string(out_a.join("learn/index.html"))?;
-        assert!(learn_html.contains("8 local <code>rustc_test</code> katas"));
-        assert!(learn_html.contains("Complete 8 rustc_test katas"));
+        assert!(learn_html.contains("9 local <code>rustc_test</code> katas"));
+        assert!(learn_html.contains("Complete 9 rustc_test katas"));
         let llms = fs::read_to_string(out_a.join("llms.txt"))?;
         for url in [
             "https://sharbh.dev/",

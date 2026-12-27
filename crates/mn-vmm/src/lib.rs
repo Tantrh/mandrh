@@ -4,6 +4,7 @@ pub mod cloud_hypervisor;
 pub mod firecracker;
 pub mod gui_vfio;
 pub mod membrane;
+pub mod tiles;
 pub mod watchdog;
 
 use mn_abi::{BranchBudget, IntentPatch};

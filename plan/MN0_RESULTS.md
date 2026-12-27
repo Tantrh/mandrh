@@ -24,8 +24,9 @@ This receipt records the `MN-0` measured gate results for `SharbhDev/mandrh` wit
 * `mn rpc-serve` and `mn rpc-call`: serve and call framed `ADR-0033` Host RPC (`0x0D90..=0x0D96`) over an owner-only (`0o600`) local `AF_UNIX` socket.
 * `mn vmm-check --json`: `firecracker_min_enforced=true`, `virtio_mmio_enforced=true`, `tier_a_reseed_enforced=true`, `tier_b_honest_fallback=true`, `all_passed=true`.
 * `mn vmm-plan --json`: emits hardened `Firecracker >= 1.19.0` `virtio-mmio` JSON with `is_read_only=true`, `pci=off`, and zero network interfaces.
+* `mn tile-check --json`: `qoi_roundtrip_verified=true`, `caps_bounds_enforced=true`, `idle_zero_fps_enforced=true`, `malformed_header_rejected=true`, `all_passed=true`.
 * `mn doctor --json`: reports `ok=true` across all simulator, policy, and codec checks.
-* Learning portal: ships four Diataxis cookbooks (`cookbook-mn0` through `cookbook-mn3`) and eight offline `rustc_test` katas.
+* Learning portal: ships four Diataxis cookbooks (`cookbook-mn0` through `cookbook-mn3`) and nine offline `rustc_test` katas.
 
 ## Reproduce Locally
 

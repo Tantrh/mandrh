@@ -16,3 +16,5 @@ kata: 07-rpc-cap-gate|developer|beginner|rustc_test|main.rs|enforces_adr0033_rpc
 hint: 07-rpc-cap-gate|Check (client_caps & (1u64 << 37)) != 0 && (host_caps & (1u64 << 37)) != 0 && (0x0D90..=0x0D96).contains(&opcode).
 kata: 08-breakglass-ttl|intern|beginner|rustc_test|main.rs|enforces_breakglass_epoch_ttl_and_single_use_nonce|Enforce Break-Glass Epoch and TTL|Require key epoch >= min epoch, positive bounded TTL, and single-use nonce.
 hint: 08-breakglass-ttl|Check key_epoch >= min_key_epoch && ttl_secs > 0 && ttl_secs <= max_ttl_secs && !nonce_reused.
+kata: 09-qoi-tile-caps|developer|beginner|rustc_test|main.rs|enforces_pixman_tile_dimensions_fps_and_no_llvmpipe|Enforce Pixman QOI Tile Bounds|Require <= 1280x720, zero llvmpipe, <= 15 FPS active, and 0 FPS idle.
+hint: 09-qoi-tile-caps|Require !use_llvmpipe and ((active && fps <= 15) || (!active && fps == 0)) inside 1280x720.
