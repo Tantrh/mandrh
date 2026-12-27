@@ -23,4 +23,4 @@ flowchart LR
     SRXD --> LLM["srx-llm (PagedKvPool + IFC)"]
 ```
 
-See [mandrh.md](./mandrh.md) for wire opcodes (`0x0D80..=0x0D8F`), `CapFlags::MANDRH_HOST_V1 = 1 << 35`, and `EXT_TAG_MANDRH_ATTEST = 0x0007`.
+See [mandrh.md](./mandrh.md) for wire opcodes (`0x0D90..=0x0D9F`), `CapFlags::MANDRH_HOST_V1 = 1 << 37`, and `EXT_TAG_MANDRH_ATTEST = 0x0007`.

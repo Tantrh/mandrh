@@ -1,4 +1,4 @@
-# Mandrh Act-2 stop-loss gates (Sharbh ADR-0020 / ADR-0032).
+# Mandrh Act-2 stop-loss gates (Sharbh ADR-0020 / ADR-0033).
 # Four primary gates (MN-0..MN-3) and eight sub-gates.
 schema_version: 1
 primary_gates:

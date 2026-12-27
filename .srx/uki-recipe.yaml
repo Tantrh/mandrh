@@ -1,5 +1,5 @@
 # Pure-Rust Mandrh UKI assembly recipe (zero Python ukify or mkosi).
-# User-side assembly only at VERSION 0.0.1 (Sharbh ADR-0008 / ADR-0032 posture).
+# User-side assembly only at VERSION 0.0.1 (Sharbh ADR-0008 / ADR-0033 posture).
 schema_version: 1
 mode: "user_side_assembly"
 forbidden_tools:

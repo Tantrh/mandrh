@@ -70,7 +70,7 @@ pub enum MandrhSubstrate {
     BareMetalHypervisor = 3,
 }
 
-/// Act-2 stop-loss gate identifiers (`ADR-0020` / `ADR-0032`).
+/// Act-2 stop-loss gate identifiers (`ADR-0020` / `ADR-0033`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum StopLossGate {

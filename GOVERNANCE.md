@@ -9,4 +9,4 @@
 
 * Architecture decisions require a numbered record in `adr/`.
 * Scope expansions past `MN-0`–`MN-3` require explicit stop-loss evidence in `.srx/gates.yaml`.
-* Cross-ecosystem boundary changes require matching amendments in `SharbhDev/sharbh` (`ADR-0032`).
+* Cross-ecosystem boundary changes require matching amendments in `SharbhDev/sharbh` (`ADR-0033`).
