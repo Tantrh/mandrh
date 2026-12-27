@@ -1213,7 +1213,7 @@ fn render_learn_hub(base: &str, data: &RepoData) -> String {
 <div class=\"grid-2\">\n\
 <a class=\"card\" href=\"{base}learn/quickstart/\"><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run offline MN-0 smoke checks with stable Rust 1.92.0+ and zero Docker or SSH setup.</p></a>\n\
 <a class=\"card\" href=\"{base}learn/katas/\"><div class=\"eyebrow\">DOOR 2 &middot; PRACTICE</div><h3>Onboarding Katas</h3><p class=\"muted\">Complete {kata_count} rustc_test katas in gitignored .srx/learn-scratch/ (not an OS sandbox).</p></a>\n\
-<a class=\"card\" href=\"{base}play/\"><div class=\"eyebrow\">INTERACTIVE LABS</div><h3>Drills &amp; Compartment Studio</h3><p class=\"muted\">Six zero-JS OS invariant drills and the live #![no_std] WASM Compartment Studio.</p></a>\n\
+<a class=\"card\" href=\"{base}play/\"><div class=\"eyebrow\">INTERACTIVE LABS</div><h3>Drills &amp; Compartment Studio</h3><p class=\"muted\">Nine 3D flagship games, six 3D OS arcade games, six zero-JS invariant drills, and the live #![no_std] WASM Compartment Studio.</p></a>\n\
 <a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/CONTRIBUTING.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">DOOR 3 &middot; CONTRIBUTE</div><h3>Fork &amp; DCO Policy</h3><p class=\"muted\">Open a standard fork PR with git commit -s and optional fork SSH signing.</p></a>\n\
 <a class=\"card\" href=\"https://github.com/SharbhDev/mandrh/blob/main/.agents/doors/onboard.md\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">AI DOOR</div><h3>/onboard Front-Door</h3><p class=\"muted\">Read-only tour of Mandrh crates, quickstart, and local katas.</p></a>\n\
 </div></section>\n\
@@ -1625,7 +1625,7 @@ fn render_flagship_page(
 <button type=\"button\" id=\"fs-copy\" class=\"btn\">Copy Summary</button>\
 </div>\n\
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
-<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
+<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
 <section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Directory (36 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
         html_escape(game.title),
@@ -1742,7 +1742,7 @@ fn render_play_studio(base: &str, island_script: Option<&str>) -> String {
 <div class=\"nx-studio-actions\"><button type=\"button\" id=\"mn-run\" class=\"btn btn-primary nx-studio-btn\">Run Probe</button><button type=\"button\" id=\"studio-copy\" class=\"btn nx-studio-btn\">Copy Permalink</button><button type=\"button\" id=\"studio-reset\" class=\"btn nx-studio-btn\">Reset</button></div>\n\
 <div id=\"studio-status\" class=\"nx-studio-banner\" data-state=\"ok\">{}</div>\n\
 <pre id=\"studio-out\" class=\"studio-out\"><code>{}</code></pre>\n\
-<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/\">4 Practice Katas</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}reference/\">Reference Catalog</a></p>\n\
+<p class=\"muted\">Under the hood: <a href=\"{base}learn/katas/\">7 Practice Katas</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}reference/\">Reference Catalog</a></p>\n\
 </div></section>{script_html}<!--/email_off-->\n",
         html_escape(&static_status),
         html_escape(&static_out),
@@ -1753,7 +1753,7 @@ fn render_reference_page(base: &str, data: &RepoData) -> String {
     let rf = &data.ref_facts;
     let mut s = format!(
         "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">SOURCE-VERIFIED &middot; .srx/reference-facts.yaml</div><h1>Mandrh Reference (v{})</h1><p class=\"lead\">Flat browser-searchable index (Ctrl+F / Cmd+F) of shipped CLI commands, workspace crates, gates, diagnostics, and environment variables.</p></div>\n\
-<p class=\"muted\"><a href=\"{base}learn/cookbook-mn0/\">Cookbook: MN-0</a> &middot; <a href=\"{base}learn/troubleshooting/\">Troubleshooting</a> &middot; <a href=\"{base}docs/search/\">Full Search Directory</a></p>\n",
+<p class=\"muted\"><a href=\"{base}learn/cookbook-mn0/\">Cookbook: MN-0</a> &middot; <a href=\"{base}learn/cookbook-mn1/\">MN-1</a> &middot; <a href=\"{base}learn/cookbook-mn2/\">MN-2</a> &middot; <a href=\"{base}learn/cookbook-mn3/\">MN-3</a> &middot; <a href=\"{base}learn/troubleshooting/\">Troubleshooting</a> &middot; <a href=\"{base}docs/search/\">Full Search Directory</a></p>\n",
         html_escape(&data.version),
     );
     s.push_str("<h2>CLI Commands</h2><div class=\"table-scroll\"><table><thead><tr><th>Command</th><th>Flags</th><th>Summary</th></tr></thead><tbody>\n");
