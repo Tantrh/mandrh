@@ -11,6 +11,7 @@ pub mod math;
 pub mod mesh;
 pub mod protocol;
 pub mod ridge;
+pub mod rink;
 pub mod sentinel;
 pub mod shaders;
 pub mod summit;
@@ -27,12 +28,13 @@ use mesh::all_meshes;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CUE, GAME_ID_GREEN, GAME_ID_LATCH, GAME_ID_RIDGE,
-    GAME_ID_SENTINEL, GAME_ID_SUMMIT, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER,
-    HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
-    IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
-    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_RINK, GAME_ID_SENTINEL, GAME_ID_SUMMIT, GAME_ID_VAULT, GAME_ID_VECTOR,
+    HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
+    HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
+    OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use ridge::RidgeGame;
+use rink::RinkGame;
 use sentinel::SentinelGame;
 use shaders::{FRAG_SRC, VERT_SRC};
 use summit::SummitGame;
@@ -55,8 +57,8 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 10 Mandrh 3D WebGL2 Flagship games (Vyuha 10-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 10] = [
+/// Canonical catalog of all 11 Mandrh 3D WebGL2 Flagship games (Vyuha 11-Genre Suite).
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 11] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -295,6 +297,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 10] = [
         ],
         drill_idx: 5,
     },
+    FlagshipMeta {
+        id: GAME_ID_RINK,
+        slug: "rink",
+        title: "Summit Rink",
+        genre: "Air Hockey (3D)",
+        eyebrow: "VYUHA HOCKEY QUARTET · AIR HOCKEY (3D)",
+        card_desc: "3D air hockey with Capability Dash, Fine-Aim, Goal Shield, Fork-Undo (1/match), and X-Ray puck preview.",
+        lead: "Win a first-to-7 air hockey match across Mandrh's iced basalt rink using Capability Dash bursts, Goal Shield defense, and Fork-Undo.",
+        controls_hint: "Keys: A/D/W/S steer mallet, Space Capability Dash, 1 Fine-Aim, 2 Goal Shield, 3 Fork-Undo (1/match), U CPU Overclock, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: ["YOU", "CPU", "Score", "Dash", "Shield", "Undo", "Mode"],
+        hud_defaults: ["0", "0", "0", "READY", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[1] Fine-Aim", 4),
+            ("[2] Shield", 8),
+            ("[3] Undo", 16),
+            ("[U] Overclock", 32),
+            ("[Space] Dash", 64),
+        ],
+        drill_idx: 5,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -431,6 +455,7 @@ enum GameState {
     Green(GreenGame),
     Cue(CueGame),
     Bowl(Box<BowlGame>),
+    Rink(Box<RinkGame>),
 }
 
 impl GameState {
@@ -446,6 +471,7 @@ impl GameState {
             GAME_ID_GREEN => Ok(Self::Green(GreenGame::new(utc_day))),
             GAME_ID_CUE => Ok(Self::Cue(CueGame::new(utc_day))),
             GAME_ID_BOWL => Ok(Self::Bowl(Box::new(BowlGame::new(utc_day)))),
+            GAME_ID_RINK => Ok(Self::Rink(Box::new(RinkGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -575,6 +601,7 @@ impl FlagshipEngine {
             GameState::Green(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Cue(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Bowl(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Rink(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -656,6 +683,7 @@ impl FlagshipEngine {
             GameState::Green(g) => g.render(&mut ctx),
             GameState::Cue(g) => g.render(&mut ctx),
             GameState::Bowl(g) => g.render(&mut ctx),
+            GameState::Rink(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -736,7 +764,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(11, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(12, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

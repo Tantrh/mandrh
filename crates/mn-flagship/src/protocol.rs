@@ -34,6 +34,8 @@ pub const GAME_ID_GREEN: u32 = 8;
 pub const GAME_ID_CUE: u32 = 9;
 /// Supported game ID for `Summit Bowl` (3D Ten-Pin Bowling).
 pub const GAME_ID_BOWL: u32 = 10;
+/// Supported game ID for `Summit Rink` (3D Air Hockey).
+pub const GAME_ID_RINK: u32 = 11;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
