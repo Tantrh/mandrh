@@ -357,7 +357,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-vmm",
         anchor_rel: "crates/mn-vmm/src/lib.rs",
         gate: "MN-0.2..MN-0.3",
-        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, uffd watchdog, AirgapLocal",
+        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, virtio-vsock credential-proxy airlock, pure-Rust QOI 2D tile codec, zero-pixel intent scene graph with ARIA guard, uffd watchdog, AirgapLocal",
         local_cmd: "cargo test -p mn-vmm",
     },
     CrateProofAnchor {
@@ -378,7 +378,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-cli",
         anchor_rel: "crates/mn-cli/src/main.rs",
         gate: "MN-0..MN-3.1",
-        scope: "Pure-Rust operator CLI, gate runner, UKI planner, mn rpc-sim, and mn hw-probe",
+        scope: "Pure-Rust operator CLI, gate runner, UKI planner, mn rpc-sim, stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, and 10 practice katas",
         local_cmd: "cargo test -p mn-cli",
     },
 ];
