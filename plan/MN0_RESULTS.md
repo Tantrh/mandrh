@@ -27,6 +27,7 @@ This receipt records the `MN-0` measured gate results for `Tantrh/mandrh` with z
 * `mn vmm-check --json`: `firecracker_min_enforced=true`, `virtio_mmio_enforced=true`, `tier_a_reseed_enforced=true`, `tier_b_honest_fallback=true`, `all_passed=true`.
 * `mn seccomp-check --json`: `arch_confusion_killed=true`, `forbidden_syscalls_rejected_at_compile=true`, `allowlist_and_default_kill_verified=true`, `bpf_bytecode_encoding_verified=true`, `all_passed=true`.
 * `mn vmm-plan --json`: emits hardened `Firecracker >= 1.19.0` `virtio-mmio` JSON with `is_read_only=true`, `pci=off`, and zero network interfaces.
+* `mn vsock-check --json`: `hdr_codec_round_trip_ok=true`, `mux_handshake_and_smuggling_rejected_ok=true`, `port_allowlist_and_cid_enforced=true`, `credit_flow_control_and_overrun_blocked=true`, `conn_limit_and_reset_reclaim_ok=true`, `all_passed=true`.
 * `mn scene-check --json`: `zero_pixel_snapshot_ok=true`, `hidden_aria_blocked=true`, `bidi_injection_blocked=true`, `depth_and_bounds_enforced=true`, `untrusted_action_gated=true`, `all_passed=true`.
 * `mn snap-check --json`: `quiesce_and_reseed_barriers_ok=true`, `sparse_cow_delta_roundtrip_ok=true`, `single_bit_frame_tamper_rejected=true`, `dirty_budget_and_base_immutability_ok=true`, `all_passed=true`.
 * `mn tile-check --json`: `qoi_roundtrip_verified=true`, `caps_bounds_enforced=true`, `idle_zero_fps_enforced=true`, `malformed_header_rejected=true`, `all_passed=true`.

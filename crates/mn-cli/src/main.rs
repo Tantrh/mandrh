@@ -25,6 +25,7 @@ use mn_init::{
     pairing::run_pairing_conformance,
     run_mn1_init_conformance,
     state_aead::run_state_aead_conformance,
+    tpm_eventlog::run_tpm_log_conformance,
     uki::{build_uki_plan, parse_and_validate_uki_recipe},
     validate_seed_yaml,
     verity::run_verity_conformance,
@@ -45,6 +46,7 @@ use mn_vmm::{
     seccomp::run_seccomp_conformance,
     snapshot::run_snapshot_conformance,
     tiles::run_tile_conformance,
+    vsock::run_vsock_conformance,
     watchdog::run_watchdog_conformance,
 };
 use std::env;
@@ -70,9 +72,11 @@ struct DoctorReport {
     verity_ok: bool,
     erofs_ok: bool,
     state_aead_ok: bool,
+    tpm_log_ok: bool,
     vmm_check_ok: bool,
     vmm_plan_ok: bool,
     vfio_plan_ok: bool,
+    vsock_ok: bool,
     watchdog_ok: bool,
     membrane_ok: bool,
     migration_ok: bool,
@@ -138,6 +142,7 @@ fn run_doctor_checks() -> DoctorReport {
     let verity_ok = run_verity_conformance().is_ok_and(|r| r.all_passed);
     let erofs_ok = run_erofs_conformance().is_ok_and(|r| r.all_passed);
     let state_aead_ok = run_state_aead_conformance().is_ok_and(|r| r.all_passed);
+    let tpm_log_ok = run_tpm_log_conformance().is_ok_and(|r| r.all_passed);
     let vmm_check_ok = run_vmm_launch_conformance().all_passed;
     let default_spec = MicroVmLaunchSpec {
         firecracker_version: MIN_FIRECRACKER_VERSION,
@@ -173,6 +178,7 @@ fn run_doctor_checks() -> DoctorReport {
         flr_reset_done: true,
     })
     .is_ok();
+    let vsock_ok = run_vsock_conformance().is_ok_and(|r| r.all_passed);
     let watchdog_ok = run_watchdog_conformance().all_passed;
     let membrane_ok = run_membrane_conformance().all_passed;
     let migration_ok = run_migration_conformance().all_passed;
@@ -210,9 +216,11 @@ fn run_doctor_checks() -> DoctorReport {
         && verity_ok
         && erofs_ok
         && state_aead_ok
+        && tpm_log_ok
         && vmm_check_ok
         && vmm_plan_ok
         && vfio_plan_ok
+        && vsock_ok
         && watchdog_ok
         && membrane_ok
         && migration_ok
@@ -249,9 +257,11 @@ fn run_doctor_checks() -> DoctorReport {
         verity_ok,
         erofs_ok,
         state_aead_ok,
+        tpm_log_ok,
         vmm_check_ok,
         vmm_plan_ok,
         vfio_plan_ok,
+        vsock_ok,
         watchdog_ok,
         membrane_ok,
         migration_ok,
@@ -349,7 +359,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"abi_codec_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"abi_codec_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"tpm_log_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"vsock_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.abi_codec_ok,
                     report.pcr11_ok,
@@ -367,9 +377,11 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.verity_ok,
                     report.erofs_ok,
                     report.state_aead_ok,
+                    report.tpm_log_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
                     report.vfio_plan_ok,
+                    report.vsock_ok,
                     report.watchdog_ok,
                     report.membrane_ok,
                     report.migration_ok,
@@ -392,7 +404,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | abi_codec_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | attest_sim_ok={} | crl_ok={} | ring0_sim_ok={} | sched_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | abi_codec_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | attest_sim_ok={} | crl_ok={} | ring0_sim_ok={} | sched_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | tpm_log_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | vsock_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.abi_codec_ok,
                     report.pcr11_ok,
                     report.max_branches,
@@ -410,9 +422,11 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.verity_ok,
                     report.erofs_ok,
                     report.state_aead_ok,
+                    report.tpm_log_ok,
                     report.vmm_check_ok,
                     report.vmm_plan_ok,
                     report.vfio_plan_ok,
+                    report.vsock_ok,
                     report.watchdog_ok,
                     report.membrane_ok,
                     report.migration_ok,
@@ -1610,6 +1624,62 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             };
             (code, out)
         }
+        "tpm-log-check" => match run_tpm_log_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"round_trip_and_replay_ok\":{},\"pcr_mismatch_rejected\":{},\"core_separators_enforced\":{},\"pcr11_lock_before_srxd_enforced\":{},\"malformed_and_missing_sha256_rejected\":{},\"all_passed\":{}}}",
+                        report.round_trip_and_replay_ok,
+                        report.pcr_mismatch_rejected,
+                        report.core_separators_enforced,
+                        report.pcr11_lock_before_srxd_enforced,
+                        report.malformed_and_missing_sha256_rejected,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn tpm-log-check | rt_replay={} | mismatch={} | sep={} | pcr11_order={} | malformed={} | all_passed={}",
+                        report.round_trip_and_replay_ok,
+                        report.pcr_mismatch_rejected,
+                        report.core_separators_enforced,
+                        report.pcr11_lock_before_srxd_enforced,
+                        report.malformed_and_missing_sha256_rejected,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn tpm-log-check failed: {err:?}")),
+        },
+        "vsock-check" => match run_vsock_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"hdr_codec_round_trip_ok\":{},\"mux_handshake_and_smuggling_rejected_ok\":{},\"port_allowlist_and_cid_enforced\":{},\"credit_flow_control_and_overrun_blocked\":{},\"conn_limit_and_reset_reclaim_ok\":{},\"all_passed\":{}}}",
+                        report.hdr_codec_round_trip_ok,
+                        report.mux_handshake_and_smuggling_rejected_ok,
+                        report.port_allowlist_and_cid_enforced,
+                        report.credit_flow_control_and_overrun_blocked,
+                        report.conn_limit_and_reset_reclaim_ok,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn vsock-check | hdr={} | mux={} | allow_cid={} | credit={} | cap_rst={} | all_passed={}",
+                        report.hdr_codec_round_trip_ok,
+                        report.mux_handshake_and_smuggling_rejected_ok,
+                        report.port_allowlist_and_cid_enforced,
+                        report.credit_flow_control_and_overrun_blocked,
+                        report.conn_limit_and_reset_reclaim_ok,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn vsock-check failed: {err:?}")),
+        },
         "tile-check" => {
             let report = run_tile_conformance();
             let code = if report.all_passed { 0 } else { 1 };
@@ -1888,7 +1958,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         }
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <status [--json] | doctor [--json] | abi-check [--json] | crl-check [--json] | erofs-check [--json] | sim [--json] | init-sim [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | state-check [--json] | tile-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <status [--json] | doctor [--json] | abi-check [--json] | crl-check [--json] | erofs-check [--json] | sim [--json] | init-sim [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | breakglass-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | policy-check [--json] | proxy-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | state-check [--json] | tile-check [--json] | tpm-log-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -1943,9 +2013,11 @@ mod tests {
         assert!(out.contains("\"verity_ok\":true"));
         assert!(out.contains("\"erofs_ok\":true"));
         assert!(out.contains("\"state_aead_ok\":true"));
+        assert!(out.contains("\"tpm_log_ok\":true"));
         assert!(out.contains("\"vmm_check_ok\":true"));
         assert!(out.contains("\"vmm_plan_ok\":true"));
         assert!(out.contains("\"vfio_plan_ok\":true"));
+        assert!(out.contains("\"vsock_ok\":true"));
         assert!(out.contains("\"watchdog_ok\":true"));
         assert!(out.contains("\"membrane_ok\":true"));
         assert!(out.contains("\"migration_ok\":true"));
@@ -1964,6 +2036,21 @@ mod tests {
         assert!(out.contains("\"breakglass_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
         assert!(out.contains("\"rpc_stream_ok\":true"));
+    }
+
+    #[test]
+    fn tpm_log_check_and_vsock_check_json_report_all_passed() {
+        let (tc, to) = run_cli(&args(&["tpm-log-check", "--json"]));
+        assert_eq!(tc, 0);
+        assert!(to.contains("\"all_passed\":true"));
+        assert!(to.contains("\"pcr11_lock_before_srxd_enforced\":true"));
+        assert!(to.contains("\"core_separators_enforced\":true"));
+
+        let (vc, vo) = run_cli(&args(&["vsock-check", "--json"]));
+        assert_eq!(vc, 0);
+        assert!(vo.contains("\"all_passed\":true"));
+        assert!(vo.contains("\"credit_flow_control_and_overrun_blocked\":true"));
+        assert!(vo.contains("\"mux_handshake_and_smuggling_rejected_ok\":true"));
     }
 
     #[test]

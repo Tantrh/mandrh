@@ -136,6 +136,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "tpm-log-check",
+        &[
+            "\"all_passed\":true",
+            "\"pcr11_lock_before_srxd_enforced\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -346,6 +354,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &["\"all_passed\":true", "\"arch_confusion_killed\":true"],
     )?;
     run_mn_json_check(repo_root, "vmm-plan", &["\"is_read_only\":true", "pci=off"])?;
+    run_mn_json_check(
+        repo_root,
+        "vsock-check",
+        &[
+            "\"all_passed\":true",
+            "\"credit_flow_control_and_overrun_blocked\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;
     println!("OK: MN-0 measured gate passed.");
     Ok(())

@@ -31,6 +31,7 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 * `mn verity-check --json` verifies deterministic salted `SHA-256` `dm-verity` Merkle proofs, odd block counts, and single-bit tamper rejection.
 * `mn erofs-check --json` verifies Linux `EROFS` superblock `CRC32C`, `4 KiB` layout, zero build timestamps, and `dm-verity` pairing.
 * `mn state-check --json` verifies `HKDF-SHA256` key separation, Encrypt-then-MAC `STATE` AAD checks, replay rejection, and `TPM` NV epoch rollback rejection.
+* `mn tpm-log-check --json`: `round_trip_and_replay_ok=true`, `pcr_mismatch_rejected=true`, `core_separators_enforced=true`, `pcr11_lock_before_srxd_enforced=true`, `malformed_and_missing_sha256_rejected=true`, `all_passed=true`.
 * `mn hw-probe --json` reports host `KVM`, `TPM`, and `UKI` tool readiness honestly with `mn3_hw_ready=false`.
 * `cargo xtask uki-check` confirms zero `.py`, `.uki`, `.erofs`, `.iso`, `.img`, `.qcow2`, or `.vmlinuz` files and zero `ukify` or `mkosi` workflow commands.
 

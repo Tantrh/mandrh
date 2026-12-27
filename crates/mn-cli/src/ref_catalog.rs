@@ -340,6 +340,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "tpm-log-check",
+        "mn-tpm-log-check",
+        "--json",
+        "Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.",
+    ),
+    (
+        "mn",
         "uki-plan",
         "mn-uki-plan",
         "--json,--path,--slot",
@@ -379,6 +386,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-vmm-plan",
         "--cid,--json,--kernel,--rootfs,--vsock",
         "Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.",
+    ),
+    (
+        "mn",
+        "vsock-check",
+        "mn-vsock-check",
+        "--json",
+        "Verify virtio-vsock header codec, UDS mux handshake, and credit flow control.",
     ),
     (
         "mn",

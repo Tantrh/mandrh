@@ -49,12 +49,14 @@ cmd: mn|snap-check|mn-snap-check|shipped|--json|Verify quiesced microVM snapshot
 cmd: mn|state-check|mn-state-check|shipped|--json|Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
+cmd: mn|tpm-log-check|mn-tpm-log-check|shipped|--json|Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
 cmd: mn|vcpu-check|mn-vcpu-check|shipped|--json|Verify #![no_std] Substrate-K vCPU VM-exit dispatch and fault quarantine.
 cmd: mn|verity-check|mn-verity-check|shipped|--json|Verify pure-Rust dm-verity SHA-256 Merkle proofs and tamper rejection.
 cmd: mn|vfio-plan|mn-vfio-plan|shipped|--bdf,--cid,--iommu-group,--json|Emit Cloud Hypervisor pinned VFIO GPU JSON launch config (non-forkable).
 cmd: mn|vmm-check|mn-vmm-check|shipped|--json|Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.
 cmd: mn|vmm-plan|mn-vmm-plan|shipped|--cid,--json,--kernel,--rootfs,--vsock|Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.
+cmd: mn|vsock-check|mn-vsock-check|shipped|--json|Verify virtio-vsock header codec, UDS mux handshake, and credit flow control.
 cmd: mn|watchdog-check|mn-watchdog-check|shipped|--json|Verify VMGenID PRNG reseed barriers and userfaultfd watchdog CoW reclamation.
 crate: mn-abi|true|shipped|12-op transport-free capability micro-core (mn-abi-v1).
 crate: mn-arcade|true|shipped|Pure-Rust procedural 3D WebGL2 arcade engine for Mandrh.

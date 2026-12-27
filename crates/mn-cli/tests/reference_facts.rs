@@ -104,12 +104,14 @@ fn cmd_catalog_covers_all_shipped_commands_and_is_sorted() {
         ("mn", "state-check"),
         ("mn", "status"),
         ("mn", "tile-check"),
+        ("mn", "tpm-log-check"),
         ("mn", "uki-plan"),
         ("mn", "vcpu-check"),
         ("mn", "verity-check"),
         ("mn", "vfio-plan"),
         ("mn", "vmm-check"),
         ("mn", "vmm-plan"),
+        ("mn", "vsock-check"),
         ("mn", "watchdog-check"),
     ] {
         assert!(
