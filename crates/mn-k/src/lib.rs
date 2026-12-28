@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K11 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K12 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -57,6 +57,141 @@ pub const K10_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K10 vmmio_wr=ok vmmio_
 
 /// Exact K11 verification line expected on QEMU `virt,virtualization=on` serial output.
 pub const K11_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K11 s2_xn=ok twi=ok vcnt=ok el2_cap=ok\n";
+
+/// Exact K12 verification line expected on QEMU `virt,virtualization=on` serial output.
+pub const K12_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K12 el2_mmu=on preempt_irq=26 vm_ipc=ok revoke=ok\n";
+
+/// `GICD_IPRIORITYR6` offset (IRQs `24..=27`, including `CNTHP` PPI `26`).
+pub const GICD_IPRIORITYR6: usize = 0x418;
+
+/// Non-secure `EL2` physical timer (`CNTHP`) PPI interrupt ID on ARMv8 `GICv2`.
+pub const EL2_TIMER_PPI_INTID: u32 = 26;
+
+/// `TCR_EL2`: `T0SZ=25` (39-bit VA), 4 KiB granule, WB Inner Shareable, 40-bit PA, `RES1` bits 23 and 31.
+pub const TCR_EL2_VALUE: u64 =
+    25 | (0b01 << 8) | (0b01 << 10) | (0b11 << 12) | (0b010u64 << 16) | (1 << 23) | (1 << 31);
+
+/// `HVC` immediate for capability-gated cross-VM IPC send in K12.
+pub const K12_HVC_IPC_SEND: u16 = 0x000C;
+
+/// `HVC` immediate for capability-gated cross-VM IPC receive in K12.
+pub const K12_HVC_IPC_RECV: u16 = 0x000D;
+
+/// Builds a `1 GiB` `EL2` (`E2H=0`) Stage-1 Device-nGnRnE block descriptor (`XN=1`, `AP=0b01`).
+pub const fn el2_device_l1_block(pa: u64) -> u64 {
+    (pa & 0x0000_FFFF_C000_0000)
+        | DESC_VALID
+        | DESC_AF
+        | DESC_ATTR_DEVICE
+        | DESC_AP_EL0_RW
+        | DESC_UXN
+}
+
+/// Builds an L3 `4 KiB` `EL2` (`E2H=0`) Normal page descriptor rejecting `W+X` mappings (`0`).
+pub const fn l3_el2_page_desc(pa: u64, writable: bool, executable: bool) -> u64 {
+    if writable && executable {
+        return 0;
+    }
+    let ap = if writable {
+        DESC_AP_EL0_RW
+    } else {
+        DESC_AP_EL0_RO
+    };
+    let xn = if executable { 0 } else { DESC_UXN };
+    (pa & 0x0000_FFFF_FFFF_F000)
+        | DESC_TABLE_OR_PAGE
+        | DESC_AF
+        | DESC_SH_INNER
+        | DESC_ATTR_NORMAL
+        | ap
+        | xn
+}
+
+/// Populates identity-mapped `EL2` Stage-1 L1/L2/L3 tables enforcing `W^X` and unmapped guard pages.
+pub fn build_stage1_el2_tables(
+    layout: KernelLayout,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+    l2_pa: u64,
+    l3_pa: u64,
+) -> bool {
+    if !layout.is_valid()
+        || !l2_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !l3_pa.is_multiple_of(PAGE_SIZE as u64)
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+
+    l1.0[0] = el2_device_l1_block(0);
+    l1.0[1] = table_desc(l2_pa);
+    l2.0[0] = table_desc(l3_pa);
+
+    let mut addr = layout.text_start;
+    while addr < layout.ram_end {
+        let idx = (addr - RAM_L2_BASE) / PAGE_SIZE;
+        let desc = if addr < layout.text_end {
+            l3_el2_page_desc(addr as u64, false, true)
+        } else if addr < layout.rodata_end {
+            l3_el2_page_desc(addr as u64, false, false)
+        } else {
+            l3_el2_page_desc(addr as u64, true, false)
+        };
+        if desc == 0 {
+            return false;
+        }
+        l3.0[idx] = desc;
+        addr += PAGE_SIZE;
+    }
+    true
+}
+
+/// Measured facts printed on the K12 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K12BootSummary {
+    pub el2_mmu_on: bool,
+    pub preempt_irq: u32,
+    pub vm_ipc_ok: bool,
+    pub revoke_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k12_line(summary: K12BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K12 el2_mmu=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.el2_mmu_on { b"on" } else { b"off" },
+    );
+    push_bytes(buf, &mut pos, b" preempt_irq=");
+    push_decimal(buf, &mut pos, summary.preempt_irq as usize);
+    push_bytes(buf, &mut pos, b" vm_ipc=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.vm_ipc_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" revoke=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.revoke_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K12 verification line.
+pub fn contains_k12_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K12_EXPECTED_LINE.len())
+        .any(|window| window == K12_EXPECTED_LINE)
+}
 
 /// `HCR_EL2.TWI`: trap `WFI` instructions executed at `EL1` to `EL2`.
 pub const HCR_EL2_TWI: u64 = 1 << 13;
@@ -2345,6 +2480,76 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K11 s2_xn=err twi=err vcnt=err el2_cap=err\n"
+        );
+    }
+
+    #[test]
+    fn k12_el2_stage1_wx_and_format_line() {
+        assert_eq!(l3_el2_page_desc(0x4008_0000, true, true), 0);
+        let rx = l3_el2_page_desc(0x4008_0000, false, true);
+        assert_eq!(rx & (0b11 << 6), DESC_AP_EL0_RO);
+        assert_eq!(rx & DESC_UXN, 0);
+        assert_eq!(rx & DESC_PXN, 0);
+        let ro = l3_el2_page_desc(0x4008_1000, false, false);
+        assert_eq!(ro & (0b11 << 6), DESC_AP_EL0_RO);
+        assert_ne!(ro & DESC_UXN, 0);
+        assert_eq!(ro & DESC_PXN, 0);
+        let rw = l3_el2_page_desc(0x4008_2000, true, false);
+        assert_eq!(rw & (0b11 << 6), DESC_AP_EL0_RW);
+        assert_ne!(rw & DESC_UXN, 0);
+        assert_eq!(rw & DESC_PXN, 0);
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let layout = KernelLayout {
+            text_start: 0x4008_0000,
+            text_end: 0x4008_2000,
+            rodata_end: 0x4008_3000,
+            ram_end: 0x4008_5000,
+        };
+        assert!(build_stage1_el2_tables(
+            layout,
+            &mut l1,
+            &mut l2,
+            &mut l3,
+            0x4009_0000,
+            0x4009_1000
+        ));
+        assert_eq!(l1.0[0], el2_device_l1_block(0));
+        assert_eq!(l1.0[1], table_desc(0x4009_0000));
+        assert_eq!(l2.0[0], table_desc(0x4009_1000));
+        assert_eq!(l3.0[0x7F], 0);
+        assert_eq!(l3.0[0x80], l3_el2_page_desc(0x4008_0000, false, true));
+        assert_eq!(l3.0[0x82], l3_el2_page_desc(0x4008_2000, false, false));
+        assert_eq!(l3.0[0x83], l3_el2_page_desc(0x4008_3000, true, false));
+        assert_eq!(l3.0[0x85], 0);
+
+        let mut buf = [0u8; 96];
+        let len = format_k12_line(
+            K12BootSummary {
+                el2_mmu_on: true,
+                preempt_irq: EL2_TIMER_PPI_INTID,
+                vm_ipc_ok: true,
+                revoke_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K12_EXPECTED_LINE);
+        assert!(contains_k12_line(&buf[..len]));
+
+        let err_len = format_k12_line(
+            K12BootSummary {
+                el2_mmu_on: false,
+                preempt_irq: 0,
+                vm_ipc_ok: false,
+                revoke_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K12 el2_mmu=off preempt_irq=0 vm_ipc=err revoke=err\n"
         );
     }
 }

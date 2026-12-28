@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K11` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K12` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -24,6 +24,7 @@ This receipt records the `K0`–`K11` boot results. Primary gate `MN-3` stays `p
 | `K9` | Two-core `SMP` via `PSCI CPU_ON`/`CPU_OFF`, `GICv2 SGI #1` IPI, and cross-core `TtasLock` on QEMU `virt -smp 2` | **Booted** | `cargo xtask k0` |
 | `K10` | Trapped Stage-2 virtual MMIO write/read emulation and `HCR_EL2.VI` virtual IRQ injection on QEMU `virt,virtualization=on` | **Booted** | `cargo xtask k0` |
 | `K11` | Stage-2 `XN` trap, `HCR_EL2.TWI` `WFI` trap, `CNTVOFF_EL2` virtual counter, and `EL2` `HVC #0x0B` capability audit on QEMU `virt,virtualization=on` | **Booted** | `cargo xtask k0` |
+| `K12` | `EL2` Stage-1 `4 KiB` `W^X` `MMU`, `CNTHP` PPI `26` preemption, and cross-VM `VMID 1 -> VMID 2` `CapRing` IPC with cascade revocation on QEMU `virt,virtualization=on` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -42,6 +43,7 @@ This receipt records the `K0`–`K11` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt -smp 2` serial contains `Mandrh Substrate-K K9 smp=2 psci_cpu1=ok sgi_ipi=1 lock=ok`.
 * QEMU `virt,virtualization=on` serial contains `Mandrh Substrate-K K10 vmmio_wr=ok vmmio_rd=ok virq=ok`.
 * QEMU `virt,virtualization=on` serial contains `Mandrh Substrate-K K11 s2_xn=ok twi=ok vcnt=ok el2_cap=ok`.
+* QEMU `virt,virtualization=on` serial contains `Mandrh Substrate-K K12 el2_mmu=on preempt_irq=26 vm_ipc=ok revoke=ok`.
 
 ## Reproduce Locally
 

@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K11` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K12` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -22,8 +22,9 @@
 * **K9 two-core SMP and IPI test:** CPU 0 boots CPU 1 via `PSCI CPU_ON` with shared Stage-1 tables. CPU 0 sends `GICv2 SGI #1`, both cores update a counter under `TtasLock`, and CPU 1 powers off.
 * **K10 virtual MMIO and virtual IRQ test:** Guest `EL1` writes `K10_VDEV_CMD` to IPA `0x81000000` and reads `K10_VDEV_ACK` via `EL2` Stage-2 decode. `EL2` injects `HCR_EL2.VI` and clears it on `HVC #0x0A`.
 * **K11 Stage-2 XN, WFI trap, virtual counter, and EL2 cap test:** Guest `EL1` executes at Stage-2 `XN` IPA `0x41000000` and traps to `EL2`. `EL2` traps `WFI` via `HCR_EL2.TWI`, checks `CNTVOFF_EL2`, and runs `HVC #0x0B` capability audit.
+* **K12 EL2 W^X MMU, CNTHP preemption, and cross-VM IPC test:** `EL2` enables its `4 KiB` Stage-1 `W^X` `MMU`. `VMID 1` sends a message via `HVC #0x0C` and is preempted by `CNTHP` PPI `26`. `VMID 2` receives via `HVC #0x0D` and `EL2` cascade-revokes `root`.
 
-## K0–K11 Exit Criteria
+## K0–K12 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -40,4 +41,5 @@
 13. Read `Mandrh Substrate-K K9 smp=2 psci_cpu1=ok sgi_ipi=1 lock=ok` from the serial console.
 14. Read `Mandrh Substrate-K K10 vmmio_wr=ok vmmio_rd=ok virq=ok` from the serial console.
 15. Read `Mandrh Substrate-K K11 s2_xn=ok twi=ok vcnt=ok el2_cap=ok` from the serial console.
-16. Keep primary gate `MN-3` at `planned`.
+16. Read `Mandrh Substrate-K K12 el2_mmu=on preempt_irq=26 vm_ipc=ok revoke=ok` from the serial console.
+17. Keep primary gate `MN-3` at `planned`.
