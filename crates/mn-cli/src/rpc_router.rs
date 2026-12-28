@@ -1924,6 +1924,27 @@ pub fn call_viewport_unix_socket(
     Ok(reply)
 }
 
+/// Non-Unix stub returning `HostRpcError::IoError`.
+#[cfg(not(unix))]
+pub fn serve_viewport_unix_socket(
+    _socket_path: &Path,
+    _egress_allowlist: Vec<String>,
+    _min_attest_tier: AttestTier,
+    _max_requests: usize,
+) -> Result<usize, HostRpcError> {
+    Err(HostRpcError::IoError)
+}
+
+/// Non-Unix stub returning `HostRpcError::IoError`.
+#[cfg(not(unix))]
+pub fn call_viewport_unix_socket(
+    _socket_path: &Path,
+    _seq: u32,
+    _req: &ViewportRpcRequest,
+) -> Result<ViewportRpcReply, HostRpcError> {
+    Err(HostRpcError::IoError)
+}
+
 fn roundtrip_viewport_stream(
     router: &mut ViewportRpcRouter,
     seq: u32,
