@@ -352,14 +352,14 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-sim",
         anchor_rel: "crates/mn-sim/src/lib.rs",
         gate: "MN-0, MN-3.1",
-        scope: "#![no_std] capability simulator, Ring-0 IOMMU model, #![no_std] IOMMU page table (0a299918f), #![no_std] virtual timer wheel (fec989e38), #![no_std] MSI-X irq_router (0c678e3c9), #![no_std] mem_arena (c4b856441), #![no_std] uart_console (77b083484), #![no_std] acpi_dmar parser (6165ba8), #![no_std] pci_ecam filter (bfe456610), #![no_std] msr_filter (af4c3e840), scheduler/IRQ remap (1d63d8f), capability IPC blob store (e64de97), Stage-2 MMIO guard (3fece0e), and vCPU trap dispatcher (01e33b955)",
+        scope: "#![no_std] capability simulator, Ring-0 IOMMU model, #![no_std] IOMMU page table (0a299918f), #![no_std] virtual timer wheel (fec989e38), #![no_std] MSI-X irq_router (0c678e3c9), #![no_std] mem_arena (c4b856441), #![no_std] uart_console (77b083484), #![no_std] acpi_dmar parser (6165ba8), #![no_std] pci_ecam filter (bfe456610), #![no_std] msr_filter (af4c3e840), scheduler/IRQ remap (1d63d8f), capability IPC blob store (e64de97), Stage-2 MMIO guard (3fece0e), vCPU trap dispatcher (01e33b955), and #![no_std] cpuid_filter (4febe0991)",
         local_cmd: "cargo test -p mn-sim",
     },
     CrateProofAnchor {
         crate_name: "mn-vmm",
         anchor_rel: "crates/mn-vmm/src/lib.rs",
         gate: "MN-0.2..MN-0.3",
-        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, virtio-vsock credential-proxy airlock and flow control (93f0255f7), VirtIO 1.2 vring guard (7a7d136e8), cgroup v2 limits (c29ddd88f), Ethernet/IPv4 net_tap filter (c4b856441), virtio_blk guard (77b083484), virtio_rng reseed guard (2e11922), virtio_balloon controller (8ff810277), native QOI 2D tile codec, zero-pixel intent scene graph with ARIA guard, quiesced CoW snapshot codec (67d61645e), seccomp-bpf compiler (01e33b955), uffd CoW pager (41185f3a1), uffd watchdog, AirgapLocal",
+        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, virtio-vsock credential-proxy airlock and flow control (93f0255f7), VirtIO 1.2 vring guard (7a7d136e8), cgroup v2 limits (c29ddd88f), Ethernet/IPv4 net_tap filter (c4b856441), virtio_blk guard (77b083484), virtio_rng reseed guard (2e11922), virtio_balloon controller (8ff810277), native QOI 2D tile codec, zero-pixel intent scene graph with ARIA guard, quiesced CoW snapshot codec (67d61645e), seccomp-bpf compiler (01e33b955), uffd CoW pager (41185f3a1), uffd watchdog, VirtIO 1.2 virtio_fs jail (4febe0991), AirgapLocal",
         local_cmd: "cargo test -p mn-vmm",
     },
     CrateProofAnchor {
@@ -373,7 +373,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
         gate: "MN-1.1..MN-1.2",
-        scope: "Zero-SSH PID-1 boot, native UKI planner, initrd_cpio verifier (6165ba8), cmdline_policy guard (70e225b40), sysctl_policy guard (8ff810277), UEFI secureboot_db verifier (98a971461), systemd-boot A/B assessment (c29ddd88f), UEFI GPT A/B verifier (0c678e3c9), OpenSSH SSHSIG verifier (eaa967491), PE32+ UKI Authenticode verifier (7a7d136e8), PCR 11 lock, TPM 2.0 event-log replay (93f0255f7), dm-integrity, dm-verity verifier (1d63d8f), STATE AEAD vault (e64de97), EROFS validator (5729e8796), lockfile, allowed_signers, flash seed, and LUKS2 header verifier (cf8129d27)",
+        scope: "Zero-SSH PID-1 boot, native UKI planner, initrd_cpio verifier (6165ba8), cmdline_policy guard (70e225b40), sysctl_policy guard (8ff810277), UEFI secureboot_db verifier (98a971461), systemd-boot A/B assessment (c29ddd88f), UEFI GPT A/B verifier (0c678e3c9), OpenSSH SSHSIG verifier (eaa967491), PE32+ UKI Authenticode verifier (7a7d136e8), PCR 11 lock, TPM 2.0 event-log replay (93f0255f7), dm-integrity, dm-verity verifier (1d63d8f), STATE AEAD vault (e64de97), EROFS validator (5729e8796), lockfile, allowed_signers, flash seed, LUKS2 header verifier (cf8129d27), and Substrate-K K0 UART stub (ae94dd0f7)",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {
