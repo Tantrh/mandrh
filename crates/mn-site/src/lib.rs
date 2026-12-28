@@ -252,7 +252,8 @@ fn community_theme_mobile_block() -> String {
 
 pub fn emit_community_themes_css() -> String {
     let mut out = String::from(
-        ".mobile-nav{max-height:calc(100dvh - 24px);overflow-y:auto;}\n\
+        ".mobile-nav{max-height:calc(100dvh - 88px);overflow-y:auto;}\n\
+.mobile-nav :is(.pal-opt,.pal-default-pill){min-height:44px;}\n\
 .pal-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border-radius:var(--mn-r-ctrl);border:1px solid var(--mn-border);background:var(--mn-panel);color:var(--mn-ink);cursor:pointer;flex-shrink:0;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease;}\n\
 .pal-trigger:hover{color:var(--mn-ink);border-color:var(--mn-border-strong);background:var(--mn-elevated);transform:none;}\n\
 .pal-trigger svg{width:16px;height:16px;display:block;}\n\
