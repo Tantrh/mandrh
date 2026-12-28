@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K10 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K11 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -11,30 +11,33 @@ mod bare {
     use core::ptr::{read_volatile, write_volatile};
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
     use mn_k::{
-        DomainMapSpec, FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR,
-        GICD_BASE, GICD_CTLR, GICD_IPRIORITYR0, GICD_IPRIORITYR7, GICD_ISENABLER0, GICD_SGIR,
-        HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_VI, K0_BANNER, K1BootSummary, K2BootSummary,
-        K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING,
-        K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET,
-        K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED,
-        K6_IPC_MSG_MAGIC, K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState,
-        K7_HVC_EXIT, K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA,
-        K8_VMID_A, K8_VMID_B, K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary,
-        K10_HVC_VIRQ_EOI, K10_VDEV_ACK, K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC,
-        K10BootSummary, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR,
-        PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN64_AFFINITY_INFO,
+        CNTHCTL_EL2_EL1PCTEN, DomainMapSpec, FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR,
+        GICC_IAR, GICC_PMR, GICD_BASE, GICD_CTLR, GICD_IPRIORITYR0, GICD_IPRIORITYR7,
+        GICD_ISENABLER0, GICD_SGIR, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TWI, HCR_EL2_VI, K0_BANNER,
+        K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC,
+        K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A,
+        K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY,
+        K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC, K6_IPC_OK,
+        K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT, K7_HVC_PING,
+        K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A, K8_VMID_B,
+        K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI, K10_VDEV_ACK,
+        K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary, K11_CNTVOFF,
+        K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary, KernelLayout,
+        MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF,
+        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN64_AFFINITY_INFO,
         PSCI_0_2_FN64_CPU_ON, PSCI_AFFINITY_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE,
         RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED,
         SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TIMER_PPI_INTID, TtasLock,
         VTCR_EL2_K7, build_domain_tables, build_stage1_tables, build_stage2_identity,
-        build_stage2_vmid, decode_current_el, decode_mpidr_aff0, decode_s2_mmio_trap,
-        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
-        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
-        gicd_sgir_target_cpu, is_expected_k1_svc, is_expected_k3_ro_write_fault,
-        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
-        is_k7_s2_data_abort, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, run_k1_abi_selftest,
+        build_stage2_k11, build_stage2_vmid, decode_current_el, decode_mpidr_aff0,
+        decode_s2_mmio_trap, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
+        format_k5_line, format_k6_line, format_k7_line, format_k8_line, format_k9_line,
+        format_k10_line, format_k11_line, gicd_sgir_target_cpu, is_expected_k1_svc,
+        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
+        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
+        l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, run_k1_abi_selftest,
         run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit, timer_countdown_ticks,
-        ttbr0_with_asid, vttbr_with_vmid, write_banner,
+        ttbr0_with_asid, verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
     #[repr(transparent)]
@@ -112,6 +115,10 @@ mod bare {
     static K10_VMMIO_WR_SEEN: AtomicBool = AtomicBool::new(false);
     static K10_VMMIO_RD_SEEN: AtomicBool = AtomicBool::new(false);
     static K10_VIRQ_EOI_SEEN: AtomicBool = AtomicBool::new(false);
+    static K11_S2_XN_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
+    static K11_WFI_TRAP_SEEN: AtomicBool = AtomicBool::new(false);
+    static K11_VCNT_OK: AtomicBool = AtomicBool::new(false);
+    static K11_EL2_CAP_OK: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "C" {
         static __k1_vectors: u8;
@@ -121,6 +128,7 @@ mod bare {
         static __k8_guest_b: u8;
         static __k9_cpu1_entry: u8;
         static __k10_guest_el1: u8;
+        static __k11_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -294,6 +302,12 @@ mod bare {
             bl k7_el2_sync_handler
             cmp x0, #2
             b.eq __k7_el1_return
+            cmp x0, #3
+            b.ne 23f
+            ldr x2, [sp, #168]
+            msr elr_el2, x2
+            b 22f
+        23:
             cbz x0, 22f
             mrs x2, elr_el2
             add x2, x2, #4
@@ -426,6 +440,26 @@ mod bare {
             hvc #8
             wfe
             b __k10_guest_el1
+
+        .global __k11_guest_el1
+        __k11_guest_el1:
+            mov x2, #0x03C0
+            movk x2, #0xD65F, lsl #16
+            str w2, [x1]
+            dsb ish
+            isb
+            blr x1
+            wfi
+            isb
+            mrs x0, cntpct_el0
+            isb
+            mrs x1, cntvct_el0
+            isb
+            mrs x2, cntpct_el0
+            hvc #0x0b
+            hvc #8
+            wfe
+            b __k11_guest_el1
 
         .global __k8_guest_a
         __k8_guest_a:
@@ -1592,9 +1626,10 @@ mod bare {
         (ipc_xdom_ok, cap_deny_ok, uxn_fault_ok, revoke_ok)
     }
 
-    /// Handles K7/K8/K10 `EL1` `HVC` and Stage-2 faults at `EL2`.
+    /// Handles K7/K8/K10/K11 `EL1` `HVC` and Stage-2 faults at `EL2`.
     ///
-    /// Returns `0` to `ERET`, `1` to skip the faulting instruction, and `2` to restore `EL2`.
+    /// Returns `0` to `ERET`, `1` to skip the faulting instruction, `2` to restore `EL2`,
+    /// and `3` to recover `ELR_EL2` from saved guest `x30`.
     #[unsafe(no_mangle)]
     pub extern "C" fn k7_el2_sync_handler(esr: u64, far: u64, regs: *mut u64) -> u64 {
         if is_k7_hvc(esr, K7_HVC_PING) {
@@ -1621,10 +1656,42 @@ mod bare {
             K10_VIRQ_EOI_SEEN.store(true, Ordering::SeqCst);
             return 0;
         }
+        if is_k7_hvc(esr, K11_HVC_CAP_CHECK) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; slots `0..=2` are in bounds.
+            let (p0, v, p1) = unsafe {
+                (
+                    read_volatile(regs),
+                    read_volatile(regs.add(1)),
+                    read_volatile(regs.add(2)),
+                )
+            };
+            let vcnt_ok = verify_virtual_counter_window(p0, v, p1, K11_CNTVOFF);
+            let cap_ok = run_k5_live_svc_audit(2);
+            K11_VCNT_OK.store(vcnt_ok, Ordering::SeqCst);
+            K11_EL2_CAP_OK.store(cap_ok, Ordering::SeqCst);
+            let reply = if vcnt_ok && cap_ok {
+                K11_HVC_CAP_REPLY
+            } else {
+                0
+            };
+            // SAFETY: Returning status through saved guest `x0` at `regs`.
+            unsafe {
+                write_volatile(regs, reply);
+            }
+            return 0;
+        }
         if is_k7_hvc(esr, K7_HVC_EXIT) {
             K7_GUEST_DONE.store(true, Ordering::SeqCst);
             K8_GUEST_DONE.store(true, Ordering::SeqCst);
             return 2;
+        }
+        if is_k11_s2_xn_fault(esr) && far == K11_S2_NX_IPA {
+            K11_S2_XN_FAULT_SEEN.store(true, Ordering::SeqCst);
+            return 3;
+        }
+        if is_k11_trapped_wfi(esr) {
+            K11_WFI_TRAP_SEEN.store(true, Ordering::SeqCst);
+            return 1;
         }
         if is_k7_s2_data_abort(esr) && far == K7_UNMAPPED_IPA {
             K7_S2_FAULT_SEEN.store(true, Ordering::SeqCst);
@@ -1836,6 +1903,83 @@ mod bare {
             && (guest_ret & 0xFFFF_FFFF) == K10_VIRQ_ACK_MAGIC
             && K7_GUEST_DONE.load(Ordering::SeqCst);
         (vmmio_wr_ok, vmmio_rd_ok, virq_ok)
+    }
+
+    fn run_k11_el2_virt_test() -> (bool, bool, bool, bool) {
+        // SAFETY: Single-core `EL2` rebuilds Stage-2 tables with `K11_S2_NX_IPA` marked `S2 XN`.
+        let built = unsafe {
+            build_stage2_k11(
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                L2_STAGE2_A.0.get() as u64,
+            )
+        };
+        if !built {
+            return (false, false, false, false);
+        }
+        install_vttbr(L1_STAGE2.0.get() as u64);
+
+        K11_S2_XN_FAULT_SEEN.store(false, Ordering::SeqCst);
+        K11_WFI_TRAP_SEEN.store(false, Ordering::SeqCst);
+        K11_VCNT_OK.store(false, Ordering::SeqCst);
+        K11_EL2_CAP_OK.store(false, Ordering::SeqCst);
+        K7_GUEST_DONE.store(false, Ordering::SeqCst);
+
+        // SAFETY: Allow Guest `EL1` physical counter reads, apply `CNTVOFF_EL2`, and trap `WFI`.
+        unsafe {
+            let mut cnthctl: u64;
+            core::arch::asm!(
+                "mrs {c}, cnthctl_el2",
+                c = out(reg) cnthctl,
+                options(nomem, nostack),
+            );
+            cnthctl |= CNTHCTL_EL2_EL1PCTEN;
+            core::arch::asm!(
+                "msr cnthctl_el2, {c}",
+                "msr cntvoff_el2, {off}",
+                c = in(reg) cnthctl,
+                off = in(reg) K11_CNTVOFF,
+                options(nomem, nostack),
+            );
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr |= HCR_EL2_TWI;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        let guest = (&raw const __k11_guest_el1) as u64;
+        let stack_top = (&raw const __heap_frames_end) as u64;
+        // SAFETY: Guest stub lives in executable Stage-2 RAM; `k7_enter_el1` returns guest `x0`.
+        let guest_ret =
+            unsafe { k7_enter_el1(guest, stack_top, K11_S2_NX_IPA, SPSR_EL2_EL1H_DAIF) };
+
+        // SAFETY: Restore `HCR_EL2.TWI` and `CNTVOFF_EL2`, and scrub the probe word at `K11_S2_NX_IPA`.
+        unsafe {
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr &= !HCR_EL2_TWI;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "msr cntvoff_el2, xzr",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+            write_volatile(K11_S2_NX_IPA as *mut u64, 0);
+        }
+
+        let done = guest_ret == K11_HVC_CAP_REPLY && K7_GUEST_DONE.load(Ordering::SeqCst);
+        (
+            done && K11_S2_XN_FAULT_SEEN.load(Ordering::SeqCst),
+            done && K11_WFI_TRAP_SEEN.load(Ordering::SeqCst),
+            done && K11_VCNT_OK.load(Ordering::SeqCst),
+            done && K11_EL2_CAP_OK.load(Ordering::SeqCst),
+        )
     }
 
     fn enable_mmu_on_secondary() -> bool {
@@ -2143,6 +2287,21 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k10_len], pl011_tx_full, pl011_write);
+            let (s2_xn_ok, twi_ok, vcnt_ok, el2_cap_ok) = if stage2_on && hvc_ok && s2_fault_ok {
+                run_k11_el2_virt_test()
+            } else {
+                (false, false, false, false)
+            };
+            let k11_len = format_k11_line(
+                K11BootSummary {
+                    s2_xn_ok,
+                    twi_ok,
+                    vcnt_ok,
+                    el2_cap_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k11_len], pl011_tx_full, pl011_write);
             psci_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

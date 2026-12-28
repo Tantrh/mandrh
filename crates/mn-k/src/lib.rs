@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K10 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K11 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -54,6 +54,111 @@ pub const K9_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K9 smp=2 psci_cpu1=ok s
 
 /// Exact K10 verification line expected on QEMU `virt,virtualization=on` serial output.
 pub const K10_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K10 vmmio_wr=ok vmmio_rd=ok virq=ok\n";
+
+/// Exact K11 verification line expected on QEMU `virt,virtualization=on` serial output.
+pub const K11_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K11 s2_xn=ok twi=ok vcnt=ok el2_cap=ok\n";
+
+/// `HCR_EL2.TWI`: trap `WFI` instructions executed at `EL1` to `EL2`.
+pub const HCR_EL2_TWI: u64 = 1 << 13;
+
+/// `CNTHCTL_EL2` bits `EL1PCTEN | EL1PCEN` allowing Guest `EL1` reads of `CNTPCT_EL0`.
+pub const CNTHCTL_EL2_EL1PCTEN: u64 = 0b11;
+
+/// AArch64 `ESR_EL2.EC` value for a trapped `WF*` instruction.
+pub const ESR_EC_WFX: u32 = 0x01;
+
+/// Stage-2 Level 2 (`2 MiB` block) Instruction Abort permission fault `IFSC`.
+pub const ESR_IABT_IFSC_PERM_L2: u32 = 0x0E;
+
+/// `2 MiB`-aligned IPA mapped read-write with Stage-2 execute-never (`S2 XN`) in K11.
+pub const K11_S2_NX_IPA: u64 = 0x0000_0000_4100_0000;
+
+/// Non-zero virtual counter offset applied via `CNTVOFF_EL2` during K11.
+pub const K11_CNTVOFF: u64 = 0x0000_0010_0000_0000;
+
+/// `HVC` immediate issued by Guest `EL1` for K11 virtual counter and `EL2` capability audit.
+pub const K11_HVC_CAP_CHECK: u16 = 0x000B;
+
+/// Reply token written to guest `x0` when `HVC #0x0B` succeeds.
+pub const K11_HVC_CAP_REPLY: u64 = 0x4341_503B;
+
+/// Builds Stage-2 tables with RAM mapped in `2 MiB` blocks and [`K11_S2_NX_IPA`] marked `S2 XN`.
+pub fn build_stage2_k11(l1: &mut PageTable, l2: &mut PageTable, l2_pa: u64) -> bool {
+    let nx_idx = ((K11_S2_NX_IPA - 0x4000_0000) / S2_L2_BLOCK_SIZE) as usize;
+    if nx_idx >= 512 {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = table_desc(l2_pa);
+    let mut i = 0usize;
+    while i < 512 {
+        let pa = 0x4000_0000u64 + (i as u64) * S2_L2_BLOCK_SIZE;
+        l2.0[i] = s2_l2_block(pa, i != nx_idx);
+        i += 1;
+    }
+    l1.0[0] != 0 && l1.0[1] != 0 && l1.0[2] == 0 && l2.0[nx_idx] != 0
+}
+
+/// Returns `true` when `esr` is a Stage-2 Level 2 Instruction Abort permission fault (`S2 XN`).
+pub const fn is_k11_s2_xn_fault(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_IABT_LOWER
+        && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_IABT_IFSC_PERM_L2
+}
+
+/// Returns `true` when `esr` reports a trapped `WFI` instruction (`EC = 0x01`, `TI = 0`).
+pub const fn is_k11_trapped_wfi(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_WFX && (decode_esr_iss(esr) & 0x03) == 0
+}
+
+/// Verifies `CNTVCT_EL0` sits inside `[p0 - offset ..= p1 - offset]` with wraparound safety.
+pub const fn verify_virtual_counter_window(p0: u64, v: u64, p1: u64, offset: u64) -> bool {
+    if offset == 0 {
+        return false;
+    }
+    let span = p1.wrapping_sub(p0);
+    if span >= (offset >> 1) {
+        return false;
+    }
+    let reconstructed = v.wrapping_add(offset);
+    reconstructed.wrapping_sub(p0) <= span
+}
+
+/// Measured facts printed on the K11 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K11BootSummary {
+    pub s2_xn_ok: bool,
+    pub twi_ok: bool,
+    pub vcnt_ok: bool,
+    pub el2_cap_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k11_line(summary: K11BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K11 s2_xn=");
+    push_bytes(buf, &mut pos, if summary.s2_xn_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" twi=");
+    push_bytes(buf, &mut pos, if summary.twi_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" vcnt=");
+    push_bytes(buf, &mut pos, if summary.vcnt_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" el2_cap=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.el2_cap_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K11 verification line.
+pub fn contains_k11_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K11_EXPECTED_LINE.len())
+        .any(|window| window == K11_EXPECTED_LINE)
+}
 
 /// `ESR_EL2.ISS.ISV` bit indicating valid instruction syndrome for Stage-2 MMIO decode.
 pub const ESR_DABT_ISV_BIT: u32 = 1 << 24;
@@ -2177,6 +2282,69 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K10 vmmio_wr=err vmmio_rd=err virq=err\n"
+        );
+    }
+
+    #[test]
+    fn k11_stage2_xn_twi_vcnt_and_format_line() {
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        assert!(build_stage2_k11(&mut l1, &mut l2, 0x4008_1000));
+        let nx_idx = ((K11_S2_NX_IPA - 0x4000_0000) / S2_L2_BLOCK_SIZE) as usize;
+        assert_eq!(nx_idx, 8);
+        assert_eq!(l2.0[0] & (0b10u64 << 53), 0);
+        assert_eq!(l2.0[nx_idx] & (0b10u64 << 53), 0b10u64 << 53);
+
+        let xn_esr = ((ESR_EC_IABT_LOWER as u64) << 26) | (ESR_IABT_IFSC_PERM_L2 as u64);
+        assert!(is_k11_s2_xn_fault(xn_esr));
+        let l3_esr = ((ESR_EC_IABT_LOWER as u64) << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(!is_k11_s2_xn_fault(l3_esr));
+        let dabt_esr = ((ESR_EC_DABT_LOWER as u64) << 26) | (ESR_IABT_IFSC_PERM_L2 as u64);
+        assert!(!is_k11_s2_xn_fault(dabt_esr));
+
+        let wfi_esr = (ESR_EC_WFX as u64) << 26;
+        assert!(is_k11_trapped_wfi(wfi_esr));
+        assert!(!is_k11_trapped_wfi(wfi_esr | 1));
+        assert!(!is_k11_trapped_wfi((ESR_EC_HVC64 as u64) << 26));
+
+        let p0 = K11_CNTVOFF + 1_000;
+        let v = 1_010;
+        let p1 = K11_CNTVOFF + 1_020;
+        assert!(verify_virtual_counter_window(p0, v, p1, K11_CNTVOFF));
+        assert!(verify_virtual_counter_window(
+            500,
+            510u64.wrapping_sub(K11_CNTVOFF),
+            520,
+            K11_CNTVOFF
+        ));
+        assert!(!verify_virtual_counter_window(p0, v, p1, 0));
+        assert!(!verify_virtual_counter_window(500, 510, 520, K11_CNTVOFF));
+
+        let mut buf = [0u8; 96];
+        let len = format_k11_line(
+            K11BootSummary {
+                s2_xn_ok: true,
+                twi_ok: true,
+                vcnt_ok: true,
+                el2_cap_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K11_EXPECTED_LINE);
+        assert!(contains_k11_line(&buf[..len]));
+
+        let err_len = format_k11_line(
+            K11BootSummary {
+                s2_xn_ok: false,
+                twi_ok: false,
+                vcnt_ok: false,
+                el2_cap_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K11 s2_xn=err twi=err vcnt=err el2_cap=err\n"
         );
     }
 }
