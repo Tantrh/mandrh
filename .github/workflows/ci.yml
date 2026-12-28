@@ -84,6 +84,6 @@ jobs:
           cargo xtask mn2
           cargo xtask mn3
           sudo apt-get update
-          sudo apt-get install -y qemu-system-aarch64
+          sudo apt-get install -y --no-install-recommends qemu-system-arm
           cargo xtask k0
           cargo xtask learn check --all

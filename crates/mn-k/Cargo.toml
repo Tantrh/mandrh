@@ -9,8 +9,11 @@ rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/Tantrh/mandrh"
 authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
-description = "#![no_std] Substrate-K Type-1 hypervisor boot stub. K0 prints a UART banner."
+description = "#![no_std] Substrate-K Type-1 hypervisor boot core (K0 UART + K1 EL1/VBAR/SVC/mn-abi)."
 publish = false
+
+[dependencies]
+mn-abi = { path = "../mn-abi" }
 
 [lib]
 name = "mn_k"

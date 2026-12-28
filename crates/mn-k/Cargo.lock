@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "mn-abi"
+version = "0.0.1"
+
+[[package]]
 name = "mn-k"
 version = "0.0.1"
+dependencies = [
+ "mn-abi",
+]

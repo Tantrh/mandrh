@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0` UART boot started; `MN-3` remains planned)
+* **Status:** Active (`K0` and `K1` boot verified on QEMU `virt`; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -11,9 +11,12 @@
 * **Track A boundary:** Zero build or runtime dependency flows from `Tantrh/sharbh` into `Substrate-K`.
 * **K0 boot stub:** `crates/mn-k` builds an `aarch64-unknown-none` ELF. QEMU `virt` loads that ELF. The stub writes `Mandrh Substrate-K K0` to the PL011 UART and waits. `cargo xtask k0` rebuilds the ELF and checks that banner. `MN-3` stays `planned` until a driver VM boots behind a hardware `IOMMU`.
 
-## K0 Exit Criteria
+* **K1 EL1 self-test:** `_start` zeroes `.bss`. `kmain` installs a `2048`-byte aligned `VBAR_EL1` table, executes `SVC #1`, verifies `ESR_EL1`, runs `#![no_std]` `mn-abi` checks, prints the `K1` status line, and invokes PSCI `SYSTEM_OFF`.
+
+## K0 and K1 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt`.
 3. Read `Mandrh Substrate-K K0` from the serial console.
-4. Keep primary gate `MN-3` at `planned`.
+4. Read `Mandrh Substrate-K K1 el=1 vbar=ok svc=ok abi_ops=12 tlv=ok` from the serial console.
+5. Keep primary gate `MN-3` at `planned`.

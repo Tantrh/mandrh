@@ -6,6 +6,8 @@ SECTIONS
 
     .text : {
         KEEP(*(.text.boot))
+        . = ALIGN(2048);
+        KEEP(*(.text.vectors))
         *(.text .text.*)
     }
 
@@ -27,7 +29,7 @@ SECTIONS
     }
 
     . = ALIGN(16);
-    . += 16384;
+    . += 65536;
     __stack_top = .;
 
     /DISCARD/ : {

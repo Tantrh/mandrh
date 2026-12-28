@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 const TARGET: &str = "aarch64-unknown-none";
 const BANNER: &str = "Mandrh Substrate-K K0";
+const K1_LINE: &str = "Mandrh Substrate-K K1 el=1 vbar=ok svc=ok abi_ops=12 tlv=ok";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
@@ -50,8 +51,13 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
             "K0 QEMU serial did not contain '{BANNER}'. Captured: {serial}"
         ));
     }
+    if !serial.contains(K1_LINE) {
+        return Err(format!(
+            "K1 QEMU serial did not contain '{K1_LINE}'. Captured: {serial}"
+        ));
+    }
 
-    println!("OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}').");
+    println!("OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}').");
     Ok(())
 }
 
@@ -179,5 +185,9 @@ mod tests {
     #[test]
     fn banner_constant_matches_boot_stub_contract() {
         assert_eq!(BANNER, "Mandrh Substrate-K K0");
+        assert_eq!(
+            K1_LINE,
+            "Mandrh Substrate-K K1 el=1 vbar=ok svc=ok abi_ops=12 tlv=ok"
+        );
     }
 }
