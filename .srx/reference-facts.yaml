@@ -1,7 +1,8 @@
 schema: 1
 repo: mandrh
 version: "0.0.1"
-cmd: cargo|xtask agents check|cargo-xtask-agents-check|shipped||Verify AGENTS.md matches GEMINI.md and required doors exist.
+cmd: cargo|xtask agents check|cargo-xtask-agents-check|shipped||Verify Grok and related agent projections match canonical .agents sources.
+cmd: cargo|xtask agents render|cargo-xtask-agents-render|shipped||Project .agents rules and front-doors onto Grok, Cursor, AGENTS.md, and GEMINI.md.
 cmd: cargo|xtask docs check|cargo-xtask-docs-check|shipped||Run ASD-STE100 header, version, hype-term, and refcheck checks.
 cmd: cargo|xtask gates check|cargo-xtask-gates-check|shipped||Validate .srx/gates.yaml primary gates and sub-gates.
 cmd: cargo|xtask install-hooks|cargo-xtask-install-hooks|shipped||Configure Git core.hooksPath to use .githooks.

@@ -8,6 +8,7 @@ SPDX-PackageDownloadLocation = "https://github.com/Tantrh/mandrh"
 path = [
   "Cargo.toml", "REUSE.toml", "LICENSES/**", "Cargo.lock", "VERSION", "deny.toml", "about.toml", "rust-toolchain.toml", "rustfmt.toml",
   ".gitattributes", ".gitignore", ".cargo/**", ".githooks/**", ".github/**", ".srx/**", ".agents/**",
+  ".grok/**", ".cursor/**",
   "AGENTS.md", "GEMINI.md", "README.md", "CONTRIBUTING.md", "GOVERNANCE.md", "MAINTAINERS.md",
   "SECURITY.md", "SUPPORT.md", "CONDUCT.md", "CHANGELOG.md", "DEFERRED.md", "CRITIQUE.md",
   "LICENSE", "NOTICE", "DCO", "TRADEMARKS.md", "sharbh-binaries.lock",

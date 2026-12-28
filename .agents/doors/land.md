@@ -1,5 +1,5 @@
 ---
-description: Verify changes, add a DCO 1.1 trailer, rebase, and push Mandrh work.
+description: Verify changes, commit on trunk with DCO 1.1, and push Mandrh work.
 manual: true
 ---
 
@@ -14,7 +14,11 @@ manual: true
    cargo xtask agents check
    cargo xtask site check
    cargo xtask uki-check
+   cargo xtask k0
    ```
 2. Stage only owned files. Never run `git add -A`.
-3. Commit with a DCO 1.1 trailer: `git commit -s -m "<type>(<scope>): <summary>"`.
-4. Rebase onto `origin/main`, push without force-push, and remove any finished worktree.
+3. Commit as `sarvex <sarvex@tantrh.com>` with `git commit -s -m "<type>(<scope>): <summary>"`.
+4. Do not add agent trailers to the commit message.
+5. Fetch `origin/main` and rebase the worktree commits onto `origin/main`.
+6. Push `HEAD` to `origin/main` without force-push.
+7. Remove the finished worktree.

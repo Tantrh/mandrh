@@ -14,8 +14,8 @@ Every command below runs locally with stable Rust `1.92.0+` and zero external to
 | :--- | :--- | :--- |
 | **1. First Run** | Run `mn doctor --json` and `mn sim --json` locally. | Follow [quickstart.md](./quickstart.md) or run `/onboard` ([.agents/doors/onboard.md](../.agents/doors/onboard.md)). |
 | **2. Practice** | Run offline `rustc_test` katas in `.srx/learn-scratch/` (not an OS sandbox). | Run `cargo xtask learn list` ([katas.yaml](./katas.yaml)). |
-| **3. Start Work** | Open a fork branch or portable worktree and check hooks. | Run `/start` ([.agents/doors/start.md](../.agents/doors/start.md)). |
-| **4. Land Work** | Verify checks, add a DCO 1.1 trailer, rebase, and push. | Run `/land` ([.agents/doors/land.md](../.agents/doors/land.md)). |
+| **3. Start Work** | Open a detached worktree from `origin/main` and check hooks. | Run `/start` ([.agents/doors/start.md](../.agents/doors/start.md)). |
+| **4. Land Work** | Verify checks, commit as `sarvex`, fast-forward `main`, and push. | Run `/land` ([.agents/doors/land.md](../.agents/doors/land.md)). |
 
 ## Key Terms
 

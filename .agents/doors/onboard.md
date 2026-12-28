@@ -3,7 +3,7 @@ description: Read-only onboarding tour for Mandrh layout, quickstart, and local 
 manual: true
 ---
 
-This command is read-only. Do NOT edit files, create branches, or run `git commit`.
+This command is read-only. Do NOT edit files, create worktrees, or run `git commit`.
 
 1. Summarize the Mandrh layout:
    - `crates/mn-abi/`, `crates/mn-sim/`, `crates/mn-vmm/`, `crates/mn-attest/`, `crates/mn-init/`: core `#![no_std]`-ready ABI, simulator, hypervisor policy, attestation, and boot ratchet crates.
@@ -21,4 +21,4 @@ This command is read-only. Do NOT edit files, create branches, or run `git commi
 5. List the exact next commands:
    - `cargo xtask learn start <id>` to copy starter files into `.srx/learn-scratch/<id>/`.
    - `cargo xtask learn check <id>` to verify edits with `rustc --test`.
-   - `/start <slug>` when ready to create a branch or worktree and edit repository files.
+   - `/start <slug>` when ready to create a detached worktree and edit repository files.

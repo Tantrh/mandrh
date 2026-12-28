@@ -20,8 +20,8 @@ Use this guide to make your first safe Mandrh pull request from a GitHub fork or
 
 ## First Pull Request Loop
 
-1. Create a branch in your fork, or run `git worktree add -b feat/<slug> "${SRX_WORKTREE_ROOT:-../worktrees}/mandrh-<slug>" origin/main`.
+1. Run `git worktree add --detach "${SRX_WORKTREE_ROOT:-$HOME/Knowledge/worktrees}/mandrh-<slug>" origin/main`. Do not create a feature branch.
 2. Run `cargo xtask install-hooks`.
 3. Complete `cargo xtask learn start 01-pcr11-ratchet` inside `.srx/learn-scratch/` to see how `PCR 11` locks on error.
 4. Make one scoped change and run `cargo test --workspace` plus `cargo xtask docs check`.
-5. Commit with a DCO 1.1 trailer: `git commit -s -m "<type>(<scope>): <summary>"`.
+5. Commit as `sarvex <sarvex@tantrh.com>` with `git commit -s -m "<type>(<scope>): <summary>"`.

@@ -7,7 +7,14 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "xtask agents check",
         "cargo-xtask-agents-check",
         "",
-        "Verify AGENTS.md matches GEMINI.md and required doors exist.",
+        "Verify Grok and related agent projections match canonical .agents sources.",
+    ),
+    (
+        "cargo",
+        "xtask agents render",
+        "cargo-xtask-agents-render",
+        "",
+        "Project .agents rules and front-doors onto Grok, Cursor, AGENTS.md, and GEMINI.md.",
     ),
     (
         "cargo",

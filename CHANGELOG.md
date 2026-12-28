@@ -10,6 +10,8 @@
 * Bootstrapped `Tantrh/mandrh` under sole `Apache-2.0` licensing inside Sharbh `ADR-0020` Act-2 stop-loss gates (`MN-0` to `MN-3`).
 * Added pure-Rust zero-dependency workspace crates: `mn-abi`, `mn-sim`, `mn-vmm`, `mn-attest`, `mn-init`, and `mn-cli`.
 * Added pure-Rust standalone tooling crates: `mn-xtask` (`docs`, `gates`, `plan`, `agents`, `site`, `uki-check`) and `mn-site` (`mandrh.dev` and `gh-pages` mirror).
+* Added Grok CLI and Grok Build projections from `.agents/` through `cargo xtask agents render`.
+* Adopted trunk-based worktrees, GitHub username `sarvex`, and commit email `sarvex@tantrh.com`.
 * Added finalized Mandrh design, specs (`abi`, `uki`, `mesh`, `hypervisor`), ADRs (`0001`–`0005`), and brand system (`Alpenglow Rose` `345°`, Zone-2 `Padmaraga` + `Sphatika`).
 * Started `Substrate-K` with `crates/mn-k` `K0` boot stub. `cargo xtask k0` checks the QEMU UART banner. `MN-3` stays `planned`.
 * Recorded the 28 Dec 2026 industry critique in `CRITIQUE.md` against `origin/main` `22edaad`.

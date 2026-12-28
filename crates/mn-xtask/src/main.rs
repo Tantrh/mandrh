@@ -1,5 +1,6 @@
 //! Pure-Rust zero-dependency task runner for `Tantrh/mandrh`.
 
+mod agents;
 mod gates;
 mod k0;
 mod learn;
@@ -46,7 +47,8 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "docs" && b == "check" => check_docs(repo_root),
         [a, b] if a == "gates" && b == "check" => gates::check(repo_root),
         [a, b] if a == "plan" && b == "check" => check_file_header(repo_root, "plan/README.md"),
-        [a, b] if a == "agents" && b == "check" => check_agents(repo_root),
+        [a, b] if a == "agents" && b == "check" => agents::check(repo_root),
+        [a, b] if a == "agents" && b == "render" => agents::render(repo_root),
         [a, b] if a == "site" && b == "check" => check_site(repo_root),
         [a, b, rest @ ..] if a == "site" && b == "sync" => sync_site(repo_root, rest),
         [a, rest @ ..] if a == "learn" => learn::run(repo_root, rest),
@@ -71,7 +73,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | site sync [--check] | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | agents render | site check | site sync [--check] | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
     }
 }
 
@@ -789,6 +791,16 @@ fn check_commit_msg(path: &Path) -> Result<(), String> {
     if !has_dco {
         return Err("commit-msg failed: missing Signed-off-by: trailer.".to_owned());
     }
+    for line in raw.lines() {
+        let trailer = line.trim().to_ascii_lowercase();
+        if trailer.starts_with("co-authored-by:")
+            || trailer.starts_with("made-with:")
+            || trailer.starts_with("generated-by:")
+            || trailer.starts_with("assisted-by:")
+        {
+            return Err("commit-msg failed: agent trailers are forbidden.".to_owned());
+        }
+    }
     Ok(())
 }
 
@@ -799,27 +811,6 @@ fn check_file_header(repo_root: &Path, rel: &str) -> Result<(), String> {
         return Err(format!("{rel} missing ASD-STE100 Issue 9 header."));
     }
     println!("OK: plan check passed.");
-    Ok(())
-}
-
-fn check_agents(repo_root: &Path) -> Result<(), String> {
-    let a = fs::read_to_string(repo_root.join("AGENTS.md"))
-        .map_err(|e| format!("Failed reading AGENTS.md: {e}"))?;
-    let g = fs::read_to_string(repo_root.join("GEMINI.md"))
-        .map_err(|e| format!("Failed reading GEMINI.md: {e}"))?;
-    if a != g {
-        return Err("AGENTS.md and GEMINI.md have drifted.".to_owned());
-    }
-    if !repo_root.join(".agents/rules/mandrh.md").is_file() {
-        return Err("Missing .agents/rules/mandrh.md.".to_owned());
-    }
-    for door in ["onboard.md", "start.md", "land.md"] {
-        let rel = format!(".agents/doors/{door}");
-        if !repo_root.join(&rel).is_file() {
-            return Err(format!("Missing required front-door '{rel}'."));
-        }
-    }
-    println!("OK: agents check passed (AGENTS.md == GEMINI.md, 3 front-doors present).");
     Ok(())
 }
 

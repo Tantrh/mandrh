@@ -1,6 +1,6 @@
 # Mandrh Workspace Rules
 
-* **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
+* **Author:** `sarvex` (`sarvex@tantrh.com`)
 * **Version:** `0.0.1`
 * **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
@@ -35,13 +35,25 @@
 ## 4. Tooling and Checks
 
 * Keep `crates/mn-xtask` and `crates/mn-site` pure Rust `std`-only with zero external dependencies.
+* Edit agent rules and front-doors only under `.agents/`.
+* Run `cargo xtask agents render` after each `.agents/` edit.
+* Keep Grok CLI commands in `.grok/commands/` and Grok Build commands in `.cursor/commands/`.
+* Keep shared Grok skills in `.agents/skills/`.
+* Keep short Grok pointers in `.grok/rules/mandrh.md` and `.cursor/rules/mandrh.mdc`.
+* Trust the repository folder before a Grok session loads project rules, skills, and commands.
 * Run `cargo xtask docs check`, `cargo xtask gates check`, `cargo xtask plan check`, `cargo xtask agents check`, `cargo xtask site check`, `cargo xtask uki-check`, and `cargo xtask k0`.
 * Install hooks with `cargo xtask install-hooks` (sets `git config core.hooksPath .githooks`).
 
 ## 5. Git and Worktree Rules
 
 * Keep `VERSION` at `0.0.1` during pre-GA work.
-* Create a dedicated worktree under `~/Knowledge/worktrees/mandrh-<slug>` for each task.
-* Verify `git config user.name` equals `Sarvex ☠ Jatasra` and `git config user.email` equals `sarvex.jatasra@gmail.com`.
-* Keep SSH commit and tag signing enabled (`gpg.format=ssh`, `commit.gpgsign=true`). Use `git commit -s` for the required DCO 1.1 `Signed-off-by:` trailer. Do not pass `--no-gpg-sign` or `--no-verify`.
-* Make atomic signed commits after checks pass. Rebase onto `origin/main` and push without force-push.
+* Follow trunk-based development on `main`.
+* Do not create feature branches.
+* Create a dedicated detached worktree under `~/Knowledge/worktrees/mandrh-<slug>` for each task.
+* Verify `git config user.name` equals `sarvex` and `git config user.email` equals `sarvex@tantrh.com`.
+* Keep SSH commit and tag signing enabled (`gpg.format=ssh`, `commit.gpgsign=true`).
+* Use `git commit -s` for the required DCO 1.1 trailer `Signed-off-by: sarvex <sarvex@tantrh.com>`.
+* Do not add agent trailers to commit messages.
+* Do not pass `--no-gpg-sign` or `--no-verify`.
+* Make atomic signed commits after checks pass.
+* Fast-forward `origin/main` and push without force-push.
