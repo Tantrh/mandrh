@@ -14,6 +14,7 @@ pub mod tiles;
 pub mod uffd_pager;
 pub mod virtio_balloon;
 pub mod virtio_blk;
+pub mod virtio_console;
 pub mod virtio_ring;
 pub mod virtio_rng;
 pub mod vsock;

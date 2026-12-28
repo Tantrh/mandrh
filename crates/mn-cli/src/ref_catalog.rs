@@ -109,6 +109,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "apic-check",
+        "mn-apic-check",
+        "--json",
+        "Verify #![no_std] zero-alloc Substrate-K x2APIC TSC-deadline timer, EOI state, and quarantine.",
+    ),
+    (
+        "mn",
         "arena-check",
         "mn-arena-check",
         "--json",
@@ -190,6 +197,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-cmdline-check",
         "--json",
         "Verify hardened Linux UKI kernel command-line flags, escape bans, and anti-override policy.",
+    ),
+    (
+        "mn",
+        "console-check",
+        "mn-console-check",
+        "--json",
+        "Verify VirtIO 1.2 virtio-console control codec, ANSI/BiDi sanitizer, flood limits, and VMGenID fencing.",
     ),
     (
         "mn",

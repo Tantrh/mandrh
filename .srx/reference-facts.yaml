@@ -16,6 +16,7 @@ cmd: cargo|xtask site sync|cargo-xtask-site-sync|shipped|--check|Validate docs a
 cmd: cargo|xtask uki-check|cargo-xtask-uki-check|shipped||Validate .srx/uki-recipe.yaml zero-Python assembly rules.
 cmd: cargo|xtask uki-plan|cargo-xtask-uki-plan|shipped|--json|Print pure-Rust user-side UKI assembly plan.
 cmd: mn|abi-check|mn-abi-check|shipped|--json|Verify #![no_std] zero-alloc canonical wire codecs for CapHandle, BranchBudget, IntentPatch, and HardwareTrustAttrs.
+cmd: mn|apic-check|mn-apic-check|shipped|--json|Verify #![no_std] zero-alloc Substrate-K x2APIC TSC-deadline timer, EOI state, and quarantine.
 cmd: mn|arena-check|mn-arena-check|shipped|--json|Verify #![no_std] Substrate-K physical frame arena quotas, zero-scrub, and domain reclaim.
 cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.
 cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 JCS audit hash chain and tamper detection.
@@ -28,6 +29,7 @@ cmd: mn|cap-check|mn-cap-check|shipped|--json|Verify #![no_std] zero-alloc MNCT 
 cmd: mn|cert-check|mn-cert-check|shipped|--json|Verify strict DER X.509 attestation certificate chains, pathLenConstraint, and CRL cascades.
 cmd: mn|cgroup-check|mn-cgroup-check|shipped|--json|Verify Linux cgroup v2 BranchBudget derivation, zero-swap, and bounded controller limits.
 cmd: mn|cmdline-check|mn-cmdline-check|shipped|--json|Verify hardened Linux UKI kernel command-line flags, escape bans, and anti-override policy.
+cmd: mn|console-check|mn-console-check|shipped|--json|Verify VirtIO 1.2 virtio-console control codec, ANSI/BiDi sanitizer, flood limits, and VMGenID fencing.
 cmd: mn|cose-check|mn-cose-check|shipped|--json|Verify RFC 8949 deterministic CBOR and RFC 9052 COSE_Sign1 attestation envelopes and AAD binding.
 cmd: mn|cpio-check|mn-cpio-check|shipped|--json|Verify pure-Rust SVR4 newc CPIO initramfs codec, root-only policy, and trailing-garbage guards.
 cmd: mn|crl-check|mn-crl-check|shipped|--json|Verify offline BLAKE3-authenticated MNCR revocation list and monotonic key-epoch ratchets.

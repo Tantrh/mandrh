@@ -33,6 +33,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `mn dmar-check --json`: `encode_parse_and_checksum_ok=true`, `checksum_and_reserved_tamper_rejected=true`, `missing_intr_remap_and_x2apic_opt_out_rejected=true`, `unaligned_drhd_and_missing_include_all_rejected=true`, `rmrr_overlap_with_drhd_mmio_rejected=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn pci-check --json`: `owner_read_and_cap_walk_ok=true`, `cross_domain_bdf_access_blocked=true`, `bus_master_blocked_until_iommu_armed=true`, `ro_register_and_bad_bar_write_rejected=true`, `repeated_violations_quarantine_domain_and_clear_bme=true`, `header_codec_and_flr_reset_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn msr-check --json`: `allowed_rw_and_domain_isolation_ok=true`, `vmx_debug_and_unlisted_msrs_denied=true`, `spec_ctrl_and_efer_downgrade_blocked=true`, `non_canonical_and_bad_pat_rejected=true`, `repeated_violations_quarantine_domain_without_sibling_impact=true`, `header_codec_verified_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
+* `mn apic-check --json`: `tsc_deadline_fire_and_eoi_ok=true`, `mode_switch_disarms_and_irq_coalescing_ok=true`, `reserved_vector_mode_and_ro_wo_rejected=true`, `nonzero_spurious_eoi_and_tsc_rollback_rejected=true`, `repeated_faults_quarantine_without_sibling_impact=true`, `header_codec_verified_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 
 ## Primary Gate Status
 
