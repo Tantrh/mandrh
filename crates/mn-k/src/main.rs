@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K19 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K20 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -12,12 +12,12 @@ mod bare {
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
     use mn_k::{
         CNTHCTL_EL2_EL1PCTEN, DomainMapSpec, EL2_TIMER_PPI_INTID, FRAME_POOL_PAGES, GICC_BASE,
-        GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE, GICD_CTLR, GICD_IPRIORITYR0,
-        GICD_IPRIORITYR6, GICD_IPRIORITYR7, GICD_ISENABLER0, GICD_SGIR, GICH_BASE, GICH_HCR,
-        GICH_LR0, GICH_VTR, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TWI, HCR_EL2_VI,
-        K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
-        K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
-        K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
+        GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE, GICD_CTLR, GICD_ICENABLER0,
+        GICD_IPRIORITYR0, GICD_IPRIORITYR6, GICD_IPRIORITYR7, GICD_ISENABLER0, GICD_SGIR,
+        GICH_BASE, GICH_HCR, GICH_LR0, GICH_VTR, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3,
+        HCR_EL2_TWI, HCR_EL2_VI, K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE,
+        K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT,
+        K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
         K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
         K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT,
         K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A,
@@ -33,30 +33,31 @@ mod bare {
         K17_VIRTIO_BLK_IRQ_ID, K17_VIRTIO_BLK_SIZE, K17BootSummary, K17VirtioBlkDev, K18_HVC_PSCI,
         K18_VUART_EXPECTED_TX, K18_VUART_IPA, K18_VUART_SIZE, K18BootSummary, K18PsciAction,
         K18VirtualUart, K19_VGICD_IPA, K19_VGICD_SIZE, K19_VMPIDR_VALUE, K19_VPIDR_VALUE,
-        K19_VSGI_ID, K19BootSummary, K19VirtualGicd, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE,
-        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
-        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
-        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PhysFrameAllocator,
-        RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID,
-        SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE,
-        TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN,
-        VIRTIO_BLK_T_OUT, VIRTQ_DESC_F_WRITE, VTCR_EL2_K7, VirtioBlkReqHeader, VirtqDesc,
-        VirtqUsedElem, build_domain_tables, build_k14_guest_s1_tables, build_k15_guest_s1_tables,
-        build_k18_guest_dtb, build_stage1_el2_tables, build_stage1_tables, build_stage2_identity,
-        build_stage2_k11, build_stage2_k14, build_stage2_vmid, decode_current_el, decode_hpfar_ipa,
+        K19_VSGI_ID, K19BootSummary, K19VirtualGicd, K20BootSummary, KernelLayout, MAIR_EL1_VALUE,
+        PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF,
+        PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO,
+        PSCI_0_2_FN64_CPU_ON, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable,
+        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
+        SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF,
+        TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN,
+        VIRTIO_BLK_T_OUT, VIRTQ_DESC_F_WRITE, VTCR_EL2_K7, VTIMER_PPI_INTID, VirtioBlkReqHeader,
+        VirtqDesc, VirtqUsedElem, build_domain_tables, build_k14_guest_s1_tables,
+        build_k15_guest_s1_tables, build_k18_guest_dtb, build_stage1_el2_tables,
+        build_stage1_tables, build_stage2_identity, build_stage2_k11, build_stage2_k14,
+        build_stage2_k20_ro, build_stage2_vmid, decode_current_el, decode_hpfar_ipa,
         decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block,
         format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
         format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
         format_k11_line, format_k12_line, format_k13_line, format_k14_line, format_k15_line,
-        format_k16_line, format_k17_line, format_k18_line, format_k19_line, gicd_sgir_target_cpu,
-        gich_lr_pending, gich_lr_state, gich_vtr_list_regs, is_expected_k1_svc,
-        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
-        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
-        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, l3_el0_code_desc,
-        l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, run_k1_abi_selftest,
-        run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
-        sanitize_k19_id_aa64pfr0, timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
-        verify_virtual_counter_window, vttbr_with_vmid, write_banner,
+        format_k16_line, format_k17_line, format_k18_line, format_k19_line, format_k20_line,
+        gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
+        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
+        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault, k16_dma_range_allowed,
+        k16_rng_entropy_block, k18_psci_dispatch, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
+        parse_k18_fdt_summary, run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest,
+        run_k5_live_svc_audit, sanitize_k19_id_aa64pfr0, timer_countdown_ticks, ttbr0_with_asid,
+        validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
     #[repr(transparent)]
@@ -141,6 +142,9 @@ mod bare {
 
     static K19_VGICD: K19VgicdCell = K19VgicdCell(UnsafeCell::new(K19VirtualGicd::new()));
     static K19_TID3_TRAP_SEEN: AtomicBool = AtomicBool::new(false);
+    static K20_VTIMER_FWD_SEEN: AtomicBool = AtomicBool::new(false);
+    static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
+    static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
     #[unsafe(link_section = ".rodata")]
     static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
@@ -226,6 +230,7 @@ mod bare {
         static __k17_guest_el1: u8;
         static __k18_guest_el1: u8;
         static __k19_guest_el1: u8;
+        static __k20_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -1774,6 +1779,73 @@ mod bare {
             hvc #0
             wfe
             b __k19_guest_el1
+
+        .global __k20_guest_el1
+        __k20_guest_el1:
+            mov x8, x0
+            mov x9, x1
+            tlbi vmalle1
+            dsb ish
+            isb
+            mrs x2, sctlr_el1
+            mov x3, #0x1005
+            movk x3, #0x0008, lsl #16
+            orr x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            mov x4, #1
+            // Stage-2 RO proof: read succeeds, write traps and leaves memory unchanged.
+            ldr x10, [x8]
+            mvn x11, x10
+            str x11, [x8]
+            ldr x12, [x8]
+            cmp x12, x10
+            csel x4, x4, xzr, eq
+            // Enable `GICv2` virtual CPU interface (`0x0804_0000`) and arm `CNTV` (`PPI 27`).
+            movz x14, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x14, #0x04]
+            mov w10, #1
+            str w10, [x14, #0x00]
+            dsb sy
+            isb
+            mov x5, xzr
+            msr cntv_tval_el0, x9
+            mov x10, #1
+            msr cntv_ctl_el0, x10
+            isb
+            msr daifclr, #2
+            isb
+            mov x6, #64
+        40:
+            cbnz x5, 41f
+            wfi
+            subs x6, x6, #1
+            b.ne 40b
+        41:
+            msr daifset, #2
+            msr cntv_ctl_el0, xzr
+            isb
+            // Query `PSCI_FEATURES(PSCI_SYSTEM_RESET)`.
+            movz x0, #0x8400, lsl #16
+            movk x0, #0x000A
+            movz x1, #0x8400, lsl #16
+            movk x1, #0x0009
+            hvc #0
+            cmp x0, #0
+            csel x4, x4, xzr, eq
+            dsb ish
+            mrs x2, sctlr_el1
+            bic x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            // Exit via standard ARM `PSCI_SYSTEM_RESET` (`0x8400_0009`).
+            orr x1, x5, x4, lsl #32
+            movz x0, #0x8400, lsl #16
+            movk x0, #0x0009
+            hvc #0
+            wfe
+            b __k20_guest_el1
         "#
     );
 
@@ -2802,6 +2874,14 @@ mod bare {
                     }
                     return 2;
                 }
+                K18PsciAction::SystemReset => {
+                    K20_PSCI_RESET_SEEN.store(true, Ordering::SeqCst);
+                    // SAFETY: Returning guest pass flag in saved `x0` before `__k7_el1_return`.
+                    unsafe {
+                        write_volatile(regs, arg1);
+                    }
+                    return 2;
+                }
             }
         }
         if is_k7_hvc(esr, K7_HVC_EXIT) {
@@ -2815,6 +2895,10 @@ mod bare {
         }
         if is_k11_trapped_wfi(esr) {
             K11_WFI_TRAP_SEEN.store(true, Ordering::SeqCst);
+            return 1;
+        }
+        if is_k20_s2_ro_write_fault(esr) && far == K14_ALIAS_VA {
+            K20_S2_RO_FAULT_SEEN.store(true, Ordering::SeqCst);
             return 1;
         }
         if is_k7_s2_data_abort(esr) && far == K7_UNMAPPED_IPA {
@@ -3338,6 +3422,22 @@ mod bare {
             }
             K12_PREEMPT_IRQ_ID.store(intid, Ordering::SeqCst);
             K12_PREEMPT_IRQ_SEEN.store(true, Ordering::SeqCst);
+        } else if intid == VTIMER_PPI_INTID {
+            // SAFETY: Mask `CNTV_CTL_EL0` (`IMASK | ENABLE`) to silence the physical line and
+            // forward virtual PPI `27` into Guest `EL1` via `GICH_LR0`.
+            unsafe {
+                core::arch::asm!(
+                    "msr cntv_ctl_el0, {masked}",
+                    "isb",
+                    masked = in(reg) 3u64,
+                    options(nomem, nostack),
+                );
+                write_volatile(
+                    (GICH_BASE + GICH_LR0) as *mut u32,
+                    gich_lr_pending(VTIMER_PPI_INTID, 0x10),
+                );
+            }
+            K20_VTIMER_FWD_SEEN.store(true, Ordering::SeqCst);
         }
         if intid < mn_k::GIC_SPURIOUS_MIN {
             // SAFETY: Writing `iar` completes interrupt handling on `GICv2`.
@@ -5070,6 +5170,131 @@ mod bare {
         (vpidr_ok, tid3_el2_zero, vgicd_ok, vsgi)
     }
 
+    fn run_k20_vtimer_s2ro_reset_test() -> (u32, bool, bool) {
+        let layout = KernelLayout {
+            text_start: (&raw const __text_start) as usize,
+            text_end: (&raw const __text_end) as usize,
+            rodata_end: (&raw const __rodata_end) as usize,
+            ram_end: (&raw const __ram_end) as usize,
+        };
+        let addrs = K14GuestTableAddrs {
+            l2_pa: L2_DOM_A.0.get() as u64,
+            l3_low_pa: L3_DOM_A.0.get() as u64,
+            l3_high_pa: L3_DOM_B.0.get() as u64,
+        };
+        // SAFETY: Single-core `EL2` owns Guest Stage-1 and Stage-2 tables prior to entering guest.
+        let tables_ok = unsafe {
+            build_k14_guest_s1_tables(
+                layout,
+                addrs,
+                &mut *L1_DOM_A.0.get(),
+                &mut *L2_DOM_A.0.get(),
+                &mut *L3_DOM_A.0.get(),
+                &mut *L3_DOM_B.0.get(),
+            ) && build_stage2_k20_ro(
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                L2_STAGE2_A.0.get() as u64,
+            )
+        };
+        if !tables_ok {
+            return (0, false, false);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        K20_VTIMER_FWD_SEEN.store(false, Ordering::SeqCst);
+        K20_S2_RO_FAULT_SEEN.store(false, Ordering::SeqCst);
+        K20_PSCI_RESET_SEEN.store(false, Ordering::SeqCst);
+
+        // SAFETY: Enable `GICv2` `PPI 27` (`CNTV`) and `GICH` with empty `LR0`.
+        unsafe {
+            write_volatile((GICD_BASE + GICD_IPRIORITYR6) as *mut u32, 0x8080_8080);
+            write_volatile(
+                (GICD_BASE + GICD_ISENABLER0) as *mut u32,
+                1u32 << VTIMER_PPI_INTID,
+            );
+            write_volatile((GICD_BASE + GICD_CTLR) as *mut u32, 1);
+            write_volatile((GICC_BASE + GICC_PMR) as *mut u32, 0xFF);
+            write_volatile((GICC_BASE + GICC_CTLR) as *mut u32, 1);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 1);
+        }
+
+        let freq: u64;
+        let guest_s1_l1 = L1_DOM_A.0.get() as u64;
+        let guest_vbar = (&raw const __k14_guest_vectors) as u64;
+        // SAFETY: Sample `CNTFRQ_EL0`, clear `CNTV_CTL_EL0`, program Guest `EL1` regs, and set `IMO`.
+        unsafe {
+            core::arch::asm!(
+                "mrs {f}, cntfrq_el0",
+                "msr cntv_ctl_el0, xzr",
+                "msr mair_el1, {mair}",
+                "msr tcr_el1, {tcr}",
+                "msr ttbr0_el1, {ttbr}",
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "isb",
+                f = out(reg) freq,
+                mair = in(reg) MAIR_EL1_VALUE,
+                tcr = in(reg) TCR_EL1_VALUE,
+                ttbr = in(reg) guest_s1_l1,
+                vbar = in(reg) guest_vbar,
+                options(nomem, nostack),
+            );
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr = (hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+        }
+        let ticks = u64::from(timer_countdown_ticks(freq));
+        let guest = (&raw const __k20_guest_el1) as u64;
+        let stack_top = (&raw const __heap_frames_end) as u64;
+        // SAFETY: Guest `EL1` probes Stage-2 RO write fault, waits for `CNTV`, and calls `PSCI_SYSTEM_RESET`.
+        let guest_ret =
+            unsafe { k12_enter_el1(guest, stack_top, K14_ALIAS_VA, ticks, SPSR_EL2_EL1H_DAIF) };
+
+        // SAFETY: Stop `CNTV`, disable `PPI 27`, clear `HCR_EL2.IMO`, sample `GICH_LR0`, and clear `GICH`.
+        let lr0_after = unsafe {
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr &= !HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr cntv_ctl_el0, xzr",
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+            write_volatile(
+                (GICD_BASE + GICD_ICENABLER0) as *mut u32,
+                1u32 << VTIMER_PPI_INTID,
+            );
+            let lr = read_volatile((GICH_BASE + GICH_LR0) as *const u32);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            lr
+        };
+
+        let guest_ok = ((guest_ret >> 32) & 0xFFFF) == 1;
+        let got_irq = (guest_ret & 0xFFFF_FFFF) as u32;
+        let vtimer_irq = if guest_ok
+            && K20_VTIMER_FWD_SEEN.load(Ordering::SeqCst)
+            && gich_lr_state(lr0_after) == 0
+        {
+            got_irq
+        } else {
+            0
+        };
+        let s2_ro_ok = guest_ok && K20_S2_RO_FAULT_SEEN.load(Ordering::SeqCst);
+        let psci_reset_ok = guest_ok && K20_PSCI_RESET_SEEN.load(Ordering::SeqCst);
+        (vtimer_irq, s2_ro_ok, psci_reset_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -5258,6 +5483,21 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k19_len], pl011_tx_full, pl011_write);
+            let (vtimer_irq, s2_ro_ok, psci_reset_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k20_vtimer_s2ro_reset_test()
+                } else {
+                    (0, false, false)
+                };
+            let k20_len = format_k20_line(
+                K20BootSummary {
+                    vtimer_irq,
+                    s2_ro_ok,
+                    psci_reset_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k20_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K19` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K20` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -30,8 +30,9 @@
 * **K17 VirtIO 1.2 chained virtio-blk test:** Guest `EL1` sends chained write, read, and out-of-bounds descriptors to `0x8400_0000`. `EL2` checks descriptor flags, verifies round-trip bytes, returns `IOERR`, and injects `vSPI 50`.
 * **K18 FDT, PSCI 0.2, and vUART test:** `EL2` passes an `FDT` v17 `DTB` in `x0` to Guest `EL1`. Guest `EL1` writes to trapped `PL011` `0x8500_0000` and exits via `PSCI_SYSTEM_OFF`.
 * **K19 VPIDR, TID3, and vGICD test:** `EL2` sets `VPIDR_EL2`/`VMPIDR_EL2` and traps `ID_AA64PFR0_EL1` via `HCR_EL2.TID3` to strip `EL2`/`EL3`. Trapped `vGICD` at `0x8600_0000` routes `SGI #5` into `GICH_LR0`.
+* **K20 vTimer, Stage-2 RO, and PSCI reset test:** Guest `EL1` traps a write to a Stage-2 read-only block. `EL2` forwards `CNTV` `PPI 27` through `GICH_LR0` and handles `PSCI_SYSTEM_RESET`.
 
-## K0–K19 Exit Criteria
+## K0–K20 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -56,4 +57,5 @@
 21. Read `Mandrh Substrate-K K17 blk_wr=ok blk_rd=ok oob_err=ok blk_irq=50` from the serial console.
 22. Read `Mandrh Substrate-K K18 fdt=ok psci=0.2 vuart=ok ansi_drop=2` from the serial console.
 23. Read `Mandrh Substrate-K K19 vpidr=ok tid3_el2=0 vgicd=ok vsgi=5` from the serial console.
-24. Keep primary gate `MN-3` at `planned`.
+24. Read `Mandrh Substrate-K K20 vtimer_irq=27 s2_ro=ok psci_reset=ok` from the serial console.
+25. Keep primary gate `MN-3` at `planned`.

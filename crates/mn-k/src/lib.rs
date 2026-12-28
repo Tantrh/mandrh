@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K19 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K20 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -89,6 +89,86 @@ pub const K18_EXPECTED_LINE: &[u8] =
 /// Exact K19 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
 pub const K19_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K19 vpidr=ok tid3_el2=0 vgicd=ok vsgi=5\n";
+
+/// Exact K20 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
+pub const K20_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K20 vtimer_irq=27 s2_ro=ok psci_reset=ok\n";
+
+/// ARMv8 virtual timer PPI interrupt ID (`CNTV` on `GICv2`).
+pub const VTIMER_PPI_INTID: u32 = 27;
+
+/// `GICD_ICENABLER0` offset (clears SGIs and PPIs `0..=31`).
+pub const GICD_ICENABLER0: usize = 0x180;
+
+/// `DFSC` encoding for a Level 2 permission fault (Stage-2 `2 MiB` block `S2AP = RO`).
+pub const ESR_DABT_DFSC_PERM_L2: u32 = 0x0E;
+
+/// ARM DEN0022D `PSCI_SYSTEM_RESET` function identifier.
+pub const PSCI_0_2_FN_SYSTEM_RESET: u64 = 0x8400_0009;
+
+/// Builds a Stage-2 `2 MiB` read-only block descriptor (`S2AP = 0b01`).
+pub const fn s2_l2_block_ro(pa: u64, executable: bool) -> u64 {
+    let xn = if executable { 0 } else { 0b10 << 53 };
+    (pa & 0x0000_FFFF_FFE0_0000)
+        | DESC_VALID
+        | DESC_AF
+        | (0b1111 << 2)
+        | (0b01 << 6)
+        | DESC_SH_INNER
+        | xn
+}
+
+/// Builds a Stage-2 map where `K8_PRIVATE_IPA` is mapped read-only and non-executable (`S2AP = RO`).
+pub fn build_stage2_k20_ro(l1: &mut PageTable, l2: &mut PageTable, l2_pa: u64) -> bool {
+    if !build_stage2_vmid(l1, l2, l2_pa, false) {
+        return false;
+    }
+    let idx = ((K8_PRIVATE_IPA - 0x4000_0000) / S2_L2_BLOCK_SIZE) as usize;
+    if idx >= 512 {
+        return false;
+    }
+    l2.0[idx] = s2_l2_block_ro(K8_PRIVATE_IPA, false);
+    true
+}
+
+/// Returns `true` when `esr` is a Lower-EL Stage-2 Level 2 write permission Data Abort.
+pub const fn is_k20_s2_ro_write_fault(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_DABT_LOWER
+        && (decode_esr_iss(esr) & ESR_DABT_WNR_BIT) != 0
+        && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_PERM_L2
+}
+
+/// Measured facts printed on the K20 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K20BootSummary {
+    pub vtimer_irq: u32,
+    pub s2_ro_ok: bool,
+    pub psci_reset_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k20_line(summary: K20BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K20 vtimer_irq=");
+    push_decimal(buf, &mut pos, summary.vtimer_irq as usize);
+    push_bytes(buf, &mut pos, b" s2_ro=");
+    push_bytes(buf, &mut pos, if summary.s2_ro_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" psci_reset=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.psci_reset_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K20 verification line.
+pub fn contains_k20_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K20_EXPECTED_LINE.len())
+        .any(|window| window == K20_EXPECTED_LINE)
+}
 
 /// `HCR_EL2.TID3` bit trapping guest reads of `AArch64` ID group 3 registers (`ID_AA64PFR0_EL1`).
 pub const HCR_EL2_TID3: u64 = 1 << 18;
@@ -660,6 +740,7 @@ pub fn parse_k18_fdt_summary(dtb: &[u8]) -> Option<K18FdtSummary> {
 pub enum K18PsciAction {
     Return(u64),
     SystemOff,
+    SystemReset,
 }
 
 /// Dispatches ARM DEN0022D `PSCI 0.2` hypercalls from Guest `EL1` (`HVC #0`).
@@ -667,12 +748,14 @@ pub const fn k18_psci_dispatch(func_id: u64, arg1: u64) -> K18PsciAction {
     match func_id {
         PSCI_0_2_FN_VERSION => K18PsciAction::Return(PSCI_VERSION_0_2),
         PSCI_1_0_FN_FEATURES => match arg1 {
-            PSCI_0_2_FN_VERSION | PSCI_0_2_FN_SYSTEM_OFF | PSCI_1_0_FN_FEATURES => {
-                K18PsciAction::Return(PSCI_RET_SUCCESS)
-            }
+            PSCI_0_2_FN_VERSION
+            | PSCI_0_2_FN_SYSTEM_OFF
+            | PSCI_0_2_FN_SYSTEM_RESET
+            | PSCI_1_0_FN_FEATURES => K18PsciAction::Return(PSCI_RET_SUCCESS),
             _ => K18PsciAction::Return(PSCI_RET_NOT_SUPPORTED),
         },
         PSCI_0_2_FN_SYSTEM_OFF => K18PsciAction::SystemOff,
+        PSCI_0_2_FN_SYSTEM_RESET => K18PsciAction::SystemReset,
         _ => K18PsciAction::Return(PSCI_RET_NOT_SUPPORTED),
     }
 }
@@ -4902,6 +4985,73 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K19 vpidr=err tid3_el2=err vgicd=err vsgi=0\n"
+        );
+    }
+
+    #[test]
+    fn k20_vtimer_s2_ro_psci_reset_and_format_line() {
+        let ro_nx = s2_l2_block_ro(K8_PRIVATE_IPA, false);
+        assert_eq!(ro_nx & (0b11 << 6), 0b01 << 6);
+        assert_eq!(ro_nx & (0b11 << 53), 0b10 << 53);
+        let ro_x = s2_l2_block_ro(K8_PRIVATE_IPA, true);
+        assert_eq!(ro_x & (0b11 << 6), 0b01 << 6);
+        assert_eq!(ro_x & (0b11 << 53), 0);
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        assert!(build_stage2_k20_ro(&mut l1, &mut l2, 0x4009_0000));
+        assert_eq!(l2.0[8], s2_l2_block_ro(K8_PRIVATE_IPA, false));
+
+        let ro_write_esr = ((ESR_EC_DABT_LOWER as u64) << 26)
+            | (ESR_DABT_WNR_BIT as u64)
+            | (ESR_DABT_DFSC_PERM_L2 as u64);
+        assert!(is_k20_s2_ro_write_fault(ro_write_esr));
+        assert!(!is_k20_s2_ro_write_fault(
+            ro_write_esr & !(ESR_DABT_WNR_BIT as u64)
+        ));
+        assert!(!is_k20_s2_ro_write_fault(
+            ((ESR_EC_DABT_LOWER as u64) << 26)
+                | (ESR_DABT_WNR_BIT as u64)
+                | (ESR_DABT_DFSC_PERM_L3 as u64)
+        ));
+        assert!(!is_k20_s2_ro_write_fault(
+            ((ESR_EC_DABT_CURR as u64) << 26)
+                | (ESR_DABT_WNR_BIT as u64)
+                | (ESR_DABT_DFSC_PERM_L2 as u64)
+        ));
+
+        assert_eq!(
+            k18_psci_dispatch(PSCI_0_2_FN_SYSTEM_RESET, 1),
+            K18PsciAction::SystemReset
+        );
+        assert_eq!(
+            k18_psci_dispatch(PSCI_1_0_FN_FEATURES, PSCI_0_2_FN_SYSTEM_RESET),
+            K18PsciAction::Return(PSCI_RET_SUCCESS)
+        );
+
+        let mut buf = [0u8; 96];
+        let len = format_k20_line(
+            K20BootSummary {
+                vtimer_irq: VTIMER_PPI_INTID,
+                s2_ro_ok: true,
+                psci_reset_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K20_EXPECTED_LINE);
+        assert!(contains_k20_line(&buf[..len]));
+
+        let err_len = format_k20_line(
+            K20BootSummary {
+                vtimer_irq: 0,
+                s2_ro_ok: false,
+                psci_reset_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K20 vtimer_irq=0 s2_ro=err psci_reset=err\n"
         );
     }
 }
