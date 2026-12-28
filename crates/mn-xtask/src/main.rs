@@ -1,6 +1,7 @@
 //! Pure-Rust zero-dependency task runner for `Tantrh/mandrh`.
 
 mod gates;
+mod k0;
 mod learn;
 mod learn_core;
 mod refcheck;
@@ -54,6 +55,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a] if a == "mn1" => run_mn1_gate(repo_root),
         [a] if a == "mn2" => run_mn2_gate(repo_root),
         [a] if a == "mn3" => run_mn3_gate(repo_root),
+        [a] if a == "k0" => k0::run(repo_root),
         [a] if a == "uki-check" => gates::check_uki_recipe(repo_root),
         [a] if a == "uki-plan" => print_uki_plan(repo_root, false),
         [a, b] if a == "uki-plan" && b == "--json" => print_uki_plan(repo_root, true),
@@ -69,7 +71,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | site sync [--check] | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn2 | mn3 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | site check | site sync [--check] | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
     }
 }
 

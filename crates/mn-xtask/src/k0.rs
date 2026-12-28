@@ -1,0 +1,183 @@
+//! Builds the `Substrate-K` K0 boot stub and checks the QEMU UART banner.
+
+use std::env;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const TARGET: &str = "aarch64-unknown-none";
+const BANNER: &str = "Mandrh Substrate-K K0";
+const QEMU_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
+pub fn run(repo_root: &Path) -> Result<(), String> {
+    let crate_dir = repo_root.join("crates/mn-k");
+    if !crate_dir.join("Cargo.toml").is_file() {
+        return Err("Missing crates/mn-k/Cargo.toml.".to_owned());
+    }
+
+    run_cargo(&crate_dir, &["fmt", "--", "--check"])?;
+    run_cargo(
+        &crate_dir,
+        &["clippy", "--all-targets", "--", "-D", "warnings"],
+    )?;
+    run_cargo(&crate_dir, &["test"])?;
+    ensure_target()?;
+    run_cargo(
+        &crate_dir,
+        &[
+            "clippy",
+            "--release",
+            "--target",
+            TARGET,
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    run_cargo(&crate_dir, &["build", "--release", "--target", TARGET])?;
+
+    let elf = elf_path(&crate_dir);
+    if !elf.is_file() {
+        return Err(format!("K0 ELF missing at '{}'.", elf.display()));
+    }
+
+    let serial = boot_qemu(&elf)?;
+    if !serial.contains(BANNER) {
+        return Err(format!(
+            "K0 QEMU serial did not contain '{BANNER}'. Captured: {serial}"
+        ));
+    }
+
+    println!("OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}').");
+    Ok(())
+}
+
+fn run_cargo(crate_dir: &Path, args: &[&str]) -> Result<(), String> {
+    let status = Command::new("cargo")
+        .args(args)
+        .current_dir(crate_dir)
+        .status()
+        .map_err(|e| format!("Failed running cargo {}: {e}", args.join(" ")))?;
+    if !status.success() {
+        return Err(format!("cargo {} failed in crates/mn-k.", args.join(" ")));
+    }
+    Ok(())
+}
+
+fn ensure_target() -> Result<(), String> {
+    let output = Command::new("rustup")
+        .args(["target", "list", "--installed"])
+        .output()
+        .map_err(|e| format!("Failed listing rustup targets: {e}"))?;
+    let installed = String::from_utf8_lossy(&output.stdout);
+    if installed.lines().any(|line| line.trim() == TARGET) {
+        return Ok(());
+    }
+    let status = Command::new("rustup")
+        .args(["target", "add", TARGET])
+        .status()
+        .map_err(|e| format!("Failed adding target {TARGET}: {e}"))?;
+    if !status.success() {
+        return Err(format!("rustup target add {TARGET} failed."));
+    }
+    Ok(())
+}
+
+fn elf_path(crate_dir: &Path) -> PathBuf {
+    let target_root = env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate_dir.join("target"));
+    target_root.join(TARGET).join("release").join("mn-k")
+}
+
+fn boot_qemu(elf: &Path) -> Result<String, String> {
+    let qemu = find_qemu().ok_or_else(|| {
+        "qemu-system-aarch64 is required for K0 UART proof. Install QEMU and retry.".to_owned()
+    })?;
+    let mut child = Command::new(qemu)
+        .args([
+            "-machine",
+            "virt",
+            "-cpu",
+            "cortex-a72",
+            "-nographic",
+            "-monitor",
+            "none",
+            "-serial",
+            "stdio",
+            "-kernel",
+        ])
+        .arg(elf)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed starting qemu-system-aarch64: {e}"))?;
+
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "QEMU stdout pipe missing.".to_owned())?;
+    let mut stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| "QEMU stderr pipe missing.".to_owned())?;
+
+    let reader = thread::spawn(move || {
+        let mut out = Vec::new();
+        let _ = stdout.read_to_end(&mut out);
+        let mut err = Vec::new();
+        let _ = stderr.read_to_end(&mut err);
+        out.extend_from_slice(&err);
+        String::from_utf8_lossy(&out).into_owned()
+    });
+
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if start.elapsed() >= QEMU_TIMEOUT => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(50)),
+            Err(e) => {
+                let _ = child.kill();
+                return Err(format!("Failed waiting for QEMU: {e}"));
+            }
+        }
+    }
+
+    reader
+        .join()
+        .map_err(|_| "QEMU serial reader thread panicked.".to_owned())
+}
+
+fn find_qemu() -> Option<PathBuf> {
+    if let Ok(path) = env::var("QEMU_SYSTEM_AARCH64") {
+        let candidate = PathBuf::from(path);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    env::var_os("PATH").and_then(|paths| {
+        env::split_paths(&paths).find_map(|dir| {
+            let candidate = dir.join("qemu-system-aarch64");
+            candidate.is_file().then_some(candidate)
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn banner_constant_matches_boot_stub_contract() {
+        assert_eq!(BANNER, "Mandrh Substrate-K K0");
+    }
+}

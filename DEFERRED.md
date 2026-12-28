@@ -12,4 +12,4 @@
 | `DEF-MN-03` | Live `dm-crypt` + `dm-integrity` + `TPM 2.0` NV counter QEMU suite | `MN-1` | Requires `swtpm` + OVMF CI lane. |
 | `DEF-MN-04` | Segregated prebuilt Linux `UKI` release lane + GPLv2 `CCS` mirrors | Post-`MN-1` | Avoids GPLv2 §3 archival liability during `0.0.1`. |
 | `DEF-MN-05` | FreeBSD `amd64` `ZFS clone` + `Capsicum` + `bhyve` host profile | Post-gate | `bhyve` lacks `userfaultfd`, mainline `virtio-vsock`, and `virtiofs`; OpenZFS is `CDDL-1.0`. |
-| `DEF-MN-06` | Bare-metal `#![no_std]` stable-Rust `Substrate-K` hypervisor | `MN-3` | Decoupled Track B horizon per `ADR-0009` Decision #1. |
+| `DEF-MN-06` | Bare-metal `#![no_std]` stable-Rust `Substrate-K` hypervisor with driver VMs | `MN-3` | `K0` UART boot started. Driver-VM and `IOMMU` boot stay deferred per `ADR-0009` Decision #1. |

@@ -11,6 +11,7 @@ pub fn check_ring0_boundary(repo_root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     check_no_std_source(repo_root, "crates/mn-abi/src/lib.rs", &mut errors);
     check_no_std_source(repo_root, "crates/mn-sim/src/lib.rs", &mut errors);
+    check_no_std_source(repo_root, "crates/mn-k/src/lib.rs", &mut errors);
     check_ring0_manifests(repo_root, &mut errors);
     check_workspace_root_manifest(repo_root, &mut errors);
 
@@ -25,7 +26,7 @@ pub fn check_ring0_boundary(repo_root: &Path) -> Result<(), String> {
         return Err(errors.join("\n"));
     }
     println!(
-        "OK: ring0-check passed (#![no_std] mn-abi/mn-sim, stable Rust, Apache-2.0, zero Track A/Shulni edges)."
+        "OK: ring0-check passed (#![no_std] mn-abi/mn-sim/mn-k, stable Rust, Apache-2.0, zero Track A/Shulni edges)."
     );
     Ok(())
 }
@@ -192,6 +193,7 @@ mod tests {
         let root = tmp_root("bad");
         fs::create_dir_all(root.join("crates/mn-abi/src")).map_err(|e| e.to_string())?;
         fs::create_dir_all(root.join("crates/mn-sim/src")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(root.join("crates/mn-k/src")).map_err(|e| e.to_string())?;
         fs::write(
             root.join("Cargo.toml"),
             "[workspace.package]\nlicense = \"Apache-2.0\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n",
@@ -217,6 +219,8 @@ mod tests {
             .map_err(|e| e.to_string())?;
         fs::write(root.join("crates/mn-sim/kernel.sn"), "fn main() {}\n")
             .map_err(|e| e.to_string())?;
+        fs::write(root.join("crates/mn-k/src/lib.rs"), "#![no_std]\n")
+            .map_err(|e| e.to_string())?;
 
         let err = check_ring0_boundary(&root).err().unwrap_or_default();
         assert!(err.contains("#![no_std]"));
@@ -234,6 +238,7 @@ mod tests {
         let root = tmp_root("ok");
         fs::create_dir_all(root.join("crates/mn-abi/src")).map_err(|e| e.to_string())?;
         fs::create_dir_all(root.join("crates/mn-sim/src")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(root.join("crates/mn-k/src")).map_err(|e| e.to_string())?;
         fs::write(
             root.join("Cargo.toml"),
             "[workspace.package]\nlicense = \"Apache-2.0\"\nrepository = \"https://github.com/Tantrh/mandrh\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n",
@@ -252,6 +257,8 @@ mod tests {
         )
         .map_err(|e| e.to_string())?;
         fs::write(root.join("crates/mn-sim/src/lib.rs"), "#![no_std]\n")
+            .map_err(|e| e.to_string())?;
+        fs::write(root.join("crates/mn-k/src/lib.rs"), "#![no_std]\n")
             .map_err(|e| e.to_string())?;
 
         let res = check_ring0_boundary(&root);

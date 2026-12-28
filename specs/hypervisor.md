@@ -2,10 +2,18 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Planned (`MN-3` Track B Horizon)
+* **Status:** Active (`K0` UART boot started; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
 * **ABI reuse:** Implements the exact `12`-operation `mn-abi-v1` micro-core verified on `crates/mn-sim`.
 * **Driver isolation:** Runs Linux or FreeBSD kernels strictly as unprivileged IOMMU-isolated `VFIO` driver VMs beneath the microkernel, turning driver crashes into restartable compartments while keeping core crates `Apache-2.0`.
 * **Track A boundary:** Zero build or runtime dependency flows from `Tantrh/sharbh` into `Substrate-K`.
+* **K0 boot stub:** `crates/mn-k` builds an `aarch64-unknown-none` ELF. QEMU `virt` loads that ELF. The stub writes `Mandrh Substrate-K K0` to the PL011 UART and waits. `cargo xtask k0` rebuilds the ELF and checks that banner. `MN-3` stays `planned` until a driver VM boots behind a hardware `IOMMU`.
+
+## K0 Exit Criteria
+
+1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
+2. Boot the ELF with `qemu-system-aarch64 -machine virt`.
+3. Read `Mandrh Substrate-K K0` from the serial console.
+4. Keep primary gate `MN-3` at `planned`.

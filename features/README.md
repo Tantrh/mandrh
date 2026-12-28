@@ -14,5 +14,5 @@ All eight software-verifiable sub-gates (`MN-0.1`–`MN-3.1`) are measured in pu
 | `MN-F03` | Pure-CPU `pixman` headless Wayland, 1-app-per-`XWayland`, and `VFIO` GPU FLR lane | `MN-0.3` (`measured`) / `MN-2` (`scaffold`) | Software measured; hardware pending |
 | `MN-F04` | Unconditional `PCR 11` lock, `dm-integrity`, break-glass, SAS pairing, and A/B rollback | `MN-1.1`–`MN-1.3` (`measured`) / `MN-1` (`scaffold`) | Software measured; UKI boot pending |
 | `MN-F05` | `MN-ATTEST-V1` quotes, `.srx-depot/`, `PagedKvPool`, migration SM, and audit hash chain | `MN-2.1` (`measured`) / `MN-2` (`scaffold`) | Software measured; TEE mesh pending |
-| `MN-F06` | Bare-metal `#![no_std]` stable-Rust `Substrate-K` hypervisor model | `MN-3.1` (`measured`) / `MN-3` (`planned`) | Model measured; bare-metal planned |
+| `MN-F06` | Bare-metal `#![no_std]` stable-Rust `Substrate-K` hypervisor model and `K0` QEMU UART boot stub | `MN-3.1` (`measured`) / `K0` (booted) / `MN-3` (`planned`) | Model measured; K0 UART banner live; driver-VM boot planned |
 | `MN-F07` | Zero-JS Cloudflare Pages site (`mandrh.dev`) and GitHub Pages mirror | `MN-0` (`measured`) | Live |

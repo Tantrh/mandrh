@@ -17,6 +17,7 @@ exclude = [
     "crates/mn-arcade-sys",
     "crates/mn-flagship",
     "crates/mn-flagship-sys",
+    "crates/mn-k",
 ]
 
 [workspace.package]

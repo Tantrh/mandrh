@@ -35,7 +35,7 @@
 ## 4. Tooling and Checks
 
 * Keep `crates/mn-xtask` and `crates/mn-site` pure Rust `std`-only with zero external dependencies.
-* Run `cargo xtask docs check`, `cargo xtask gates check`, `cargo xtask plan check`, `cargo xtask agents check`, `cargo xtask site check`, and `cargo xtask uki-check`.
+* Run `cargo xtask docs check`, `cargo xtask gates check`, `cargo xtask plan check`, `cargo xtask agents check`, `cargo xtask site check`, `cargo xtask uki-check`, and `cargo xtask k0`.
 * Install hooks with `cargo xtask install-hooks` (sets `git config core.hooksPath .githooks`).
 
 ## 5. Git and Worktree Rules

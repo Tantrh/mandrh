@@ -5,6 +5,7 @@ cmd: cargo|xtask agents check|cargo-xtask-agents-check|shipped||Verify AGENTS.md
 cmd: cargo|xtask docs check|cargo-xtask-docs-check|shipped||Run ASD-STE100 header, version, hype-term, and refcheck checks.
 cmd: cargo|xtask gates check|cargo-xtask-gates-check|shipped||Validate .srx/gates.yaml primary gates and sub-gates.
 cmd: cargo|xtask install-hooks|cargo-xtask-install-hooks|shipped||Configure Git core.hooksPath to use .githooks.
+cmd: cargo|xtask k0|cargo-xtask-k0|shipped||Build the Substrate-K K0 boot stub and verify the QEMU UART banner.
 cmd: cargo|xtask learn|cargo-xtask-learn|shipped|--all,--json|Run local onboarding katas in gitignored .srx/learn-scratch/.
 cmd: cargo|xtask mn0|cargo-xtask-mn0|shipped||Run workspace tests, mn sim --json, and mn doctor --json.
 cmd: cargo|xtask mn1|cargo-xtask-mn1|shipped||Run MN-1 boot ratchet, dm-integrity, and UKI assembly gate checks.
@@ -110,6 +111,7 @@ crate: mn-flagship-sys|true|shipped|Minimal cdylib C-ABI leaf exporting 6 mn-fla
 crate: mn-init|true|shipped|Unconditional TPM PCR 11 ratchet and A/B rollback logic.
 crate: mn-island|true|shipped|Pure-Rust event-driven WASM Mandrh OS Compartment Studio engine.
 crate: mn-island-sys|true|shipped|Minimal cdylib C-ABI leaf exporting 8 mn-island WASM functions.
+crate: mn-k|true|shipped|#![no_std] Substrate-K K0 boot stub with QEMU UART banner.
 crate: mn-sim|true|shipped|Deterministic #![no_std] mn-abi-v1 and Substrate-K Ring-0 simulator.
 crate: mn-site|false|shipped|Static site generator for mandrh.dev and gh-pages.
 crate: mn-vmm|true|shipped|Tier A/B fork_world() BranchBudget and PixmanWaylandCaps.
