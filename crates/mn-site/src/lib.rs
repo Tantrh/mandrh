@@ -47,7 +47,298 @@ pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 pub const INDEX_HTML_GZIP_HARD_CAP: usize = 150 * 1024;
 
 /// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, `mn-density`, and `mn-cvd`.
-pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"mn_morph\"],[\"mn-theme\",\"mn_theme_v3\"],[\"mn-density\",\"mn_density\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"mn_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"mn_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
+pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"mn_morph\"],[\"mn-theme\",\"mn_theme_v3\"],[\"mn-density\",\"mn_density\"],[\"mn-pal\",\"mn_pal\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"mn_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"mn_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
+
+/// Verified MIT-licensed community theme palette entry (dark + light paired).
+struct CommunityTheme {
+    slug: &'static str,
+    label: &'static str,
+    dark: [&'static str; 11],
+    light: [&'static str; 11],
+}
+
+/// Ordered as `[bg, band, panel, elevated, ink, prose, muted, border, border_strong, accent, accent_ink]`.
+const COMMUNITY_THEMES: &[CommunityTheme] = &[
+    CommunityTheme {
+        slug: "catppuccin",
+        label: "Catppuccin",
+        dark: [
+            "#1E1E2E", "#181825", "#252639", "#313244", "#CDD6F4", "#BAC2DE", "#A6ADC8", "#585B70",
+            "#6C7086", "#CBA6F7", "#1E1E2E",
+        ],
+        light: [
+            "#EFF1F5", "#E6E9EF", "#FFFFFF", "#DCE0E8", "#4C4F69", "#5C5F77", "#6C6F85", "#9CA0B0",
+            "#8C8FA1", "#8839EF", "#FFFFFF",
+        ],
+    },
+    CommunityTheme {
+        slug: "nord",
+        label: "Nord",
+        dark: [
+            "#2E3440", "#242933", "#353C4A", "#3B4252", "#ECEFF4", "#E5E9F0", "#D8DEE9", "#4C566A",
+            "#616E88", "#88C0D0", "#2E3440",
+        ],
+        light: [
+            "#ECEFF4", "#E5E9F0", "#F8FAFC", "#D8DEE9", "#2E3440", "#3B4252", "#4C566A", "#C5CEDB",
+            "#8C9AB0", "#5E81AC", "#FFFFFF",
+        ],
+    },
+    CommunityTheme {
+        slug: "ayu",
+        label: "Ayu",
+        dark: [
+            "#0F1419", "#0B0E14", "#151A1F", "#1C2128", "#BFBDB6", "#ACB6BF", "#73808E", "#3D424D",
+            "#565B66", "#E6B450", "#0F1419",
+        ],
+        light: [
+            "#FCFCFC", "#F3F4F5", "#FFFFFF", "#EBEDEF", "#5C6166", "#6E7378", "#828C99", "#BCC1C7",
+            "#9AA1AA", "#C96A00", "#FFFFFF",
+        ],
+    },
+    CommunityTheme {
+        slug: "rosepine",
+        label: "Rosé Pine",
+        dark: [
+            "#191724", "#14121E", "#1F1D2E", "#26233A", "#E0DEF4", "#C4C2D8", "#908CAA", "#403D52",
+            "#524F67", "#EBBCBA", "#191724",
+        ],
+        light: [
+            "#FAF4ED", "#F2E9E1", "#FFFAF3", "#EBE1D7", "#575279", "#6E6A86", "#797593", "#CECACD",
+            "#9893A5", "#B4637A", "#FFFFFF",
+        ],
+    },
+    CommunityTheme {
+        slug: "tokyonight",
+        label: "Tokyo Night",
+        dark: [
+            "#1A1B26", "#16161E", "#1F2335", "#24283B", "#C0CAF5", "#A9B1D6", "#737AA2", "#3B4261",
+            "#565F89", "#7AA2F7", "#1A1B26",
+        ],
+        light: [
+            "#E1E2E7", "#D5D6DB", "#F0F1F5", "#EAEBED", "#3760BF", "#4C505E", "#6172B0", "#A8AECB",
+            "#848CB5", "#2E7DE9", "#FFFFFF",
+        ],
+    },
+    CommunityTheme {
+        slug: "gruvbox",
+        label: "Gruvbox",
+        dark: [
+            "#282828", "#1D2021", "#32302F", "#3C3836", "#EBDBB2", "#D5C4A1", "#A89984", "#504945",
+            "#665C54", "#FE8019", "#1D2021",
+        ],
+        light: [
+            "#FBF1C7", "#F2E5BC", "#FFF9DE", "#EBDBB2", "#3C3836", "#504945", "#665C54", "#BDAE93",
+            "#928374", "#AF3A03", "#FBF1C7",
+        ],
+    },
+    CommunityTheme {
+        slug: "everforest",
+        label: "Everforest",
+        dark: [
+            "#2D353B", "#232A2E", "#343F44", "#3D484D", "#D3C6AA", "#B8B09A", "#9DA9A0", "#4F585E",
+            "#56635F", "#A7C080", "#232A2E",
+        ],
+        light: [
+            "#FDF6E3", "#EFEBD4", "#FFFBEF", "#F4F0D9", "#5C6A72", "#6F7C82", "#829181", "#BDC3AF",
+            "#939F91", "#5C7A00", "#FDF6E3",
+        ],
+    },
+    CommunityTheme {
+        slug: "kanagawa",
+        label: "Kanagawa",
+        dark: [
+            "#1F1F28", "#16161D", "#252531", "#2A2A37", "#DCD7BA", "#C8C093", "#9CABCA", "#363646",
+            "#54546D", "#7E9CD8", "#16161D",
+        ],
+        light: [
+            "#F2ECBC", "#E5DDB0", "#F9F5D7", "#E7DBA0", "#545464", "#43436C", "#716E61", "#C9CBD1",
+            "#8A8980", "#4D699B", "#F2ECBC",
+        ],
+    },
+    CommunityTheme {
+        slug: "dracula",
+        label: "Dracula",
+        dark: [
+            "#282A36", "#21222C", "#2F3241", "#343746", "#F8F8F2", "#E2E2DC", "#ABB2C9", "#44475A",
+            "#6272A4", "#BD93F9", "#282A36",
+        ],
+        light: [
+            "#F8F8F2", "#EEEEF2", "#FFFFFF", "#E4E4EE", "#282A36", "#44475A", "#6272A4", "#CBCBE0",
+            "#9898B8", "#6D28D9", "#FFFFFF",
+        ],
+    },
+    CommunityTheme {
+        slug: "solarized",
+        label: "Solarized",
+        dark: [
+            "#002B36", "#001E26", "#04313C", "#073642", "#93A1A1", "#839496", "#657B83", "#0F4655",
+            "#586E75", "#268BD2", "#002B36",
+        ],
+        light: [
+            "#FDF6E3", "#EEE8D5", "#FFFDF5", "#E4DEC8", "#586E75", "#657B83", "#839496", "#C9C3AE",
+            "#93A1A1", "#1D6FA5", "#FDF6E3",
+        ],
+    },
+    CommunityTheme {
+        slug: "github",
+        label: "GitHub",
+        dark: [
+            "#0D1117", "#010409", "#151B23", "#1F2630", "#F0F6FC", "#C9D1D9", "#9198A1", "#30363D",
+            "#484F58", "#4493F8", "#0D1117",
+        ],
+        light: [
+            "#FFFFFF", "#F6F8FA", "#FFFFFF", "#EAECEF", "#1F2328", "#424A53", "#59636E", "#D0D7DE",
+            "#8C959F", "#0969DA", "#FFFFFF",
+        ],
+    },
+    CommunityTheme {
+        slug: "onedark",
+        label: "One Dark",
+        dark: [
+            "#282C34", "#21252B", "#2C313A", "#353B45", "#ABB2BF", "#9DA5B4", "#7F848E", "#3E4451",
+            "#5C6370", "#61AFEF", "#21252B",
+        ],
+        light: [
+            "#FAFAFA", "#F0F0F2", "#FFFFFF", "#EAEAEB", "#383A42", "#4F525E", "#696C77", "#C8C8CC",
+            "#A0A1A7", "#4078F2", "#FFFFFF",
+        ],
+    },
+];
+
+fn community_theme_radios() -> String {
+    let mut out = String::from(
+        "<input class=\"sr-only\" type=\"radio\" name=\"mn-pal\" id=\"pal-default\" checked>",
+    );
+    for t in COMMUNITY_THEMES {
+        out.push_str(&format!(
+            "<input class=\"sr-only\" type=\"radio\" name=\"mn-pal\" id=\"pal-{}\">",
+            t.slug
+        ));
+    }
+    out.push('\n');
+    out
+}
+
+fn community_theme_options_html() -> String {
+    let mut out = String::new();
+    for t in COMMUNITY_THEMES {
+        out.push_str(&format!(
+            "<label class=\"pal-opt\" for=\"pal-{0}\"><span class=\"pal-dot pal-dot--{0}\" aria-hidden=\"true\"></span><span>{1}</span></label>",
+            t.slug, t.label
+        ));
+    }
+    out
+}
+
+fn community_theme_popover() -> String {
+    let opts = community_theme_options_html();
+    format!(
+        "<div id=\"pal-popover\" class=\"pal-popover\" popover=\"auto\" aria-label=\"Color theme\">\n\
+<div class=\"pop-head\"><strong>Themes</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pal-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"pal-default-row\"><label class=\"pal-default-pill\" for=\"pal-default\">Default</label><span class=\"pal-meta\">Active: <strong class=\"pal-val\"></strong></span></div>\n\
+<div class=\"pal-grid\" role=\"group\" aria-label=\"Community themes\">{opts}</div>\n\
+</div>\n"
+    )
+}
+
+fn community_theme_mobile_block() -> String {
+    let opts = community_theme_options_html();
+    format!(
+        "<div class=\"mobile-section-lbl\">Themes</div>\n\
+<div class=\"pal-default-row\"><label class=\"pal-default-pill\" for=\"pal-default\">Default</label><span class=\"pal-meta\">Active: <strong class=\"pal-val\"></strong></span></div>\n\
+<div class=\"pal-grid\" role=\"group\" aria-label=\"Community themes\">{opts}</div>\n"
+    )
+}
+
+pub fn emit_community_themes_css() -> String {
+    let mut out = String::from(
+        ".mobile-nav{max-height:calc(100dvh - 24px);overflow-y:auto;}\n\
+.pal-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border-radius:var(--mn-r-ctrl);border:1px solid var(--mn-border);background:var(--mn-panel);color:var(--mn-ink);cursor:pointer;flex-shrink:0;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease;}\n\
+.pal-trigger:hover{color:var(--mn-ink);border-color:var(--mn-border-strong);background:var(--mn-elevated);transform:none;}\n\
+.pal-trigger svg{width:16px;height:16px;display:block;}\n\
+.pal-trigger-dot{position:absolute;top:5px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--mn-accent);pointer-events:none;}\n\
+@media (max-width:640px){.nav-actions .pal-trigger{display:none;}}\n\
+@media (pointer:coarse) and (max-width:760px){.nav-actions .pal-trigger{display:none;}}\n\
+@media (pointer:coarse){.pal-trigger{min-width:44px;min-height:44px;width:44px;height:44px;}.pal-opt,.pal-default-pill{min-height:44px;}}\n\
+:root:has(#morph-f2:checked) .pal-trigger{border-radius:var(--mn-r-sm);transform:none;}\n\
+:root:has(:is(#morph-f4,#morph-f5):checked) .pal-trigger{border-color:var(--mn-border-strong);color:var(--mn-ink);}\n\
+:root:has(#morph-f0:checked) .pal-trigger-dot{border-radius:0;background:var(--mn-muted);}\n\
+:root:has(#morph-f5:checked) .pal-trigger-dot{box-shadow:0 0 8px var(--mn-accent);}\n\
+.pal-popover{position:fixed;inset:0;margin:auto;width:min(360px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 32px);overflow-y:auto;border-radius:var(--mn-r-md);border:1px solid var(--mn-border-strong);background:var(--mn-panel);color:var(--mn-ink);box-shadow:var(--mn-shadow-lg);}\n\
+.pal-popover::backdrop{background:rgba(7,10,15,0.45);}\n\
+:root:has(:is(#morph-f4,#morph-f5):checked) .pal-popover{background:var(--mn-elevated);}\n\
+.pal-default-row{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.55rem;}\n\
+.pal-default-pill{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 0.75rem;border-radius:var(--mn-r-pill);border:1px solid var(--mn-border);background:var(--mn-band);font-family:var(--mn-font-mono);font-size:0.72rem;font-weight:700;color:var(--mn-muted);cursor:pointer;}\n\
+.pal-default-pill:hover{color:var(--mn-ink);border-color:var(--mn-border-strong);}\n\
+.pal-meta{font-family:var(--mn-font-mono);font-size:0.72rem;color:var(--mn-muted);}\n\
+.pal-val{color:var(--mn-ink);}\n\
+:root:has(#pal-default:checked) .pal-default-pill{background:var(--mn-accent);color:var(--mn-accent-ink);border-color:transparent;}\n\
+:root:has(#pal-default:checked) .pal-val::after{content:\"Default\";}\n\
+.pal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.38rem;}\n\
+.pal-opt{display:flex;align-items:center;gap:0.45rem;min-height:34px;padding:0.25rem 0.65rem;border-radius:var(--mn-r-pill);border:1px solid var(--mn-border);background:var(--mn-band);color:var(--mn-prose);font-size:0.78rem;font-weight:600;cursor:pointer;}\n\
+.pal-opt:hover{color:var(--mn-ink);border-color:var(--mn-border-strong);}\n\
+.pal-dot{width:10px;height:10px;flex-shrink:0;border-radius:50%;border:1px solid var(--mn-border-strong);}\n",
+    );
+    let mut sys_light = String::new();
+    for t in COMMUNITY_THEMES {
+        let [
+            bg,
+            band,
+            panel,
+            elev,
+            ink,
+            prose,
+            muted,
+            border,
+            border_s,
+            accent,
+            accent_ink,
+        ] = t.dark;
+        out.push_str(&format!(
+            ":root:has(#pal-{0}:checked) .pal-val::after{{content:\"{1}\";}}\n\
+:root:has(#pal-{0}:checked) .pal-opt[for=\"pal-{0}\"]{{background:var(--mn-accent);color:var(--mn-accent-ink);border-color:transparent;}}\n\
+.pal-dot--{0}{{background:linear-gradient(135deg,{bg} 50%,{accent} 50%);}}\n\
+:root:has(#pal-{0}:checked){{color-scheme:dark;--mn-bg:{bg};--mn-band:{band};--mn-panel:{panel};--mn-elevated:{elev};--mn-overlay:{elev};--mn-ink:{ink};--mn-prose:{prose};--mn-muted:{muted};--mn-border:{border};--mn-border-strong:{border_s};--mn-accent:{accent};--mn-accent-hi:{accent};--mn-accent-ink:{accent_ink};--mn-focus:{accent};}}\n",
+            t.slug, t.label
+        ));
+        let [
+            lbg,
+            lband,
+            lpanel,
+            lelev,
+            link,
+            lprose,
+            lmuted,
+            lborder,
+            lborder_s,
+            laccent,
+            laccent_ink,
+        ] = t.light;
+        out.push_str(&format!(
+            ":root:has(#pal-{0}:checked):has(#mn-theme-light:checked){{color-scheme:light;--mn-bg:{lbg};--mn-band:{lband};--mn-panel:{lpanel};--mn-elevated:{lelev};--mn-overlay:{lelev};--mn-ink:{link};--mn-prose:{lprose};--mn-muted:{lmuted};--mn-border:{lborder};--mn-border-strong:{lborder_s};--mn-accent:{laccent};--mn-accent-hi:{laccent};--mn-accent-ink:{laccent_ink};--mn-focus:{laccent};}}\n",
+            t.slug
+        ));
+        sys_light.push_str(&format!(
+            ":root:has(#pal-{0}:checked):has(#mn-theme-auto:checked),:root:has(#pal-{0}:checked):not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)){{color-scheme:light;--mn-bg:{lbg};--mn-band:{lband};--mn-panel:{lpanel};--mn-elevated:{lelev};--mn-overlay:{lelev};--mn-ink:{link};--mn-prose:{lprose};--mn-muted:{lmuted};--mn-border:{lborder};--mn-border-strong:{lborder_s};--mn-accent:{laccent};--mn-accent-hi:{laccent};--mn-accent-ink:{laccent_ink};--mn-focus:{laccent};}}\n",
+            t.slug
+        ));
+    }
+    out.push_str("@media (prefers-color-scheme:light){\n");
+    out.push_str(&sys_light);
+    out.push_str("}\n");
+    out.push_str(
+        ":root:has([name=\"mn-pal\"]:checked:not(#pal-default)){--mn-accent-soft:color-mix(in srgb,var(--mn-accent) 15%,transparent);--mn-accent-glow:color-mix(in srgb,var(--mn-accent) 36%,transparent);--mn-header-bg:color-mix(in srgb,var(--mn-bg) 82%,transparent);--mn-cta-bg:var(--mn-accent);--mn-cta-ink:var(--mn-accent-ink);--mn-cta-hover:var(--mn-accent-hi);--mn-link:var(--mn-accent-hi);--mn-link-hover:var(--mn-ink);}\n\
+:root:has([name=\"mn-pal\"]:checked:not(#pal-default)):has(#mn-cvd:checked){--mn-ok:#009E73;--mn-ok-soft:color-mix(in srgb,#009E73 14%,transparent);--mn-warn:#E69F00;--mn-warn-soft:color-mix(in srgb,#E69F00 14%,transparent);--mn-danger:#D55E00;--mn-danger-soft:color-mix(in srgb,#D55E00 14%,transparent);--mn-info:#56B4E9;--mn-info-soft:color-mix(in srgb,#56B4E9 14%,transparent);--mn-accent:#E69F00;--mn-accent-hi:#F0C44A;--mn-accent-ink:#0B0D12;}\n\
+:root:has([name=\"mn-pal\"]:checked:not(#pal-default)):has(#mn-theme-light:checked):has(#mn-cvd:checked){--mn-ok:#007253;--mn-ok-soft:color-mix(in srgb,#007253 14%,transparent);--mn-warn:#946200;--mn-warn-soft:color-mix(in srgb,#946200 14%,transparent);--mn-danger:#B34400;--mn-danger-soft:color-mix(in srgb,#B34400 14%,transparent);--mn-info:#00669E;--mn-info-soft:color-mix(in srgb,#00669E 14%,transparent);--mn-accent:#946200;--mn-accent-hi:#734C00;--mn-accent-ink:#FFFFFF;}\n\
+@media (prefers-color-scheme:light){:root:has([name=\"mn-pal\"]:checked:not(#pal-default)):has(#mn-theme-auto:checked):has(#mn-cvd:checked),:root:has([name=\"mn-pal\"]:checked:not(#pal-default)):not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)):has(#mn-cvd:checked){--mn-ok:#007253;--mn-ok-soft:color-mix(in srgb,#007253 14%,transparent);--mn-warn:#946200;--mn-warn-soft:color-mix(in srgb,#946200 14%,transparent);--mn-danger:#B34400;--mn-danger-soft:color-mix(in srgb,#B34400 14%,transparent);--mn-info:#00669E;--mn-info-soft:color-mix(in srgb,#00669E 14%,transparent);--mn-accent:#946200;--mn-accent-hi:#734C00;--mn-accent-ink:#FFFFFF;}}\n",
+    );
+    out
+}
+
+/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `themes.css` cache-busting.
+pub fn themes_css_version_hash() -> String {
+    site_css_version_hash_for(&emit_community_themes_css())
+}
 
 const SHA256_K: [u32; 64] = [
     0x428a_2f98,
@@ -538,12 +829,17 @@ fn render_page(
     let arrow_icon = icon("arrow-right");
     let layers_icon = icon("layers");
     let rows_icon = icon("rows");
+    let palette_icon = icon("palette");
     let sun_icon = icon("sun");
     let sun_moon_icon = icon("sun-moon");
     let moon_icon = icon("moon");
     let eye_icon = icon("eye");
     let github_icon = icon("github");
     let css_hash = site_css_version_hash();
+    let themes_hash = themes_css_version_hash();
+    let pal_radios = community_theme_radios();
+    let pal_popover = community_theme_popover();
+    let pal_mobile = community_theme_mobile_block();
     let nav_docs = nav_attr(active_section, "docs");
     let nav_specs = nav_attr(active_section, "specs");
     let nav_adr = nav_attr(active_section, "adr");
@@ -606,6 +902,7 @@ fn render_page(
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{base}assets/favicon-32x32.png\">\n\
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{base}assets/apple-touch-icon.png\">\n\
 <link rel=\"stylesheet\" href=\"{base}assets/site.css?v={css_hash}\">\n\
+<link rel=\"stylesheet\" href=\"{base}assets/themes.css?v={themes_hash}\">\n\
 {json_ld}\n\
 </head>\n<body>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
@@ -622,6 +919,7 @@ fn render_page(
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f4\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
 <input class=\"sr-only\" type=\"checkbox\" id=\"mn-cvd\">\n\
+{pal_radios}\
 <script src=\"{base}assets/prefs.js?v={prefs_hash}\" integrity=\"{prefs_sri}\" crossorigin=\"anonymous\"></script>\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
@@ -637,6 +935,7 @@ fn render_page(
 <div class=\"nav-actions\">\n\
 <button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" title=\"Visual effects fidelity\" aria-label=\"Visual effects fidelity\">{layers_icon}<span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">FX</span><span class=\"sr-only morph-trigger-val\"></span></button>\n\
 <button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" title=\"Spacing density\" aria-label=\"Spacing density\">{rows_icon}<span class=\"sr-only\">Spacing</span></button>\n\
+<button type=\"button\" class=\"pal-trigger\" popovertarget=\"pal-popover\" title=\"Color theme\" aria-label=\"Color theme\">{palette_icon}<span class=\"pal-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">Themes</span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\n\
 <label class=\"mode-opt\" for=\"mn-theme-light\" title=\"Light mode\">{sun_icon}<span class=\"sr-only\">Light</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-auto\" title=\"Follow system theme\">{sun_moon_icon}<span class=\"sr-only\">System</span></label>\n\
@@ -683,6 +982,7 @@ fn render_page(
 </div>\n\
 <p class=\"pop-note\">Adjusts card padding, grid gaps, and vertical section rhythm.</p>\n\
 </div>\n\
+{pal_popover}\
 <nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile navigation\">\n\
 <div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
 <div class=\"mobile-nav-list\">\n\
@@ -723,6 +1023,7 @@ fn render_page(
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
+{pal_mobile}\
 </nav>\n\
 <main id=\"main\" class=\"container\">\n{body_html}\n</main>\n\
 <footer class=\"site-footer\">\n<div class=\"footer-inner-wrap\">\n\
@@ -2139,7 +2440,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         base_css_hash.clone()
     };
     fs::write(assets_dir.join("site.css"), &css)?;
-
+    fs::write(assets_dir.join("themes.css"), emit_community_themes_css())?;
     fs::write(assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
     for asset in [
@@ -3567,6 +3868,7 @@ pub fn verify_output_with_bundles(
         "showcase/index.html",
         "brand/index.html",
         "assets/site.css",
+        "assets/themes.css",
         "assets/prefs.js",
         "assets/mark.svg",
         "assets/brand/foundry-hero.jpg",
@@ -3798,6 +4100,9 @@ pub fn icon(name: &str) -> &'static str {
         }
         "rows" => {
             return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6H20M4 12H20M4 18H20"/><circle cx="9" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="11" cy="18" r="2" fill="currentColor" stroke="none"/></svg>"#;
+        }
+        "palette" => {
+            return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="0.75" fill="currentColor"/><circle cx="17.5" cy="10.5" r="0.75" fill="currentColor"/><circle cx="8.5" cy="7.5" r="0.75" fill="currentColor"/><circle cx="6.5" cy="12.5" r="0.75" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.12-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.56-2.5 5.56-5.55C21.97 6.01 17.46 2 12 2Z"/></svg>"#;
         }
         "sun" => {
             return r#"<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3V5M12 19V21M3 12H5M19 12H21M5.6 5.6L7 7M17 17L18.4 18.4M5.6 18.4L7 17M17 7L18.4 5.6"/></svg>"#;
@@ -4226,6 +4531,7 @@ mod tests {
         assert!(PREFS_JS.contains("mn_morph"));
         assert!(PREFS_JS.contains("mn_theme_v3"));
         assert!(PREFS_JS.contains("mn_density"));
+        assert!(PREFS_JS.contains("mn_pal"));
         assert!(PREFS_JS.contains("mn_cvd"));
         assert!(!PREFS_JS.contains("srx_"));
         assert!(!html.contains("<span>CVD</span>"));
