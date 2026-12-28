@@ -172,10 +172,24 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "cpio-check",
+        "mn-cpio-check",
+        "--json",
+        "Verify pure-Rust SVR4 newc CPIO initramfs codec, root-only policy, and trailing-garbage guards.",
+    ),
+    (
+        "mn",
         "crl-check",
         "mn-crl-check",
         "--json",
         "Verify offline BLAKE3-authenticated MNCR revocation list and monotonic key-epoch ratchets.",
+    ),
+    (
+        "mn",
+        "dmar-check",
+        "mn-dmar-check",
+        "--json",
+        "Verify #![no_std] Substrate-K ACPI DMAR table parser, interrupt remapping, and RMRR/MMIO guards.",
     ),
     (
         "mn",

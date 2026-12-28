@@ -30,6 +30,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `mn irq-check --json`: `msi_remap_and_priority_eoi_ok=true`, `cross_domain_msi_spoof_blocked=true`, `reserved_vector_and_duplicate_remap_rejected=true`, `irq_storm_throttled_without_sibling_impact=true`, `quarantine_masks_irt_and_purges_pending_irqs=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn arena-check --json`: `alloc_free_and_disjoint_ownership_ok=true`, `per_domain_quota_enforced=true`, `scrub_on_free_prevents_cross_domain_leak=true`, `wrong_domain_free_and_double_free_rejected=true`, `reclaim_domain_scrubs_and_recovers_all_frames=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn uart-check --json`: `thr_line_framing_and_lsr_ready_ok=true`, `ansi_escape_and_ctrl_injection_sanitized=true`, `dlab_register_tamper_blocked=true`, `domain_flood_throttled_without_sibling_loss=true`, `quarantine_seals_tx_and_preserves_audit_lines=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
+* `mn dmar-check --json`: `encode_parse_and_checksum_ok=true`, `checksum_and_reserved_tamper_rejected=true`, `missing_intr_remap_and_x2apic_opt_out_rejected=true`, `unaligned_drhd_and_missing_include_all_rejected=true`, `rmrr_overlap_with_drhd_mmio_rejected=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

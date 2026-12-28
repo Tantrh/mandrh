@@ -4,6 +4,7 @@ pub mod boot_entries;
 pub mod breakglass;
 pub mod erofs;
 pub mod gpt_layout;
+pub mod initrd_cpio;
 pub mod lockfile;
 pub mod nv_counter;
 pub mod pairing;

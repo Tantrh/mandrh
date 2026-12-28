@@ -184,6 +184,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "cpio-check",
+        &[
+            "\"all_passed\":true",
+            "\"padding_tamper_and_trailing_garbage_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -421,6 +429,15 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"ansi_escape_and_ctrl_injection_sanitized\":true",
+            "\"no_std_zero_alloc_verified\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "dmar-check",
+        &[
+            "\"all_passed\":true",
+            "\"rmrr_overlap_with_drhd_mmio_rejected\":true",
             "\"no_std_zero_alloc_verified\":true",
         ],
     )?;
