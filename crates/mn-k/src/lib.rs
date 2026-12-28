@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K20 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K21 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -93,6 +93,179 @@ pub const K19_EXPECTED_LINE: &[u8] =
 /// Exact K20 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
 pub const K20_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K20 vtimer_irq=27 s2_ro=ok psci_reset=ok\n";
+
+/// Exact K21 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial output.
+pub const K21_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K21 smmu=v3 gbpa=abort ste=64 cmdq=3\n";
+
+/// QEMU `virt,iommu=smmuv3` ARM `SMMUv3` MMIO base address (`ARM IHI 0070G`).
+pub const SMMU_BASE: usize = 0x0905_0000;
+/// `SMMU_IDR0` register offset.
+pub const SMMU_IDR0: usize = 0x0000;
+/// `SMMU_IDR5` register offset.
+pub const SMMU_IDR5: usize = 0x0014;
+/// `SMMU_IIDR` register offset.
+pub const SMMU_IIDR: usize = 0x0018;
+/// `SMMU_CR0` register offset.
+pub const SMMU_CR0: usize = 0x0020;
+/// `SMMU_CR0ACK` register offset.
+pub const SMMU_CR0ACK: usize = 0x0024;
+/// `SMMU_CR1` register offset.
+pub const SMMU_CR1: usize = 0x0028;
+/// `SMMU_GBPA` register offset.
+pub const SMMU_GBPA: usize = 0x0044;
+/// `SMMU_STRTAB_BASE` register offset (64-bit).
+pub const SMMU_STRTAB_BASE: usize = 0x0080;
+/// `SMMU_STRTAB_BASE_CFG` register offset.
+pub const SMMU_STRTAB_BASE_CFG: usize = 0x0088;
+/// `SMMU_CMDQ_BASE` register offset (64-bit).
+pub const SMMU_CMDQ_BASE: usize = 0x0090;
+/// `SMMU_CMDQ_PROD` register offset.
+pub const SMMU_CMDQ_PROD: usize = 0x0098;
+/// `SMMU_CMDQ_CONS` register offset.
+pub const SMMU_CMDQ_CONS: usize = 0x009C;
+/// `SMMU_EVENTQ_BASE` register offset (64-bit).
+pub const SMMU_EVENTQ_BASE: usize = 0x00A0;
+/// `SMMU_EVENTQ_PROD` register offset.
+pub const SMMU_EVENTQ_PROD: usize = 0x00A8;
+/// `SMMU_EVENTQ_CONS` register offset.
+pub const SMMU_EVENTQ_CONS: usize = 0x00AC;
+
+/// ARM JEDEC implementer ID reported in `SMMU_IIDR[11:0]`.
+pub const SMMU_IIDR_IMPL_ARM: u32 = 0x43B;
+/// `SMMU_IDR5.GRAN4K` bit indicating `4 KiB` translation granule support.
+pub const SMMU_IDR5_GRAN4K: u32 = 1 << 4;
+/// `SMMU_CR0.SMMUEN` bit.
+pub const SMMU_CR0_SMMUEN: u32 = 1 << 0;
+/// `SMMU_CR0.EVENTQEN` bit.
+pub const SMMU_CR0_EVENTQEN: u32 = 1 << 2;
+/// `SMMU_CR0.CMDQEN` bit.
+pub const SMMU_CR0_CMDQEN: u32 = 1 << 3;
+/// Combined `SMMUEN | EVENTQEN | CMDQEN` enable mask for `SMMU_CR0`.
+pub const SMMU_CR0_ENABLE_MASK: u32 = SMMU_CR0_SMMUEN | SMMU_CR0_EVENTQEN | SMMU_CR0_CMDQEN;
+/// `SMMU_CR1`: Inner Shareable WB-RA-WA for both Stream Table and Command/Event queues.
+pub const SMMU_CR1_ISH_WB: u32 =
+    (0b11 << 10) | (0b01 << 8) | (0b01 << 6) | (0b11 << 4) | (0b01 << 2) | 0b01;
+/// `SMMU_GBPA.Update` trigger bit.
+pub const SMMU_GBPA_UPDATE: u32 = 1 << 31;
+/// `SMMU_GBPA.ABORT` bit failing closed on bypass transactions.
+pub const SMMU_GBPA_ABORT: u32 = 1 << 20;
+/// Linear Stream Table size exponent (`2^6 = 64` STEs × `64 B` = `4096 B`).
+pub const SMMU_STRTAB_LOG2SIZE: u32 = 6;
+/// Number of `64`-byte Stream Table Entries in the K21 linear Stream Table.
+pub const SMMU_STE_COUNT: usize = 64;
+/// Command and Event queue size exponent (`2^4 = 16` entries).
+pub const SMMU_QUEUE_LOG2SIZE: u32 = 4;
+/// `RA`/`WA` cache-allocation hint bit (`bit 62`) in `SMMU_*_BASE` registers.
+pub const SMMU_BASE_RA_WA: u64 = 1u64 << 62;
+/// `STE` word 0 encoding with `V = 1` and `Config = 0b000` (fail-closed abort).
+pub const SMMU_STE_ABORT_W0: u64 = 1;
+/// `CMD_CFGI_ALL` opcode.
+pub const SMMU_CMD_OP_CFGI_ALL: u64 = 0x04;
+/// `CMD_TLBI_NSNH_ALL` opcode.
+pub const SMMU_CMD_OP_TLBI_NSNH_ALL: u64 = 0x30;
+/// `CMD_SYNC` opcode.
+pub const SMMU_CMD_OP_SYNC: u64 = 0x46;
+
+/// Returns `true` when `SMMU_IIDR` reports ARM implementer ID `0x43B`.
+pub const fn smmu_iidr_is_arm(iidr: u32) -> bool {
+    (iidr & 0xFFF) == SMMU_IIDR_IMPL_ARM
+}
+
+/// Returns `true` when `SMMU_IDR0` advertises Stage-1/2 and `SMMU_IDR5` advertises `4 KiB` granule.
+pub const fn smmu_caps_valid(idr0: u32, idr5: u32) -> bool {
+    (idr0 & 0b11) != 0 && (idr5 & SMMU_IDR5_GRAN4K) != 0
+}
+
+/// Formats `SMMU_STRTAB_BASE` for a `4 KiB`-aligned physical address inside 52-bit PA space.
+pub const fn smmu_strtab_base(pa: u64) -> Option<u64> {
+    if !pa.is_multiple_of(4096) || (pa & !0x000F_FFFF_FFFF_F000) != 0 {
+        return None;
+    }
+    Some(SMMU_BASE_RA_WA | pa)
+}
+
+/// Formats `SMMU_CMDQ_BASE` or `SMMU_EVENTQ_BASE` for a `512`-byte-aligned queue buffer.
+pub const fn smmu_queue_base(pa: u64, log2size: u32) -> Option<u64> {
+    if log2size > 19 || !pa.is_multiple_of(512) || (pa & !0x000F_FFFF_FFFF_FE00) != 0 {
+        return None;
+    }
+    Some(SMMU_BASE_RA_WA | pa | (log2size as u64))
+}
+
+/// `16`-byte ARM `SMMUv3` Command Queue entry (`ARM IHI 0070G`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SmmuCmd(pub [u64; 2]);
+
+impl SmmuCmd {
+    /// Builds `CMD_CFGI_ALL` covering all `StreamID` entries (`Range = 31`).
+    pub const fn cfgi_all() -> Self {
+        Self([SMMU_CMD_OP_CFGI_ALL, 31])
+    }
+
+    /// Builds `CMD_TLBI_NSNH_ALL` invalidating non-secure non-hyp TLB entries.
+    pub const fn tlbi_nsnh_all() -> Self {
+        Self([SMMU_CMD_OP_TLBI_NSNH_ALL, 0])
+    }
+
+    /// Builds `CMD_SYNC` with `CS = SIG_NONE` (`0`).
+    pub const fn sync_none() -> Self {
+        Self([SMMU_CMD_OP_SYNC, 0])
+    }
+}
+
+/// Extracts the wrapped consumer index from `SMMU_CMDQ_CONS`.
+pub const fn smmu_cmdq_cons_index(cons: u32, log2size: u32) -> u32 {
+    cons & ((1u32 << (log2size + 1)) - 1)
+}
+
+/// Extracts the 7-bit `CERROR` code from `SMMU_CMDQ_CONS[30:24]`.
+pub const fn smmu_cmdq_cerror(cons: u32) -> u32 {
+    (cons >> 24) & 0x7F
+}
+
+/// Measured facts printed on the K21 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K21BootSummary {
+    pub smmu_v3_ok: bool,
+    pub gbpa_abort_ok: bool,
+    pub ste_count: usize,
+    pub cmdq_cmds: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k21_line(summary: K21BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K21 smmu=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.smmu_v3_ok { b"v3" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" gbpa=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.gbpa_abort_ok {
+            b"abort"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b" ste=");
+    push_decimal(buf, &mut pos, summary.ste_count);
+    push_bytes(buf, &mut pos, b" cmdq=");
+    push_decimal(buf, &mut pos, summary.cmdq_cmds as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K21 verification line.
+pub fn contains_k21_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K21_EXPECTED_LINE.len())
+        .any(|window| window == K21_EXPECTED_LINE)
+}
 
 /// ARMv8 virtual timer PPI interrupt ID (`CNTV` on `GICv2`).
 pub const VTIMER_PPI_INTID: u32 = 27;
@@ -5052,6 +5225,64 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K20 vtimer_irq=0 s2_ro=err psci_reset=err\n"
+        );
+    }
+
+    #[test]
+    fn k21_smmuv3_regs_ste_cmdq_and_format_line() {
+        assert!(smmu_iidr_is_arm(0x0000_043B));
+        assert!(!smmu_iidr_is_arm(0x0000_0001));
+        assert!(smmu_caps_valid(0b11, SMMU_IDR5_GRAN4K));
+        assert!(!smmu_caps_valid(0, SMMU_IDR5_GRAN4K));
+        assert!(!smmu_caps_valid(0b11, 0));
+
+        assert_eq!(
+            smmu_strtab_base(0x400A_0000),
+            Some(SMMU_BASE_RA_WA | 0x400A_0000)
+        );
+        assert_eq!(smmu_strtab_base(0x400A_0800), None);
+        assert_eq!(smmu_strtab_base(1u64 << 55), None);
+
+        assert_eq!(
+            smmu_queue_base(0x400B_0000, SMMU_QUEUE_LOG2SIZE),
+            Some(SMMU_BASE_RA_WA | 0x400B_0000 | u64::from(SMMU_QUEUE_LOG2SIZE))
+        );
+        assert_eq!(smmu_queue_base(0x400B_0100, SMMU_QUEUE_LOG2SIZE), None);
+        assert_eq!(smmu_queue_base(0x400B_0000, 20), None);
+
+        assert_eq!(SmmuCmd::cfgi_all().0, [SMMU_CMD_OP_CFGI_ALL, 31]);
+        assert_eq!(SmmuCmd::tlbi_nsnh_all().0, [SMMU_CMD_OP_TLBI_NSNH_ALL, 0]);
+        assert_eq!(SmmuCmd::sync_none().0, [SMMU_CMD_OP_SYNC, 0]);
+
+        assert_eq!(smmu_cmdq_cons_index(0x0000_0003, SMMU_QUEUE_LOG2SIZE), 3);
+        assert_eq!(smmu_cmdq_cerror(0x0000_0003), 0);
+        assert_eq!(smmu_cmdq_cerror(0x0200_0001), 2);
+
+        let mut buf = [0u8; 96];
+        let len = format_k21_line(
+            K21BootSummary {
+                smmu_v3_ok: true,
+                gbpa_abort_ok: true,
+                ste_count: SMMU_STE_COUNT,
+                cmdq_cmds: 3,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K21_EXPECTED_LINE);
+        assert!(contains_k21_line(&buf[..len]));
+
+        let err_len = format_k21_line(
+            K21BootSummary {
+                smmu_v3_ok: false,
+                gbpa_abort_ok: false,
+                ste_count: 0,
+                cmdq_cmds: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K21 smmu=err gbpa=err ste=0 cmdq=0\n"
         );
     }
 }

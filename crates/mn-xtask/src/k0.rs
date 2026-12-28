@@ -30,6 +30,7 @@ const K17_LINE: &str = "Mandrh Substrate-K K17 blk_wr=ok blk_rd=ok oob_err=ok bl
 const K18_LINE: &str = "Mandrh Substrate-K K18 fdt=ok psci=0.2 vuart=ok ansi_drop=2";
 const K19_LINE: &str = "Mandrh Substrate-K K19 vpidr=ok tid3_el2=0 vgicd=ok vsgi=5";
 const K20_LINE: &str = "Mandrh Substrate-K K20 vtimer_irq=27 s2_ro=ok psci_reset=ok";
+const K21_LINE: &str = "Mandrh Substrate-K K21 smmu=v3 gbpa=abort ste=64 cmdq=3";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
@@ -107,7 +108,7 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
-    let serial_el2 = boot_qemu(&elf, "virt,virtualization=on", "2")?;
+    let serial_el2 = boot_qemu(&elf, "virt,virtualization=on,iommu=smmuv3", "2")?;
     if !serial_el2.contains(K7_LINE) {
         return Err(format!(
             "K7 QEMU serial did not contain '{K7_LINE}'. Captured: {serial_el2}"
@@ -173,9 +174,14 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
             "K20 QEMU serial did not contain '{K20_LINE}'. Captured: {serial_el2}"
         ));
     }
+    if !serial_el2.contains(K21_LINE) {
+        return Err(format!(
+            "K21 QEMU serial did not contain '{K21_LINE}'. Captured: {serial_el2}"
+        ));
+    }
 
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}', K17 verified '{K17_LINE}', K18 verified '{K18_LINE}', K19 verified '{K19_LINE}', K20 verified '{K20_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}', K17 verified '{K17_LINE}', K18 verified '{K18_LINE}', K19 verified '{K19_LINE}', K20 verified '{K20_LINE}', K21 verified '{K21_LINE}')."
     );
     Ok(())
 }

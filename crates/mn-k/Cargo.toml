@@ -9,7 +9,7 @@ rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/Tantrh/mandrh"
 authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
-description = "#![no_std] Substrate-K Type-1 hypervisor boot core (K0–K20: UART, EL1, MMU, frames, EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset)."
+description = "#![no_std] Substrate-K Type-1 hypervisor boot core (K0–K21: UART, EL1, MMU, frames, EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3)."
 publish = false
 
 [dependencies]
