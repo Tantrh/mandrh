@@ -4,6 +4,7 @@
 
 pub mod acpi_dmar;
 pub mod apic_timer;
+pub mod cpuid_filter;
 pub mod iommu_pt;
 pub mod ipc;
 pub mod irq_router;

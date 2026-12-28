@@ -221,6 +221,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "cpuid-check",
+        "mn-cpuid-check",
+        "--json",
+        "Verify #![no_std] zero-alloc Substrate-K CPUID filter, nested virt strip, and mitigation checks.",
+    ),
+    (
+        "mn",
         "crl-check",
         "mn-crl-check",
         "--json",
@@ -267,6 +274,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-flash",
         "--confirm-disk,--dry-run,--seed",
         "Validate explicit disk confirmation and seed policy (zero silent wipe).",
+    ),
+    (
+        "mn",
+        "fs-check",
+        "mn-fs-check",
+        "--json",
+        "Verify VirtIO 1.2 virtio-fs FUSE jail, traversal bans, CoW budget, and VMGenID fencing.",
     ),
     (
         "mn",

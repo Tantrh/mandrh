@@ -526,6 +526,11 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "cpuid-check",
+        &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "apic-check",
         &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
     )?;
@@ -653,6 +658,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"fork_epoch_blocks_read_until_reseed\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "fs-check",
+        &[
+            "\"all_passed\":true",
+            "\"traversal_symlink_and_mknod_blocked\":true",
         ],
     )?;
     run_mn_json_check(
