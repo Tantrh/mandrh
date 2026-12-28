@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K14 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K15 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -26,18 +26,20 @@ mod bare {
         K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary, K12_HVC_IPC_RECV,
         K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT, K13_VM1_MAGIC,
         K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA,
-        K14_VGIC_SPI_ID, K14BootSummary, K14GuestTableAddrs, KernelLayout, MAIR_EL1_VALUE,
-        PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF,
-        PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
-        PSCI_AFFINITY_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C,
-        SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED,
-        SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VTCR_EL2_K7,
-        build_domain_tables, build_k14_guest_s1_tables, build_stage1_el2_tables,
-        build_stage1_tables, build_stage2_identity, build_stage2_k11, build_stage2_k14,
-        build_stage2_vmid, decode_current_el, decode_hpfar_ipa, decode_mpidr_aff0,
-        decode_s2_mmio_trap, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
-        format_k5_line, format_k6_line, format_k7_line, format_k8_line, format_k9_line,
-        format_k10_line, format_k11_line, format_k12_line, format_k13_line, format_k14_line,
+        K14_VGIC_SPI_ID, K14BootSummary, K14GuestTableAddrs, K15_VIRTIO_IRQ_ID,
+        K15_VIRTIO_MMIO_IPA, K15_VIRTIO_MMIO_SIZE, K15BootSummary, K15GuestMapSpec,
+        K15VirtioMmioDev, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR,
+        PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN64_AFFINITY_INFO,
+        PSCI_0_2_FN64_CPU_ON, PSCI_AFFINITY_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE,
+        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED,
+        SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID,
+        TtasLock, VTCR_EL2_K7, build_domain_tables, build_k14_guest_s1_tables,
+        build_k15_guest_s1_tables, build_stage1_el2_tables, build_stage1_tables,
+        build_stage2_identity, build_stage2_k11, build_stage2_k14, build_stage2_vmid,
+        decode_current_el, decode_hpfar_ipa, decode_mpidr_aff0, decode_s2_mmio_trap,
+        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
+        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
+        format_k11_line, format_k12_line, format_k13_line, format_k14_line, format_k15_line,
         gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
         is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
         is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
@@ -83,6 +85,14 @@ mod bare {
 
     static K9_LOCK: TtasLock = TtasLock::new();
     static K9_COUNTER: K9CounterCell = K9CounterCell(UnsafeCell::new(0));
+
+    #[repr(transparent)]
+    struct K15VirtioCell(UnsafeCell<K15VirtioMmioDev>);
+
+    // SAFETY: `K15_VIRTIO` is accessed exclusively on single-core `EL2` during K15 execution.
+    unsafe impl Sync for K15VirtioCell {}
+
+    static K15_VIRTIO: K15VirtioCell = K15VirtioCell(UnsafeCell::new(K15VirtioMmioDev::new()));
 
     #[unsafe(link_section = ".rodata")]
     static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
@@ -159,6 +169,10 @@ mod bare {
         static __k13_guest_b: u8;
         static __k14_guest_vectors: u8;
         static __k14_guest_el1: u8;
+        static __k15_guest_vectors: u8;
+        static __k15_guest_el1: u8;
+        static __k15_el0_payload_start: u8;
+        static __k15_el0_payload_end: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -731,6 +745,19 @@ mod bare {
             b 1b
         __k6_dom_b_payload_end:
 
+        .balign 4
+        .global __k15_el0_payload_start
+        .global __k15_el0_payload_end
+        __k15_el0_payload_start:
+            sub sp, sp, #16
+            mov x0, #0x4B15
+            str x0, [sp]
+            ldr x0, [sp]
+            svc #0x15
+        1:
+            b 1b
+        __k15_el0_payload_end:
+
         .text
         .global k4_enter_el0
         k4_enter_el0:
@@ -1002,6 +1029,152 @@ mod bare {
             hvc #8
             wfe
             b __k14_guest_el1
+
+        .balign 2048
+        .global __k15_guest_vectors
+        __k15_guest_vectors:
+            // Current EL with SP0
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_irq
+            .balign 128
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_hang
+            // Current EL with SPx
+            .balign 128
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_irq
+            .balign 128
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_hang
+            // Lower EL using AArch64
+            .balign 128
+            b __k15_guest_sync_el0
+            .balign 128
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_hang
+            // Lower EL using AArch32
+            .balign 128
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_hang
+            .balign 128
+            b __k15_guest_hang
+
+        __k15_guest_hang:
+            wfe
+            b __k15_guest_hang
+
+        __k15_guest_sync_el0:
+            mrs x14, esr_el1
+            lsr x15, x14, #26
+            cmp x15, #0x15
+            b.ne 30f
+            and x15, x14, #0xFFFF
+            cmp x15, #0x15
+            b.ne 30f
+            mov x15, #0x4B15
+            cmp x0, x15
+            b.ne 30f
+            mov x12, #1
+        30:
+            msr elr_el1, x13
+            mov x15, #0x3C5
+            msr spsr_el1, x15
+            isb
+            eret
+
+        __k15_guest_irq:
+            movz x10, #0x0804, lsl #16
+            ldr w11, [x10, #0x0c]
+            and x5, x11, #0x03ff
+            ldr w14, [x9, #0x60]
+            cmp w14, #1
+            b.ne 31f
+            mov w14, #1
+            str w14, [x9, #0x64]
+            mov x6, #1
+        31:
+            str w11, [x10, #0x10]
+            dsb sy
+            isb
+            eret
+
+        .global __k15_guest_el1
+        __k15_guest_el1:
+            tlbi vmalle1
+            dsb ish
+            isb
+            mrs x2, sctlr_el1
+            mov x3, #0x1005
+            movk x3, #0x0008, lsl #16
+            orr x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            msr elr_el1, x0
+            msr sp_el0, x1
+            mov x15, #0x3C0
+            msr spsr_el1, x15
+            mov x12, xzr
+            adr x13, __k15_after_el0
+            isb
+            eret
+
+        __k15_after_el0:
+            movz x9, #0x8200, lsl #16
+            mov x4, #1
+            ldr w10, [x9, #0x00]
+            mov w11, #0x6976
+            movk w11, #0x7472, lsl #16
+            cmp w10, w11
+            csel x4, x4, xzr, eq
+            ldr w10, [x9, #0x04]
+            cmp w10, #2
+            csel x4, x4, xzr, eq
+            ldr w10, [x9, #0x08]
+            cmp w10, #4
+            csel x4, x4, xzr, eq
+            mov w10, #0x0F
+            str w10, [x9, #0x70]
+            ldr w10, [x9, #0x70]
+            cmp w10, #0x0F
+            csel x4, x4, xzr, eq
+            movz x14, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x14, #0x04]
+            mov w10, #1
+            str w10, [x14, #0x00]
+            dsb sy
+            isb
+            mov x5, xzr
+            mov x6, xzr
+            mov w10, wzr
+            str w10, [x9, #0x50]
+            msr daifclr, #2
+            isb
+            nop
+            nop
+            msr daifset, #2
+            isb
+            and x4, x4, x6
+            dsb ish
+            mrs x2, sctlr_el1
+            bic x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            orr x0, x5, x4, lsl #32
+            orr x0, x0, x12, lsl #48
+            hvc #8
+            wfe
+            b __k15_after_el0
         "#
     );
 
@@ -1871,7 +2044,7 @@ mod bare {
         (ipc_xdom_ok, cap_deny_ok, uxn_fault_ok, revoke_ok)
     }
 
-    /// Handles K7/K8/K10/K11/K12/K13/K14 `EL1` `HVC` and Stage-2 faults at `EL2`.
+    /// Handles K7/K8/K10/K11/K12/K13/K14/K15 `EL1` `HVC` and Stage-2 faults at `EL2`.
     ///
     /// Returns `0` to `ERET`, `1` to skip the faulting instruction, `2` to restore `EL2`,
     /// and `3` to recover `ELR_EL2` from saved guest `x30`.
@@ -2041,6 +2214,42 @@ mod bare {
                 K8_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
             }
             return 1;
+        }
+        if (K15_VIRTIO_MMIO_IPA..K15_VIRTIO_MMIO_IPA + K15_VIRTIO_MMIO_SIZE).contains(&far)
+            && let Some(trap) = decode_s2_mmio_trap(esr)
+            && trap.access_bytes == 4
+            && trap.srt < 20
+        {
+            let offset = far - K15_VIRTIO_MMIO_IPA;
+            if trap.is_write {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; single-core `EL2` owns `K15_VIRTIO`.
+                let inject = unsafe {
+                    let val = (read_volatile(regs.add(usize::from(trap.srt))) & 0xFFFF_FFFF) as u32;
+                    (*K15_VIRTIO.0.get()).write32(offset, val)
+                };
+                if let Some(inject_irq) = inject {
+                    if inject_irq {
+                        // SAFETY: `GICH_LR0` is mapped at `0x0803_0100` on QEMU `virt,virtualization=on`.
+                        unsafe {
+                            write_volatile(
+                                (GICH_BASE + GICH_LR0) as *mut u32,
+                                gich_lr_pending(K15_VIRTIO_IRQ_ID, 0x10),
+                            );
+                        }
+                    }
+                    return 1;
+                }
+            } else {
+                // SAFETY: Single-core `EL2` owns `K15_VIRTIO`; `trap.srt < 20` is in bounds of `regs`.
+                let val = unsafe { (*K15_VIRTIO.0.get()).read32(offset) };
+                if let Some(val) = val {
+                    // SAFETY: Updating saved guest register `trap.srt` emulates the trapped MMIO read.
+                    unsafe {
+                        write_volatile(regs.add(usize::from(trap.srt)), u64::from(val));
+                    }
+                    return 1;
+                }
+            }
         }
         if far == K10_VDEV_MMIO_IPA
             && let Some(trap) = decode_s2_mmio_trap(esr)
@@ -3223,6 +3432,139 @@ mod bare {
         (s1_s2_on, hpfar_ok, vgic_irq, lr_eoi_ok)
     }
 
+    fn run_k15_el0_in_vm_virtio_test() -> (bool, bool, u32) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, false, 0);
+        };
+        let (Some(el0_code_pa), Some(el0_stack_pa)) = (alloc.alloc_frame(), alloc.alloc_frame())
+        else {
+            return (false, false, 0);
+        };
+        if !copy_el0_payload(
+            el0_code_pa,
+            (&raw const __k15_el0_payload_start) as usize,
+            (&raw const __k15_el0_payload_end) as usize,
+        ) {
+            let _ = alloc.free_frame(el0_stack_pa);
+            let _ = alloc.free_frame(el0_code_pa);
+            return (false, false, 0);
+        }
+        zero_scrub_frame(el0_stack_pa);
+
+        let layout = KernelLayout {
+            text_start: (&raw const __text_start) as usize,
+            text_end: (&raw const __text_end) as usize,
+            rodata_end: (&raw const __rodata_end) as usize,
+            ram_end: (&raw const __ram_end) as usize,
+        };
+        let spec = K15GuestMapSpec {
+            layout,
+            el0_code_pa,
+            el0_stack_pa,
+            l2_pa: L2_DOM_A.0.get() as u64,
+            l3_pa: L3_DOM_A.0.get() as u64,
+        };
+        // SAFETY: Single-core `EL2` owns Guest Stage-1 and Stage-2 tables before launching K15 guest.
+        let tables_ok = unsafe {
+            build_k15_guest_s1_tables(
+                spec,
+                &mut *L1_DOM_A.0.get(),
+                &mut *L2_DOM_A.0.get(),
+                &mut *L3_DOM_A.0.get(),
+            ) && build_stage2_identity(&mut *L1_STAGE2.0.get())
+        };
+        if !tables_ok {
+            zero_scrub_frame(el0_stack_pa);
+            zero_scrub_frame(el0_code_pa);
+            let _ = alloc.free_frame(el0_stack_pa);
+            let _ = alloc.free_frame(el0_code_pa);
+            return (false, false, 0);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Reset `K15_VIRTIO` and enable `GICH` with empty `LR0` (injected on `QueueNotify`).
+        unsafe {
+            *K15_VIRTIO.0.get() = K15VirtioMmioDev::new();
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 1);
+        }
+        K7_GUEST_DONE.store(false, Ordering::SeqCst);
+
+        let guest_s1_l1 = L1_DOM_A.0.get() as u64;
+        let guest_vbar = (&raw const __k15_guest_vectors) as u64;
+        // SAFETY: Program Guest `EL1` Stage-1 registers, vectors, and enable `HCR_EL2.IMO`.
+        unsafe {
+            core::arch::asm!(
+                "msr mair_el1, {mair}",
+                "msr tcr_el1, {tcr}",
+                "msr ttbr0_el1, {ttbr}",
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "isb",
+                mair = in(reg) MAIR_EL1_VALUE,
+                tcr = in(reg) TCR_EL1_VALUE,
+                ttbr = in(reg) guest_s1_l1,
+                vbar = in(reg) guest_vbar,
+                options(nomem, nostack),
+            );
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr = (hcr & !HCR_EL2_VI) | HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        let guest = (&raw const __k15_guest_el1) as u64;
+        let stack_top = (&raw const __heap_frames_end) as u64;
+        // SAFETY: Guest `EL1` drops into `EL0`, runs `SVC #0x15`, then probes trapped `VirtIO-MMIO v2`.
+        let guest_ret = unsafe {
+            k12_enter_el1(
+                guest,
+                stack_top,
+                el0_code_pa as u64,
+                (el0_stack_pa + PAGE_SIZE) as u64,
+                SPSR_EL2_EL1H_DAIF,
+            )
+        };
+
+        // SAFETY: Disable `HCR_EL2.IMO`, sample `GICH_LR0`, clear `GICH`, and inspect `K15_VIRTIO`.
+        let (lr0_after, handshake_ok) = unsafe {
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr &= !HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+            let lr = read_volatile((GICH_BASE + GICH_LR0) as *const u32);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            let ok = (*K15_VIRTIO.0.get()).handshake_complete();
+            (lr, ok)
+        };
+
+        zero_scrub_frame(el0_stack_pa);
+        zero_scrub_frame(el0_code_pa);
+        let freed_ok = alloc.free_frame(el0_stack_pa) && alloc.free_frame(el0_code_pa);
+
+        let done = freed_ok && K7_GUEST_DONE.load(Ordering::SeqCst);
+        let el0_in_vm_ok = done && ((guest_ret >> 48) & 0xFFFF) == 1;
+        let virtio_irq = (guest_ret & 0xFFFF_FFFF) as u32;
+        let virtio_mmio_ok = done
+            && ((guest_ret >> 32) & 0xFFFF) == 1
+            && handshake_ok
+            && gich_lr_state(lr0_after) == 0;
+        (el0_in_vm_ok, virtio_mmio_ok, virtio_irq)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -3332,6 +3674,21 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k14_len], pl011_tx_full, pl011_write);
+            let (el0_in_vm_ok, virtio_mmio_ok, virtio_irq) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k15_el0_in_vm_virtio_test()
+                } else {
+                    (false, false, 0)
+                };
+            let k15_len = format_k15_line(
+                K15BootSummary {
+                    el0_in_vm_ok,
+                    virtio_mmio_ok,
+                    virtio_irq,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k15_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

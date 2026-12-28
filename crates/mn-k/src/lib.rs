@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K14 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K15 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -69,6 +69,194 @@ pub const K13_EXPECTED_LINE: &[u8] =
 /// Exact K14 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
 pub const K14_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K14 s1_s2=on hpfar=ok vgic_irq=48 lr_eoi=ok\n";
+
+/// Exact K15 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
+pub const K15_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K15 el0_in_vm=ok virtio_mmio=ok virtio_irq=49\n";
+
+/// Unmapped Stage-2 IPA exposing the trapped K15 `VirtIO-MMIO v2` `virtio-rng` device.
+pub const K15_VIRTIO_MMIO_IPA: u64 = 0x0000_0000_8200_0000;
+
+/// Register window size of the K15 `VirtIO-MMIO v2` device.
+pub const K15_VIRTIO_MMIO_SIZE: u64 = 0x100;
+
+/// Little-endian `"virt"` `VirtIO-MMIO` magic value (`MagicValue` offset `0x00`).
+pub const K15_VIRTIO_MAGIC: u32 = 0x7472_6976;
+
+/// Modern `VirtIO 1.x` MMIO version (`Version` offset `0x04`).
+pub const K15_VIRTIO_VERSION: u32 = 2;
+
+/// `VirtIO` entropy device ID (`virtio-rng`, `DeviceID` offset `0x08`).
+pub const K15_VIRTIO_DEV_RNG: u32 = 4;
+
+/// `ACKNOWLEDGE | DRIVER | FEATURES_OK | DRIVER_OK` status bits (`Status` offset `0x70`).
+pub const K15_VIRTIO_STATUS_READY: u32 = 0x0F;
+
+/// Virtual SPI interrupt ID injected through `GICH_LR0` on `QueueNotify`.
+pub const K15_VIRTIO_IRQ_ID: u32 = 49;
+
+/// `SVC` immediate executed by the Guest `EL0` payload inside K15.
+pub const K15_EL0_SVC_IMM: u16 = 0x0015;
+
+/// Argument token verified by Guest `EL1` on `SVC #0x15`.
+pub const K15_EL0_MAGIC: u64 = 0x4B15;
+
+/// Pure `#![no_std]` `VirtIO-MMIO v2` `virtio-rng` register state machine for K15.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K15VirtioMmioDev {
+    status: u32,
+    interrupt_status: u32,
+    queue_notified: bool,
+    irq_acked: bool,
+}
+
+impl Default for K15VirtioMmioDev {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl K15VirtioMmioDev {
+    /// Creates a reset `VirtIO-MMIO v2` device state machine.
+    pub const fn new() -> Self {
+        Self {
+            status: 0,
+            interrupt_status: 0,
+            queue_notified: false,
+            irq_acked: false,
+        }
+    }
+
+    /// Reads a 32-bit register at `offset` within [`K15_VIRTIO_MMIO_SIZE`].
+    pub const fn read32(&self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(K15_VIRTIO_MAGIC),
+            0x004 => Some(K15_VIRTIO_VERSION),
+            0x008 => Some(K15_VIRTIO_DEV_RNG),
+            0x060 => Some(self.interrupt_status),
+            0x070 => Some(self.status),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit register at `offset`.
+    ///
+    /// Returns `Some(true)` when `QueueNotify` requires `EL2` to inject `vSPI 49`.
+    pub fn write32(&mut self, offset: u64, val: u32) -> Option<bool> {
+        match offset {
+            0x070 => {
+                self.status = val;
+                if val == 0 {
+                    self.interrupt_status = 0;
+                    self.queue_notified = false;
+                    self.irq_acked = false;
+                }
+                Some(false)
+            }
+            0x050 => {
+                if self.status == K15_VIRTIO_STATUS_READY && val == 0 {
+                    self.interrupt_status = 1;
+                    self.queue_notified = true;
+                    Some(true)
+                } else {
+                    None
+                }
+            }
+            0x064 => {
+                self.interrupt_status &= !val;
+                if (val & 1) != 0 {
+                    self.irq_acked = true;
+                }
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// Returns `true` after `DRIVER_OK`, queue notify, and interrupt acknowledge complete.
+    pub const fn handshake_complete(&self) -> bool {
+        self.status == K15_VIRTIO_STATUS_READY
+            && self.queue_notified
+            && self.irq_acked
+            && self.interrupt_status == 0
+    }
+}
+
+/// Guest Stage-1 mapping parameters for the K15 `EL2 -> EL1 -> EL0` proof.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K15GuestMapSpec {
+    pub layout: KernelLayout,
+    pub el0_code_pa: usize,
+    pub el0_stack_pa: usize,
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+}
+
+/// Builds Guest `EL1` Stage-1 tables with `EL0` RX/RW+XN pages and Device block `L1[2]` for VirtIO.
+pub fn build_k15_guest_s1_tables(
+    spec: K15GuestMapSpec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    if !build_stage1_tables(spec.layout, l1, l2, l3, spec.l2_pa, spec.l3_pa) {
+        return false;
+    }
+    let data_range = spec.layout.rodata_end..spec.layout.ram_end;
+    let aligned =
+        spec.el0_code_pa.is_multiple_of(PAGE_SIZE) && spec.el0_stack_pa.is_multiple_of(PAGE_SIZE);
+    let in_range =
+        data_range.contains(&spec.el0_code_pa) && data_range.contains(&spec.el0_stack_pa);
+    if !aligned || !in_range || spec.el0_code_pa == spec.el0_stack_pa {
+        return false;
+    }
+    l1.0[2] = device_l1_block(0x8000_0000);
+    let code_idx = (spec.el0_code_pa - RAM_L2_BASE) / PAGE_SIZE;
+    let stack_idx = (spec.el0_stack_pa - RAM_L2_BASE) / PAGE_SIZE;
+    l3.0[code_idx] = l3_el0_code_desc(spec.el0_code_pa as u64);
+    l3.0[stack_idx] = l3_el0_data_desc(spec.el0_stack_pa as u64);
+    true
+}
+
+/// Measured facts printed on the K15 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K15BootSummary {
+    pub el0_in_vm_ok: bool,
+    pub virtio_mmio_ok: bool,
+    pub virtio_irq: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k15_line(summary: K15BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K15 el0_in_vm=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.el0_in_vm_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" virtio_mmio=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.virtio_mmio_ok {
+            b"ok"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b" virtio_irq=");
+    push_decimal(buf, &mut pos, summary.virtio_irq as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K15 verification line.
+pub fn contains_k15_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K15_EXPECTED_LINE.len())
+        .any(|window| window == K15_EXPECTED_LINE)
+}
 
 /// QEMU `virt` `GICv2` virtual interface control (`GICH`) MMIO base address.
 pub const GICH_BASE: usize = 0x0803_0000;
@@ -2866,6 +3054,78 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K14 s1_s2=off hpfar=err vgic_irq=0 lr_eoi=err\n"
+        );
+    }
+
+    #[test]
+    fn k15_virtio_mmio_guest_s1_and_format_line() {
+        let mut dev = K15VirtioMmioDev::new();
+        assert_eq!(dev.read32(0x000), Some(K15_VIRTIO_MAGIC));
+        assert_eq!(dev.read32(0x004), Some(K15_VIRTIO_VERSION));
+        assert_eq!(dev.read32(0x008), Some(K15_VIRTIO_DEV_RNG));
+        assert_eq!(dev.read32(0x070), Some(0));
+        assert_eq!(dev.read32(0x0FC), None);
+        assert_eq!(dev.write32(0x050, 0), None); // not DRIVER_OK yet
+        assert_eq!(dev.write32(0x070, K15_VIRTIO_STATUS_READY), Some(false));
+        assert_eq!(dev.read32(0x070), Some(K15_VIRTIO_STATUS_READY));
+        assert_eq!(dev.write32(0x050, 0), Some(true));
+        assert_eq!(dev.read32(0x060), Some(1));
+        assert!(!dev.handshake_complete());
+        assert_eq!(dev.write32(0x064, 1), Some(false));
+        assert_eq!(dev.read32(0x060), Some(0));
+        assert!(dev.handshake_complete());
+        assert_eq!(dev.write32(0x070, 0), Some(false));
+        assert!(!dev.handshake_complete());
+
+        let layout = KernelLayout {
+            text_start: 0x4008_0000,
+            text_end: 0x4008_2000,
+            rodata_end: 0x4008_3000,
+            ram_end: 0x4008_6000,
+        };
+        let spec = K15GuestMapSpec {
+            layout,
+            el0_code_pa: 0x4008_4000,
+            el0_stack_pa: 0x4008_5000,
+            l2_pa: 0x4009_0000,
+            l3_pa: 0x4009_1000,
+        };
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        assert!(build_k15_guest_s1_tables(spec, &mut l1, &mut l2, &mut l3));
+        assert_eq!(l1.0[2], device_l1_block(0x8000_0000));
+        assert_eq!(l3.0[0x84], l3_el0_code_desc(0x4008_4000));
+        assert_eq!(l3.0[0x85], l3_el0_data_desc(0x4008_5000));
+        let bad = K15GuestMapSpec {
+            el0_stack_pa: 0x4008_4000,
+            ..spec
+        };
+        assert!(!build_k15_guest_s1_tables(bad, &mut l1, &mut l2, &mut l3));
+
+        let mut buf = [0u8; 96];
+        let len = format_k15_line(
+            K15BootSummary {
+                el0_in_vm_ok: true,
+                virtio_mmio_ok: true,
+                virtio_irq: K15_VIRTIO_IRQ_ID,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K15_EXPECTED_LINE);
+        assert!(contains_k15_line(&buf[..len]));
+
+        let err_len = format_k15_line(
+            K15BootSummary {
+                el0_in_vm_ok: false,
+                virtio_mmio_ok: false,
+                virtio_irq: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K15 el0_in_vm=err virtio_mmio=err virtio_irq=0\n"
         );
     }
 }
