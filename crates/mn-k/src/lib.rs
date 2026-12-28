@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K17 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K18 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -81,6 +81,491 @@ pub const K16_EXPECTED_LINE: &[u8] =
 /// Exact K17 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
 pub const K17_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K17 blk_wr=ok blk_rd=ok oob_err=ok blk_irq=50\n";
+
+/// Exact K18 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
+pub const K18_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K18 fdt=ok psci=0.2 vuart=ok ansi_drop=2\n";
+
+/// Flattened Device Tree (`FDT`) magic value (big-endian on wire).
+pub const FDT_MAGIC: u32 = 0xD00D_FEED;
+
+/// Flattened Device Tree version implemented by the K18 guest DTB.
+pub const FDT_VERSION: u32 = 17;
+
+/// Minimum compatible Flattened Device Tree version.
+pub const FDT_LAST_COMP_VERSION: u32 = 16;
+
+/// FDT structure token starting a node.
+pub const FDT_BEGIN_NODE: u32 = 1;
+
+/// FDT structure token ending a node.
+pub const FDT_END_NODE: u32 = 2;
+
+/// FDT structure token defining a property.
+pub const FDT_PROP: u32 = 3;
+
+/// FDT structure token ending the structure block.
+pub const FDT_END: u32 = 9;
+
+/// Byte size of the standard FDT v17 header.
+pub const FDT_HEADER_SIZE: usize = 40;
+
+/// ARM DEN0022D `PSCI_VERSION` function identifier.
+pub const PSCI_0_2_FN_VERSION: u64 = 0x8400_0000;
+
+/// ARM DEN0022D `PSCI_FEATURES` function identifier.
+pub const PSCI_1_0_FN_FEATURES: u64 = 0x8400_000A;
+
+/// Encoded `PSCI 0.2` version returned by `PSCI_VERSION`.
+pub const PSCI_VERSION_0_2: u64 = 0x0000_0002;
+
+/// Standard `PSCI` success return code.
+pub const PSCI_RET_SUCCESS: u64 = 0;
+
+/// Standard `PSCI` unsupported return code (`-1` as 64-bit unsigned).
+pub const PSCI_RET_NOT_SUPPORTED: u64 = u64::MAX;
+
+/// `HVC` immediate used by standard ARM `PSCI 0.2` calls from Guest `EL1`.
+pub const K18_HVC_PSCI: u16 = 0x0000;
+
+/// Trapped Stage-2 IPA exposing the K18 virtual `PL011` UART console.
+pub const K18_VUART_IPA: u64 = 0x0000_0000_8500_0000;
+
+/// Address span of the K18 virtual `PL011` UART MMIO aperture.
+pub const K18_VUART_SIZE: u64 = 0x1000;
+
+/// `PL011` flag register value indicating both TX and RX FIFOs are empty (`TXFE | RXFE`).
+pub const PL011_FR_TXFE_RXFE: u32 = 0x90;
+
+/// `PL011` PrimeCell peripheral ID 0 register offset.
+pub const PL011_PERIPHID0_OFFSET: u64 = 0xFE0;
+
+/// `PL011` PrimeCell peripheral ID 0 value (`0x11`).
+pub const PL011_PERIPHID0_VALUE: u32 = 0x11;
+
+/// Expected sanitized payload captured from the K18 guest virtual `PL011` writes.
+pub const K18_VUART_EXPECTED_TX: &[u8] = b"MNK18\n";
+
+/// Summary returned after validating a K18 Flattened Device Tree blob.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K18FdtSummary {
+    pub totalsize: usize,
+    pub node_count: usize,
+    pub prop_count: usize,
+    pub has_psci: bool,
+    pub has_pl011: bool,
+}
+
+const K18_DTB_STRINGS: &[u8] =
+    b"#address-cells\0#size-cells\0compatible\0device_type\0reg\0method\0";
+const K18_STR_OFF_ADDR_CELLS: u32 = 0;
+const K18_STR_OFF_SIZE_CELLS: u32 = 15;
+const K18_STR_OFF_COMPATIBLE: u32 = 27;
+const K18_STR_OFF_DEVICE_TYPE: u32 = 38;
+const K18_STR_OFF_REG: u32 = 50;
+const K18_STR_OFF_METHOD: u32 = 54;
+
+fn fdt_align4(n: usize) -> usize {
+    (n + 3) & !3
+}
+
+fn fdt_push_u32(buf: &mut [u8], pos: &mut usize, val: u32) -> bool {
+    let Some(end) = pos.checked_add(4) else {
+        return false;
+    };
+    if end > buf.len() {
+        return false;
+    }
+    buf[*pos..end].copy_from_slice(&val.to_be_bytes());
+    *pos = end;
+    true
+}
+
+fn fdt_push_u64(buf: &mut [u8], pos: &mut usize, val: u64) -> bool {
+    let Some(end) = pos.checked_add(8) else {
+        return false;
+    };
+    if end > buf.len() {
+        return false;
+    }
+    buf[*pos..end].copy_from_slice(&val.to_be_bytes());
+    *pos = end;
+    true
+}
+
+fn fdt_push_bytes_padded4(buf: &mut [u8], pos: &mut usize, src: &[u8]) -> bool {
+    let padded = fdt_align4(src.len());
+    let Some(end) = pos.checked_add(padded) else {
+        return false;
+    };
+    if end > buf.len() {
+        return false;
+    }
+    buf[*pos..*pos + src.len()].copy_from_slice(src);
+    let mut i = *pos + src.len();
+    while i < end {
+        buf[i] = 0;
+        i += 1;
+    }
+    *pos = end;
+    true
+}
+
+fn fdt_push_begin_node(buf: &mut [u8], pos: &mut usize, name_nul: &[u8]) -> bool {
+    fdt_push_u32(buf, pos, FDT_BEGIN_NODE) && fdt_push_bytes_padded4(buf, pos, name_nul)
+}
+
+fn fdt_push_prop_bytes(buf: &mut [u8], pos: &mut usize, nameoff: u32, val: &[u8]) -> bool {
+    fdt_push_u32(buf, pos, FDT_PROP)
+        && fdt_push_u32(buf, pos, val.len() as u32)
+        && fdt_push_u32(buf, pos, nameoff)
+        && fdt_push_bytes_padded4(buf, pos, val)
+}
+
+fn fdt_push_prop_u32(buf: &mut [u8], pos: &mut usize, nameoff: u32, val: u32) -> bool {
+    fdt_push_prop_bytes(buf, pos, nameoff, &val.to_be_bytes())
+}
+
+fn fdt_push_prop_reg2(buf: &mut [u8], pos: &mut usize, base: u64, size: u64) -> bool {
+    fdt_push_u32(buf, pos, FDT_PROP)
+        && fdt_push_u32(buf, pos, 16)
+        && fdt_push_u32(buf, pos, K18_STR_OFF_REG)
+        && fdt_push_u64(buf, pos, base)
+        && fdt_push_u64(buf, pos, size)
+}
+
+fn fdt_read_be_u32(buf: &[u8], off: usize) -> Option<u32> {
+    let end = off.checked_add(4)?;
+    if end > buf.len() {
+        return None;
+    }
+    Some(u32::from_be_bytes([
+        buf[off],
+        buf[off + 1],
+        buf[off + 2],
+        buf[off + 3],
+    ]))
+}
+
+/// Builds a minimal ARM64 Flattened Device Tree (`FDT` v17) describing RAM, `PSCI 0.2`, and `PL011`.
+pub fn build_k18_guest_dtb(
+    buf: &mut [u8; 512],
+    ram_base: u64,
+    ram_size: u64,
+    vuart_ipa: u64,
+) -> Option<usize> {
+    *buf = [0u8; 512];
+    let off_mem_rsvmap = FDT_HEADER_SIZE;
+    let off_dt_struct = off_mem_rsvmap + 16;
+    let mut pos = off_dt_struct;
+
+    if !fdt_push_begin_node(buf, &mut pos, b"\0")
+        || !fdt_push_prop_u32(buf, &mut pos, K18_STR_OFF_ADDR_CELLS, 2)
+        || !fdt_push_prop_u32(buf, &mut pos, K18_STR_OFF_SIZE_CELLS, 2)
+        || !fdt_push_prop_bytes(
+            buf,
+            &mut pos,
+            K18_STR_OFF_COMPATIBLE,
+            b"mandrh,substrate-k\0",
+        )
+        || !fdt_push_begin_node(buf, &mut pos, b"memory@40000000\0")
+        || !fdt_push_prop_bytes(buf, &mut pos, K18_STR_OFF_DEVICE_TYPE, b"memory\0")
+        || !fdt_push_prop_reg2(buf, &mut pos, ram_base, ram_size)
+        || !fdt_push_u32(buf, &mut pos, FDT_END_NODE)
+        || !fdt_push_begin_node(buf, &mut pos, b"psci\0")
+        || !fdt_push_prop_bytes(buf, &mut pos, K18_STR_OFF_COMPATIBLE, b"arm,psci-0.2\0")
+        || !fdt_push_prop_bytes(buf, &mut pos, K18_STR_OFF_METHOD, b"hvc\0")
+        || !fdt_push_u32(buf, &mut pos, FDT_END_NODE)
+        || !fdt_push_begin_node(buf, &mut pos, b"pl011@85000000\0")
+        || !fdt_push_prop_bytes(buf, &mut pos, K18_STR_OFF_COMPATIBLE, b"arm,pl011\0")
+        || !fdt_push_prop_reg2(buf, &mut pos, vuart_ipa, K18_VUART_SIZE)
+        || !fdt_push_u32(buf, &mut pos, FDT_END_NODE)
+        || !fdt_push_u32(buf, &mut pos, FDT_END_NODE)
+        || !fdt_push_u32(buf, &mut pos, FDT_END)
+    {
+        return None;
+    }
+
+    let size_dt_struct = pos - off_dt_struct;
+    let off_dt_strings = pos;
+    let size_dt_strings = K18_DTB_STRINGS.len();
+    let totalsize = fdt_align4(off_dt_strings.checked_add(size_dt_strings)?);
+    if totalsize > buf.len() {
+        return None;
+    }
+    buf[off_dt_strings..off_dt_strings + size_dt_strings].copy_from_slice(K18_DTB_STRINGS);
+
+    let mut hdr_pos = 0usize;
+    if !fdt_push_u32(buf, &mut hdr_pos, FDT_MAGIC)
+        || !fdt_push_u32(buf, &mut hdr_pos, totalsize as u32)
+        || !fdt_push_u32(buf, &mut hdr_pos, off_dt_struct as u32)
+        || !fdt_push_u32(buf, &mut hdr_pos, off_dt_strings as u32)
+        || !fdt_push_u32(buf, &mut hdr_pos, off_mem_rsvmap as u32)
+        || !fdt_push_u32(buf, &mut hdr_pos, FDT_VERSION)
+        || !fdt_push_u32(buf, &mut hdr_pos, FDT_LAST_COMP_VERSION)
+        || !fdt_push_u32(buf, &mut hdr_pos, 0)
+        || !fdt_push_u32(buf, &mut hdr_pos, size_dt_strings as u32)
+        || !fdt_push_u32(buf, &mut hdr_pos, size_dt_struct as u32)
+    {
+        return None;
+    }
+
+    Some(totalsize)
+}
+
+/// Parses and validates a K18 Flattened Device Tree (`FDT` v17) blob without allocation.
+pub fn parse_k18_fdt_summary(dtb: &[u8]) -> Option<K18FdtSummary> {
+    if dtb.len() < FDT_HEADER_SIZE {
+        return None;
+    }
+    let magic = fdt_read_be_u32(dtb, 0)?;
+    let totalsize = fdt_read_be_u32(dtb, 4)? as usize;
+    let off_dt_struct = fdt_read_be_u32(dtb, 8)? as usize;
+    let off_dt_strings = fdt_read_be_u32(dtb, 12)? as usize;
+    let off_mem_rsvmap = fdt_read_be_u32(dtb, 16)? as usize;
+    let version = fdt_read_be_u32(dtb, 20)?;
+    let last_comp = fdt_read_be_u32(dtb, 24)?;
+    let size_dt_strings = fdt_read_be_u32(dtb, 32)? as usize;
+    let size_dt_struct = fdt_read_be_u32(dtb, 36)? as usize;
+
+    if magic != FDT_MAGIC
+        || version != FDT_VERSION
+        || last_comp > FDT_VERSION
+        || totalsize < FDT_HEADER_SIZE
+        || totalsize > dtb.len()
+        || off_mem_rsvmap < FDT_HEADER_SIZE
+        || !off_mem_rsvmap.is_multiple_of(8)
+        || !off_dt_struct.is_multiple_of(4)
+        || !size_dt_struct.is_multiple_of(4)
+    {
+        return None;
+    }
+    let struct_end = off_dt_struct.checked_add(size_dt_struct)?;
+    let strings_end = off_dt_strings.checked_add(size_dt_strings)?;
+    if struct_end > totalsize || strings_end > totalsize {
+        return None;
+    }
+
+    let strings = &dtb[off_dt_strings..strings_end];
+    let mut pos = off_dt_struct;
+    let mut depth = 0usize;
+    let mut node_count = 0usize;
+    let mut prop_count = 0usize;
+    let mut has_psci = false;
+    let mut has_pl011 = false;
+
+    while pos < struct_end {
+        let token = fdt_read_be_u32(dtb, pos)?;
+        pos += 4;
+        match token {
+            FDT_BEGIN_NODE => {
+                let mut nul = None;
+                let mut i = pos;
+                while i < struct_end {
+                    if dtb[i] == 0 {
+                        nul = Some(i);
+                        break;
+                    }
+                    i += 1;
+                }
+                let nul_pos = nul?;
+                let next = fdt_align4((nul_pos + 1).checked_sub(pos)?);
+                pos = pos.checked_add(next)?;
+                if pos > struct_end {
+                    return None;
+                }
+                depth += 1;
+                node_count += 1;
+            }
+            FDT_END_NODE => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+            }
+            FDT_PROP => {
+                if depth == 0 {
+                    return None;
+                }
+                let len = fdt_read_be_u32(dtb, pos)? as usize;
+                let nameoff = fdt_read_be_u32(dtb, pos + 4)? as usize;
+                pos = pos.checked_add(8)?;
+                if nameoff >= strings.len() {
+                    return None;
+                }
+                let mut name_end = None;
+                let mut j = nameoff;
+                while j < strings.len() {
+                    if strings[j] == 0 {
+                        name_end = Some(j);
+                        break;
+                    }
+                    j += 1;
+                }
+                let prop_name = &strings[nameoff..name_end?];
+                let val_end = pos.checked_add(len)?;
+                let next = pos.checked_add(fdt_align4(len))?;
+                if val_end > struct_end || next > struct_end {
+                    return None;
+                }
+                let val = &dtb[pos..val_end];
+                if prop_name == b"compatible" {
+                    if val == b"arm,psci-0.2\0" {
+                        has_psci = true;
+                    } else if val == b"arm,pl011\0" {
+                        has_pl011 = true;
+                    }
+                }
+                pos = next;
+                prop_count += 1;
+            }
+            FDT_END => {
+                if depth != 0 {
+                    return None;
+                }
+                return Some(K18FdtSummary {
+                    totalsize,
+                    node_count,
+                    prop_count,
+                    has_psci,
+                    has_pl011,
+                });
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// Action returned by the `EL2` `PSCI 0.2` dispatcher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum K18PsciAction {
+    Return(u64),
+    SystemOff,
+}
+
+/// Dispatches ARM DEN0022D `PSCI 0.2` hypercalls from Guest `EL1` (`HVC #0`).
+pub const fn k18_psci_dispatch(func_id: u64, arg1: u64) -> K18PsciAction {
+    match func_id {
+        PSCI_0_2_FN_VERSION => K18PsciAction::Return(PSCI_VERSION_0_2),
+        PSCI_1_0_FN_FEATURES => match arg1 {
+            PSCI_0_2_FN_VERSION | PSCI_0_2_FN_SYSTEM_OFF | PSCI_1_0_FN_FEATURES => {
+                K18PsciAction::Return(PSCI_RET_SUCCESS)
+            }
+            _ => K18PsciAction::Return(PSCI_RET_NOT_SUPPORTED),
+        },
+        PSCI_0_2_FN_SYSTEM_OFF => K18PsciAction::SystemOff,
+        _ => K18PsciAction::Return(PSCI_RET_NOT_SUPPORTED),
+    }
+}
+
+/// Pure `#![no_std]` virtual `PL011` console with Ring-0 ANSI/control-byte sanitization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K18VirtualUart {
+    tx_buf: [u8; 64],
+    tx_len: usize,
+    sanitized_drops: u32,
+    fr_reads: u32,
+    id_reads: u32,
+}
+
+impl Default for K18VirtualUart {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl K18VirtualUart {
+    /// Creates an empty virtual `PL011` console state machine.
+    pub const fn new() -> Self {
+        Self {
+            tx_buf: [0u8; 64],
+            tx_len: 0,
+            sanitized_drops: 0,
+            fr_reads: 0,
+            id_reads: 0,
+        }
+    }
+
+    /// Reads a 32-bit virtual `PL011` register at `offset`.
+    pub fn read32(&mut self, offset: u64) -> Option<u32> {
+        match offset {
+            0x018 => {
+                self.fr_reads = self.fr_reads.saturating_add(1);
+                Some(PL011_FR_TXFE_RXFE)
+            }
+            PL011_PERIPHID0_OFFSET => {
+                self.id_reads = self.id_reads.saturating_add(1);
+                Some(PL011_PERIPHID0_VALUE)
+            }
+            _ => None,
+        }
+    }
+
+    /// Handles a 32-bit virtual `PL011` data register write, dropping non-printable control bytes.
+    pub fn write32(&mut self, offset: u64, val: u32) -> bool {
+        if offset != 0x000 {
+            return false;
+        }
+        let byte = (val & 0xFF) as u8;
+        if (0x20..=0x7E).contains(&byte) || byte == b'\n' {
+            if self.tx_len < self.tx_buf.len() {
+                self.tx_buf[self.tx_len] = byte;
+                self.tx_len += 1;
+            }
+        } else {
+            self.sanitized_drops = self.sanitized_drops.saturating_add(1);
+        }
+        true
+    }
+
+    pub fn tx_bytes(&self) -> &[u8] {
+        &self.tx_buf[..self.tx_len]
+    }
+
+    pub const fn sanitized_drops(&self) -> u32 {
+        self.sanitized_drops
+    }
+
+    pub const fn fr_reads(&self) -> u32 {
+        self.fr_reads
+    }
+
+    pub const fn id_reads(&self) -> u32 {
+        self.id_reads
+    }
+}
+
+/// Measured facts printed on the K18 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K18BootSummary {
+    pub fdt_ok: bool,
+    pub psci_ok: bool,
+    pub vuart_ok: bool,
+    pub ansi_drop: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k18_line(summary: K18BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K18 fdt=");
+    push_bytes(buf, &mut pos, if summary.fdt_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" psci=");
+    push_bytes(buf, &mut pos, if summary.psci_ok { b"0.2" } else { b"err" });
+    push_bytes(buf, &mut pos, b" vuart=");
+    push_bytes(buf, &mut pos, if summary.vuart_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" ansi_drop=");
+    push_decimal(buf, &mut pos, summary.ansi_drop as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K18 verification line.
+pub fn contains_k18_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K18_EXPECTED_LINE.len())
+        .any(|window| window == K18_EXPECTED_LINE)
+}
 
 /// Unmapped Stage-2 IPA exposing the trapped K17 `VirtIO 1.2` `virtio-blk` device.
 pub const K17_VIRTIO_BLK_IPA: u64 = 0x0000_0000_8400_0000;
@@ -4041,6 +4526,95 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K17 blk_wr=err blk_rd=err oob_err=err blk_irq=0\n"
+        );
+    }
+
+    #[test]
+    fn k18_fdt_psci_vuart_and_format_line() {
+        let mut dtb = [0u8; 512];
+        let Some(total) = build_k18_guest_dtb(&mut dtb, 0x4000_0000, 0x0020_0000, K18_VUART_IPA)
+        else {
+            panic!("build_k18_guest_dtb returned None");
+        };
+        assert!(total <= 512);
+        let summary = parse_k18_fdt_summary(&dtb[..total]);
+        assert_eq!(
+            summary,
+            Some(K18FdtSummary {
+                totalsize: total,
+                node_count: 4,
+                prop_count: 9,
+                has_psci: true,
+                has_pl011: true,
+            })
+        );
+        assert_eq!(parse_k18_fdt_summary(&dtb[..32]), None);
+        let mut bad = dtb;
+        bad[0] = 0xAA;
+        assert_eq!(parse_k18_fdt_summary(&bad[..total]), None);
+
+        assert_eq!(
+            k18_psci_dispatch(PSCI_0_2_FN_VERSION, 0),
+            K18PsciAction::Return(PSCI_VERSION_0_2)
+        );
+        assert_eq!(
+            k18_psci_dispatch(PSCI_1_0_FN_FEATURES, PSCI_0_2_FN_SYSTEM_OFF),
+            K18PsciAction::Return(PSCI_RET_SUCCESS)
+        );
+        assert_eq!(
+            k18_psci_dispatch(PSCI_1_0_FN_FEATURES, 0xDEAD),
+            K18PsciAction::Return(PSCI_RET_NOT_SUPPORTED)
+        );
+        assert_eq!(
+            k18_psci_dispatch(PSCI_0_2_FN_SYSTEM_OFF, 1),
+            K18PsciAction::SystemOff
+        );
+        assert_eq!(
+            k18_psci_dispatch(0x8400_9999, 0),
+            K18PsciAction::Return(PSCI_RET_NOT_SUPPORTED)
+        );
+
+        let mut vuart = K18VirtualUart::new();
+        assert_eq!(
+            vuart.read32(PL011_PERIPHID0_OFFSET),
+            Some(PL011_PERIPHID0_VALUE)
+        );
+        assert_eq!(vuart.read32(0x018), Some(PL011_FR_TXFE_RXFE));
+        assert_eq!(vuart.read32(0x020), None);
+        assert!(!vuart.write32(0x004, 0x41));
+        for &b in b"MNK18\x1b\x07\n" {
+            assert!(vuart.write32(0x000, u32::from(b)));
+        }
+        assert_eq!(vuart.tx_bytes(), K18_VUART_EXPECTED_TX);
+        assert_eq!(vuart.sanitized_drops(), 2);
+        assert_eq!(vuart.fr_reads(), 1);
+        assert_eq!(vuart.id_reads(), 1);
+
+        let mut buf = [0u8; 96];
+        let len = format_k18_line(
+            K18BootSummary {
+                fdt_ok: true,
+                psci_ok: true,
+                vuart_ok: true,
+                ansi_drop: 2,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K18_EXPECTED_LINE);
+        assert!(contains_k18_line(&buf[..len]));
+
+        let err_len = format_k18_line(
+            K18BootSummary {
+                fdt_ok: false,
+                psci_ok: false,
+                vuart_ok: false,
+                ansi_drop: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K18 fdt=err psci=err vuart=err ansi_drop=0\n"
         );
     }
 }

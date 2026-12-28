@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K17` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K18` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -28,8 +28,9 @@
 * **K15 EL0-in-VM and VirtIO-MMIO v2 test:** Guest `EL1` drops into `EL0` and handles `SVC #0x15` locally. `EL2` traps `VirtIO-MMIO v2` `virtio-rng` accesses at `0x82000000` and injects `vSPI 49`.
 * **K16 VirtIO 1.2 split-virtqueue DMA test:** Guest `EL1` submits a rogue hypervisor `.text` descriptor and a `32`-byte DMA descriptor. `EL2` rejects the rogue descriptor, fills the guest frame, and injects `vSPI 49`.
 * **K17 VirtIO 1.2 chained virtio-blk test:** Guest `EL1` sends chained write, read, and out-of-bounds descriptors to `0x8400_0000`. `EL2` checks descriptor flags, verifies round-trip bytes, returns `IOERR`, and injects `vSPI 50`.
+* **K18 FDT, PSCI 0.2, and vUART test:** `EL2` passes an `FDT` v17 `DTB` in `x0` to Guest `EL1`. Guest `EL1` writes to trapped `PL011` `0x8500_0000` and exits via `PSCI_SYSTEM_OFF`.
 
-## K0–K17 Exit Criteria
+## K0–K18 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -52,4 +53,5 @@
 19. Read `Mandrh Substrate-K K15 el0_in_vm=ok virtio_mmio=ok virtio_irq=49` from the serial console.
 20. Read `Mandrh Substrate-K K16 virtq=ok dma_bytes=32 dma_guard=ok rng_irq=49` from the serial console.
 21. Read `Mandrh Substrate-K K17 blk_wr=ok blk_rd=ok oob_err=ok blk_irq=50` from the serial console.
-22. Keep primary gate `MN-3` at `planned`.
+22. Read `Mandrh Substrate-K K18 fdt=ok psci=0.2 vuart=ok ansi_drop=2` from the serial console.
+23. Keep primary gate `MN-3` at `planned`.

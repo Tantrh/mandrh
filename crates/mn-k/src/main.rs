@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K17 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K18 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -30,27 +30,30 @@ mod bare {
         K15_VIRTIO_MMIO_IPA, K15_VIRTIO_MMIO_SIZE, K15BootSummary, K15GuestMapSpec,
         K15VirtioMmioDev, K16_RNG_REQ_LEN, K16_RNG_SEED, K16_VIRTIO_MMIO_IPA, K16_VIRTIO_MMIO_SIZE,
         K16_VIRTQ_SIZE, K16BootSummary, K16VirtioRngDev, K17_BLK_SECTOR_SIZE, K17_VIRTIO_BLK_IPA,
-        K17_VIRTIO_BLK_IRQ_ID, K17_VIRTIO_BLK_SIZE, K17BootSummary, K17VirtioBlkDev, KernelLayout,
-        MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF,
-        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN64_AFFINITY_INFO,
-        PSCI_0_2_FN64_CPU_ON, PSCI_AFFINITY_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE,
-        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED,
-        SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID,
-        TtasLock, VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN, VIRTIO_BLK_T_OUT, VIRTQ_DESC_F_WRITE,
-        VTCR_EL2_K7, VirtioBlkReqHeader, VirtqDesc, VirtqUsedElem, build_domain_tables,
-        build_k14_guest_s1_tables, build_k15_guest_s1_tables, build_stage1_el2_tables,
-        build_stage1_tables, build_stage2_identity, build_stage2_k11, build_stage2_k14,
-        build_stage2_vmid, decode_current_el, decode_hpfar_ipa, decode_mpidr_aff0,
-        decode_s2_mmio_trap, device_l1_block, format_k1_line, format_k2_line, format_k3_line,
-        format_k4_line, format_k5_line, format_k6_line, format_k7_line, format_k8_line,
-        format_k9_line, format_k10_line, format_k11_line, format_k12_line, format_k13_line,
-        format_k14_line, format_k15_line, format_k16_line, format_k17_line, gicd_sgir_target_cpu,
-        gich_lr_pending, gich_lr_state, gich_vtr_list_regs, is_expected_k1_svc,
-        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
-        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
-        k16_dma_range_allowed, k16_rng_entropy_block, l3_el0_code_desc, l3_el0_data_desc,
-        l3_page_desc, run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest,
-        run_k5_live_svc_audit, timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
+        K17_VIRTIO_BLK_IRQ_ID, K17_VIRTIO_BLK_SIZE, K17BootSummary, K17VirtioBlkDev, K18_HVC_PSCI,
+        K18_VUART_EXPECTED_TX, K18_VUART_IPA, K18_VUART_SIZE, K18BootSummary, K18PsciAction,
+        K18VirtualUart, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR,
+        PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
+        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
+        PSCI_VERSION_0_2, PageTable, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C,
+        SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED,
+        SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock,
+        VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN, VIRTIO_BLK_T_OUT, VIRTQ_DESC_F_WRITE, VTCR_EL2_K7,
+        VirtioBlkReqHeader, VirtqDesc, VirtqUsedElem, build_domain_tables,
+        build_k14_guest_s1_tables, build_k15_guest_s1_tables, build_k18_guest_dtb,
+        build_stage1_el2_tables, build_stage1_tables, build_stage2_identity, build_stage2_k11,
+        build_stage2_k14, build_stage2_vmid, decode_current_el, decode_hpfar_ipa,
+        decode_mpidr_aff0, decode_s2_mmio_trap, device_l1_block, format_k1_line, format_k2_line,
+        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
+        format_k8_line, format_k9_line, format_k10_line, format_k11_line, format_k12_line,
+        format_k13_line, format_k14_line, format_k15_line, format_k16_line, format_k17_line,
+        format_k18_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
+        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
+        is_k11_s2_xn_fault, is_k11_trapped_wfi, k16_dma_range_allowed, k16_rng_entropy_block,
+        k18_psci_dispatch, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary,
+        run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
+        timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
         verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
@@ -116,6 +119,17 @@ mod bare {
 
     static K17_VIRTIO: K17VirtioCell =
         K17VirtioCell(UnsafeCell::new(K17VirtioBlkDev::new(0, 0, 0, 0)));
+
+    #[repr(transparent)]
+    struct K18VuartCell(UnsafeCell<K18VirtualUart>);
+
+    // SAFETY: `K18_VUART` is accessed exclusively on single-core `EL2` during K18 execution.
+    unsafe impl Sync for K18VuartCell {}
+
+    static K18_VUART: K18VuartCell = K18VuartCell(UnsafeCell::new(K18VirtualUart::new()));
+    static K18_PSCI_VER_SEEN: AtomicBool = AtomicBool::new(false);
+    static K18_PSCI_FEAT_CALLS: AtomicU32 = AtomicU32::new(0);
+    static K18_PSCI_OFF_SEEN: AtomicBool = AtomicBool::new(false);
 
     #[unsafe(link_section = ".rodata")]
     static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
@@ -199,6 +213,7 @@ mod bare {
         static __k16_guest_vectors: u8;
         static __k16_guest_el1: u8;
         static __k17_guest_el1: u8;
+        static __k18_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -1587,6 +1602,90 @@ mod bare {
             hvc #8
             wfe
             b __k17_guest_el1
+
+        .global __k18_guest_el1
+        __k18_guest_el1:
+            mov x8, x0
+            mov x9, x1
+            tlbi vmalle1
+            dsb ish
+            isb
+            mrs x2, sctlr_el1
+            mov x3, #0x1005
+            movk x3, #0x0008, lsl #16
+            orr x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            mov x4, #1
+            // Validate big-endian FDT v17 header handed in `x0` (`x8`).
+            ldr w10, [x8, #0x00]
+            rev w10, w10
+            movz w11, #0xFEED
+            movk w11, #0xD00D, lsl #16
+            cmp w10, w11
+            csel x4, x4, xzr, eq
+            ldr w10, [x8, #0x04]
+            rev w10, w10
+            cmp w10, #40
+            csel x4, x4, xzr, hi
+            ldr w10, [x8, #0x14]
+            rev w10, w10
+            cmp w10, #17
+            csel x4, x4, xzr, eq
+            // Probe trapped virtual PL011 at `x9` (`0x8500_0000`) using `w10` (`srt < 20`).
+            ldr w10, [x9, #0xfe0]
+            cmp w10, #0x11
+            csel x4, x4, xzr, eq
+            ldr w10, [x9, #0x18]
+            tst w10, #0x20
+            csel x4, x4, xzr, eq
+            // Write "MNK18\x1b\x07\n" (2 non-printable bytes must be dropped by vUART sanitizer).
+            mov w10, #0x4D
+            str w10, [x9, #0x00]
+            mov w10, #0x4E
+            str w10, [x9, #0x00]
+            mov w10, #0x4B
+            str w10, [x9, #0x00]
+            mov w10, #0x31
+            str w10, [x9, #0x00]
+            mov w10, #0x38
+            str w10, [x9, #0x00]
+            mov w10, #0x1B
+            str w10, [x9, #0x00]
+            mov w10, #0x07
+            str w10, [x9, #0x00]
+            mov w10, #0x0A
+            str w10, [x9, #0x00]
+            // Query standard ARM PSCI 0.2 over `hvc #0`.
+            movz x0, #0x8400, lsl #16
+            hvc #0
+            cmp x0, #2
+            csel x4, x4, xzr, eq
+            movz x0, #0x8400, lsl #16
+            movk x0, #0x000A
+            movz x1, #0x8400, lsl #16
+            movk x1, #0x0008
+            hvc #0
+            cmp x0, #0
+            csel x4, x4, xzr, eq
+            movz x0, #0x8400, lsl #16
+            movk x0, #0x000A
+            movz x1, #0xDEAD
+            hvc #0
+            cmn x0, #1
+            csel x4, x4, xzr, eq
+            dsb ish
+            mrs x2, sctlr_el1
+            bic x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            // Request clean VM power-off via `PSCI_SYSTEM_OFF` with guest pass flag in `x1`.
+            movz x0, #0x8400, lsl #16
+            movk x0, #0x0008
+            mov x1, x4
+            hvc #0
+            wfe
+            b __k18_guest_el1
         "#
     );
 
@@ -2591,6 +2690,32 @@ mod bare {
             }
             return 2;
         }
+        if is_k7_hvc(esr, K18_HVC_PSCI) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` and `x1` at `regs` offsets `0` and `1`.
+            let (func_id, arg1) = unsafe { (read_volatile(regs), read_volatile(regs.add(1))) };
+            match k18_psci_dispatch(func_id, arg1) {
+                K18PsciAction::Return(val) => {
+                    if func_id == PSCI_0_2_FN_VERSION && val == PSCI_VERSION_0_2 {
+                        K18_PSCI_VER_SEEN.store(true, Ordering::SeqCst);
+                    } else if func_id == PSCI_1_0_FN_FEATURES {
+                        K18_PSCI_FEAT_CALLS.fetch_add(1, Ordering::SeqCst);
+                    }
+                    // SAFETY: Returning PSCI status through saved guest `x0` at `regs`.
+                    unsafe {
+                        write_volatile(regs, val);
+                    }
+                    return 0;
+                }
+                K18PsciAction::SystemOff => {
+                    K18_PSCI_OFF_SEEN.store(true, Ordering::SeqCst);
+                    // SAFETY: Returning guest pass flag in saved `x0` before `__k7_el1_return`.
+                    unsafe {
+                        write_volatile(regs, arg1);
+                    }
+                    return 2;
+                }
+            }
+        }
         if is_k7_hvc(esr, K7_HVC_EXIT) {
             K7_GUEST_DONE.store(true, Ordering::SeqCst);
             K8_GUEST_DONE.store(true, Ordering::SeqCst);
@@ -2626,6 +2751,33 @@ mod bare {
                 K8_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
             }
             return 1;
+        }
+        if (K18_VUART_IPA..K18_VUART_IPA + K18_VUART_SIZE).contains(&far)
+            && let Some(trap) = decode_s2_mmio_trap(esr)
+            && trap.access_bytes == 4
+            && trap.srt < 20
+        {
+            let offset = far - K18_VUART_IPA;
+            if trap.is_write {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; single-core `EL2` owns `K18_VUART`.
+                let ok = unsafe {
+                    let val = (read_volatile(regs.add(usize::from(trap.srt))) & 0xFFFF_FFFF) as u32;
+                    (*K18_VUART.0.get()).write32(offset, val)
+                };
+                if ok {
+                    return 1;
+                }
+            } else {
+                // SAFETY: Single-core `EL2` owns `K18_VUART`; `trap.srt < 20` is in bounds of `regs`.
+                let val = unsafe { (*K18_VUART.0.get()).read32(offset) };
+                if let Some(val) = val {
+                    // SAFETY: Updating saved guest register `trap.srt` emulates the trapped MMIO read.
+                    unsafe {
+                        write_volatile(regs.add(usize::from(trap.srt)), u64::from(val));
+                    }
+                    return 1;
+                }
+            }
         }
         if (K17_VIRTIO_BLK_IPA..K17_VIRTIO_BLK_IPA + K17_VIRTIO_BLK_SIZE).contains(&far)
             && let Some(trap) = decode_s2_mmio_trap(esr)
@@ -4522,6 +4674,135 @@ mod bare {
         (blk_wr_ok, blk_rd_ok, oob_err_ok, blk_irq)
     }
 
+    fn run_k18_fdt_psci_vuart_test() -> (bool, bool, bool, u32) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, false, false, 0);
+        };
+        let Some(dtb_pa) = alloc.alloc_frame() else {
+            return (false, false, false, 0);
+        };
+        zero_scrub_frame(dtb_pa);
+
+        let mut dtb_buf = [0u8; 512];
+        let Some(dtb_len) = build_k18_guest_dtb(
+            &mut dtb_buf,
+            RAM_L2_BASE as u64,
+            RAM_L2_SIZE as u64,
+            K18_VUART_IPA,
+        ) else {
+            zero_scrub_frame(dtb_pa);
+            let _ = alloc.free_frame(dtb_pa);
+            return (false, false, false, 0);
+        };
+        let fdt_valid = parse_k18_fdt_summary(&dtb_buf[..dtb_len])
+            .is_some_and(|s| s.node_count == 4 && s.prop_count == 9 && s.has_psci && s.has_pl011);
+        if !fdt_valid {
+            zero_scrub_frame(dtb_pa);
+            let _ = alloc.free_frame(dtb_pa);
+            return (false, false, false, 0);
+        }
+        for (idx, &byte) in dtb_buf[..dtb_len].iter().enumerate() {
+            // SAFETY: `dtb_pa` is a valid allocated `4 KiB` frame and `dtb_len <= 512`.
+            unsafe {
+                write_volatile((dtb_pa + idx) as *mut u8, byte);
+            }
+        }
+        // SAFETY: Ensure DTB bytes are visible before Guest `EL1` enables its Stage-1 MMU.
+        unsafe {
+            core::arch::asm!("dsb ish", options(nomem, nostack));
+        }
+
+        let layout = KernelLayout {
+            text_start: (&raw const __text_start) as usize,
+            text_end: (&raw const __text_end) as usize,
+            rodata_end: (&raw const __rodata_end) as usize,
+            ram_end: (&raw const __ram_end) as usize,
+        };
+        // SAFETY: Single-core `EL2` owns Guest Stage-1 and Stage-2 tables prior to entering guest.
+        let tables_ok = unsafe {
+            let ok = build_stage1_tables(
+                layout,
+                &mut *L1_DOM_A.0.get(),
+                &mut *L2_DOM_A.0.get(),
+                &mut *L3_DOM_A.0.get(),
+                L2_DOM_A.0.get() as u64,
+                L3_DOM_A.0.get() as u64,
+            ) && build_stage2_identity(&mut *L1_STAGE2.0.get());
+            if ok {
+                (*L1_DOM_A.0.get()).0[2] = device_l1_block(0x8000_0000);
+            }
+            ok
+        };
+        if !tables_ok {
+            zero_scrub_frame(dtb_pa);
+            let _ = alloc.free_frame(dtb_pa);
+            return (false, false, false, 0);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Single-core `EL2` resets `K18_VUART` before launching `__k18_guest_el1`.
+        unsafe {
+            *K18_VUART.0.get() = K18VirtualUart::new();
+        }
+        K18_PSCI_VER_SEEN.store(false, Ordering::SeqCst);
+        K18_PSCI_FEAT_CALLS.store(0, Ordering::SeqCst);
+        K18_PSCI_OFF_SEEN.store(false, Ordering::SeqCst);
+
+        let guest_s1_l1 = L1_DOM_A.0.get() as u64;
+        // SAFETY: Program Guest `EL1` Stage-1 registers prior to entering `__k18_guest_el1`.
+        unsafe {
+            core::arch::asm!(
+                "msr mair_el1, {mair}",
+                "msr tcr_el1, {tcr}",
+                "msr ttbr0_el1, {ttbr}",
+                "msr sctlr_el1, xzr",
+                "isb",
+                mair = in(reg) MAIR_EL1_VALUE,
+                tcr = in(reg) TCR_EL1_VALUE,
+                ttbr = in(reg) guest_s1_l1,
+                options(nomem, nostack),
+            );
+        }
+
+        let guest = (&raw const __k18_guest_el1) as u64;
+        let stack_top = (&raw const __heap_frames_end) as u64;
+        // SAFETY: Guest `EL1` receives `dtb_pa` in `x0` and `K18_VUART_IPA` in `x1`.
+        let guest_ok = unsafe {
+            k12_enter_el1(
+                guest,
+                stack_top,
+                dtb_pa as u64,
+                K18_VUART_IPA,
+                SPSR_EL2_EL1H_DAIF,
+            ) == 1
+        };
+
+        // SAFETY: Single-core `EL2` owns `K18_VUART` after Guest `EL1` exits via `PSCI_SYSTEM_OFF`.
+        let (tx_ok, ansi_drop, fr_reads, id_reads) = unsafe {
+            let vuart = &*K18_VUART.0.get();
+            (
+                vuart.tx_bytes() == K18_VUART_EXPECTED_TX,
+                vuart.sanitized_drops(),
+                vuart.fr_reads(),
+                vuart.id_reads(),
+            )
+        };
+
+        zero_scrub_frame(dtb_pa);
+        let freed_ok = alloc.free_frame(dtb_pa);
+
+        let fdt_ok = freed_ok && fdt_valid && guest_ok;
+        let psci_ok = freed_ok
+            && guest_ok
+            && K18_PSCI_VER_SEEN.load(Ordering::SeqCst)
+            && K18_PSCI_FEAT_CALLS.load(Ordering::SeqCst) == 2
+            && K18_PSCI_OFF_SEEN.load(Ordering::SeqCst);
+        let vuart_ok = freed_ok && guest_ok && tx_ok && fr_reads == 1 && id_reads == 1;
+        (fdt_ok, psci_ok, vuart_ok, ansi_drop)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -4678,6 +4959,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k17_len], pl011_tx_full, pl011_write);
+            let (fdt_ok, psci_ok, vuart_ok, ansi_drop) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k18_fdt_psci_vuart_test()
+                } else {
+                    (false, false, false, 0)
+                };
+            let k18_len = format_k18_line(
+                K18BootSummary {
+                    fdt_ok,
+                    psci_ok,
+                    vuart_ok,
+                    ansi_drop,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k18_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.
