@@ -1282,7 +1282,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
         "<section id=\"overview\" class=\"home-band hero-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
 <div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
 <div class=\"hero-center\">\n\
-<img class=\"hero-mark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"64\" height=\"64\">\n\
+<img class=\"hero-mark hero-mark--dark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"64\" height=\"64\"><img class=\"hero-mark hero-mark--light\" src=\"{base}assets/mark-light.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"64\" height=\"64\">\n\
 <div class=\"hero-badge\"><span>MANDRH</span><span class=\"hero-sep\">&middot;</span><span>AGENTIC OS SUBSTRATE</span><span class=\"hero-sep\">&middot;</span><span>v{ver}</span></div>\n\
 <h1 class=\"gradient-text\">Isolate agents in hardware-verified compartments.</h1>\n\
 <p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic native tooling.</p>\n\
@@ -2463,6 +2463,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
 
     for asset in [
         "mark.svg",
+        "mark-light.svg",
         "mono.svg",
         "lockup-dark.svg",
         "lockup-light.svg",
@@ -3898,6 +3899,7 @@ pub fn verify_output_with_bundles(
         "assets/themes.css",
         "assets/prefs.js",
         "assets/mark.svg",
+        "assets/mark-light.svg",
         "assets/brand/foundry-hero.jpg",
         "assets/brand/icon.jpg",
         "assets/brand/avatar-mark-512.png",
@@ -4530,6 +4532,7 @@ mod tests {
             "assets/prefs.js",
             "favicon.ico",
             "assets/mark.svg",
+            "assets/mark-light.svg",
             "assets/favicon-32x32.png",
             "assets/apple-touch-icon.png",
             "showcase/",

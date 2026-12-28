@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Mandrh geometric mark (light): Mount Mandara peak with Padmaraga rose crystal core, upright crescent moon, and coiled serpent base">
+  <defs>
+    <linearGradient id="mn-bg-l" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FDF2F8" />
+    </linearGradient>
+    <linearGradient id="mn-rim-l" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F472B6" stop-opacity="0.68" />
+      <stop offset="50%" stop-color="#BE185D" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#CBD5E1" stop-opacity="0.7" />
+    </linearGradient>
+    <radialGradient id="mn-dawn-l" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#FDA4AF" stop-opacity="0.16" />
+      <stop offset="52%" stop-color="#F472B6" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#FDF2F8" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="mn-peak-shadow-l" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5B4376" />
+      <stop offset="100%" stop-color="#2E1D42" />
+    </linearGradient>
+    <linearGradient id="mn-snow-l" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="70%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+    <linearGradient id="mn-gem-l" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FB7185" />
+      <stop offset="48%" stop-color="#E11D48" />
+      <stop offset="100%" stop-color="#9F1239" />
+    </linearGradient>
+    <linearGradient id="mn-silver-l" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3B1F4A" />
+      <stop offset="100%" stop-color="#1E102B" />
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#mn-bg-l)" stroke="url(#mn-rim-l)" stroke-width="2" />
+  <rect x="16" y="16" width="224" height="224" rx="50" fill="url(#mn-dawn-l)" />
+  <path d="M66 15 H190" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="1.5" stroke-linecap="round" />
+  <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" fill="url(#mn-silver-l)" />
+  <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" fill="url(#mn-peak-shadow-l)" stroke="#7C5F9E" stroke-width="1.5" />
+  <path d="M128 84 L100 128 L128 112 L156 128 Z" fill="url(#mn-snow-l)" />
+  <path d="M128 112 L149 134 L128 156 L107 134 Z" fill="url(#mn-gem-l)" />
+  <path d="M128 112 L139 134 L128 156 L117 134 Z" fill="#FDA4AF" fill-opacity="0.38" />
+  <path d="M60 156 C60 184 92 200 128 200 C164 200 196 184 196 156" fill="none" stroke="#EFE6F4" stroke-width="16" stroke-linecap="round" />
+  <path d="M60 156 C60 184 92 200 128 200 C164 200 196 184 196 156" fill="none" stroke="#DB2777" stroke-width="4" stroke-linecap="round" opacity="0.92" />
+  <path d="M128 162 L140 176 L128 208 L116 176 Z" fill="#3B1F4A" stroke="#DB2777" stroke-width="1.8" />
+  <circle cx="123" cy="171" r="1.8" fill="#FDA4AF" />
+  <circle cx="133" cy="171" r="1.8" fill="#FDA4AF" />
+</svg>
