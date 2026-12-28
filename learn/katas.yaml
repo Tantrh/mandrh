@@ -34,3 +34,5 @@ kata: 16-crossing-raft-lease|developer|beginner|rustc_test|main.rs|validates_riv
 hint: 16-crossing-raft-lease|Return half_w > 0 && px.checked_sub(raft_x).is_some_and(|d| d.abs() <= half_w).
 kata: 17-turret-heat-quota|developer|beginner|rustc_test|main.rs|enforces_turret_heat_quota|Enforce Turret Heat Quota|Require positive shots and cost with checked multiply-add staying within cap.
 hint: 17-turret-heat-quota|Check shots > 0 && cost > 0 and shots.checked_mul(cost).and_then(|s| used.checked_add(s)).is_some_and(|t| t <= cap).
+kata: 18-pyramid-index-guard|developer|beginner|rustc_test|main.rs|computes_pyramid_tile_index|Compute Bounded Pyramid Tile Index|Reject row >= rows, col > row, or arithmetic overflow fail-closed.
+hint: 18-pyramid-index-guard|Return None if row >= rows || col > row, else checked row * (row + 1) / 2 + col.
