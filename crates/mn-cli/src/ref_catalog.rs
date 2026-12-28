@@ -67,6 +67,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "cargo",
+        "xtask mn1-live",
+        "cargo-xtask-mn1-live",
+        "--json",
+        "Run MN-1 live vacuum, Firecracker probe, and TPM lock harness.",
+    ),
+    (
+        "cargo",
         "xtask mn2",
         "cargo-xtask-mn2",
         "",
@@ -99,6 +106,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "cargo-xtask-site-sync",
         "--check",
         "Validate docs and gates, then build website and gh-pages outputs.",
+    ),
+    (
+        "cargo",
+        "xtask uki-assemble",
+        "cargo-xtask-uki-assemble",
+        "--execute,--json",
+        "Dry-run or execute zero-Python UKI assembly into gitignored .mn-cache/.",
     ),
     (
         "cargo",
@@ -281,6 +295,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-erofs-check",
         "--json",
         "Verify Linux EROFS superblock CRC32C, 4 KiB layout, and dm-verity pairing.",
+    ),
+    (
+        "mn",
+        "fc-launch",
+        "mn-fc-launch",
+        "--execute,--json,--kernel,--rootfs",
+        "Probe or launch Firecracker >= 1.19.0 with KVM and userfaultfd fail-closed guards.",
     ),
     (
         "mn",
@@ -627,6 +648,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "tpm-live-check",
+        "mn-tpm-live-check",
+        "--json",
+        "Probe host TPM tools and lock software PCR 11 without mutating firmware PCRs.",
+    ),
+    (
+        "mn",
         "tpm-log-check",
         "mn-tpm-log-check",
         "--json",
@@ -652,6 +680,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-uki-plan",
         "--json,--path,--slot",
         "Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.",
+    ),
+    (
+        "mn",
+        "vacuum-check",
+        "mn-vacuum-check",
+        "--json",
+        "Run live SQLite VACUUM INTO Slot-A snapshot, restore, and tamper rejection.",
     ),
     (
         "mn",

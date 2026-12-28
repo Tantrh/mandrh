@@ -43,6 +43,11 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 * `mn sb-check --json`: `esl_codec_round_trip_ok=true`, `weak_sha1_and_malformed_esl_rejected=true`, `setup_mode_and_missing_pk_rejected=true`, `dbx_overrides_db_for_image_and_signer=true`, `dbx_monotonic_revocation_enforced=true`, `all_passed=true`.
 * `mn luks-check --json`: `encode_decode_and_sha256_csum_ok=true`, `single_bit_tamper_and_reserved_bytes_rejected=true`, `weak_cipher_sector_and_kdf_rejected=true`, `dual_header_torn_write_recovery_ok=true`, `seqid_rollback_and_uuid_mismatch_rejected=true`, `all_passed=true`.
 * `mn hw-probe --json` reports host `KVM`, `TPM`, and `UKI` tool readiness honestly with `mn3_hw_ready=false`.
+* `mn vacuum-check --json` runs live SQLite `VACUUM INTO` when `sqlite3` is present and rejects path injection plus snapshot tamper.
+* `mn fc-launch --json` probes Linux KVM, `userfaultfd`, and `Firecracker >= 1.19.0`. Execute stays fail-closed without images.
+* `mn tpm-live-check --json` locks software `PCR 11` on success, error, and fault paths. Host firmware TPM stays untouched.
+* `cargo xtask uki-assemble --json` prints the zero-Python assembly plan. `--execute` writes only under gitignored `.mn-cache/`.
+* `cargo xtask mn1-live --json` runs the live harness and keeps `mn1_measured=false` until a KVM boot succeeds.
 * `cargo xtask uki-check` confirms zero `.py`, `.uki`, `.erofs`, `.iso`, `.img`, `.qcow2`, or `.vmlinuz` files and zero `ukify` or `mkosi` workflow commands.
 
 ## Primary Gate Status
@@ -53,6 +58,7 @@ Primary gate `MN-1` stays `scaffold`. It moves to `measured` only after a live L
 
 ```sh
 cargo xtask mn1
+cargo xtask mn1-live
 cargo xtask docs check
 cargo xtask gates check
 cargo xtask uki-check

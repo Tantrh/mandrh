@@ -10,11 +10,13 @@ cmd: cargo|xtask k0|cargo-xtask-k0|shipped||Build the Substrate-K K0 boot stub a
 cmd: cargo|xtask learn|cargo-xtask-learn|shipped|--all,--json|Run local onboarding katas in gitignored .srx/learn-scratch/.
 cmd: cargo|xtask mn0|cargo-xtask-mn0|shipped||Run workspace tests, mn sim --json, and mn doctor --json.
 cmd: cargo|xtask mn1|cargo-xtask-mn1|shipped||Run MN-1 boot ratchet, dm-integrity, and UKI assembly gate checks.
+cmd: cargo|xtask mn1-live|cargo-xtask-mn1-live|shipped|--json|Run MN-1 live vacuum, Firecracker probe, and TPM lock harness.
 cmd: cargo|xtask mn2|cargo-xtask-mn2|shipped||Run MN-2.1 pure-Rust BLAKE3 quote binding and peer ratchet checks.
 cmd: cargo|xtask mn3|cargo-xtask-mn3|shipped||Run MN-3.1 #![no_std] Ring-0 IOMMU model and Track-B boundary checks.
 cmd: cargo|xtask plan check|cargo-xtask-plan-check|shipped||Verify plan/README.md ASD-STE100 header.
 cmd: cargo|xtask site check|cargo-xtask-site-check|shipped||Verify mn-site required assets and static portal invariants.
 cmd: cargo|xtask site sync|cargo-xtask-site-sync|shipped|--check|Validate docs and gates, then build website and gh-pages outputs.
+cmd: cargo|xtask uki-assemble|cargo-xtask-uki-assemble|shipped|--execute,--json|Dry-run or execute zero-Python UKI assembly into gitignored .mn-cache/.
 cmd: cargo|xtask uki-check|cargo-xtask-uki-check|shipped||Validate .srx/uki-recipe.yaml zero-Python assembly rules.
 cmd: cargo|xtask uki-plan|cargo-xtask-uki-plan|shipped|--json|Print pure-Rust user-side UKI assembly plan.
 cmd: mn|abi-check|mn-abi-check|shipped|--json|Verify #![no_std] zero-alloc canonical wire codecs for CapHandle, BranchBudget, IntentPatch, and HardwareTrustAttrs.
@@ -41,6 +43,7 @@ cmd: mn|doctor|mn-doctor|shipped|--json|Verify PCR 11, BranchBudget, pixman, cuc
 cmd: mn|eat-check|mn-eat-check|shipped|--json|Verify RFC 9711 EAT deterministic CBOR claims, COSE_Sign1 binding, secboot, and debug locks.
 cmd: mn|enroll-check|mn-enroll-check|shipped|--json|Verify RFC 9383 SPAKE2+ enrollment transcript, BLAKE3 key schedule, and anti-reflection guards.
 cmd: mn|erofs-check|mn-erofs-check|shipped|--json|Verify Linux EROFS superblock CRC32C, 4 KiB layout, and dm-verity pairing.
+cmd: mn|fc-launch|mn-fc-launch|shipped|--execute,--json,--kernel,--rootfs|Probe or launch Firecracker >= 1.19.0 with KVM and userfaultfd fail-closed guards.
 cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit disk confirmation and seed policy (zero silent wipe).
 cmd: mn|fs-check|mn-fs-check|shipped|--json|Verify VirtIO 1.2 virtio-fs FUSE jail, traversal bans, CoW budget, and VMGenID fencing.
 cmd: mn|gpt-check|mn-gpt-check|shipped|--json|Verify protective MBR, UEFI GPT CRC32 headers, and Mandrh A/B zero-swap disk layout.
@@ -90,10 +93,12 @@ cmd: mn|tcb-check|mn-tcb-check|shipped|--json|Verify vendor SEV-SNP/TDX/CCA TCB 
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
 cmd: mn|timer-check|mn-timer-check|shipped|--json|Verify #![no_std] Substrate-K virtual clock coarsening, deadline ordering, and quarantine purge.
 cmd: mn|token-check|mn-token-check|shipped|--json|Verify BLAKE3-authenticated MNAT attestation tokens, channel binding, attenuation, and revocation.
+cmd: mn|tpm-live-check|mn-tpm-live-check|shipped|--json|Probe host TPM tools and lock software PCR 11 without mutating firmware PCRs.
 cmd: mn|tpm-log-check|mn-tpm-log-check|shipped|--json|Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.
 cmd: mn|uart-check|mn-uart-check|shipped|--json|Verify #![no_std] Substrate-K 16550A UART console sanitizer, DLAB guard, and flood throttle.
 cmd: mn|uffd-check|mn-uffd-check|shipped|--json|Verify userfaultfd lazy CoW snapshot paging, dirty RAM budget, and VMGenID reseed barrier.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
+cmd: mn|vacuum-check|mn-vacuum-check|shipped|--json|Run live SQLite VACUUM INTO Slot-A snapshot, restore, and tamper rejection.
 cmd: mn|vcpu-check|mn-vcpu-check|shipped|--json|Verify #![no_std] Substrate-K vCPU VM-exit dispatch and fault quarantine.
 cmd: mn|verity-check|mn-verity-check|shipped|--json|Verify pure-Rust dm-verity SHA-256 Merkle proofs and tamper rejection.
 cmd: mn|vfio-plan|mn-vfio-plan|shipped|--bdf,--cid,--iommu-group,--json|Emit Cloud Hypervisor pinned VFIO GPU JSON launch config (non-forkable).

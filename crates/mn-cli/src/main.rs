@@ -43,7 +43,9 @@ use mn_init::{
     state_aead::run_state_aead_conformance,
     sysctl_policy::run_sysctl_policy_conformance,
     tpm_eventlog::run_tpm_log_conformance,
+    tpm_live::run_tpm_live_conformance,
     uki::{build_uki_plan, parse_and_validate_uki_recipe},
+    vacuum::run_vacuum_conformance,
     validate_seed_yaml,
     verity::run_verity_conformance,
 };
@@ -61,6 +63,7 @@ use mn_vmm::{
     MIN_FIRECRACKER_VERSION, MicroVmLaunchSpec, PixmanWaylandCaps, VirtioTransport,
     cgroup_limits::run_cgroup_conformance,
     cloud_hypervisor::{CloudHypervisorVfioSpec, build_cloud_hypervisor_vfio_plan, parse_pci_bdf},
+    fc_launch::{run_fc_launch, run_fc_launch_conformance},
     firecracker::build_firecracker_config,
     gui_vfio::run_gui_vfio_conformance,
     membrane::run_membrane_conformance,
@@ -1540,6 +1543,112 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 (code, out)
             }
             Err(err) => (1, format!("ERR: mn uffd-check failed: {err:?}")),
+        },
+        "vacuum-check" => match run_vacuum_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"sqlite3_present\":{},\"live_vacuum_into_ok\":{},\"slot_b_mutation_restored_ok\":{},\"tamper_rejected\":{},\"sqlite_header_enforced\":{},\"path_injection_rejected\":{},\"all_passed\":{}}}",
+                        report.sqlite3_present,
+                        report.live_vacuum_into_ok,
+                        report.slot_b_mutation_restored_ok,
+                        report.tamper_rejected,
+                        report.sqlite_header_enforced,
+                        report.path_injection_rejected,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn vacuum-check | sqlite3={} | live={} | restore={} | tamper={} | header={} | path={} | all_passed={}",
+                        report.sqlite3_present,
+                        report.live_vacuum_into_ok,
+                        report.slot_b_mutation_restored_ok,
+                        report.tamper_rejected,
+                        report.sqlite_header_enforced,
+                        report.path_injection_rejected,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn vacuum-check failed: {err:?}")),
+        },
+        "fc-launch" => {
+            let execute = args.iter().any(|a| a == "--execute");
+            let kernel = flag_value(args, "--kernel").map(Path::new);
+            let rootfs = flag_value(args, "--rootfs").map(Path::new);
+            let result = if execute {
+                run_fc_launch(true, kernel, rootfs)
+            } else {
+                Ok(run_fc_launch_conformance())
+            };
+            match result {
+                Ok(report) => {
+                    let code = if report.all_passed { 0 } else { 1 };
+                    let out = if json {
+                        format!(
+                            "{{\"os_linux\":{},\"kvm_present\":{},\"userfaultfd_present\":{},\"firecracker_present\":{},\"firecracker_version_ok\":{},\"launch_fail_closed\":{},\"launched\":{},\"mn1_kvm_ready\":{},\"all_passed\":{}}}",
+                            report.os_linux,
+                            report.kvm_present,
+                            report.userfaultfd_present,
+                            report.firecracker_present,
+                            report.firecracker_version_ok,
+                            report.launch_fail_closed,
+                            report.launched,
+                            report.mn1_kvm_ready,
+                            report.all_passed
+                        )
+                    } else {
+                        format!(
+                            "OK: mn fc-launch | linux={} | kvm={} | uffd={} | fc={} | ver={} | fail_closed={} | launched={} | kvm_ready={} | all_passed={}",
+                            report.os_linux,
+                            report.kvm_present,
+                            report.userfaultfd_present,
+                            report.firecracker_present,
+                            report.firecracker_version_ok,
+                            report.launch_fail_closed,
+                            report.launched,
+                            report.mn1_kvm_ready,
+                            report.all_passed
+                        )
+                    };
+                    (code, out)
+                }
+                Err(err) => (1, format!("ERR: mn fc-launch failed: {err:?}")),
+            }
+        }
+        "tpm-live-check" => match run_tpm_live_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"tpmrm0_present\":{},\"tpm2_pcrread_present\":{},\"swtpm_present\":{},\"host_tpm_untouched\":{},\"software_lock_on_success\":{},\"software_lock_on_error\":{},\"software_lock_on_fault\":{},\"all_passed\":{}}}",
+                        report.tpmrm0_present,
+                        report.tpm2_pcrread_present,
+                        report.swtpm_present,
+                        report.host_tpm_untouched,
+                        report.software_lock_on_success,
+                        report.software_lock_on_error,
+                        report.software_lock_on_fault,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn tpm-live-check | tpmrm0={} | tpm2={} | swtpm={} | untouched={} | success={} | error={} | fault={} | all_passed={}",
+                        report.tpmrm0_present,
+                        report.tpm2_pcrread_present,
+                        report.swtpm_present,
+                        report.host_tpm_untouched,
+                        report.software_lock_on_success,
+                        report.software_lock_on_error,
+                        report.software_lock_on_fault,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn tpm-live-check failed: {err:?}")),
         },
         "cap-check" => match run_cap_table_conformance() {
             Ok(report) => {
@@ -3449,7 +3558,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         "--version" | "-V" | "version" => (0, format!("mn {}", env!("CARGO_PKG_VERSION"))),
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cose-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cose-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -3879,6 +3988,21 @@ mod tests {
         assert!(vo.contains("\"all_passed\":true"));
         assert!(vo.contains("\"credit_flow_control_and_overrun_blocked\":true"));
         assert!(vo.contains("\"mux_handshake_and_smuggling_rejected_ok\":true"));
+
+        let (vac_c, vac_o) = run_cli(&args(&["vacuum-check", "--json"]));
+        assert_eq!(vac_c, 0);
+        assert!(vac_o.contains("\"all_passed\":true"));
+        assert!(vac_o.contains("\"path_injection_rejected\":true"));
+
+        let (fc_c, fc_o) = run_cli(&args(&["fc-launch", "--json"]));
+        assert_eq!(fc_c, 0);
+        assert!(fc_o.contains("\"all_passed\":true"));
+        assert!(fc_o.contains("\"launched\":false"));
+
+        let (tl_c, tl_o) = run_cli(&args(&["tpm-live-check", "--json"]));
+        assert_eq!(tl_c, 0);
+        assert!(tl_o.contains("\"all_passed\":true"));
+        assert!(tl_o.contains("\"host_tpm_untouched\":true"));
     }
 
     #[test]

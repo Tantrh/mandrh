@@ -2,6 +2,7 @@
 
 pub mod cgroup_limits;
 pub mod cloud_hypervisor;
+pub mod fc_launch;
 pub mod firecracker;
 pub mod gui_vfio;
 pub mod membrane;

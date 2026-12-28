@@ -15,3 +15,4 @@
 * Added finalized Mandrh design, specs (`abi`, `uki`, `mesh`, `hypervisor`), ADRs (`0001`–`0005`), and brand system (`Alpenglow Rose` `345°`, Zone-2 `Padmaraga` + `Sphatika`).
 * Started `Substrate-K` with `crates/mn-k` `K0` boot stub. `cargo xtask k0` checks the QEMU UART banner. `MN-3` stays `planned`.
 * Recorded the 28 Dec 2026 industry critique in `CRITIQUE.md` against `origin/main` `22edaad`.
+* Added MN-1 live host paths: `mn vacuum-check`, `mn fc-launch`, `mn tpm-live-check`, `cargo xtask uki-assemble`, and `cargo xtask mn1-live`. Primary gate `MN-1` stays `scaffold` until a Linux KVM boot measures. `VERSION` stays `0.0.1`.

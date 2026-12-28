@@ -5,6 +5,7 @@ mod gates;
 mod k0;
 mod learn;
 mod learn_core;
+mod mn1_live;
 mod refcheck;
 mod refcheck_core;
 mod release;
@@ -55,12 +56,20 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, rest @ ..] if a == "release" => release::run(repo_root, rest),
         [a] if a == "mn0" => run_mn0_gate(repo_root),
         [a] if a == "mn1" => run_mn1_gate(repo_root),
+        [a] if a == "mn1-live" => mn1_live::run(repo_root, false),
+        [a, b] if a == "mn1-live" && b == "--json" => mn1_live::run(repo_root, true),
         [a] if a == "mn2" => run_mn2_gate(repo_root),
         [a] if a == "mn3" => run_mn3_gate(repo_root),
         [a] if a == "k0" => k0::run(repo_root),
         [a] if a == "uki-check" => gates::check_uki_recipe(repo_root),
         [a] if a == "uki-plan" => print_uki_plan(repo_root, false),
         [a, b] if a == "uki-plan" && b == "--json" => print_uki_plan(repo_root, true),
+        [a] if a == "uki-assemble" => uki::assemble(repo_root, false, false),
+        [a, b] if a == "uki-assemble" && b == "--json" => uki::assemble(repo_root, false, true),
+        [a, b] if a == "uki-assemble" && b == "--execute" => uki::assemble(repo_root, true, false),
+        [a, b, c] if a == "uki-assemble" && b == "--execute" && c == "--json" => {
+            uki::assemble(repo_root, true, true)
+        }
         [a, b, rest @ ..] if a == "hook" && (b == "pre-commit" || b == "commit-msg") => {
             if b == "pre-commit" {
                 check_docs(repo_root)?;
@@ -73,7 +82,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | agents render | site check | site sync [--check] | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | agents render | site check | site sync [--check] | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | install-hooks>".to_owned()),
     }
 }
 
@@ -254,6 +263,25 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
             "mkfs.erofs",
             "veritysetup",
             "sbsign",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "vacuum-check",
+        &["\"all_passed\":true", "\"path_injection_rejected\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "fc-launch",
+        &["\"all_passed\":true", "\"launched\":false"],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "tpm-live-check",
+        &[
+            "\"all_passed\":true",
+            "\"host_tpm_untouched\":true",
+            "\"software_lock_on_error\":true",
         ],
     )?;
     run_mn_json_check(repo_root, "hw-probe", &["\"mn3_hw_ready\":false"])?;

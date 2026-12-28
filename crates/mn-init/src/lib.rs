@@ -17,7 +17,9 @@ pub mod sshsig;
 pub mod state_aead;
 pub mod sysctl_policy;
 pub mod tpm_eventlog;
+pub mod tpm_live;
 pub mod uki;
+pub mod vacuum;
 pub mod verity;
 
 use crate::sha256::{ct_eq_32, hmac_sha256, pcr_extend, sha256 as digest_sha256};

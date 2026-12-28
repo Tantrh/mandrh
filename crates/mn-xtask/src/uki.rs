@@ -1,8 +1,10 @@
 //! Pure-Rust UKI recipe validator and dry-run assembly planner (`MN-1.3`).
 
+use std::env;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 const MAX_WALK_DEPTH: usize = 64;
 const REQUIRED_FORBIDDEN_TOOLS: &[&str] = &["ukify", "mkosi", "python", "python3"];
@@ -235,6 +237,91 @@ pub fn load_and_validate_recipe(repo_root: &Path) -> Result<UkiRecipe, String> {
     Ok(recipe)
 }
 
+fn tool_in_path(name: &str) -> bool {
+    let Some(path_var) = env::var_os("PATH") else {
+        return false;
+    };
+    env::split_paths(&path_var)
+        .any(|dir| dir.join(name).is_file() || dir.join(format!("{name}.exe")).is_file())
+}
+
+/// Dry-run or execute the zero-Python UKI assembly plan into gitignored `.mn-cache/`.
+pub fn assemble(repo_root: &Path, execute: bool, json: bool) -> Result<(), String> {
+    let recipe = load_and_validate_recipe(repo_root)?;
+    let version = fs::read_to_string(repo_root.join("VERSION"))
+        .map_err(|e| format!("Failed reading VERSION: {e}"))?
+        .trim()
+        .to_owned();
+    let plan = build_plan(&recipe, &version, "SlotB");
+    if !execute {
+        if json {
+            println!("{}", plan.to_json());
+        } else {
+            println!(
+                "OK: uki-assemble dry-run | version={} | slot={} | zero_python={} | steps={}",
+                plan.version,
+                plan.slot,
+                plan.zero_python,
+                plan.steps.len()
+            );
+        }
+        return Ok(());
+    }
+
+    for tool in REQUIRED_INTEROP_TOOLS {
+        if !tool_in_path(tool) {
+            return Err(format!(
+                "uki-assemble --execute requires Interop tool '{tool}' on PATH."
+            ));
+        }
+    }
+    let rootfs_dir = repo_root.join(".mn-cache/rootfs");
+    if !rootfs_dir.is_dir() {
+        return Err(
+            "uki-assemble --execute requires a prepared .mn-cache/rootfs directory.".to_owned(),
+        );
+    }
+    let out_dir = repo_root.join(".mn-cache/uki");
+    fs::create_dir_all(&out_dir).map_err(|e| format!("Failed creating .mn-cache/uki: {e}"))?;
+    let slot_slug = "slotb";
+    let rootfs_img = out_dir.join(format!("mandrh-{version}-{slot_slug}.erofs"));
+    let verity_img = out_dir.join(format!("mandrh-{version}-{slot_slug}.verity"));
+
+    let mkfs = Command::new("mkfs.erofs")
+        .args(["-zlz4hc", "--all-root"])
+        .arg(&rootfs_img)
+        .arg(&rootfs_dir)
+        .status()
+        .map_err(|e| format!("Failed running mkfs.erofs: {e}"))?;
+    if !mkfs.success() {
+        return Err("mkfs.erofs failed.".to_owned());
+    }
+    let verity = Command::new("veritysetup")
+        .args(["format"])
+        .arg(&rootfs_img)
+        .arg(&verity_img)
+        .arg("--hash=sha256")
+        .status()
+        .map_err(|e| format!("Failed running veritysetup: {e}"))?;
+    if !verity.success() {
+        return Err("veritysetup format failed.".to_owned());
+    }
+    if json {
+        println!(
+            "{{\"executed\":true,\"zero_python\":true,\"rootfs\":\"{}\",\"verity\":\"{}\",\"sbsign_pending\":true}}",
+            rootfs_img.display(),
+            verity_img.display()
+        );
+    } else {
+        println!(
+            "OK: uki-assemble executed | rootfs={} | verity={} | sbsign_pending=true",
+            rootfs_img.display(),
+            verity_img.display()
+        );
+    }
+    Ok(())
+}
+
 pub fn check_uki_recipe(repo_root: &Path) -> Result<(), String> {
     let recipe = load_and_validate_recipe(repo_root)?;
     let mut errors = Vec::new();
@@ -262,7 +349,7 @@ fn scan_forbidden_artifacts(root: &Path, dir: &Path, depth: usize, errors: &mut 
         let path = entry.path();
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
         if path.is_dir() {
-            if name == ".git" || name == "target" || name == "dist" {
+            if name == ".git" || name == "target" || name == "dist" || name == ".mn-cache" {
                 continue;
             }
             scan_forbidden_artifacts(root, &path, depth + 1, errors);

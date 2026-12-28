@@ -4,12 +4,17 @@ scope: shipped_001
 paths:
   - "Cargo.toml"
   - "crates/mn-init/src/uki.rs"
+  - "crates/mn-init/src/vacuum.rs"
+  - "crates/mn-init/src/tpm_live.rs"
+  - "crates/mn-vmm/src/fc_launch.rs"
   - ".srx/uki-recipe.yaml"
   - ".srx/gates.yaml"
 symbols:
   - "mn"
   - "cargo xtask mn1"
+  - "cargo xtask mn1-live"
   - "cargo xtask uki-check"
+  - "cargo xtask uki-assemble"
 diagnostics:
   - "MN-1"
   - "MN-1.1"
@@ -115,7 +120,35 @@ cargo run --bin mn -- hw-probe --json
 "mn3_hw_ready":false
 ```
 
-## Step 5: Run the Full `MN-1` Gate
+## Step 5: Run Live Vacuum, Firecracker Probe, and TPM Lock Checks
+
+Run the live MN-1 host checks. These commands stay fail-closed without KVM:
+
+```sh verify=cmd
+cargo run --bin mn -- vacuum-check --json
+```
+
+```sh verify=output
+"all_passed":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- fc-launch --json
+```
+
+```sh verify=output
+"launched":false
+```
+
+```sh verify=cmd
+cargo run --bin mn -- tpm-live-check --json
+```
+
+```sh verify=output
+"host_tpm_untouched":true
+```
+
+## Step 6: Run the Full `MN-1` Gate
 
 Execute workspace tests, all `MN-1` CLI checks, and recipe verification:
 
