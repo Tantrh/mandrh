@@ -24,8 +24,9 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
     let vacuum_live = vacuum.contains("\"live_vacuum_into_ok\":true");
     let swtpm_live = swtpm.contains("\"live_session_ok\":true");
     let swtpm_nv = swtpm.contains("\"live_nv_ok\":true");
-    let dm_live =
-        dm.contains("\"live_integrity_ok\":true") && dm.contains("\"live_crypt_ok\":true");
+    let dm_live = dm.contains("\"live_integrity_ok\":true")
+        && dm.contains("\"live_crypt_ok\":true")
+        && dm.contains("\"live_stack_ok\":true");
     let kvm_ready = fc.contains("\"mn1_kvm_ready\":true");
     let launched = fc.contains("\"launched\":true");
     let mn1_measured = kvm_ready && launched && vacuum_live && dm_live;

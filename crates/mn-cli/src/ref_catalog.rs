@@ -266,7 +266,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "dm-live-check",
         "mn-dm-live-check",
         "--json",
-        "Run live sha256 dm-integrity and aes-xts dm-crypt loop checks on Linux root or record fail-closed host readiness.",
+        "Run live sha256 dm-integrity, aes-xts dm-crypt, and stacked STATE loop checks on Linux root or record fail-closed host readiness.",
     ),
     (
         "mn",

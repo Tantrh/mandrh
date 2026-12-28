@@ -2,7 +2,8 @@
 //!
 //! Runs only on Linux with `cryptsetup`, `integritysetup`, `losetup`, root,
 //! `dm-crypt`, and `dm-integrity`. Other hosts record an honest fail-closed
-//! probe. Never formats a host disk.
+//! probe. Never formats a host disk. The stacked path opens `aes-xts`
+//! `dm-crypt` on top of `sha256` `dm-integrity`.
 
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -13,9 +14,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const INTEGRITY_PAYLOAD: &[u8] = b"MN-STATE-DM-INTEGRITY-V1";
 const CRYPT_PAYLOAD: &[u8] = b"MN-STATE-DM-CRYPT-V1";
+const STACK_PAYLOAD: &[u8] = b"MN-STATE-STACK-V1";
 const SECTOR: usize = 512;
 const INTEGRITY_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 const CRYPT_IMAGE_BYTES: usize = 16 * 1024 * 1024;
+const STACK_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const CRYPT_KEY: [u8; 32] = [0x11; 32];
 const CRYPT_WRONG_KEY: [u8; 32] = [0x22; 32];
 
@@ -31,6 +34,9 @@ pub struct DmLiveReport {
     pub tamper_rejected: bool,
     pub live_crypt_ok: bool,
     pub wrong_key_rejected: bool,
+    pub live_stack_ok: bool,
+    pub stack_tamper_rejected: bool,
+    pub stack_wrong_key_rejected: bool,
     pub fail_closed: bool,
     pub all_passed: bool,
 }
@@ -208,7 +214,7 @@ fn run_live_integrity() -> Result<(bool, bool), ()> {
     Ok((write_ok && read_ok, tamper_rejected))
 }
 
-fn crypt_open(loop_dev: &str, mapper: &str, key_file: &Path) -> Result<(), ()> {
+fn crypt_open(dev: &str, mapper: &str, key_file: &Path) -> Result<(), ()> {
     let output = Command::new("cryptsetup")
         .args([
             "open",
@@ -220,7 +226,7 @@ fn crypt_open(loop_dev: &str, mapper: &str, key_file: &Path) -> Result<(), ()> {
             "256",
             "--key-file",
             &key_file.to_string_lossy(),
-            loop_dev,
+            dev,
             mapper,
         ])
         .output()
@@ -230,6 +236,32 @@ fn crypt_open(loop_dev: &str, mapper: &str, key_file: &Path) -> Result<(), ()> {
     } else {
         Err(())
     }
+}
+
+fn integrity_open(dev: &str, mapper: &str, recalculate: bool) -> Result<(), ()> {
+    let mut args = vec!["open", dev, mapper];
+    if recalculate {
+        args.push("--integrity-recalculate");
+    }
+    let output = Command::new("integritysetup")
+        .args(&args)
+        .output()
+        .map_err(|_| ())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(())
+    }
+}
+
+fn integrity_close(mapper: &str) {
+    let _ = Command::new("integritysetup")
+        .args(["close", mapper])
+        .output();
+}
+
+fn mapper_path(mapper: &str) -> PathBuf {
+    PathBuf::from(format!("/dev/mapper/{mapper}"))
 }
 
 fn crypt_close(mapper: &str) {
@@ -298,6 +330,102 @@ fn run_live_crypt() -> Result<(bool, bool), ()> {
     ))
 }
 
+fn run_live_stack() -> Result<(bool, bool, bool), ()> {
+    load_module("dm_integrity");
+    load_module("dm_crypt");
+    let dir = scratch_dir("dms")?;
+    let image = dir.join("state.img");
+    let key_file = dir.join("key.bin");
+    let wrong_file = dir.join("wrong.bin");
+    write_image(&image, STACK_IMAGE_BYTES)?;
+    write_key(&key_file, &CRYPT_KEY)?;
+    write_key(&wrong_file, &CRYPT_WRONG_KEY)?;
+    let loop_dev = run_cmd("losetup", &["-f", "--show", &image.to_string_lossy()])?;
+    let int_mapper = mapper_name("mnin");
+    let crypt_mapper = mapper_name("mnsc");
+    let cleanup = |loop_dev: &str, int_mapper: &str, crypt_mapper: &str, dir: &Path| {
+        crypt_close(crypt_mapper);
+        integrity_close(int_mapper);
+        let _ = Command::new("losetup").args(["-d", loop_dev]).output();
+        let _ = fs::remove_dir_all(dir);
+    };
+
+    let format = Command::new("integritysetup")
+        .args(["format", &loop_dev, "--integrity", "sha256", "--batch-mode"])
+        .output()
+        .map_err(|_| ())?;
+    if !format.status.success() {
+        cleanup(&loop_dev, &int_mapper, &crypt_mapper, &dir);
+        return Err(());
+    }
+    if integrity_open(&loop_dev, &int_mapper, true).is_err() {
+        cleanup(&loop_dev, &int_mapper, &crypt_mapper, &dir);
+        return Err(());
+    }
+    let int_dev = mapper_path(&int_mapper);
+    let int_dev_str = int_dev.to_string_lossy().into_owned();
+    if crypt_open(&int_dev_str, &crypt_mapper, &key_file).is_err() {
+        cleanup(&loop_dev, &int_mapper, &crypt_mapper, &dir);
+        return Err(());
+    }
+    let sector = sector_with_payload(STACK_PAYLOAD);
+    let write_ok = OpenOptions::new()
+        .write(true)
+        .open(mapper_path(&crypt_mapper))
+        .and_then(|mut f| f.write_all(&sector))
+        .is_ok();
+    let read_ok = read_mapper_sector(&crypt_mapper).ok() == Some(sector);
+    let ciphertext = read_mapper_sector(&int_mapper).ok();
+    crypt_close(&crypt_mapper);
+
+    let ciphertext_hides_payload = find_payload_offset(&image, STACK_PAYLOAD).is_err();
+    let wrong_key_rejected = if crypt_open(&int_dev_str, &crypt_mapper, &wrong_file).is_ok() {
+        let wrong_read = read_mapper_sector(&crypt_mapper).ok();
+        crypt_close(&crypt_mapper);
+        wrong_read != Some(sector)
+    } else {
+        true
+    };
+    let reopen_ok = crypt_open(&int_dev_str, &crypt_mapper, &key_file).is_ok()
+        && read_mapper_sector(&crypt_mapper).ok() == Some(sector);
+    crypt_close(&crypt_mapper);
+    integrity_close(&int_mapper);
+
+    let stack_tamper_rejected = match ciphertext {
+        Some(ct) => match find_payload_offset(&image, &ct) {
+            Ok(off) => {
+                let flipped = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&loop_dev)
+                    .and_then(|mut dev| {
+                        dev.seek(SeekFrom::Start(off))?;
+                        dev.write_all(&[0x5A])?;
+                        dev.flush()
+                    })
+                    .is_ok();
+                if !flipped {
+                    false
+                } else if integrity_open(&loop_dev, &int_mapper, false).is_ok() {
+                    let read = read_mapper_sector(&int_mapper);
+                    integrity_close(&int_mapper);
+                    read.is_err()
+                } else {
+                    true
+                }
+            }
+            Err(()) => false,
+        },
+        None => false,
+    };
+    cleanup(&loop_dev, &int_mapper, &crypt_mapper, &dir);
+    Ok((
+        write_ok && read_ok && ciphertext_hides_payload && reopen_ok,
+        stack_tamper_rejected,
+        wrong_key_rejected,
+    ))
+}
+
 fn fail_closed_report(
     os_linux: bool,
     cryptsetup_present: bool,
@@ -316,12 +444,15 @@ fn fail_closed_report(
         tamper_rejected: false,
         live_crypt_ok: false,
         wrong_key_rejected: false,
+        live_stack_ok: false,
+        stack_tamper_rejected: false,
+        stack_wrong_key_rejected: false,
         fail_closed: true,
         all_passed,
     }
 }
 
-/// Runs live `dm-integrity` and `dm-crypt` when the host can, else records fail-closed readiness.
+/// Runs live `dm-integrity`, `dm-crypt`, and stacked `STATE` when the host can, else records fail-closed readiness.
 pub fn run_dm_live_conformance() -> DmLiveReport {
     let os_linux = env::consts::OS == "linux";
     let cryptsetup_present = tool_in_path("cryptsetup");
@@ -340,25 +471,33 @@ pub fn run_dm_live_conformance() -> DmLiveReport {
             true,
         );
     }
-    match (run_live_integrity(), run_live_crypt()) {
-        (Ok((live_integrity_ok, tamper_rejected)), Ok((live_crypt_ok, wrong_key_rejected))) => {
-            DmLiveReport {
-                os_linux,
-                cryptsetup_present,
-                integritysetup_present,
-                losetup_present,
-                root_capable,
-                live_integrity_ok,
-                tamper_rejected,
-                live_crypt_ok,
-                wrong_key_rejected,
-                fail_closed: false,
-                all_passed: live_integrity_ok
-                    && tamper_rejected
-                    && live_crypt_ok
-                    && wrong_key_rejected,
-            }
-        }
+    match (run_live_integrity(), run_live_crypt(), run_live_stack()) {
+        (
+            Ok((live_integrity_ok, tamper_rejected)),
+            Ok((live_crypt_ok, wrong_key_rejected)),
+            Ok((live_stack_ok, stack_tamper_rejected, stack_wrong_key_rejected)),
+        ) => DmLiveReport {
+            os_linux,
+            cryptsetup_present,
+            integritysetup_present,
+            losetup_present,
+            root_capable,
+            live_integrity_ok,
+            tamper_rejected,
+            live_crypt_ok,
+            wrong_key_rejected,
+            live_stack_ok,
+            stack_tamper_rejected,
+            stack_wrong_key_rejected,
+            fail_closed: false,
+            all_passed: live_integrity_ok
+                && tamper_rejected
+                && live_crypt_ok
+                && wrong_key_rejected
+                && live_stack_ok
+                && stack_tamper_rejected
+                && stack_wrong_key_rejected,
+        },
         _ => fail_closed_report(
             os_linux,
             cryptsetup_present,
@@ -380,6 +519,7 @@ mod tests {
         if report.fail_closed {
             assert!(!report.live_integrity_ok);
             assert!(!report.live_crypt_ok);
+            assert!(!report.live_stack_ok);
             if report.all_passed {
                 assert!(
                     !report.os_linux
@@ -394,6 +534,9 @@ mod tests {
             assert!(report.tamper_rejected);
             assert!(report.live_crypt_ok);
             assert!(report.wrong_key_rejected);
+            assert!(report.live_stack_ok);
+            assert!(report.stack_tamper_rejected);
+            assert!(report.stack_wrong_key_rejected);
             assert!(report.all_passed);
         }
     }

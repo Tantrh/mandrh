@@ -1734,7 +1734,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.all_passed { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"os_linux\":{},\"cryptsetup_present\":{},\"integritysetup_present\":{},\"losetup_present\":{},\"root_capable\":{},\"live_integrity_ok\":{},\"tamper_rejected\":{},\"live_crypt_ok\":{},\"wrong_key_rejected\":{},\"fail_closed\":{},\"all_passed\":{}}}",
+                    "{{\"os_linux\":{},\"cryptsetup_present\":{},\"integritysetup_present\":{},\"losetup_present\":{},\"root_capable\":{},\"live_integrity_ok\":{},\"tamper_rejected\":{},\"live_crypt_ok\":{},\"wrong_key_rejected\":{},\"live_stack_ok\":{},\"stack_tamper_rejected\":{},\"stack_wrong_key_rejected\":{},\"fail_closed\":{},\"all_passed\":{}}}",
                     report.os_linux,
                     report.cryptsetup_present,
                     report.integritysetup_present,
@@ -1744,12 +1744,15 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.tamper_rejected,
                     report.live_crypt_ok,
                     report.wrong_key_rejected,
+                    report.live_stack_ok,
+                    report.stack_tamper_rejected,
+                    report.stack_wrong_key_rejected,
                     report.fail_closed,
                     report.all_passed
                 )
             } else {
                 format!(
-                    "OK: mn dm-live-check | linux={} | cryptsetup={} | integritysetup={} | losetup={} | root={} | integrity={} | tamper={} | crypt={} | wrong_key={} | fail_closed={} | all_passed={}",
+                    "OK: mn dm-live-check | linux={} | cryptsetup={} | integritysetup={} | losetup={} | root={} | integrity={} | tamper={} | crypt={} | wrong_key={} | stack={} | stack_tamper={} | stack_wrong_key={} | fail_closed={} | all_passed={}",
                     report.os_linux,
                     report.cryptsetup_present,
                     report.integritysetup_present,
@@ -1759,6 +1762,9 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.tamper_rejected,
                     report.live_crypt_ok,
                     report.wrong_key_rejected,
+                    report.live_stack_ok,
+                    report.stack_tamper_rejected,
+                    report.stack_wrong_key_rejected,
                     report.fail_closed,
                     report.all_passed
                 )
