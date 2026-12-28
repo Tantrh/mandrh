@@ -1,4 +1,4 @@
-//! `Substrate-K` K0/K1/K2/K3/K4 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K5 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -11,17 +11,20 @@ mod bare {
     use core::ptr::{read_volatile, write_volatile};
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
     use mn_k::{
-        FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE,
-        GICD_CTLR, GICD_IPRIORITYR7, GICD_ISENABLER0, K0_BANNER, K1BootSummary, K2BootSummary,
-        K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING,
-        K4_SVC_EXIT, K4BootSummary, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR,
-        PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator,
-        RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, TCR_EL1_VALUE,
-        TIMER_PPI_INTID, build_stage1_tables, decode_current_el, format_k1_line, format_k2_line,
-        format_k3_line, format_k4_line, is_expected_k1_svc, is_expected_k3_ro_write_fault,
-        is_expected_k4_el0_iso_fault, is_k4_el0_svc, l3_el0_code_desc, l3_el0_data_desc,
-        l3_page_desc, run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest,
-        timer_countdown_ticks, write_banner,
+        DomainMapSpec, FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR,
+        GICD_BASE, GICD_CTLR, GICD_IPRIORITYR7, GICD_ISENABLER0, K0_BANNER, K1BootSummary,
+        K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC,
+        K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL,
+        K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary,
+        KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF,
+        PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C,
+        SCTLR_I, SCTLR_M, SCTLR_WXN, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, TCR_EL1_VALUE,
+        TIMER_PPI_INTID, build_domain_tables, build_stage1_tables, decode_current_el,
+        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
+        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        is_k4_el0_svc, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, run_k1_abi_selftest,
+        run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit, timer_countdown_ticks,
+        ttbr0_with_asid, write_banner,
     };
 
     #[repr(transparent)]
@@ -33,6 +36,12 @@ mod bare {
     static L1_TABLE: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
     static L2_TABLE: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
     static L3_TABLE: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
+    static L1_DOM_A: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
+    static L2_DOM_A: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
+    static L3_DOM_A: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
+    static L1_DOM_B: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
+    static L2_DOM_B: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
+    static L3_DOM_B: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
 
     #[unsafe(link_section = ".rodata")]
     static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
@@ -48,6 +57,11 @@ mod bare {
     static EL0_SVC_SEEN: AtomicBool = AtomicBool::new(false);
     static EL0_ISO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static EL0_EXITED: AtomicBool = AtomicBool::new(false);
+    static K5_SVC_AUDIT_OK: AtomicBool = AtomicBool::new(false);
+    static K5_PREEMPT_IRQ_SEEN: AtomicBool = AtomicBool::new(false);
+    static K5_PREEMPT_IRQ_ID: AtomicU32 = AtomicU32::new(0);
+    static K5_EXPECTED_XDOM_FAR: AtomicU64 = AtomicU64::new(0);
+    static K5_XDOM_ISO_SEEN: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "C" {
         static __k1_vectors: u8;
@@ -59,7 +73,12 @@ mod bare {
         static __ram_end: u8;
         static __k4_el0_payload_start: u8;
         static __k4_el0_payload_end: u8;
-        fn k4_enter_el0(code_va: u64, stack_top: u64, arg0: u64, probe_addr: u64) -> u64;
+        static __k5_dom_a_payload_start: u8;
+        static __k5_dom_a_payload_end: u8;
+        static __k5_dom_b_payload_start: u8;
+        static __k5_dom_b_payload_end: u8;
+        fn k4_enter_el0(code_va: u64, stack_top: u64, arg0: u64, probe_addr: u64, spsr: u64)
+        -> u64;
     }
 
     global_asm!(
@@ -120,8 +139,7 @@ mod bare {
             .balign 128
             b __k4_sync_el0
             .balign 128
-            wfe
-            b .
+            b __k5_irq_el0
             .balign 128
             wfe
             b .
@@ -226,6 +244,29 @@ mod bare {
             b 1b
         __k4_el0_payload_end:
 
+        .balign 4
+        .global __k5_dom_a_payload_start
+        .global __k5_dom_a_payload_end
+        __k5_dom_a_payload_start:
+            sub sp, sp, #16
+            str x0, [sp]
+            svc #0x20
+        1:
+            b 1b
+        __k5_dom_a_payload_end:
+
+        .balign 4
+        .global __k5_dom_b_payload_start
+        .global __k5_dom_b_payload_end
+        __k5_dom_b_payload_start:
+            sub sp, sp, #16
+            str x0, [sp]
+            ldr x2, [x1]
+            svc #0x11
+        1:
+            b 1b
+        __k5_dom_b_payload_end:
+
         .text
         .global k4_enter_el0
         k4_enter_el0:
@@ -242,8 +283,7 @@ mod bare {
             str x10, [x9]
             msr elr_el1, x0
             msr sp_el0, x1
-            mov x9, #0x3C0
-            msr spsr_el1, x9
+            msr spsr_el1, x4
             mov x0, x2
             mov x1, x3
             mov x2, xzr
@@ -318,6 +358,35 @@ mod bare {
             ldp x19, x20, [sp, #0]
             add sp, sp, #96
             ret
+
+        __k5_irq_el0:
+            sub sp, sp, #176
+            stp x0, x1, [sp, #0]
+            stp x2, x3, [sp, #16]
+            stp x4, x5, [sp, #32]
+            stp x6, x7, [sp, #48]
+            stp x8, x9, [sp, #64]
+            stp x10, x11, [sp, #80]
+            stp x12, x13, [sp, #96]
+            stp x14, x15, [sp, #112]
+            stp x16, x17, [sp, #128]
+            stp x18, x19, [sp, #144]
+            stp x29, x30, [sp, #160]
+            bl k5_el0_irq_handler
+            cbnz x0, __k4_el0_return
+            ldp x29, x30, [sp, #160]
+            ldp x18, x19, [sp, #144]
+            ldp x16, x17, [sp, #128]
+            ldp x14, x15, [sp, #112]
+            ldp x12, x13, [sp, #96]
+            ldp x10, x11, [sp, #80]
+            ldp x8, x9, [sp, #64]
+            ldp x6, x7, [sp, #48]
+            ldp x4, x5, [sp, #32]
+            ldp x2, x3, [sp, #16]
+            ldp x0, x1, [sp, #0]
+            add sp, sp, #176
+            eret
         "#
     );
 
@@ -618,10 +687,29 @@ mod bare {
                 return 0;
             }
         }
+        if is_k4_el0_svc(esr, K5_SVC_CAP_AUDIT) {
+            // SAFETY: `__k4_sync_el0` pushes `x0` at `[sp, #0]` and passes `sp` in `regs`.
+            let arg0 = unsafe { read_volatile(regs) };
+            if arg0 == K5_DOM_A_SECRET && run_k5_live_svc_audit(1) {
+                // SAFETY: Updating saved `EL0` `x0` returns `K5_SVC_AUDIT_REPLY` after `eret`.
+                unsafe {
+                    write_volatile(regs, K5_SVC_AUDIT_REPLY);
+                }
+                K5_SVC_AUDIT_OK.store(true, Ordering::SeqCst);
+                return 0;
+            }
+        }
         let sentinel_addr = (&raw const K3_RO_SENTINEL) as u64;
-        if is_expected_k4_el0_iso_fault(esr) && far == sentinel_addr {
-            EL0_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
-            return 1;
+        if is_expected_k4_el0_iso_fault(esr) {
+            if far == sentinel_addr {
+                EL0_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
+                return 1;
+            }
+            let xdom_far = K5_EXPECTED_XDOM_FAR.load(Ordering::SeqCst);
+            if xdom_far != 0 && far == xdom_far {
+                K5_XDOM_ISO_SEEN.store(true, Ordering::SeqCst);
+                return 1;
+            }
         }
         if is_k4_el0_svc(esr, K4_SVC_EXIT) {
             EL0_EXITED.store(true, Ordering::SeqCst);
@@ -633,6 +721,36 @@ mod bare {
                 core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
             }
         }
+    }
+
+    /// Handles Lower-EL (`EL0`) IRQ preemption captured at vector offset `0x480`.
+    ///
+    /// Returns `1` when timer PPI `30` fires so `__k5_irq_el0` preempts back to `EL1`.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k5_el0_irq_handler() -> u64 {
+        // SAFETY: `GICC_IAR` is identity-mapped Device-nGnRnE MMIO on QEMU `virt`.
+        let iar = unsafe { read_volatile((GICC_BASE + GICC_IAR) as *const u32) };
+        let intid = iar & 0x03FF;
+        if intid == TIMER_PPI_INTID {
+            // SAFETY: Masking `CNTP_CTL_EL0` clears the timer interrupt line before EOI.
+            unsafe {
+                core::arch::asm!(
+                    "msr cntp_ctl_el0, {zero}",
+                    "isb",
+                    zero = in(reg) 0u64,
+                    options(nomem, nostack),
+                );
+            }
+            K5_PREEMPT_IRQ_ID.store(intid, Ordering::SeqCst);
+            K5_PREEMPT_IRQ_SEEN.store(true, Ordering::SeqCst);
+        }
+        if intid < mn_k::GIC_SPURIOUS_MIN {
+            // SAFETY: Writing `iar` completes interrupt handling on `GICv2`.
+            unsafe {
+                write_volatile((GICC_BASE + GICC_EOIR) as *mut u32, iar);
+            }
+        }
+        if intid == TIMER_PPI_INTID { 1 } else { 0 }
     }
 
     fn remap_l3_page(pa: usize, desc: u64) -> bool {
@@ -665,6 +783,66 @@ mod bare {
         }
     }
 
+    fn copy_el0_payload(dst_pa: usize, start: usize, end: usize) -> bool {
+        let len = end.saturating_sub(start);
+        if len == 0 || len > PAGE_SIZE {
+            return false;
+        }
+        zero_scrub_frame(dst_pa);
+        for i in 0..len {
+            // SAFETY: Source lies inside `.rodata` payload bounds; destination lies inside RW-mapped `dst_pa`.
+            unsafe {
+                let byte = read_volatile((start + i) as *const u8);
+                write_volatile((dst_pa + i) as *mut u8, byte);
+            }
+        }
+        let mut off = 0usize;
+        while off < len {
+            // SAFETY: Clean D-cache to PoU and invalidate I-cache for copied EL0 instructions before `eret`.
+            unsafe {
+                core::arch::asm!(
+                    "dc cvau, {addr}",
+                    "dsb ish",
+                    "ic ivau, {addr}",
+                    "dsb ish",
+                    "isb",
+                    addr = in(reg) (dst_pa + off),
+                    options(nostack),
+                );
+            }
+            off += 64;
+        }
+        true
+    }
+
+    fn switch_ttbr0(ttbr0: u64, flush_all: bool) {
+        if flush_all {
+            // SAFETY: Switches `TTBR0_EL1` to a valid identity-plus-domain table and flushes TLB.
+            unsafe {
+                core::arch::asm!(
+                    "msr ttbr0_el1, {val}",
+                    "dsb ish",
+                    "isb",
+                    "tlbi vmalle1",
+                    "dsb ish",
+                    "isb",
+                    val = in(reg) ttbr0,
+                    options(nostack),
+                );
+            }
+        } else {
+            // SAFETY: Switches `TTBR0_EL1` to an ASID-tagged domain table; `DESC_NG` isolates entries.
+            unsafe {
+                core::arch::asm!(
+                    "msr ttbr0_el1, {val}",
+                    "isb",
+                    val = in(reg) ttbr0,
+                    options(nostack),
+                );
+            }
+        }
+    }
+
     fn run_k4_el0_sandbox_test() -> (bool, bool, bool) {
         let base = (&raw const __heap_frames_start) as usize;
         let end = (&raw const __heap_frames_end) as usize;
@@ -677,39 +855,12 @@ mod bare {
 
         let payload_start = (&raw const __k4_el0_payload_start) as usize;
         let payload_end = (&raw const __k4_el0_payload_end) as usize;
-        let payload_len = payload_end.saturating_sub(payload_start);
-        if payload_len == 0 || payload_len > PAGE_SIZE {
+        if !copy_el0_payload(code_pa, payload_start, payload_end) {
             let _ = alloc.free_frame(stack_pa);
             let _ = alloc.free_frame(code_pa);
             return (false, false, false);
         }
-
-        zero_scrub_frame(code_pa);
         zero_scrub_frame(stack_pa);
-        for i in 0..payload_len {
-            // SAFETY: Source lies inside `.rodata` payload bounds; destination lies inside RW-mapped `code_pa`.
-            unsafe {
-                let byte = read_volatile((payload_start + i) as *const u8);
-                write_volatile((code_pa + i) as *mut u8, byte);
-            }
-        }
-
-        let mut off = 0usize;
-        while off < payload_len {
-            // SAFETY: Clean D-cache to PoU and invalidate I-cache for copied EL0 instructions before `eret`.
-            unsafe {
-                core::arch::asm!(
-                    "dc cvau, {addr}",
-                    "dsb ish",
-                    "ic ivau, {addr}",
-                    "dsb ish",
-                    "isb",
-                    addr = in(reg) (code_pa + off),
-                    options(nostack),
-                );
-            }
-            off += 64;
-        }
 
         if !remap_l3_page(code_pa, l3_el0_code_desc(code_pa as u64))
             || !remap_l3_page(stack_pa, l3_el0_data_desc(stack_pa as u64))
@@ -734,6 +885,7 @@ mod bare {
                 (stack_pa + PAGE_SIZE) as u64,
                 K4_EL0_ARG_MAGIC,
                 sentinel_addr,
+                SPSR_EL0T_DAIF_MASKED,
             )
         };
 
@@ -749,6 +901,166 @@ mod bare {
             EL0_SVC_SEEN.load(Ordering::SeqCst),
             EL0_ISO_FAULT_SEEN.load(Ordering::SeqCst),
         )
+    }
+
+    fn run_k5_multidomain_test() -> (usize, u32, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, 0, false, false);
+        };
+        let (Some(code_a), Some(pa_a), Some(code_b), Some(pa_b)) = (
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+        ) else {
+            return (0, 0, false, false);
+        };
+
+        let ok_a = copy_el0_payload(
+            code_a,
+            (&raw const __k5_dom_a_payload_start) as usize,
+            (&raw const __k5_dom_a_payload_end) as usize,
+        );
+        let ok_b = copy_el0_payload(
+            code_b,
+            (&raw const __k5_dom_b_payload_start) as usize,
+            (&raw const __k5_dom_b_payload_end) as usize,
+        );
+        zero_scrub_frame(pa_a);
+        zero_scrub_frame(pa_b);
+
+        let layout = KernelLayout {
+            text_start: (&raw const __text_start) as usize,
+            text_end: (&raw const __text_end) as usize,
+            rodata_end: (&raw const __rodata_end) as usize,
+            ram_end: (&raw const __ram_end) as usize,
+        };
+        let spec_a = DomainMapSpec {
+            layout,
+            code_pa: code_a,
+            own_data_pa: pa_a,
+            peer_data_pa: pa_b,
+        };
+        let spec_b = DomainMapSpec {
+            layout,
+            code_pa: code_b,
+            own_data_pa: pa_b,
+            peer_data_pa: pa_a,
+        };
+        let l1_a_pa = L1_DOM_A.0.get() as u64;
+        let l1_b_pa = L1_DOM_B.0.get() as u64;
+        // SAFETY: Single-core EL1 owns domain page tables prior to activating them via `TTBR0_EL1`.
+        let tables_ok = ok_a
+            && ok_b
+            && unsafe {
+                build_domain_tables(
+                    spec_a,
+                    &mut *L1_DOM_A.0.get(),
+                    &mut *L2_DOM_A.0.get(),
+                    &mut *L3_DOM_A.0.get(),
+                    L2_DOM_A.0.get() as u64,
+                    L3_DOM_A.0.get() as u64,
+                ) && build_domain_tables(
+                    spec_b,
+                    &mut *L1_DOM_B.0.get(),
+                    &mut *L2_DOM_B.0.get(),
+                    &mut *L3_DOM_B.0.get(),
+                    L2_DOM_B.0.get() as u64,
+                    L3_DOM_B.0.get() as u64,
+                )
+            };
+        if !tables_ok {
+            let _ = alloc.free_frame(pa_b);
+            let _ = alloc.free_frame(code_b);
+            let _ = alloc.free_frame(pa_a);
+            let _ = alloc.free_frame(code_a);
+            return (0, 0, false, false);
+        }
+
+        K5_SVC_AUDIT_OK.store(false, Ordering::SeqCst);
+        K5_PREEMPT_IRQ_SEEN.store(false, Ordering::SeqCst);
+        K5_PREEMPT_IRQ_ID.store(0, Ordering::SeqCst);
+        K5_EXPECTED_XDOM_FAR.store(0, Ordering::SeqCst);
+        K5_XDOM_ISO_SEEN.store(false, Ordering::SeqCst);
+
+        switch_ttbr0(ttbr0_with_asid(l1_a_pa, K5_ASID_DOM_A), true);
+        let freq: u64;
+        // SAFETY: Reading `CNTFRQ_EL0` and arming `CNTP` timer while EL1 IRQs stay masked is safe;
+        // the IRQ fires once `eret` enters Domain A with `SPSR_EL0T_IRQ_ENABLED`.
+        unsafe {
+            core::arch::asm!("mrs {f}, cntfrq_el0", f = out(reg) freq, options(nomem, nostack));
+            let ticks = u64::from(timer_countdown_ticks(freq));
+            core::arch::asm!(
+                "msr cntp_tval_el0, {ticks}",
+                "msr cntp_ctl_el0, {enable}",
+                "isb",
+                ticks = in(reg) ticks,
+                enable = in(reg) 1u64,
+                options(nomem, nostack),
+            );
+        }
+        // SAFETY: Domain A code/data pages are mapped EL0 RX/RW+XN under `ASID = 1`.
+        let dom_a_ret = unsafe {
+            k4_enter_el0(
+                code_a as u64,
+                (pa_a + PAGE_SIZE) as u64,
+                K5_DOM_A_SECRET,
+                0,
+                SPSR_EL0T_IRQ_ENABLED,
+            )
+        };
+
+        let secret_addr = (pa_a + PAGE_SIZE - 16) as u64;
+        EL0_EXITED.store(false, Ordering::SeqCst);
+        K5_EXPECTED_XDOM_FAR.store(secret_addr, Ordering::SeqCst);
+        // Switch ASID 1 -> ASID 2 without `tlbi vmalle1` to prove hardware `DESC_NG` isolation.
+        switch_ttbr0(ttbr0_with_asid(l1_b_pa, K5_ASID_DOM_B), false);
+        // SAFETY: Domain B code/data pages are mapped EL0 RX/RW+XN under `ASID = 2`;
+        // `pa_a` is mapped EL1-only with `DESC_NG` so Domain B traps cleanly.
+        let dom_b_ret = unsafe {
+            k4_enter_el0(
+                code_b as u64,
+                (pa_b + PAGE_SIZE) as u64,
+                K5_DOM_B_ARG,
+                secret_addr,
+                SPSR_EL0T_DAIF_MASKED,
+            )
+        };
+        K5_EXPECTED_XDOM_FAR.store(0, Ordering::SeqCst);
+        switch_ttbr0(
+            ttbr0_with_asid(L1_TABLE.0.get() as u64, K5_ASID_KERNEL),
+            true,
+        );
+
+        // SAFETY: `secret_addr` resides in RW-mapped `pa_a`; volatile read checks Domain A write stayed intact.
+        let secret_intact = unsafe { read_volatile(secret_addr as *const u64) } == K5_DOM_A_SECRET;
+
+        zero_scrub_frame(code_a);
+        zero_scrub_frame(pa_a);
+        zero_scrub_frame(code_b);
+        zero_scrub_frame(pa_b);
+        let freed_ok = alloc.free_frame(pa_b)
+            && alloc.free_frame(code_b)
+            && alloc.free_frame(pa_a)
+            && alloc.free_frame(code_a);
+
+        let preempt_irq = K5_PREEMPT_IRQ_ID.load(Ordering::SeqCst);
+        let svc_audit_ok = K5_SVC_AUDIT_OK.load(Ordering::SeqCst);
+        let xdom_iso_ok = K5_XDOM_ISO_SEEN.load(Ordering::SeqCst);
+        let dom_a_ok = dom_a_ret == K5_SVC_AUDIT_REPLY
+            && K5_PREEMPT_IRQ_SEEN.load(Ordering::SeqCst)
+            && preempt_irq == TIMER_PPI_INTID
+            && svc_audit_ok;
+        let dom_b_ok =
+            dom_b_ret == K5_DOM_B_ARG && EL0_EXITED.load(Ordering::SeqCst) && xdom_iso_ok;
+        let asid_count = if dom_a_ok && dom_b_ok && secret_intact && freed_ok {
+            2
+        } else {
+            0
+        };
+        (asid_count, preempt_irq, xdom_iso_ok, svc_audit_ok)
     }
 
     fn psci_system_off() {
@@ -853,6 +1165,22 @@ mod bare {
             &mut line,
         );
         write_banner(&line[..k4_len], pl011_tx_full, pl011_write);
+
+        let (asid_count, preempt_irq, xdom_iso_ok, svc_audit_ok) = if mmu_on && wxn_on {
+            run_k5_multidomain_test()
+        } else {
+            (0, 0, false, false)
+        };
+        let k5_len = format_k5_line(
+            K5BootSummary {
+                asid_count,
+                preempt_irq,
+                xdom_iso_ok,
+                svc_audit_ok,
+            },
+            &mut line,
+        );
+        write_banner(&line[..k5_len], pl011_tx_full, pl011_write);
 
         psci_system_off();
         loop {

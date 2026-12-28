@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0/K1/K2/K3/K4 contracts: PL011 UART, EL1/EL0, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K5 contracts: PL011 UART, EL1/EL0, ASID, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -7,9 +7,13 @@
 
 use mn_abi::{
     AbiOp, AttestTier, CapHandle, ExtTlvHeader, HardwareTrustAttrs, MemSafety, RIGHT_DELEGATE,
-    RIGHT_READ, RIGHT_WRITE, TlvError, cap_audit::run_cap_audit_conformance,
-    cap_ring::run_cap_ring_conformance, cap_table::run_cap_table_conformance,
-    codec::run_abi_codec_conformance, quota_ledger::run_quota_ledger_conformance, walk_tlv_stream,
+    RIGHT_READ, RIGHT_WRITE, TlvError,
+    cap_audit::{AuditOutcome, CapAuditEvent, CapAuditRing, run_cap_audit_conformance},
+    cap_ring::run_cap_ring_conformance,
+    cap_table::{CapTable, run_cap_table_conformance},
+    codec::run_abi_codec_conformance,
+    quota_ledger::{QuotaKind, QuotaLedger, QuotaLimits, run_quota_ledger_conformance},
+    walk_tlv_stream,
 };
 
 /// Exact UART banner emitted by the K0 boot stub.
@@ -29,6 +33,34 @@ pub const K3_EXPECTED_LINE: &[u8] =
 /// Exact K4 verification line expected on QEMU `virt` PL011 serial output.
 pub const K4_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K4 el0=ok svc_el0=ok el0_iso_fault=ok cap_ring=ok cap_audit=ok\n";
+
+/// Exact K5 verification line expected on QEMU `virt` PL011 serial output.
+pub const K5_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K5 asid=2 preempt_irq=30 xdom_iso=ok svc_audit=ok\n";
+
+/// `SPSR_EL1` value entering `EL0t` with `D|A|F` masked and `I` (IRQ) enabled.
+pub const SPSR_EL0T_IRQ_ENABLED: u64 = 0x0000_0340;
+
+/// `SVC` immediate for live `EL0 -> EL1` capability/quota/audit dispatch in K5.
+pub const K5_SVC_CAP_AUDIT: u16 = 0x0020;
+
+/// Secret written into Domain A's private page before entering `EL0` wait loop.
+pub const K5_DOM_A_SECRET: u64 = 0xA11C_E000_0000_5EC1;
+
+/// Reply token returned by `EL1` to Domain A after live `SVC #0x20` audit.
+pub const K5_SVC_AUDIT_REPLY: u64 = 0x4155_4435;
+
+/// Argument token written to Domain B's own stack before its cross-domain probe.
+pub const K5_DOM_B_ARG: u64 = 0xB0B0_0000_0000_0002;
+
+/// Kernel `TTBR0_EL1` address space identifier.
+pub const K5_ASID_KERNEL: u16 = 0;
+
+/// Domain A `TTBR0_EL1` address space identifier.
+pub const K5_ASID_DOM_A: u16 = 1;
+
+/// Domain B `TTBR0_EL1` address space identifier.
+pub const K5_ASID_DOM_B: u16 = 2;
 
 /// AArch64 `ESR_EL1.EC` value for a Data Abort from a lower exception level (`EL0`).
 pub const ESR_EC_DABT_LOWER: u32 = 0x24;
@@ -149,6 +181,7 @@ pub const DESC_AP_EL1_RO: u64 = 0b10 << 6;
 pub const DESC_AP_EL0_RO: u64 = 0b11 << 6;
 pub const DESC_SH_INNER: u64 = 0b11 << 8;
 pub const DESC_AF: u64 = 1 << 10;
+pub const DESC_NG: u64 = 1 << 11;
 pub const DESC_PXN: u64 = 1 << 53;
 pub const DESC_UXN: u64 = 1 << 54;
 
@@ -218,27 +251,78 @@ pub const fn l3_page_desc(pa: u64, writable: bool, executable: bool) -> u64 {
         | DESC_UXN
 }
 
-/// Builds an L3 `4 KiB` `EL0` execute-only/read-only code descriptor (`PXN=1`, `UXN=0`, `AP_EL0_RO`).
+/// Builds an L3 `4 KiB` `EL0` execute-only/read-only code descriptor (`PXN=1`, `UXN=0`, `AP_EL0_RO`, `nG`).
 pub const fn l3_el0_code_desc(pa: u64) -> u64 {
     (pa & 0x0000_FFFF_FFFF_F000)
         | DESC_TABLE_OR_PAGE
         | DESC_AF
+        | DESC_NG
         | DESC_SH_INNER
         | DESC_ATTR_NORMAL
         | DESC_AP_EL0_RO
         | DESC_PXN
 }
 
-/// Builds an L3 `4 KiB` `EL0` read-write non-executable data descriptor (`PXN=1`, `UXN=1`, `AP_EL0_RW`).
+/// Builds an L3 `4 KiB` `EL0` read-write non-executable data descriptor (`PXN=1`, `UXN=1`, `AP_EL0_RW`, `nG`).
 pub const fn l3_el0_data_desc(pa: u64) -> u64 {
     (pa & 0x0000_FFFF_FFFF_F000)
         | DESC_TABLE_OR_PAGE
         | DESC_AF
+        | DESC_NG
         | DESC_SH_INNER
         | DESC_ATTR_NORMAL
         | DESC_AP_EL0_RW
         | DESC_PXN
         | DESC_UXN
+}
+
+/// Encodes an L1 table physical address with a 16-bit `ASID` into `TTBR0_EL1` format.
+pub const fn ttbr0_with_asid(l1_pa: u64, asid: u16) -> u64 {
+    ((asid as u64) << 48) | (l1_pa & 0x0000_FFFF_FFFF_F000)
+}
+
+/// Page mapping specification for one isolated `EL0` domain address space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DomainMapSpec {
+    pub layout: KernelLayout,
+    pub code_pa: usize,
+    pub own_data_pa: usize,
+    pub peer_data_pa: usize,
+}
+
+/// Builds Stage-1 tables for an `ASID`-tagged domain with `EL0` code/data and `EL1`-only peer page.
+pub fn build_domain_tables(
+    spec: DomainMapSpec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+    l2_pa: u64,
+    l3_pa: u64,
+) -> bool {
+    if !build_stage1_tables(spec.layout, l1, l2, l3, l2_pa, l3_pa) {
+        return false;
+    }
+    let data_range = spec.layout.rodata_end..spec.layout.ram_end;
+    let aligned = spec.code_pa.is_multiple_of(PAGE_SIZE)
+        && spec.own_data_pa.is_multiple_of(PAGE_SIZE)
+        && spec.peer_data_pa.is_multiple_of(PAGE_SIZE);
+    let in_range = data_range.contains(&spec.code_pa)
+        && data_range.contains(&spec.own_data_pa)
+        && data_range.contains(&spec.peer_data_pa);
+    let distinct = spec.code_pa != spec.own_data_pa
+        && spec.code_pa != spec.peer_data_pa
+        && spec.own_data_pa != spec.peer_data_pa;
+    if !aligned || !in_range || !distinct {
+        return false;
+    }
+
+    let code_idx = (spec.code_pa - RAM_L2_BASE) / PAGE_SIZE;
+    let own_idx = (spec.own_data_pa - RAM_L2_BASE) / PAGE_SIZE;
+    let peer_idx = (spec.peer_data_pa - RAM_L2_BASE) / PAGE_SIZE;
+    l3.0[code_idx] = l3_el0_code_desc(spec.code_pa as u64);
+    l3.0[own_idx] = l3_el0_data_desc(spec.own_data_pa as u64);
+    l3.0[peer_idx] = l3_page_desc(spec.peer_data_pa as u64, true, false) | DESC_NG;
+    true
 }
 
 /// Populates identity-mapped Stage-1 L1/L2/L3 tables enforcing `W^X` and unmapped guard pages.
@@ -451,6 +535,50 @@ pub fn run_k4_ring0_selftest() -> K4Ring0SelfTest {
     }
 }
 
+/// Executes one live Ring-0 `CapTable` + `QuotaLedger` + `CapAuditRing` dispatch for `SVC #0x20`.
+pub fn run_k5_live_svc_audit(domain_id: u32) -> bool {
+    let mut table: CapTable<8> = CapTable::new();
+    let Ok(root) = table.mint_root(RIGHT_READ | RIGHT_WRITE | RIGHT_DELEGATE) else {
+        return false;
+    };
+    let Ok(derived) = table.derive(root, RIGHT_READ) else {
+        return false;
+    };
+    if table.validate(derived, RIGHT_READ).is_err() {
+        return false;
+    }
+
+    let mut ledger = QuotaLedger::new();
+    let limits = QuotaLimits {
+        max_syscalls: 8,
+        max_ipc_msgs: 4,
+        max_frames: 4,
+        max_bytes: 16_384,
+    };
+    if ledger.register_domain(domain_id, limits).is_err() {
+        return false;
+    }
+    if ledger.charge(domain_id, QuotaKind::Syscall, 1).is_err() {
+        return false;
+    }
+
+    let Ok(mut audit) = CapAuditRing::<8>::new() else {
+        return false;
+    };
+    let event = CapAuditEvent {
+        timestamp_ns: 1_000,
+        domain_id,
+        op: AbiOp::CapInvoke,
+        outcome: AuditOutcome::Allowed,
+        cap_slot: derived.slot,
+        cap_gen: derived.generation,
+    };
+    if audit.append(event).is_err() {
+        return false;
+    }
+    audit.verify_chain() == Ok(1)
+}
+
 /// Summary of the `#![no_std]` `mn-abi` self-test executed inside K1 bare-metal boot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct K1AbiSelfTest {
@@ -555,6 +683,15 @@ pub struct K4BootSummary {
     pub el0_iso_fault_ok: bool,
     pub cap_ring_ok: bool,
     pub cap_audit_ok: bool,
+}
+
+/// Measured facts printed on the K5 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K5BootSummary {
+    pub asid_count: usize,
+    pub preempt_irq: u32,
+    pub xdom_iso_ok: bool,
+    pub svc_audit_ok: bool,
 }
 
 fn push_bytes(buf: &mut [u8; 96], pos: &mut usize, src: &[u8]) {
@@ -680,6 +817,29 @@ pub fn format_k4_line(summary: K4BootSummary, buf: &mut [u8; 96]) -> usize {
     pos
 }
 
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k5_line(summary: K5BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K5 asid=");
+    push_decimal(buf, &mut pos, summary.asid_count);
+    push_bytes(buf, &mut pos, b" preempt_irq=");
+    push_decimal(buf, &mut pos, summary.preempt_irq as usize);
+    push_bytes(buf, &mut pos, b" xdom_iso=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.xdom_iso_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" svc_audit=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.svc_audit_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
 /// Writes `bytes` through a PL011-style data register.
 ///
 /// `write_dr` stores one byte. `tx_full` reports whether the transmit FIFO is full.
@@ -727,6 +887,13 @@ pub fn contains_k4_line(haystack: &[u8]) -> bool {
     haystack
         .windows(K4_EXPECTED_LINE.len())
         .any(|window| window == K4_EXPECTED_LINE)
+}
+
+/// Returns `true` when `haystack` contains the expected K5 verification line.
+pub fn contains_k5_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K5_EXPECTED_LINE.len())
+        .any(|window| window == K5_EXPECTED_LINE)
 }
 
 #[cfg(test)]
@@ -1046,6 +1213,100 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K4 el0=err svc_el0=err el0_iso_fault=err cap_ring=err cap_audit=err\n"
+        );
+    }
+
+    #[test]
+    fn ttbr0_asid_and_domain_tables_isolate_peer_pages() {
+        assert_eq!(ttbr0_with_asid(0x4009_0000, 1), 0x0001_0000_4009_0000);
+        assert_eq!(ttbr0_with_asid(0x4009_0001, 2), 0x0002_0000_4009_0000);
+
+        let layout = KernelLayout {
+            text_start: 0x4008_0000,
+            text_end: 0x4008_2000,
+            rodata_end: 0x4008_3000,
+            ram_end: 0x4009_0000,
+        };
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let spec = DomainMapSpec {
+            layout,
+            code_pa: 0x4008_4000,
+            own_data_pa: 0x4008_5000,
+            peer_data_pa: 0x4008_6000,
+        };
+        assert!(build_domain_tables(
+            spec,
+            &mut l1,
+            &mut l2,
+            &mut l3,
+            0x4009_1000,
+            0x4009_2000
+        ));
+        assert_ne!(l3.0[0x84] & DESC_NG, 0);
+        assert_eq!(l3.0[0x84] & (0b11 << 6), DESC_AP_EL0_RO);
+        assert_ne!(l3.0[0x85] & DESC_NG, 0);
+        assert_eq!(l3.0[0x85] & (0b11 << 6), DESC_AP_EL0_RW);
+        assert_ne!(l3.0[0x86] & DESC_NG, 0);
+        assert_eq!(l3.0[0x86] & (0b11 << 6), DESC_AP_EL1_RW);
+
+        let dup = DomainMapSpec {
+            peer_data_pa: 0x4008_5000,
+            ..spec
+        };
+        assert!(!build_domain_tables(
+            dup,
+            &mut l1,
+            &mut l2,
+            &mut l3,
+            0x4009_1000,
+            0x4009_2000
+        ));
+        let unaligned = DomainMapSpec {
+            code_pa: 0x4008_4004,
+            ..spec
+        };
+        assert!(!build_domain_tables(
+            unaligned,
+            &mut l1,
+            &mut l2,
+            &mut l3,
+            0x4009_1000,
+            0x4009_2000
+        ));
+    }
+
+    #[test]
+    fn k5_live_svc_audit_and_format_line() {
+        assert!(run_k5_live_svc_audit(1));
+        assert!(!run_k5_live_svc_audit(0));
+
+        let mut buf = [0u8; 96];
+        let len = format_k5_line(
+            K5BootSummary {
+                asid_count: 2,
+                preempt_irq: TIMER_PPI_INTID,
+                xdom_iso_ok: true,
+                svc_audit_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K5_EXPECTED_LINE);
+        assert!(contains_k5_line(&buf[..len]));
+
+        let err_len = format_k5_line(
+            K5BootSummary {
+                asid_count: 0,
+                preempt_irq: 0,
+                xdom_iso_ok: false,
+                svc_audit_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K5 asid=0 preempt_irq=0 xdom_iso=err svc_audit=err\n"
         );
     }
 }
