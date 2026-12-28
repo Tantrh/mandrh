@@ -20,6 +20,7 @@ pub mod sentinel;
 pub mod shaders;
 pub mod stack;
 pub mod summit;
+pub mod tank;
 pub mod vault;
 pub mod vector;
 
@@ -37,7 +38,7 @@ use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_GREEN,
     GAME_ID_LATCH, GAME_ID_MAZE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL,
-    GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER,
+    GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER,
     HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
     IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
     OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
@@ -49,6 +50,7 @@ use sentinel::SentinelGame;
 use shaders::{FRAG_SRC, VERT_SRC};
 use stack::StackGame;
 use summit::SummitGame;
+use tank::TankGame;
 use vault::VaultGame;
 use vector::VectorGame;
 
@@ -69,7 +71,7 @@ pub struct FlagshipMeta {
 }
 
 /// Canonical catalog of all 14 Mandrh 3D WebGL2 Flagship games (Vyuha 14-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 16] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 17] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -442,6 +444,30 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 16] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_TANK,
+        slug: "tank",
+        title: "Summit Tank",
+        genre: "Tank Arena (3D)",
+        eyebrow: "VYUHA TANK QUARTET · NEON TANK ARENA (3D)",
+        card_desc: "3D neon tank arena with ricochet shells, cover monoliths, patrol tanks, Aegis Shield, and Fork-Undo.",
+        lead: "Clear three escalating tank arena sectors using ricochet bank shots, Aegis Shield reflection, and Fork-Undo recovery.",
+        controls_hint: "Keys: A/D steer, 1 Fwd, 2 Rev, 3 Aegis Shield, U Fork-Undo, Space Fire, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: [
+            "Foes", "Lives", "Score", "Sector", "Shield", "Undo", "State",
+        ],
+        hud_defaults: ["3", "3", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[1] Fwd", 4),
+            ("[2] Rev", 8),
+            ("[3] Shield", 16),
+            ("[U] Fork-Undo", 32),
+            ("[Space] Fire", 64),
+        ],
+        drill_idx: 3,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -584,6 +610,7 @@ enum GameState {
     Cycle(Box<CycleGame>),
     Roll(Box<RollGame>),
     Cross(Box<CrossGame>),
+    Tank(Box<TankGame>),
 }
 
 impl GameState {
@@ -605,6 +632,7 @@ impl GameState {
             GAME_ID_CYCLE => Ok(Self::Cycle(Box::new(CycleGame::new(utc_day)))),
             GAME_ID_ROLL => Ok(Self::Roll(Box::new(RollGame::new(utc_day)))),
             GAME_ID_CROSS => Ok(Self::Cross(Box::new(CrossGame::new(utc_day)))),
+            GAME_ID_TANK => Ok(Self::Tank(Box::new(TankGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -740,6 +768,7 @@ impl FlagshipEngine {
             GameState::Cycle(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Roll(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Cross(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Tank(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -827,6 +856,7 @@ impl FlagshipEngine {
             GameState::Cycle(g) => g.render(&mut ctx),
             GameState::Roll(g) => g.render(&mut ctx),
             GameState::Cross(g) => g.render(&mut ctx),
+            GameState::Tank(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -907,7 +937,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(17, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(18, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

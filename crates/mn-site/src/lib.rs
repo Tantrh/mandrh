@@ -1766,7 +1766,8 @@ fn render_vyuha_flagship_directory(base: &str) -> String {
 <p class=\"muted\"><strong>Neon Maze:</strong> <a href=\"https://sharbh.dev/learn/play/maze/\" rel=\"noopener noreferrer\">Cyber Maze (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmaze/\" rel=\"noopener noreferrer\">Forge Maze (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismmaze/\" rel=\"noopener noreferrer\">Prism Maze (Prangri)</a> &middot; <a href=\"{base}play/maze/\">Summit Maze (Mandrh)</a></p>\n\
 <p class=\"muted\"><strong>Light-Cycles:</strong> <a href=\"https://sharbh.dev/learn/play/cycle/\" rel=\"noopener noreferrer\">Cyber Cycle (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagcycle/\" rel=\"noopener noreferrer\">Forge Cycle (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismcycle/\" rel=\"noopener noreferrer\">Prism Cycle (Prangri)</a> &middot; <a href=\"{base}play/cycle/\">Summit Cycle (Mandrh)</a></p>\n\
 <p class=\"muted\"><strong>Marble Sky-Run:</strong> <a href=\"https://sharbh.dev/learn/play/roll/\" rel=\"noopener noreferrer\">Cyber Roll (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagroll/\" rel=\"noopener noreferrer\">Forge Roll (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismroll/\" rel=\"noopener noreferrer\">Prism Roll (Prangri)</a> &middot; <a href=\"{base}play/roll/\">Summit Roll (Mandrh)</a></p>\n\
-<p class=\"muted\"><strong>Neon Lane-Hopper:</strong> <a href=\"https://sharbh.dev/learn/play/cross/\" rel=\"noopener noreferrer\">Cyber Cross (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagcross/\" rel=\"noopener noreferrer\">Forge Cross (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismcross/\" rel=\"noopener noreferrer\">Prism Cross (Prangri)</a> &middot; <a href=\"{base}play/cross/\">Summit Cross (Mandrh)</a></p>"
+<p class=\"muted\"><strong>Neon Lane-Hopper:</strong> <a href=\"https://sharbh.dev/learn/play/cross/\" rel=\"noopener noreferrer\">Cyber Cross (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagcross/\" rel=\"noopener noreferrer\">Forge Cross (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismcross/\" rel=\"noopener noreferrer\">Prism Cross (Prangri)</a> &middot; <a href=\"{base}play/cross/\">Summit Cross (Mandrh)</a></p>\n\
+<p class=\"muted\"><strong>Tank Arena:</strong> <a href=\"https://sharbh.dev/learn/play/tank/\" rel=\"noopener noreferrer\">Cyber Tank (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagtank/\" rel=\"noopener noreferrer\">Forge Tank (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismtank/\" rel=\"noopener noreferrer\">Prism Tank (Prangri)</a> &middot; <a href=\"{base}play/tank/\">Summit Tank (Mandrh)</a></p>"
     )
 }
 
@@ -1811,7 +1812,8 @@ fn render_flagship_page(
         13 => ("kata-13-vsock-cid-guard", "Kata 13: vsock CID Guard"),
         14 => ("kata-14-cap-dag-depth", "Kata 14: Cap DAG Depth"),
         15 => ("kata-15-fork-rollback-quota", "Kata 15: Fork-Undo Quota"),
-        _ => ("kata-16-crossing-raft-lease", "Kata 16: Raft Lease Bounds"),
+        16 => ("kata-16-crossing-raft-lease", "Kata 16: Raft Lease Bounds"),
+        _ => ("kata-17-turret-heat-quota", "Kata 17: Turret Heat Quota"),
     };
     let mut btn_html = String::new();
     for (idx, (label, bit)) in game.buttons.iter().enumerate() {
@@ -1851,9 +1853,9 @@ fn render_flagship_page(
 <button type=\"button\" id=\"fs-copy\" class=\"btn\">Copy Summary</button>\
 </div>\n\
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
-<p class=\"muted\">Under the hood: <strong><a href=\"{base}learn/katas/#{kata_anchor}\">{kata_label}</a></strong> &middot; <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}learn/katas/#kata-08-breakglass-ttl\">Kata 08</a> &middot; <a href=\"{base}learn/katas/#kata-09-qoi-tile-caps\">Kata 09</a> &middot; <a href=\"{base}learn/katas/#kata-10-scene-aria-guard\">Kata 10</a> &middot; <a href=\"{base}learn/katas/#kata-11-crl-epoch-monotone\">Kata 11</a> &middot; <a href=\"{base}learn/katas/#kata-12-tpm-log-replay\">Kata 12</a> &middot; <a href=\"{base}learn/katas/#kata-13-vsock-cid-guard\">Kata 13</a> &middot; <a href=\"{base}learn/katas/#kata-14-cap-dag-depth\">Kata 14</a> &middot; <a href=\"{base}learn/katas/#kata-15-fork-rollback-quota\">Kata 15</a> &middot; <a href=\"{base}learn/katas/#kata-16-crossing-raft-lease\">Kata 16</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
+<p class=\"muted\">Under the hood: <strong><a href=\"{base}learn/katas/#{kata_anchor}\">{kata_label}</a></strong> &middot; <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}learn/katas/#kata-08-breakglass-ttl\">Kata 08</a> &middot; <a href=\"{base}learn/katas/#kata-09-qoi-tile-caps\">Kata 09</a> &middot; <a href=\"{base}learn/katas/#kata-10-scene-aria-guard\">Kata 10</a> &middot; <a href=\"{base}learn/katas/#kata-11-crl-epoch-monotone\">Kata 11</a> &middot; <a href=\"{base}learn/katas/#kata-12-tpm-log-replay\">Kata 12</a> &middot; <a href=\"{base}learn/katas/#kata-13-vsock-cid-guard\">Kata 13</a> &middot; <a href=\"{base}learn/katas/#kata-14-cap-dag-depth\">Kata 14</a> &middot; <a href=\"{base}learn/katas/#kata-15-fork-rollback-quota\">Kata 15</a> &middot; <a href=\"{base}learn/katas/#kata-16-crossing-raft-lease\">Kata 16</a> &middot; <a href=\"{base}learn/katas/#kata-17-turret-heat-quota\">Kata 17</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
-<section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Directory (64 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
+<section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Directory (68 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
         html_escape(game.title),
         html_escape(game.eyebrow),
         html_escape(game.title),
@@ -3953,8 +3955,8 @@ mod tests {
         assert!(home.contains("Live Studio"));
         assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
         let learn_html = fs::read_to_string(out_a.join("learn/index.html"))?;
-        assert!(learn_html.contains("16 local <code>rustc_test</code> katas"));
-        assert!(learn_html.contains("Complete 16 rustc_test katas"));
+        assert!(learn_html.contains("17 local <code>rustc_test</code> katas"));
+        assert!(learn_html.contains("Complete 17 rustc_test katas"));
         let llms = fs::read_to_string(out_a.join("llms.txt"))?;
         for url in [
             "https://tantrh.com/llms.txt",

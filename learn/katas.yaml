@@ -32,3 +32,5 @@ kata: 15-fork-rollback-quota|architect|intermediate|rustc_test|main.rs|enforces_
 hint: 15-fork-rollback-quota|Return None when snapshot_epoch != stage_epoch, else return remaining.checked_sub(1).
 kata: 16-crossing-raft-lease|developer|beginner|rustc_test|main.rs|validates_river_raft_lease_bounds|Guard River Raft Lease Bounds|Require positive half_w and checked_sub distance within half_w fail-closed.
 hint: 16-crossing-raft-lease|Return half_w > 0 && px.checked_sub(raft_x).is_some_and(|d| d.abs() <= half_w).
+kata: 17-turret-heat-quota|developer|beginner|rustc_test|main.rs|enforces_turret_heat_quota|Enforce Turret Heat Quota|Require positive shots and cost with checked multiply-add staying within cap.
+hint: 17-turret-heat-quota|Check shots > 0 && cost > 0 and shots.checked_mul(cost).and_then(|s| used.checked_add(s)).is_some_and(|t| t <= cap).

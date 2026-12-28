@@ -46,6 +46,8 @@ pub const GAME_ID_CYCLE: u32 = 14;
 pub const GAME_ID_ROLL: u32 = 15;
 /// Supported game ID for `Summit Cross` (3D Neon Lane-Hopper).
 pub const GAME_ID_CROSS: u32 = 16;
+/// Supported game ID for `Summit Tank` (3D Neon Tank Arena).
+pub const GAME_ID_TANK: u32 = 17;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
