@@ -25,6 +25,7 @@ const K12_LINE: &str = "Mandrh Substrate-K K12 el2_mmu=on preempt_irq=26 vm_ipc=
 const K13_LINE: &str = "Mandrh Substrate-K K13 smp_el2=2 vmid_par=ok iso_par=ok lock_el2=ok";
 const K14_LINE: &str = "Mandrh Substrate-K K14 s1_s2=on hpfar=ok vgic_irq=48 lr_eoi=ok";
 const K15_LINE: &str = "Mandrh Substrate-K K15 el0_in_vm=ok virtio_mmio=ok virtio_irq=49";
+const K16_LINE: &str = "Mandrh Substrate-K K16 virtq=ok dma_bytes=32 dma_guard=ok rng_irq=49";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
@@ -143,9 +144,14 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
             "K15 QEMU serial did not contain '{K15_LINE}'. Captured: {serial_el2}"
         ));
     }
+    if !serial_el2.contains(K16_LINE) {
+        return Err(format!(
+            "K16 QEMU serial did not contain '{K16_LINE}'. Captured: {serial_el2}"
+        ));
+    }
 
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}')."
     );
     Ok(())
 }
@@ -334,6 +340,10 @@ mod tests {
         assert_eq!(
             K15_LINE,
             "Mandrh Substrate-K K15 el0_in_vm=ok virtio_mmio=ok virtio_irq=49"
+        );
+        assert_eq!(
+            K16_LINE,
+            "Mandrh Substrate-K K16 virtq=ok dma_bytes=32 dma_guard=ok rng_irq=49"
         );
     }
 }

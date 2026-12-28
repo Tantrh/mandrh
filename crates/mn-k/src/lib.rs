@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K15 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K16 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -73,6 +73,318 @@ pub const K14_EXPECTED_LINE: &[u8] =
 /// Exact K15 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
 pub const K15_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K15 el0_in_vm=ok virtio_mmio=ok virtio_irq=49\n";
+
+/// Exact K16 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
+pub const K16_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K16 virtq=ok dma_bytes=32 dma_guard=ok rng_irq=49\n";
+
+/// Unmapped Stage-2 IPA exposing the trapped K16 `VirtIO 1.2` split-virtqueue `virtio-rng` device.
+pub const K16_VIRTIO_MMIO_IPA: u64 = 0x0000_0000_8300_0000;
+
+/// Register window size of the K16 `VirtIO-MMIO v2` device.
+pub const K16_VIRTIO_MMIO_SIZE: u64 = 0x100;
+
+/// Split-virtqueue ring depth advertised by K16 (`QueueNumMax`).
+pub const K16_VIRTQ_SIZE: u32 = 16;
+
+/// Requested entropy byte length per `virtio-rng` descriptor in K16.
+pub const K16_RNG_REQ_LEN: u32 = 32;
+
+/// Deterministic SplitMix64 seed used by the K16 `virtio-rng` device.
+pub const K16_RNG_SEED: u64 = 0x4D4E_4B31_3600_0001;
+
+/// Forbidden hypervisor `.text` IPA used as the rogue DMA descriptor target in K16.
+pub const K16_ROGUE_DMA_IPA: u64 = 0x0000_0000_4008_0000;
+
+/// `VirtIO` split-ring descriptor flag marking a device-writable buffer.
+pub const VIRTQ_DESC_F_WRITE: u16 = 2;
+
+/// `VirtIO 1.2` split-virtqueue descriptor entry (`16` bytes, little-endian).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtqDesc {
+    pub addr: u64,
+    pub len: u32,
+    pub flags: u16,
+    pub next: u16,
+}
+
+/// `VirtIO 1.2` split-virtqueue used ring element (`8` bytes, little-endian).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtqUsedElem {
+    pub id: u32,
+    pub len: u32,
+}
+
+/// Checks that `[addr .. addr + len)` fits inside the authorized guest DMA window `[dma_base .. dma_base + dma_size)`.
+pub const fn k16_dma_range_allowed(addr: u64, len: u32, dma_base: u64, dma_size: u64) -> bool {
+    if len == 0 || dma_size == 0 || addr < dma_base {
+        return false;
+    }
+    let Some(req_end) = addr.checked_add(len as u64) else {
+        return false;
+    };
+    let Some(win_end) = dma_base.checked_add(dma_size) else {
+        return false;
+    };
+    req_end <= win_end
+}
+
+const fn splitmix64_next(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Produces a deterministic 32-byte entropy block using SplitMix64.
+pub const fn k16_rng_entropy_block(seed: u64) -> [u8; 32] {
+    let mut state = seed;
+    let w0 = splitmix64_next(&mut state).to_le_bytes();
+    let w1 = splitmix64_next(&mut state).to_le_bytes();
+    let w2 = splitmix64_next(&mut state).to_le_bytes();
+    let w3 = splitmix64_next(&mut state).to_le_bytes();
+    [
+        w0[0], w0[1], w0[2], w0[3], w0[4], w0[5], w0[6], w0[7], w1[0], w1[1], w1[2], w1[3], w1[4],
+        w1[5], w1[6], w1[7], w2[0], w2[1], w2[2], w2[3], w2[4], w2[5], w2[6], w2[7], w3[0], w3[1],
+        w3[2], w3[3], w3[4], w3[5], w3[6], w3[7],
+    ]
+}
+
+/// Pure `#![no_std]` `VirtIO 1.2` split-virtqueue `virtio-rng` device with DMA window guard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K16VirtioRngDev {
+    ring_base: u64,
+    ring_size: u64,
+    dma_base: u64,
+    dma_size: u64,
+    queue_sel: u32,
+    queue_num: u32,
+    queue_ready: u32,
+    desc_ipa: u64,
+    avail_ipa: u64,
+    used_ipa: u64,
+    last_avail_idx: u16,
+    status: u32,
+    interrupt_status: u32,
+    dma_guard_rejected: bool,
+    dma_bytes_written: u32,
+    irq_acked: bool,
+}
+
+impl K16VirtioRngDev {
+    /// Creates a reset `virtio-rng` device confined to `ring_*` and `dma_*` windows.
+    pub const fn new(ring_base: u64, ring_size: u64, dma_base: u64, dma_size: u64) -> Self {
+        Self {
+            ring_base,
+            ring_size,
+            dma_base,
+            dma_size,
+            queue_sel: 0,
+            queue_num: 0,
+            queue_ready: 0,
+            desc_ipa: 0,
+            avail_ipa: 0,
+            used_ipa: 0,
+            last_avail_idx: 0,
+            status: 0,
+            interrupt_status: 0,
+            dma_guard_rejected: false,
+            dma_bytes_written: 0,
+            irq_acked: false,
+        }
+    }
+
+    /// Reads a 32-bit `VirtIO-MMIO v2` register at `offset`.
+    pub const fn read32(&self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(K15_VIRTIO_MAGIC),
+            0x004 => Some(K15_VIRTIO_VERSION),
+            0x008 => Some(K15_VIRTIO_DEV_RNG),
+            0x034 => {
+                if self.queue_sel == 0 {
+                    Some(K16_VIRTQ_SIZE)
+                } else {
+                    Some(0)
+                }
+            }
+            0x044 => Some(self.queue_ready),
+            0x060 => Some(self.interrupt_status),
+            0x070 => Some(self.status),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit `VirtIO-MMIO v2` register at `offset`.
+    ///
+    /// Returns `Some(true)` on `QueueNotify` when queue 0 is configured and ready.
+    pub fn write32(&mut self, offset: u64, val: u32) -> Option<bool> {
+        match offset {
+            0x030 => {
+                self.queue_sel = val;
+                Some(false)
+            }
+            0x038 => {
+                if self.queue_sel == 0 && val > 0 && val <= K16_VIRTQ_SIZE {
+                    self.queue_num = val;
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            0x044 => {
+                if self.queue_sel == 0 && val <= 1 {
+                    self.queue_ready = val;
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            0x050 => {
+                if val == 0 && self.is_queue_configured() {
+                    Some(true)
+                } else {
+                    None
+                }
+            }
+            0x064 => {
+                self.interrupt_status &= !val;
+                if (val & 1) != 0 {
+                    self.irq_acked = true;
+                }
+                Some(false)
+            }
+            0x070 => {
+                self.status = val;
+                Some(false)
+            }
+            0x080 => {
+                self.desc_ipa = (self.desc_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x084 => {
+                self.desc_ipa = (self.desc_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x090 => {
+                self.avail_ipa = (self.avail_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x094 => {
+                self.avail_ipa = (self.avail_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x0A0 => {
+                self.used_ipa = (self.used_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x0A4 => {
+                self.used_ipa = (self.used_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// Returns `true` when `Status`, `QueueReady`, `QueueNum`, and all ring IPAs are valid.
+    pub const fn is_queue_configured(&self) -> bool {
+        self.status == K15_VIRTIO_STATUS_READY
+            && self.queue_ready == 1
+            && self.queue_num == K16_VIRTQ_SIZE
+            && k16_dma_range_allowed(self.desc_ipa, 256, self.ring_base, self.ring_size)
+            && k16_dma_range_allowed(self.avail_ipa, 40, self.ring_base, self.ring_size)
+            && k16_dma_range_allowed(self.used_ipa, 136, self.ring_base, self.ring_size)
+    }
+
+    pub const fn desc_ipa(&self) -> u64 {
+        self.desc_ipa
+    }
+
+    pub const fn avail_ipa(&self) -> u64 {
+        self.avail_ipa
+    }
+
+    pub const fn used_ipa(&self) -> u64 {
+        self.used_ipa
+    }
+
+    pub const fn last_avail_idx(&self) -> u16 {
+        self.last_avail_idx
+    }
+
+    pub const fn dma_base(&self) -> u64 {
+        self.dma_base
+    }
+
+    pub const fn dma_size(&self) -> u64 {
+        self.dma_size
+    }
+
+    pub fn advance_avail_idx(&mut self) {
+        self.last_avail_idx = self.last_avail_idx.wrapping_add(1);
+    }
+
+    pub fn record_guard_reject(&mut self) {
+        self.dma_guard_rejected = true;
+    }
+
+    pub fn record_dma_write(&mut self, bytes: u32) {
+        self.dma_bytes_written = self.dma_bytes_written.saturating_add(bytes);
+    }
+
+    pub fn raise_interrupt(&mut self) {
+        self.interrupt_status = 1;
+    }
+
+    pub const fn dma_guard_rejected(&self) -> bool {
+        self.dma_guard_rejected
+    }
+
+    pub const fn dma_bytes_written(&self) -> u32 {
+        self.dma_bytes_written
+    }
+
+    pub const fn irq_acked(&self) -> bool {
+        self.irq_acked
+    }
+}
+
+/// Measured facts printed on the K16 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K16BootSummary {
+    pub virtq_ok: bool,
+    pub dma_bytes: u32,
+    pub dma_guard_ok: bool,
+    pub rng_irq: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k16_line(summary: K16BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K16 virtq=");
+    push_bytes(buf, &mut pos, if summary.virtq_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" dma_bytes=");
+    push_decimal(buf, &mut pos, summary.dma_bytes as usize);
+    push_bytes(buf, &mut pos, b" dma_guard=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.dma_guard_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" rng_irq=");
+    push_decimal(buf, &mut pos, summary.rng_irq as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K16 verification line.
+pub fn contains_k16_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K16_EXPECTED_LINE.len())
+        .any(|window| window == K16_EXPECTED_LINE)
+}
 
 /// Unmapped Stage-2 IPA exposing the trapped K15 `VirtIO-MMIO v2` `virtio-rng` device.
 pub const K15_VIRTIO_MMIO_IPA: u64 = 0x0000_0000_8200_0000;
@@ -3126,6 +3438,76 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K15 el0_in_vm=err virtio_mmio=err virtio_irq=0\n"
+        );
+    }
+
+    #[test]
+    fn k16_virtq_dma_guard_entropy_and_format_line() {
+        assert!(k16_dma_range_allowed(0x400B_0000, 32, 0x400B_0000, 4096));
+        assert!(!k16_dma_range_allowed(
+            K16_ROGUE_DMA_IPA,
+            32,
+            0x400B_0000,
+            4096
+        ));
+        assert!(!k16_dma_range_allowed(0x400B_0FF0, 32, 0x400B_0000, 4096));
+        assert!(!k16_dma_range_allowed(u64::MAX - 8, 32, 0x400B_0000, 4096));
+        assert!(!k16_dma_range_allowed(0x400B_0000, 0, 0x400B_0000, 4096));
+
+        let e1 = k16_rng_entropy_block(K16_RNG_SEED);
+        let e2 = k16_rng_entropy_block(K16_RNG_SEED);
+        assert_eq!(e1, e2);
+        assert!(e1.iter().any(|&b| b != 0));
+
+        let mut dev = K16VirtioRngDev::new(0x400A_0000, 4096, 0x400B_0000, 4096);
+        assert_eq!(dev.read32(0x000), Some(K15_VIRTIO_MAGIC));
+        assert_eq!(dev.read32(0x034), Some(K16_VIRTQ_SIZE));
+        assert_eq!(dev.write32(0x050, 0), None);
+        assert_eq!(dev.write32(0x030, 0), Some(false));
+        assert_eq!(dev.write32(0x038, K16_VIRTQ_SIZE), Some(false));
+        assert_eq!(dev.write32(0x080, 0x400A_0000), Some(false));
+        assert_eq!(dev.write32(0x084, 0), Some(false));
+        assert_eq!(dev.write32(0x090, 0x400A_0100), Some(false));
+        assert_eq!(dev.write32(0x094, 0), Some(false));
+        assert_eq!(dev.write32(0x0A0, 0x400A_0200), Some(false));
+        assert_eq!(dev.write32(0x0A4, 0), Some(false));
+        assert_eq!(dev.write32(0x044, 1), Some(false));
+        assert_eq!(dev.write32(0x070, K15_VIRTIO_STATUS_READY), Some(false));
+        assert!(dev.is_queue_configured());
+        assert_eq!(dev.write32(0x050, 0), Some(true));
+        dev.record_guard_reject();
+        dev.record_dma_write(K16_RNG_REQ_LEN);
+        dev.raise_interrupt();
+        assert_eq!(dev.write32(0x064, 1), Some(false));
+        assert!(dev.dma_guard_rejected());
+        assert_eq!(dev.dma_bytes_written(), K16_RNG_REQ_LEN);
+        assert!(dev.irq_acked());
+
+        let mut buf = [0u8; 96];
+        let len = format_k16_line(
+            K16BootSummary {
+                virtq_ok: true,
+                dma_bytes: K16_RNG_REQ_LEN,
+                dma_guard_ok: true,
+                rng_irq: K15_VIRTIO_IRQ_ID,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K16_EXPECTED_LINE);
+        assert!(contains_k16_line(&buf[..len]));
+
+        let err_len = format_k16_line(
+            K16BootSummary {
+                virtq_ok: false,
+                dma_bytes: 0,
+                dma_guard_ok: false,
+                rng_irq: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K16 virtq=err dma_bytes=0 dma_guard=err rng_irq=0\n"
         );
     }
 }

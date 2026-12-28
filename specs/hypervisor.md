@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K15` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K16` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -26,8 +26,9 @@
 * **K13 dual-core SMP EL2 test:** `pCPU 0` boots `pCPU 1` at `EL2` via `PSCI SMC #0`. Both cores run `VMID 1` and `VMID 2` together across an `EL2` rendezvous, `TtasLock`, and Stage-2 isolation fault.
 * **K14 nested S1+S2 MMU and hardware vGIC test:** Guest `EL1` enables Stage-1 `W^X` `MMU` over Stage-2. `EL2` verifies `HPFAR_EL2` on an unmapped IPA fault and injects `vSPI 48` via `GICH`/`GICV`.
 * **K15 EL0-in-VM and VirtIO-MMIO v2 test:** Guest `EL1` drops into `EL0` and handles `SVC #0x15` locally. `EL2` traps `VirtIO-MMIO v2` `virtio-rng` accesses at `0x82000000` and injects `vSPI 49`.
+* **K16 VirtIO 1.2 split-virtqueue DMA test:** Guest `EL1` submits a rogue hypervisor `.text` descriptor and a `32`-byte DMA descriptor. `EL2` rejects the rogue descriptor, fills the guest frame, and injects `vSPI 49`.
 
-## K0–K15 Exit Criteria
+## K0–K16 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -48,4 +49,5 @@
 17. Read `Mandrh Substrate-K K13 smp_el2=2 vmid_par=ok iso_par=ok lock_el2=ok` from the serial console.
 18. Read `Mandrh Substrate-K K14 s1_s2=on hpfar=ok vgic_irq=48 lr_eoi=ok` from the serial console.
 19. Read `Mandrh Substrate-K K15 el0_in_vm=ok virtio_mmio=ok virtio_irq=49` from the serial console.
-20. Keep primary gate `MN-3` at `planned`.
+20. Read `Mandrh Substrate-K K16 virtq=ok dma_bytes=32 dma_guard=ok rng_irq=49` from the serial console.
+21. Keep primary gate `MN-3` at `planned`.

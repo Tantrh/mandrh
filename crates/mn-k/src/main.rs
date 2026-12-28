@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K15 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K16 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -28,22 +28,25 @@ mod bare {
         K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA,
         K14_VGIC_SPI_ID, K14BootSummary, K14GuestTableAddrs, K15_VIRTIO_IRQ_ID,
         K15_VIRTIO_MMIO_IPA, K15_VIRTIO_MMIO_SIZE, K15BootSummary, K15GuestMapSpec,
-        K15VirtioMmioDev, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR,
-        PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN64_AFFINITY_INFO,
-        PSCI_0_2_FN64_CPU_ON, PSCI_AFFINITY_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE,
-        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED,
-        SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID,
-        TtasLock, VTCR_EL2_K7, build_domain_tables, build_k14_guest_s1_tables,
+        K15VirtioMmioDev, K16_RNG_REQ_LEN, K16_RNG_SEED, K16_VIRTIO_MMIO_IPA, K16_VIRTIO_MMIO_SIZE,
+        K16_VIRTQ_SIZE, K16BootSummary, K16VirtioRngDev, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_AFFINITY_OFF, PageTable,
+        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
+        SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF,
+        TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VIRTQ_DESC_F_WRITE, VTCR_EL2_K7,
+        VirtqDesc, VirtqUsedElem, build_domain_tables, build_k14_guest_s1_tables,
         build_k15_guest_s1_tables, build_stage1_el2_tables, build_stage1_tables,
         build_stage2_identity, build_stage2_k11, build_stage2_k14, build_stage2_vmid,
         decode_current_el, decode_hpfar_ipa, decode_mpidr_aff0, decode_s2_mmio_trap,
-        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
-        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
-        format_k11_line, format_k12_line, format_k13_line, format_k14_line, format_k15_line,
-        gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
-        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
-        is_k11_s2_xn_fault, is_k11_trapped_wfi, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
+        device_l1_block, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
+        format_k5_line, format_k6_line, format_k7_line, format_k8_line, format_k9_line,
+        format_k10_line, format_k11_line, format_k12_line, format_k13_line, format_k14_line,
+        format_k15_line, format_k16_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state,
+        gich_vtr_list_regs, is_expected_k1_svc, is_expected_k3_ro_write_fault,
+        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
+        is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi, k16_dma_range_allowed,
+        k16_rng_entropy_block, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
         run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
         timer_countdown_ticks, ttbr0_with_asid, verify_virtual_counter_window, vttbr_with_vmid,
         write_banner,
@@ -93,6 +96,15 @@ mod bare {
     unsafe impl Sync for K15VirtioCell {}
 
     static K15_VIRTIO: K15VirtioCell = K15VirtioCell(UnsafeCell::new(K15VirtioMmioDev::new()));
+
+    #[repr(transparent)]
+    struct K16VirtioCell(UnsafeCell<K16VirtioRngDev>);
+
+    // SAFETY: `K16_VIRTIO` is accessed exclusively on single-core `EL2` during K16 execution.
+    unsafe impl Sync for K16VirtioCell {}
+
+    static K16_VIRTIO: K16VirtioCell =
+        K16VirtioCell(UnsafeCell::new(K16VirtioRngDev::new(0, 0, 0, 0)));
 
     #[unsafe(link_section = ".rodata")]
     static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
@@ -173,6 +185,8 @@ mod bare {
         static __k15_guest_el1: u8;
         static __k15_el0_payload_start: u8;
         static __k15_el0_payload_end: u8;
+        static __k16_guest_vectors: u8;
+        static __k16_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -1175,6 +1189,174 @@ mod bare {
             hvc #8
             wfe
             b __k15_after_el0
+
+        .balign 2048
+        .global __k16_guest_vectors
+        __k16_guest_vectors:
+            // Current EL with SP0
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_irq
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_hang
+            // Current EL with SPx
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_irq
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_hang
+            // Lower EL using AArch64
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_hang
+            // Lower EL using AArch32
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_hang
+            .balign 128
+            b __k16_guest_hang
+
+        __k16_guest_hang:
+            wfe
+            b __k16_guest_hang
+
+        __k16_guest_irq:
+            movz x10, #0x0804, lsl #16
+            ldr w11, [x10, #0x0c]
+            and x5, x11, #0x03ff
+            ldr w14, [x9, #0x60]
+            cmp w14, #1
+            b.ne 32f
+            mov w14, #1
+            str w14, [x9, #0x64]
+            mov x6, #1
+        32:
+            str w11, [x10, #0x10]
+            dsb sy
+            isb
+            eret
+
+        .global __k16_guest_el1
+        __k16_guest_el1:
+            tlbi vmalle1
+            dsb ish
+            isb
+            mrs x2, sctlr_el1
+            mov x3, #0x1005
+            movk x3, #0x0008, lsl #16
+            orr x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            // Desc[0]: rogue hypervisor `.text` IPA 0x4008_0000 (must be rejected by DMA guard).
+            movz x10, #0x4008, lsl #16
+            str x10, [x0, #0x00]
+            mov w10, #32
+            str w10, [x0, #0x08]
+            mov w10, #2
+            strh w10, [x0, #0x0c]
+            strh wzr, [x0, #0x0e]
+            // Desc[1]: authorized guest DMA buffer `x1` (32 bytes device-writable).
+            str x1, [x0, #0x10]
+            mov w10, #32
+            str w10, [x0, #0x18]
+            mov w10, #2
+            strh w10, [x0, #0x1c]
+            strh wzr, [x0, #0x1e]
+            // Avail ring at +0x100: flags=0, idx=2, ring[0]=0, ring[1]=1.
+            strh wzr, [x0, #0x100]
+            mov w10, #2
+            strh w10, [x0, #0x102]
+            strh wzr, [x0, #0x104]
+            mov w10, #1
+            strh w10, [x0, #0x106]
+            // Clear used ring header at +0x200.
+            str xzr, [x0, #0x200]
+            dsb ish
+            // Configure VirtIO 1.2 split-virtqueue at IPA 0x8300_0000.
+            movz x9, #0x8300, lsl #16
+            mov x4, #1
+            mov w10, wzr
+            str w10, [x9, #0x30]
+            ldr w10, [x9, #0x34]
+            cmp w10, #16
+            csel x4, x4, xzr, eq
+            mov w10, #16
+            str w10, [x9, #0x38]
+            mov w10, w0
+            str w10, [x9, #0x80]
+            lsr x10, x0, #32
+            str w10, [x9, #0x84]
+            add x11, x0, #0x100
+            mov w10, w11
+            str w10, [x9, #0x90]
+            lsr x10, x11, #32
+            str w10, [x9, #0x94]
+            add x11, x0, #0x200
+            mov w10, w11
+            str w10, [x9, #0xa0]
+            lsr x10, x11, #32
+            str w10, [x9, #0xa4]
+            mov w10, #1
+            str w10, [x9, #0x44]
+            ldr w10, [x9, #0x44]
+            cmp w10, #1
+            csel x4, x4, xzr, eq
+            mov w10, #0x0F
+            str w10, [x9, #0x70]
+            // Enable GICv2 virtual CPU interface.
+            movz x14, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x14, #0x04]
+            mov w10, #1
+            str w10, [x14, #0x00]
+            dsb sy
+            isb
+            mov x5, xzr
+            mov x6, xzr
+            mov w10, wzr
+            str w10, [x9, #0x50]
+            msr daifclr, #2
+            isb
+            nop
+            nop
+            msr daifset, #2
+            isb
+            // Verify used.idx == 2, used[0].len == 0 (rejected), used[1].len == 32, buf != 0.
+            ldrh w10, [x0, #0x202]
+            cmp w10, #2
+            csel x4, x4, xzr, eq
+            ldr w10, [x0, #0x208]
+            cmp w10, #0
+            csel x4, x4, xzr, eq
+            ldr w10, [x0, #0x210]
+            cmp w10, #32
+            csel x4, x4, xzr, eq
+            ldr x10, [x1]
+            cmp x10, #0
+            csel x4, x4, xzr, ne
+            and x4, x4, x6
+            dsb ish
+            mrs x2, sctlr_el1
+            bic x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            orr x0, x5, x4, lsl #32
+            hvc #8
+            wfe
+            b __k16_guest_el1
         "#
     );
 
@@ -2044,7 +2226,7 @@ mod bare {
         (ipc_xdom_ok, cap_deny_ok, uxn_fault_ok, revoke_ok)
     }
 
-    /// Handles K7/K8/K10/K11/K12/K13/K14/K15 `EL1` `HVC` and Stage-2 faults at `EL2`.
+    /// Handles K7/K8/K10/K11/K12/K13/K14/K15/K16 `EL1` `HVC` and Stage-2 faults at `EL2`.
     ///
     /// Returns `0` to `ERET`, `1` to skip the faulting instruction, `2` to restore `EL2`,
     /// and `3` to recover `ELR_EL2` from saved guest `x30`.
@@ -2214,6 +2396,47 @@ mod bare {
                 K8_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
             }
             return 1;
+        }
+        if (K16_VIRTIO_MMIO_IPA..K16_VIRTIO_MMIO_IPA + K16_VIRTIO_MMIO_SIZE).contains(&far)
+            && let Some(trap) = decode_s2_mmio_trap(esr)
+            && trap.access_bytes == 4
+            && trap.srt < 20
+        {
+            let offset = far - K16_VIRTIO_MMIO_IPA;
+            if trap.is_write {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; single-core `EL2` owns `K16_VIRTIO`.
+                let inject = unsafe {
+                    let val = (read_volatile(regs.add(usize::from(trap.srt))) & 0xFFFF_FFFF) as u32;
+                    let dev = &mut *K16_VIRTIO.0.get();
+                    match dev.write32(offset, val) {
+                        Some(true) => Some(process_k16_virtqueue(dev)),
+                        Some(false) => Some(false),
+                        None => None,
+                    }
+                };
+                if let Some(inject_irq) = inject {
+                    if inject_irq {
+                        // SAFETY: `GICH_LR0` is mapped at `0x0803_0100` on QEMU `virt,virtualization=on`.
+                        unsafe {
+                            write_volatile(
+                                (GICH_BASE + GICH_LR0) as *mut u32,
+                                gich_lr_pending(K15_VIRTIO_IRQ_ID, 0x10),
+                            );
+                        }
+                    }
+                    return 1;
+                }
+            } else {
+                // SAFETY: Single-core `EL2` owns `K16_VIRTIO`; `trap.srt < 20` is in bounds of `regs`.
+                let val = unsafe { (*K16_VIRTIO.0.get()).read32(offset) };
+                if let Some(val) = val {
+                    // SAFETY: Updating saved guest register `trap.srt` emulates the trapped MMIO read.
+                    unsafe {
+                        write_volatile(regs.add(usize::from(trap.srt)), u64::from(val));
+                    }
+                    return 1;
+                }
+            }
         }
         if (K15_VIRTIO_MMIO_IPA..K15_VIRTIO_MMIO_IPA + K15_VIRTIO_MMIO_SIZE).contains(&far)
             && let Some(trap) = decode_s2_mmio_trap(esr)
@@ -3565,6 +3788,210 @@ mod bare {
         (el0_in_vm_ok, virtio_mmio_ok, virtio_irq)
     }
 
+    fn process_k16_virtqueue(dev: &mut K16VirtioRngDev) -> bool {
+        // SAFETY: `dev.is_queue_configured()` verified `avail_ipa` lies inside `ring_base..ring_base + ring_size`.
+        let avail_idx = unsafe { read_volatile((dev.avail_ipa() + 2) as *const u16) };
+        let mut steps = 0u32;
+        while dev.last_avail_idx() != avail_idx && steps < K16_VIRTQ_SIZE {
+            let slot = (dev.last_avail_idx() as usize) % (K16_VIRTQ_SIZE as usize);
+            // SAFETY: `slot < K16_VIRTQ_SIZE`, and `avail_ipa`/`desc_ipa` are bounds-checked by `is_queue_configured`.
+            let head =
+                unsafe { read_volatile((dev.avail_ipa() + 4 + (slot as u64) * 2) as *const u16) };
+            let written = if u32::from(head) < K16_VIRTQ_SIZE {
+                // SAFETY: `head < K16_VIRTQ_SIZE` fits inside the 256-byte descriptor table window.
+                let desc = unsafe {
+                    read_volatile((dev.desc_ipa() + u64::from(head) * 16) as *const VirtqDesc)
+                };
+                if (desc.flags & VIRTQ_DESC_F_WRITE) != 0
+                    && desc.len == K16_RNG_REQ_LEN
+                    && k16_dma_range_allowed(desc.addr, desc.len, dev.dma_base(), dev.dma_size())
+                {
+                    let entropy = k16_rng_entropy_block(K16_RNG_SEED);
+                    for (idx, &byte) in entropy.iter().enumerate() {
+                        // SAFETY: `k16_dma_range_allowed` confirmed `[desc.addr .. +32)` lies inside `buf_pa`.
+                        unsafe {
+                            write_volatile((desc.addr + idx as u64) as *mut u8, byte);
+                        }
+                    }
+                    dev.record_dma_write(K16_RNG_REQ_LEN);
+                    K16_RNG_REQ_LEN
+                } else {
+                    dev.record_guard_reject();
+                    0
+                }
+            } else {
+                dev.record_guard_reject();
+                0
+            };
+            // SAFETY: `used_ipa` is bounds-checked inside `ring_base..ring_base + ring_size`.
+            unsafe {
+                let used_idx = read_volatile((dev.used_ipa() + 2) as *const u16);
+                let used_slot = (used_idx as usize) % (K16_VIRTQ_SIZE as usize);
+                write_volatile(
+                    (dev.used_ipa() + 4 + (used_slot as u64) * 8) as *mut VirtqUsedElem,
+                    VirtqUsedElem {
+                        id: u32::from(head),
+                        len: written,
+                    },
+                );
+                core::arch::asm!("dsb ish", options(nomem, nostack));
+                write_volatile((dev.used_ipa() + 2) as *mut u16, used_idx.wrapping_add(1));
+            }
+            dev.advance_avail_idx();
+            steps += 1;
+        }
+        // SAFETY: Publish updated used ring and DMA bytes before injecting virtual interrupt.
+        unsafe {
+            core::arch::asm!("dsb ish", options(nomem, nostack));
+        }
+        dev.raise_interrupt();
+        true
+    }
+
+    fn run_k16_virtq_dma_test() -> (bool, u32, bool, u32) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, 0, false, 0);
+        };
+        let (Some(ring_pa), Some(buf_pa)) = (alloc.alloc_frame(), alloc.alloc_frame()) else {
+            return (false, 0, false, 0);
+        };
+        zero_scrub_frame(ring_pa);
+        zero_scrub_frame(buf_pa);
+
+        let layout = KernelLayout {
+            text_start: (&raw const __text_start) as usize,
+            text_end: (&raw const __text_end) as usize,
+            rodata_end: (&raw const __rodata_end) as usize,
+            ram_end: (&raw const __ram_end) as usize,
+        };
+        // SAFETY: Single-core `EL2` owns Guest Stage-1 and Stage-2 tables prior to entering guest.
+        let tables_ok = unsafe {
+            let ok = build_stage1_tables(
+                layout,
+                &mut *L1_DOM_A.0.get(),
+                &mut *L2_DOM_A.0.get(),
+                &mut *L3_DOM_A.0.get(),
+                L2_DOM_A.0.get() as u64,
+                L3_DOM_A.0.get() as u64,
+            ) && build_stage2_identity(&mut *L1_STAGE2.0.get());
+            if ok {
+                (*L1_DOM_A.0.get()).0[2] = device_l1_block(0x8000_0000);
+            }
+            ok
+        };
+        if !tables_ok {
+            zero_scrub_frame(buf_pa);
+            zero_scrub_frame(ring_pa);
+            let _ = alloc.free_frame(buf_pa);
+            let _ = alloc.free_frame(ring_pa);
+            return (false, 0, false, 0);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Reset `K16_VIRTIO` and enable `GICH` with empty `LR0`.
+        unsafe {
+            *K16_VIRTIO.0.get() = K16VirtioRngDev::new(
+                ring_pa as u64,
+                PAGE_SIZE as u64,
+                buf_pa as u64,
+                PAGE_SIZE as u64,
+            );
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 1);
+        }
+        K7_GUEST_DONE.store(false, Ordering::SeqCst);
+
+        let guest_s1_l1 = L1_DOM_A.0.get() as u64;
+        let guest_vbar = (&raw const __k16_guest_vectors) as u64;
+        // SAFETY: Program Guest `EL1` Stage-1 registers, vectors, and enable `HCR_EL2.IMO`.
+        unsafe {
+            core::arch::asm!(
+                "msr mair_el1, {mair}",
+                "msr tcr_el1, {tcr}",
+                "msr ttbr0_el1, {ttbr}",
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "isb",
+                mair = in(reg) MAIR_EL1_VALUE,
+                tcr = in(reg) TCR_EL1_VALUE,
+                ttbr = in(reg) guest_s1_l1,
+                vbar = in(reg) guest_vbar,
+                options(nomem, nostack),
+            );
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr = (hcr & !HCR_EL2_VI) | HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        let guest = (&raw const __k16_guest_el1) as u64;
+        let stack_top = (&raw const __heap_frames_end) as u64;
+        // SAFETY: Guest `EL1` programs split-virtqueue rings in `ring_pa` and notifies `EL2`.
+        let guest_ret = unsafe {
+            k12_enter_el1(
+                guest,
+                stack_top,
+                ring_pa as u64,
+                buf_pa as u64,
+                SPSR_EL2_EL1H_DAIF,
+            )
+        };
+
+        // SAFETY: Disable `HCR_EL2.IMO`, sample `GICH_LR0`, clear `GICH`, and inspect `K16_VIRTIO`.
+        let (lr0_after, guard_ok, dma_bytes, irq_acked) = unsafe {
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr &= !HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+            let lr = read_volatile((GICH_BASE + GICH_LR0) as *const u32);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            let dev = &*K16_VIRTIO.0.get();
+            (
+                lr,
+                dev.dma_guard_rejected(),
+                dev.dma_bytes_written(),
+                dev.irq_acked(),
+            )
+        };
+
+        let expected = k16_rng_entropy_block(K16_RNG_SEED);
+        let mut entropy_ok = true;
+        for (idx, &want) in expected.iter().enumerate() {
+            // SAFETY: `buf_pa` is a valid allocated `4 KiB` guest DMA frame.
+            let got = unsafe { read_volatile((buf_pa + idx) as *const u8) };
+            if got != want {
+                entropy_ok = false;
+            }
+        }
+
+        zero_scrub_frame(buf_pa);
+        zero_scrub_frame(ring_pa);
+        let freed_ok = alloc.free_frame(buf_pa) && alloc.free_frame(ring_pa);
+
+        let done = freed_ok && K7_GUEST_DONE.load(Ordering::SeqCst);
+        let rng_irq = (guest_ret & 0xFFFF_FFFF) as u32;
+        let virtq_ok = done
+            && ((guest_ret >> 32) & 0xFFFF) == 1
+            && entropy_ok
+            && irq_acked
+            && gich_lr_state(lr0_after) == 0;
+        let dma_guard_ok = done && guard_ok;
+        (virtq_ok, dma_bytes, dma_guard_ok, rng_irq)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -3689,6 +4116,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k15_len], pl011_tx_full, pl011_write);
+            let (virtq_ok, dma_bytes, dma_guard_ok, rng_irq) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k16_virtq_dma_test()
+                } else {
+                    (false, 0, false, 0)
+                };
+            let k16_len = format_k16_line(
+                K16BootSummary {
+                    virtq_ok,
+                    dma_bytes,
+                    dma_guard_ok,
+                    rng_irq,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k16_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K15` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K16` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -28,6 +28,7 @@ This receipt records the `K0`–`K15` boot results. Primary gate `MN-3` stays `p
 | `K13` | Dual-core `SMP EL2` via `PSCI SMC #0`, parallel `VMID 1`/`VMID 2` rendezvous, Stage-2 isolation, and `TtasLock` on QEMU `virt,virtualization=on -smp 2` | **Booted** | `cargo xtask k0` |
 | `K14` | Nested Guest `EL1` Stage-1 + Hypervisor Stage-2 `MMU`, `HPFAR_EL2` IPA trap, and hardware `GICv2` `GICH`/`GICV` vSPI `48` on QEMU `virt,virtualization=on -smp 2` | **Booted** | `cargo xtask k0` |
 | `K15` | Three-level `EL2 -> EL1 -> EL0` `SVC #0x15` and trapped `VirtIO-MMIO v2` `virtio-rng` with `GICH` vSPI `49` on QEMU `virt,virtualization=on -smp 2` | **Booted** | `cargo xtask k0` |
+| `K16` | `VirtIO 1.2` split-virtqueue DMA `virtio-rng` transfer (`32` bytes) and rogue-GPA DMA guard rejection on QEMU `virt,virtualization=on -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -50,6 +51,7 @@ This receipt records the `K0`–`K15` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on -smp 2` serial contains `Mandrh Substrate-K K13 smp_el2=2 vmid_par=ok iso_par=ok lock_el2=ok`.
 * QEMU `virt,virtualization=on -smp 2` serial contains `Mandrh Substrate-K K14 s1_s2=on hpfar=ok vgic_irq=48 lr_eoi=ok`.
 * QEMU `virt,virtualization=on -smp 2` serial contains `Mandrh Substrate-K K15 el0_in_vm=ok virtio_mmio=ok virtio_irq=49`.
+* QEMU `virt,virtualization=on -smp 2` serial contains `Mandrh Substrate-K K16 virtq=ok dma_bytes=32 dma_guard=ok rng_irq=49`.
 
 ## Reproduce Locally
 
