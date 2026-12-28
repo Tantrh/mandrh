@@ -193,6 +193,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "cmdline-check",
+        &[
+            "\"all_passed\":true",
+            "\"last_wins_override_and_rw_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -477,6 +485,11 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(
         repo_root,
         "cap-check",
+        &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "cap-audit-check",
         &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
     )?;
     run_mn_json_check(

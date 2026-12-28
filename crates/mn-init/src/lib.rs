@@ -2,6 +2,7 @@
 
 pub mod boot_entries;
 pub mod breakglass;
+pub mod cmdline_policy;
 pub mod erofs;
 pub mod gpt_layout;
 pub mod initrd_cpio;

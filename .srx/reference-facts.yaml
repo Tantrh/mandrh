@@ -22,9 +22,11 @@ cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 J
 cmd: mn|blk-check|mn-blk-check|shipped|--json|Verify VirtIO 1.2 virtio-blk request codec, read-only rootfs guard, and CoW sector budget.
 cmd: mn|boot-check|mn-boot-check|shipped|--json|Verify systemd-boot A/B assessment filenames, fallback selection, and hardened loader.conf.
 cmd: mn|breakglass-check|mn-breakglass-check|shipped|--json|Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.
+cmd: mn|cap-audit-check|mn-cap-audit-check|shipped|--json|Verify #![no_std] zero-alloc MNCA capability syscall SHA-256 audit ring, wrap anchors, and seal.
 cmd: mn|cap-check|mn-cap-check|shipped|--json|Verify #![no_std] zero-alloc MNCT generational capability table, attenuation, and cascade revoke.
 cmd: mn|cert-check|mn-cert-check|shipped|--json|Verify strict DER X.509 attestation certificate chains, pathLenConstraint, and CRL cascades.
 cmd: mn|cgroup-check|mn-cgroup-check|shipped|--json|Verify Linux cgroup v2 BranchBudget derivation, zero-swap, and bounded controller limits.
+cmd: mn|cmdline-check|mn-cmdline-check|shipped|--json|Verify hardened Linux UKI kernel command-line flags, escape bans, and anti-override policy.
 cmd: mn|cpio-check|mn-cpio-check|shipped|--json|Verify pure-Rust SVR4 newc CPIO initramfs codec, root-only policy, and trailing-garbage guards.
 cmd: mn|crl-check|mn-crl-check|shipped|--json|Verify offline BLAKE3-authenticated MNCR revocation list and monotonic key-epoch ratchets.
 cmd: mn|dmar-check|mn-dmar-check|shipped|--json|Verify #![no_std] Substrate-K ACPI DMAR table parser, interrupt remapping, and RMRR/MMIO guards.

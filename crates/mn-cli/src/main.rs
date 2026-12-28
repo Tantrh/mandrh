@@ -2,8 +2,8 @@
 
 use mn_abi::{
     AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, IntentPatch, MemSafety,
-    cap_ring::run_cap_ring_conformance, cap_table::run_cap_table_conformance,
-    codec::run_abi_codec_conformance,
+    cap_audit::run_cap_audit_conformance, cap_ring::run_cap_ring_conformance,
+    cap_table::run_cap_table_conformance, codec::run_abi_codec_conformance,
 };
 use mn_attest::{
     AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
@@ -22,6 +22,7 @@ use mn_init::{
     BootPhase, Pcr11Ratchet, RollbackOutcome, UkSlot,
     boot_entries::run_boot_entries_conformance,
     breakglass::run_breakglass_conformance,
+    cmdline_policy::run_cmdline_policy_conformance,
     erofs::run_erofs_conformance,
     gpt_layout::run_gpt_layout_conformance,
     initrd_cpio::run_initrd_cpio_conformance,
@@ -78,9 +79,11 @@ struct DoctorReport {
     ok: bool,
     abi_codec_ok: bool,
     acpi_dmar_ok: bool,
+    cap_audit_ok: bool,
     cap_ring_ok: bool,
     cap_table_ok: bool,
     cert_chain_ok: bool,
+    cmdline_policy_ok: bool,
     gpt_layout_ok: bool,
     initrd_cpio_ok: bool,
     irq_router_ok: bool,
@@ -148,9 +151,11 @@ fn run_doctor_checks() -> DoctorReport {
     let budget_ok = BranchBudget::laptop_16gib_default().validate();
     let abi_codec_ok = run_abi_codec_conformance().is_ok_and(|r| r.all_passed);
     let acpi_dmar_ok = run_mn3_acpi_dmar_conformance().is_ok_and(|r| r.all_passed);
+    let cap_audit_ok = run_cap_audit_conformance().is_ok_and(|r| r.all_passed);
     let cap_ring_ok = run_cap_ring_conformance().is_ok_and(|r| r.all_passed);
     let cap_table_ok = run_cap_table_conformance().is_ok_and(|r| r.all_passed);
     let cert_chain_ok = run_cert_chain_conformance().is_ok_and(|r| r.all_passed);
+    let cmdline_policy_ok = run_cmdline_policy_conformance().is_ok_and(|r| r.all_passed);
     let gpt_layout_ok = run_gpt_layout_conformance().is_ok_and(|r| r.all_passed);
     let initrd_cpio_ok = run_initrd_cpio_conformance().is_ok_and(|r| r.all_passed);
     let irq_router_ok = run_mn3_irq_router_conformance().is_ok_and(|r| r.all_passed);
@@ -274,9 +279,11 @@ fn run_doctor_checks() -> DoctorReport {
     let ok = budget_ok
         && abi_codec_ok
         && acpi_dmar_ok
+        && cap_audit_ok
         && cap_ring_ok
         && cap_table_ok
         && cert_chain_ok
+        && cmdline_policy_ok
         && gpt_layout_ok
         && initrd_cpio_ok
         && irq_router_ok
@@ -341,9 +348,11 @@ fn run_doctor_checks() -> DoctorReport {
         ok,
         abi_codec_ok,
         acpi_dmar_ok,
+        cap_audit_ok,
         cap_ring_ok,
         cap_table_ok,
         cert_chain_ok,
+        cmdline_policy_ok,
         gpt_layout_ok,
         initrd_cpio_ok,
         irq_router_ok,
@@ -483,13 +492,15 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"abi_codec_ok\":{},\"acpi_dmar_ok\":{},\"cap_ring_ok\":{},\"cap_table_ok\":{},\"cert_chain_ok\":{},\"gpt_layout_ok\":{},\"initrd_cpio_ok\":{},\"irq_router_ok\":{},\"mem_arena_ok\":{},\"net_tap_ok\":{},\"nv_counter_ok\":{},\"ratchet_ok\":{},\"quote_cache_ok\":{},\"sshsig_ok\":{},\"tcb_policy_ok\":{},\"uart_console_ok\":{},\"uffd_pager_ok\":{},\"virtio_blk_ok\":{},\"virtio_rng_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"iommu_pt_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"quote_ok\":{},\"enroll_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"timer_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"tpm_log_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"vring_ok\":{},\"vsock_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"pe_uki_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"boot_entries_ok\":{},\"cgroup_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"abi_codec_ok\":{},\"acpi_dmar_ok\":{},\"cap_audit_ok\":{},\"cap_ring_ok\":{},\"cap_table_ok\":{},\"cert_chain_ok\":{},\"cmdline_policy_ok\":{},\"gpt_layout_ok\":{},\"initrd_cpio_ok\":{},\"irq_router_ok\":{},\"mem_arena_ok\":{},\"net_tap_ok\":{},\"nv_counter_ok\":{},\"ratchet_ok\":{},\"quote_cache_ok\":{},\"sshsig_ok\":{},\"tcb_policy_ok\":{},\"uart_console_ok\":{},\"uffd_pager_ok\":{},\"virtio_blk_ok\":{},\"virtio_rng_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"iommu_pt_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"quote_ok\":{},\"enroll_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"timer_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"tpm_log_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"vring_ok\":{},\"vsock_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"pe_uki_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"boot_entries_ok\":{},\"cgroup_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.abi_codec_ok,
                     report.acpi_dmar_ok,
+                    report.cap_audit_ok,
                     report.cap_ring_ok,
                     report.cap_table_ok,
                     report.cert_chain_ok,
+                    report.cmdline_policy_ok,
                     report.gpt_layout_ok,
                     report.initrd_cpio_ok,
                     report.irq_router_ok,
@@ -554,12 +565,14 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | abi_codec_ok={} | acpi_dmar_ok={} | cap_ring_ok={} | cap_table_ok={} | cert_chain_ok={} | gpt_layout_ok={} | initrd_cpio_ok={} | irq_router_ok={} | mem_arena_ok={} | net_tap_ok={} | nv_counter_ok={} | ratchet_ok={} | quote_cache_ok={} | sshsig_ok={} | tcb_policy_ok={} | uart_console_ok={} | uffd_pager_ok={} | virtio_blk_ok={} | virtio_rng_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | iommu_pt_ok={} | attest_sim_ok={} | crl_ok={} | quote_ok={} | enroll_ok={} | ring0_sim_ok={} | sched_ok={} | timer_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | tpm_log_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | vring_ok={} | vsock_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | pe_uki_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | boot_entries_ok={} | cgroup_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | abi_codec_ok={} | acpi_dmar_ok={} | cap_audit_ok={} | cap_ring_ok={} | cap_table_ok={} | cert_chain_ok={} | cmdline_policy_ok={} | gpt_layout_ok={} | initrd_cpio_ok={} | irq_router_ok={} | mem_arena_ok={} | net_tap_ok={} | nv_counter_ok={} | ratchet_ok={} | quote_cache_ok={} | sshsig_ok={} | tcb_policy_ok={} | uart_console_ok={} | uffd_pager_ok={} | virtio_blk_ok={} | virtio_rng_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | iommu_pt_ok={} | attest_sim_ok={} | crl_ok={} | quote_ok={} | enroll_ok={} | ring0_sim_ok={} | sched_ok={} | timer_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | tpm_log_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | vring_ok={} | vsock_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | pe_uki_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | boot_entries_ok={} | cgroup_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.abi_codec_ok,
                     report.acpi_dmar_ok,
+                    report.cap_audit_ok,
                     report.cap_ring_ok,
                     report.cap_table_ok,
                     report.cert_chain_ok,
+                    report.cmdline_policy_ok,
                     report.gpt_layout_ok,
                     report.initrd_cpio_ok,
                     report.irq_router_ok,
@@ -738,6 +751,64 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 (code, out)
             }
             Err(err) => (1, format!("ERR: mn rng-check failed: {err:?}")),
+        },
+        "cap-audit-check" => match run_cap_audit_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"append_and_sha256_chain_verify_ok\":{},\"single_bit_record_tamper_rejected\":{},\"clock_rollback_and_post_seal_append_rejected\":{},\"ring_wrap_preserves_anchor_chain_ok\":{},\"wire_record_and_header_codec_ok\":{},\"no_std_zero_alloc_verified\":{},\"all_passed\":{}}}",
+                        report.append_and_sha256_chain_verify_ok,
+                        report.single_bit_record_tamper_rejected,
+                        report.clock_rollback_and_post_seal_append_rejected,
+                        report.ring_wrap_preserves_anchor_chain_ok,
+                        report.wire_record_and_header_codec_ok,
+                        report.no_std_zero_alloc_verified,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn cap-audit-check | chain={} | tamper={} | clk_seal={} | wrap={} | codec={} | no_std={} | all_passed={}",
+                        report.append_and_sha256_chain_verify_ok,
+                        report.single_bit_record_tamper_rejected,
+                        report.clock_rollback_and_post_seal_append_rejected,
+                        report.ring_wrap_preserves_anchor_chain_ok,
+                        report.wire_record_and_header_codec_ok,
+                        report.no_std_zero_alloc_verified,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn cap-audit-check failed: {err:?}")),
+        },
+        "cmdline-check" => match run_cmdline_policy_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"hardened_cmdline_validates_and_canonicalizes_ok\":{},\"shell_and_debug_escapes_rejected\":{},\"last_wins_override_and_rw_rejected\":{},\"missing_mandatory_hardening_rejected\":{},\"bidi_ctrl_and_unclosed_quote_rejected\":{},\"all_passed\":{}}}",
+                        report.hardened_cmdline_validates_and_canonicalizes_ok,
+                        report.shell_and_debug_escapes_rejected,
+                        report.last_wins_override_and_rw_rejected,
+                        report.missing_mandatory_hardening_rejected,
+                        report.bidi_ctrl_and_unclosed_quote_rejected,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn cmdline-check | canon={} | esc={} | ovr_rw={} | req={} | bidi_q={} | all_passed={}",
+                        report.hardened_cmdline_validates_and_canonicalizes_ok,
+                        report.shell_and_debug_escapes_rejected,
+                        report.last_wins_override_and_rw_rejected,
+                        report.missing_mandatory_hardening_rejected,
+                        report.bidi_ctrl_and_unclosed_quote_rejected,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn cmdline-check failed: {err:?}")),
         },
         "cpio-check" => match run_initrd_cpio_conformance() {
             Ok(report) => {
@@ -2875,7 +2946,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         "--version" | "-V" | "version" => (0, format!("mn {}", env!("CARGO_PKG_VERSION"))),
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | arena-check [--json] | blk-check [--json] | cap-check [--json] | cert-check [--json] | cpio-check [--json] | crl-check [--json] | dmar-check [--json] | enroll-check [--json] | erofs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | qcache-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | arena-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | cpio-check [--json] | crl-check [--json] | dmar-check [--json] | enroll-check [--json] | erofs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | qcache-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -2917,9 +2988,11 @@ mod tests {
         assert!(out.contains("\"ok\":true"));
         assert!(out.contains("\"abi_codec_ok\":true"));
         assert!(out.contains("\"acpi_dmar_ok\":true"));
+        assert!(out.contains("\"cap_audit_ok\":true"));
         assert!(out.contains("\"cap_ring_ok\":true"));
         assert!(out.contains("\"cap_table_ok\":true"));
         assert!(out.contains("\"cert_chain_ok\":true"));
+        assert!(out.contains("\"cmdline_policy_ok\":true"));
         assert!(out.contains("\"gpt_layout_ok\":true"));
         assert!(out.contains("\"initrd_cpio_ok\":true"));
         assert!(out.contains("\"irq_router_ok\":true"));
@@ -2979,6 +3052,19 @@ mod tests {
         assert!(out.contains("\"cgroup_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
         assert!(out.contains("\"rpc_stream_ok\":true"));
+    }
+
+    #[test]
+    fn cap_audit_check_and_cmdline_check_json_report_all_passed() {
+        let (ac, ao) = run_cli(&args(&["cap-audit-check", "--json"]));
+        assert_eq!(ac, 0);
+        assert!(ao.contains("\"all_passed\":true"));
+        assert!(ao.contains("\"no_std_zero_alloc_verified\":true"));
+
+        let (cc, co) = run_cli(&args(&["cmdline-check", "--json"]));
+        assert_eq!(cc, 0);
+        assert!(co.contains("\"all_passed\":true"));
+        assert!(co.contains("\"last_wins_override_and_rw_rejected\":true"));
     }
 
     #[test]

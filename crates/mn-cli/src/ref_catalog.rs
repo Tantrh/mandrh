@@ -151,6 +151,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "cap-audit-check",
+        "mn-cap-audit-check",
+        "--json",
+        "Verify #![no_std] zero-alloc MNCA capability syscall SHA-256 audit ring, wrap anchors, and seal.",
+    ),
+    (
+        "mn",
         "cap-check",
         "mn-cap-check",
         "--json",
@@ -169,6 +176,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-cgroup-check",
         "--json",
         "Verify Linux cgroup v2 BranchBudget derivation, zero-swap, and bounded controller limits.",
+    ),
+    (
+        "mn",
+        "cmdline-check",
+        "mn-cmdline-check",
+        "--json",
+        "Verify hardened Linux UKI kernel command-line flags, escape bans, and anti-override policy.",
     ),
     (
         "mn",

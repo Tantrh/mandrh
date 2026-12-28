@@ -2,6 +2,7 @@
 
 #![no_std]
 
+pub mod cap_audit;
 pub mod cap_ring;
 pub mod cap_table;
 pub mod codec;
