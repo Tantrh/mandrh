@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K16 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K17 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -77,6 +77,363 @@ pub const K15_EXPECTED_LINE: &[u8] =
 /// Exact K16 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
 pub const K16_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K16 virtq=ok dma_bytes=32 dma_guard=ok rng_irq=49\n";
+
+/// Exact K17 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
+pub const K17_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K17 blk_wr=ok blk_rd=ok oob_err=ok blk_irq=50\n";
+
+/// Unmapped Stage-2 IPA exposing the trapped K17 `VirtIO 1.2` `virtio-blk` device.
+pub const K17_VIRTIO_BLK_IPA: u64 = 0x0000_0000_8400_0000;
+
+/// Register window size of the K17 `VirtIO-MMIO v2` `virtio-blk` device (`0x100..=0x107` capacity).
+pub const K17_VIRTIO_BLK_SIZE: u64 = 0x108;
+
+/// `VirtIO` block device ID (`virtio-blk`, `DeviceID` offset `0x08`).
+pub const K17_VIRTIO_DEV_BLK: u32 = 2;
+
+/// Virtual SPI interrupt ID injected through `GICH_LR0` on K17 `QueueNotify`.
+pub const K17_VIRTIO_BLK_IRQ_ID: u32 = 50;
+
+/// Sector size in bytes for the K17 `virtio-blk` RAM disk.
+pub const K17_BLK_SECTOR_SIZE: usize = 512;
+
+/// Total sector capacity of the K17 `virtio-blk` RAM disk.
+pub const K17_BLK_SECTORS: u64 = 2;
+
+/// Valid target sector exercised by the K17 write/read round-trip.
+pub const K17_BLK_TARGET_SECTOR: u64 = 1;
+
+/// Out-of-bounds sector index used to prove `VIRTIO_BLK_S_IOERR`.
+pub const K17_BLK_OOB_SECTOR: u64 = 9;
+
+/// Magic 64-bit pattern stored at the start (and inverted at the end) of the K17 sector.
+pub const K17_BLK_MAGIC: u64 = 0x4D4E_4B31_3742_4C4B;
+
+/// `VirtIO` split-ring descriptor flag indicating continuation at `next`.
+pub const VIRTQ_DESC_F_NEXT: u16 = 1;
+
+/// `virtio-blk` request type for reading sectors from device to guest (`IN`).
+pub const VIRTIO_BLK_T_IN: u32 = 0;
+
+/// `virtio-blk` request type for writing sectors from guest to device (`OUT`).
+pub const VIRTIO_BLK_T_OUT: u32 = 1;
+
+/// `virtio-blk` completion status indicating success.
+pub const VIRTIO_BLK_S_OK: u8 = 0;
+
+/// `virtio-blk` completion status indicating device or bounds error.
+pub const VIRTIO_BLK_S_IOERR: u8 = 1;
+
+/// `virtio-blk` completion status indicating unsupported request type.
+pub const VIRTIO_BLK_S_UNSUPP: u8 = 2;
+
+/// `VirtIO 1.2` `virtio-blk` request header (`16` bytes, little-endian).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtioBlkReqHeader {
+    pub req_type: u32,
+    pub reserved: u32,
+    pub sector: u64,
+}
+
+/// Validates a 3-descriptor `virtio-blk` chain `[header -> data -> status]` against DMA bounds and flags.
+pub const fn validate_k17_blk_chain(
+    hdr: VirtqDesc,
+    data: VirtqDesc,
+    status: VirtqDesc,
+    req_type: u32,
+    dma_base: u64,
+    dma_size: u64,
+) -> bool {
+    let hdr_ok = (hdr.flags & VIRTQ_DESC_F_NEXT) != 0
+        && (hdr.flags & VIRTQ_DESC_F_WRITE) == 0
+        && hdr.len == 16
+        && k16_dma_range_allowed(hdr.addr, 16, dma_base, dma_size);
+    let data_flag_ok = match req_type {
+        VIRTIO_BLK_T_IN => (data.flags & VIRTQ_DESC_F_WRITE) != 0,
+        VIRTIO_BLK_T_OUT => (data.flags & VIRTQ_DESC_F_WRITE) == 0,
+        _ => false,
+    };
+    let data_ok = (data.flags & VIRTQ_DESC_F_NEXT) != 0
+        && data_flag_ok
+        && data.len == K17_BLK_SECTOR_SIZE as u32
+        && k16_dma_range_allowed(data.addr, K17_BLK_SECTOR_SIZE as u32, dma_base, dma_size);
+    let status_ok = (status.flags & VIRTQ_DESC_F_NEXT) == 0
+        && (status.flags & VIRTQ_DESC_F_WRITE) != 0
+        && status.len == 1
+        && k16_dma_range_allowed(status.addr, 1, dma_base, dma_size);
+    hdr_ok && data_ok && status_ok
+}
+
+/// Pure `#![no_std]` `VirtIO 1.2` chained split-virtqueue `virtio-blk` RAM disk device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K17VirtioBlkDev {
+    ring_base: u64,
+    ring_size: u64,
+    dma_base: u64,
+    dma_size: u64,
+    queue_sel: u32,
+    queue_num: u32,
+    queue_ready: u32,
+    desc_ipa: u64,
+    avail_ipa: u64,
+    used_ipa: u64,
+    last_avail_idx: u16,
+    status: u32,
+    interrupt_status: u32,
+    disk: [u8; K17_BLK_SECTOR_SIZE * 2],
+    writes_completed: u32,
+    reads_completed: u32,
+    oob_errors: u32,
+    irq_acked: bool,
+}
+
+impl K17VirtioBlkDev {
+    /// Creates a reset `virtio-blk` device confined to `ring_*` and `dma_*` windows.
+    pub const fn new(ring_base: u64, ring_size: u64, dma_base: u64, dma_size: u64) -> Self {
+        Self {
+            ring_base,
+            ring_size,
+            dma_base,
+            dma_size,
+            queue_sel: 0,
+            queue_num: 0,
+            queue_ready: 0,
+            desc_ipa: 0,
+            avail_ipa: 0,
+            used_ipa: 0,
+            last_avail_idx: 0,
+            status: 0,
+            interrupt_status: 0,
+            disk: [0u8; K17_BLK_SECTOR_SIZE * 2],
+            writes_completed: 0,
+            reads_completed: 0,
+            oob_errors: 0,
+            irq_acked: false,
+        }
+    }
+
+    /// Reads a 32-bit `VirtIO-MMIO v2` `virtio-blk` register at `offset`.
+    pub const fn read32(&self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(K15_VIRTIO_MAGIC),
+            0x004 => Some(K15_VIRTIO_VERSION),
+            0x008 => Some(K17_VIRTIO_DEV_BLK),
+            0x034 => {
+                if self.queue_sel == 0 {
+                    Some(K16_VIRTQ_SIZE)
+                } else {
+                    Some(0)
+                }
+            }
+            0x044 => Some(self.queue_ready),
+            0x060 => Some(self.interrupt_status),
+            0x070 => Some(self.status),
+            0x100 => Some(K17_BLK_SECTORS as u32),
+            0x104 => Some((K17_BLK_SECTORS >> 32) as u32),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit `VirtIO-MMIO v2` `virtio-blk` register at `offset`.
+    ///
+    /// Returns `Some(true)` on `QueueNotify` when queue 0 is configured and ready.
+    pub fn write32(&mut self, offset: u64, val: u32) -> Option<bool> {
+        match offset {
+            0x030 => {
+                self.queue_sel = val;
+                Some(false)
+            }
+            0x038 => {
+                if self.queue_sel == 0 && val > 0 && val <= K16_VIRTQ_SIZE {
+                    self.queue_num = val;
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            0x044 => {
+                if self.queue_sel == 0 && val <= 1 {
+                    self.queue_ready = val;
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            0x050 => {
+                if val == 0 && self.is_queue_configured() {
+                    Some(true)
+                } else {
+                    None
+                }
+            }
+            0x064 => {
+                self.interrupt_status &= !val;
+                if (val & 1) != 0 {
+                    self.irq_acked = true;
+                }
+                Some(false)
+            }
+            0x070 => {
+                self.status = val;
+                Some(false)
+            }
+            0x080 => {
+                self.desc_ipa = (self.desc_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x084 => {
+                self.desc_ipa = (self.desc_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x090 => {
+                self.avail_ipa = (self.avail_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x094 => {
+                self.avail_ipa = (self.avail_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x0A0 => {
+                self.used_ipa = (self.used_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x0A4 => {
+                self.used_ipa = (self.used_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// Returns `true` when `Status`, `QueueReady`, `QueueNum`, and all ring IPAs are valid.
+    pub const fn is_queue_configured(&self) -> bool {
+        self.status == K15_VIRTIO_STATUS_READY
+            && self.queue_ready == 1
+            && self.queue_num == K16_VIRTQ_SIZE
+            && k16_dma_range_allowed(self.desc_ipa, 256, self.ring_base, self.ring_size)
+            && k16_dma_range_allowed(self.avail_ipa, 40, self.ring_base, self.ring_size)
+            && k16_dma_range_allowed(self.used_ipa, 136, self.ring_base, self.ring_size)
+    }
+
+    /// Executes one bounds-checked sector read or write against the in-memory RAM disk.
+    pub fn execute_blk_op(
+        &mut self,
+        req_type: u32,
+        sector: u64,
+        data: &mut [u8; K17_BLK_SECTOR_SIZE],
+    ) -> u8 {
+        if sector >= K17_BLK_SECTORS {
+            self.oob_errors = self.oob_errors.saturating_add(1);
+            return VIRTIO_BLK_S_IOERR;
+        }
+        let off = (sector as usize) * K17_BLK_SECTOR_SIZE;
+        match req_type {
+            VIRTIO_BLK_T_OUT => {
+                self.disk[off..off + K17_BLK_SECTOR_SIZE].copy_from_slice(data);
+                self.writes_completed = self.writes_completed.saturating_add(1);
+                VIRTIO_BLK_S_OK
+            }
+            VIRTIO_BLK_T_IN => {
+                data.copy_from_slice(&self.disk[off..off + K17_BLK_SECTOR_SIZE]);
+                self.reads_completed = self.reads_completed.saturating_add(1);
+                VIRTIO_BLK_S_OK
+            }
+            _ => VIRTIO_BLK_S_UNSUPP,
+        }
+    }
+
+    pub const fn desc_ipa(&self) -> u64 {
+        self.desc_ipa
+    }
+
+    pub const fn avail_ipa(&self) -> u64 {
+        self.avail_ipa
+    }
+
+    pub const fn used_ipa(&self) -> u64 {
+        self.used_ipa
+    }
+
+    pub const fn last_avail_idx(&self) -> u16 {
+        self.last_avail_idx
+    }
+
+    pub const fn dma_base(&self) -> u64 {
+        self.dma_base
+    }
+
+    pub const fn dma_size(&self) -> u64 {
+        self.dma_size
+    }
+
+    pub fn advance_avail_idx(&mut self) {
+        self.last_avail_idx = self.last_avail_idx.wrapping_add(1);
+    }
+
+    pub fn raise_interrupt(&mut self) {
+        self.interrupt_status = 1;
+    }
+
+    pub const fn writes_completed(&self) -> u32 {
+        self.writes_completed
+    }
+
+    pub const fn reads_completed(&self) -> u32 {
+        self.reads_completed
+    }
+
+    pub const fn oob_errors(&self) -> u32 {
+        self.oob_errors
+    }
+
+    pub const fn irq_acked(&self) -> bool {
+        self.irq_acked
+    }
+}
+
+/// Measured facts printed on the K17 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K17BootSummary {
+    pub blk_wr_ok: bool,
+    pub blk_rd_ok: bool,
+    pub oob_err_ok: bool,
+    pub blk_irq: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k17_line(summary: K17BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K17 blk_wr=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.blk_wr_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" blk_rd=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.blk_rd_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" oob_err=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.oob_err_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" blk_irq=");
+    push_decimal(buf, &mut pos, summary.blk_irq as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K17 verification line.
+pub fn contains_k17_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K17_EXPECTED_LINE.len())
+        .any(|window| window == K17_EXPECTED_LINE)
+}
 
 /// Unmapped Stage-2 IPA exposing the trapped K16 `VirtIO 1.2` split-virtqueue `virtio-rng` device.
 pub const K16_VIRTIO_MMIO_IPA: u64 = 0x0000_0000_8300_0000;
@@ -3508,6 +3865,182 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K16 virtq=err dma_bytes=0 dma_guard=err rng_irq=0\n"
+        );
+    }
+
+    #[test]
+    fn k17_virtio_blk_chain_dma_and_format_line() {
+        let base = 0x400B_0000u64;
+        let size = 4096u64;
+        let hdr_ok = VirtqDesc {
+            addr: base,
+            len: 16,
+            flags: VIRTQ_DESC_F_NEXT,
+            next: 1,
+        };
+        let data_out = VirtqDesc {
+            addr: base + 0x200,
+            len: K17_BLK_SECTOR_SIZE as u32,
+            flags: VIRTQ_DESC_F_NEXT,
+            next: 2,
+        };
+        let data_in = VirtqDesc {
+            addr: base + 0x400,
+            len: K17_BLK_SECTOR_SIZE as u32,
+            flags: VIRTQ_DESC_F_NEXT | VIRTQ_DESC_F_WRITE,
+            next: 2,
+        };
+        let status_ok = VirtqDesc {
+            addr: base + 0x100,
+            len: 1,
+            flags: VIRTQ_DESC_F_WRITE,
+            next: 0,
+        };
+        assert!(validate_k17_blk_chain(
+            hdr_ok,
+            data_out,
+            status_ok,
+            VIRTIO_BLK_T_OUT,
+            base,
+            size
+        ));
+        assert!(validate_k17_blk_chain(
+            hdr_ok,
+            data_in,
+            status_ok,
+            VIRTIO_BLK_T_IN,
+            base,
+            size
+        ));
+        assert!(!validate_k17_blk_chain(
+            hdr_ok,
+            data_out,
+            status_ok,
+            VIRTIO_BLK_T_IN,
+            base,
+            size
+        ));
+        assert!(!validate_k17_blk_chain(
+            hdr_ok,
+            data_in,
+            status_ok,
+            VIRTIO_BLK_T_OUT,
+            base,
+            size
+        ));
+        assert!(!validate_k17_blk_chain(
+            hdr_ok, data_out, status_ok, 99, base, size
+        ));
+        let hdr_no_next = VirtqDesc { flags: 0, ..hdr_ok };
+        assert!(!validate_k17_blk_chain(
+            hdr_no_next,
+            data_out,
+            status_ok,
+            VIRTIO_BLK_T_OUT,
+            base,
+            size
+        ));
+        let data_rogue = VirtqDesc {
+            addr: K16_ROGUE_DMA_IPA,
+            ..data_in
+        };
+        assert!(!validate_k17_blk_chain(
+            hdr_ok,
+            data_rogue,
+            status_ok,
+            VIRTIO_BLK_T_IN,
+            base,
+            size
+        ));
+        let status_next = VirtqDesc {
+            flags: VIRTQ_DESC_F_WRITE | VIRTQ_DESC_F_NEXT,
+            ..status_ok
+        };
+        assert!(!validate_k17_blk_chain(
+            hdr_ok,
+            data_out,
+            status_next,
+            VIRTIO_BLK_T_OUT,
+            base,
+            size
+        ));
+
+        let mut dev = K17VirtioBlkDev::new(0x400A_0000, size, base, size);
+        assert_eq!(dev.read32(0x000), Some(K15_VIRTIO_MAGIC));
+        assert_eq!(dev.read32(0x004), Some(K15_VIRTIO_VERSION));
+        assert_eq!(dev.read32(0x008), Some(K17_VIRTIO_DEV_BLK));
+        assert_eq!(dev.read32(0x034), Some(K16_VIRTQ_SIZE));
+        assert_eq!(dev.read32(0x100), Some(K17_BLK_SECTORS as u32));
+        assert_eq!(dev.read32(0x104), Some(0));
+        assert_eq!(dev.write32(0x050, 0), None);
+        assert_eq!(dev.write32(0x030, 0), Some(false));
+        assert_eq!(dev.write32(0x038, K16_VIRTQ_SIZE), Some(false));
+        assert_eq!(dev.write32(0x080, 0x400A_0000), Some(false));
+        assert_eq!(dev.write32(0x084, 0), Some(false));
+        assert_eq!(dev.write32(0x090, 0x400A_0100), Some(false));
+        assert_eq!(dev.write32(0x094, 0), Some(false));
+        assert_eq!(dev.write32(0x0A0, 0x400A_0200), Some(false));
+        assert_eq!(dev.write32(0x0A4, 0), Some(false));
+        assert_eq!(dev.write32(0x044, 1), Some(false));
+        assert_eq!(dev.write32(0x070, K15_VIRTIO_STATUS_READY), Some(false));
+        assert!(dev.is_queue_configured());
+        assert_eq!(dev.write32(0x050, 0), Some(true));
+
+        let mut wr_buf = [0u8; K17_BLK_SECTOR_SIZE];
+        wr_buf[..8].copy_from_slice(&K17_BLK_MAGIC.to_le_bytes());
+        wr_buf[K17_BLK_SECTOR_SIZE - 8..].copy_from_slice(&(!K17_BLK_MAGIC).to_le_bytes());
+        assert_eq!(
+            dev.execute_blk_op(VIRTIO_BLK_T_OUT, K17_BLK_TARGET_SECTOR, &mut wr_buf),
+            VIRTIO_BLK_S_OK
+        );
+        let mut rd_buf = [0u8; K17_BLK_SECTOR_SIZE];
+        assert_eq!(
+            dev.execute_blk_op(VIRTIO_BLK_T_IN, K17_BLK_TARGET_SECTOR, &mut rd_buf),
+            VIRTIO_BLK_S_OK
+        );
+        assert_eq!(rd_buf, wr_buf);
+        let mut oob_buf = [0u8; K17_BLK_SECTOR_SIZE];
+        assert_eq!(
+            dev.execute_blk_op(VIRTIO_BLK_T_IN, K17_BLK_OOB_SECTOR, &mut oob_buf),
+            VIRTIO_BLK_S_IOERR
+        );
+        assert_eq!(
+            dev.execute_blk_op(99, K17_BLK_TARGET_SECTOR, &mut oob_buf),
+            VIRTIO_BLK_S_UNSUPP
+        );
+        assert_eq!(dev.writes_completed(), 1);
+        assert_eq!(dev.reads_completed(), 1);
+        assert_eq!(dev.oob_errors(), 1);
+
+        dev.raise_interrupt();
+        assert_eq!(dev.write32(0x064, 1), Some(false));
+        assert!(dev.irq_acked());
+
+        let mut buf = [0u8; 96];
+        let len = format_k17_line(
+            K17BootSummary {
+                blk_wr_ok: true,
+                blk_rd_ok: true,
+                oob_err_ok: true,
+                blk_irq: K17_VIRTIO_BLK_IRQ_ID,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K17_EXPECTED_LINE);
+        assert!(contains_k17_line(&buf[..len]));
+
+        let err_len = format_k17_line(
+            K17BootSummary {
+                blk_wr_ok: false,
+                blk_rd_ok: false,
+                oob_err_ok: false,
+                blk_irq: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K17 blk_wr=err blk_rd=err oob_err=err blk_irq=0\n"
         );
     }
 }
