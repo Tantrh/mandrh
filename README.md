@@ -48,6 +48,7 @@ cargo xtask uki-check
 * **ADRs:** [adr/README.md](./adr/README.md)
 * **Brand & Voice:** [brand/VOICE.md](./brand/VOICE.md) | [brand/DESIGN.md](./brand/DESIGN.md) | [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)
 * **Governance:** [LICENSE](./LICENSE) | [TRADEMARKS.md](./TRADEMARKS.md) | [SECURITY.md](./SECURITY.md) | [CONTRIBUTING.md](./CONTRIBUTING.md)
+* **Industry Critique:** [CRITIQUE.md](./CRITIQUE.md)
 
 <p align="center">
   <img src="./brand/assets/social-preview.png" alt="Mandrh Register A social preview card" width="720" />

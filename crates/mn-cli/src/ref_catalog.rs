@@ -32,6 +32,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "cargo",
+        "xtask k0",
+        "cargo-xtask-k0",
+        "",
+        "Build the Substrate-K K0 boot stub and verify the QEMU UART banner.",
+    ),
+    (
+        "cargo",
         "xtask learn",
         "cargo-xtask-learn",
         "--all,--json",
@@ -650,6 +657,11 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
         "mn-island-sys",
         true,
         "Minimal cdylib C-ABI leaf exporting 8 mn-island WASM functions.",
+    ),
+    (
+        "mn-k",
+        true,
+        "#![no_std] Substrate-K K0 boot stub with QEMU UART banner.",
     ),
     (
         "mn-sim",
