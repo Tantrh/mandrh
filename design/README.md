@@ -14,3 +14,4 @@
 | [gtm.md](./gtm.md) | Headless appliance wedge, `pingdotgg/t3os` displacement, and adoption path. |
 | [portal.md](./portal.md) | `https://mandrh.dev/` Cloudflare Pages, `mandrh.com` canonical `301`, and `tantrh.github.io/mandrh/` mirror. |
 | [workflows.md](./workflows.md) | Dedicated worktree, SSH-signed DCO commits, and pure-Rust `cargo xtask` checks. |
+| [assurance.md](./assurance.md) | Preventive OS, `SPDM 1.3` attestation, `fork_world()` watchdog, `KV-Cache` isolation, and `UKI` custody design (`MN-ASSURE-01..06`). |
