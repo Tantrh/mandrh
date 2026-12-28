@@ -1,4 +1,4 @@
-//! `Substrate-K` K0/K1/K2/K3 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0/K1/K2/K3/K4 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -13,11 +13,14 @@ mod bare {
     use mn_k::{
         FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE,
         GICD_CTLR, GICD_IPRIORITYR7, GICD_ISENABLER0, K0_BANNER, K1BootSummary, K2BootSummary,
-        K3_RO_SENTINEL_VALUE, K3BootSummary, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE,
-        PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator,
-        SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, TCR_EL1_VALUE, TIMER_PPI_INTID, build_stage1_tables,
-        decode_current_el, format_k1_line, format_k2_line, format_k3_line, is_expected_k1_svc,
-        is_expected_k3_ro_write_fault, run_k1_abi_selftest, run_k3_ring0_selftest,
+        K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING,
+        K4_SVC_EXIT, K4BootSummary, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR,
+        PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator,
+        RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, TCR_EL1_VALUE,
+        TIMER_PPI_INTID, build_stage1_tables, decode_current_el, format_k1_line, format_k2_line,
+        format_k3_line, format_k4_line, is_expected_k1_svc, is_expected_k3_ro_write_fault,
+        is_expected_k4_el0_iso_fault, is_k4_el0_svc, l3_el0_code_desc, l3_el0_data_desc,
+        l3_page_desc, run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest,
         timer_countdown_ticks, write_banner,
     };
 
@@ -42,6 +45,9 @@ mod bare {
     static DABT_FAR: AtomicU64 = AtomicU64::new(0);
     static TIMER_IRQ_SEEN: AtomicBool = AtomicBool::new(false);
     static TIMER_IRQ_ID: AtomicU32 = AtomicU32::new(0);
+    static EL0_SVC_SEEN: AtomicBool = AtomicBool::new(false);
+    static EL0_ISO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
+    static EL0_EXITED: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "C" {
         static __k1_vectors: u8;
@@ -51,6 +57,9 @@ mod bare {
         static __heap_frames_start: u8;
         static __heap_frames_end: u8;
         static __ram_end: u8;
+        static __k4_el0_payload_start: u8;
+        static __k4_el0_payload_end: u8;
+        fn k4_enter_el0(code_va: u64, stack_top: u64, arg0: u64, probe_addr: u64) -> u64;
     }
 
     global_asm!(
@@ -109,8 +118,7 @@ mod bare {
             b .
             // Lower EL using AArch64
             .balign 128
-            wfe
-            b .
+            b __k4_sync_el0
             .balign 128
             wfe
             b .
@@ -197,6 +205,119 @@ mod bare {
             ldp x0, x1, [sp, #0]
             add sp, sp, #176
             eret
+
+        .section .bss
+        .balign 8
+        __k4_saved_el1_sp:
+            .quad 0
+
+        .section .rodata
+        .balign 4
+        .global __k4_el0_payload_start
+        .global __k4_el0_payload_end
+        __k4_el0_payload_start:
+            sub sp, sp, #16
+            str x0, [sp]
+            ldr x0, [sp]
+            svc #0x10
+            ldr x2, [x1]
+            svc #0x11
+        1:
+            b 1b
+        __k4_el0_payload_end:
+
+        .text
+        .global k4_enter_el0
+        k4_enter_el0:
+            sub sp, sp, #96
+            stp x19, x20, [sp, #0]
+            stp x21, x22, [sp, #16]
+            stp x23, x24, [sp, #32]
+            stp x25, x26, [sp, #48]
+            stp x27, x28, [sp, #64]
+            stp x29, x30, [sp, #80]
+            adrp x9, __k4_saved_el1_sp
+            add x9, x9, :lo12:__k4_saved_el1_sp
+            mov x10, sp
+            str x10, [x9]
+            msr elr_el1, x0
+            msr sp_el0, x1
+            mov x9, #0x3C0
+            msr spsr_el1, x9
+            mov x0, x2
+            mov x1, x3
+            mov x2, xzr
+            mov x3, xzr
+            mov x4, xzr
+            mov x5, xzr
+            mov x6, xzr
+            mov x7, xzr
+            mov x8, xzr
+            mov x9, xzr
+            mov x10, xzr
+            mov x11, xzr
+            mov x12, xzr
+            mov x13, xzr
+            mov x14, xzr
+            mov x15, xzr
+            mov x16, xzr
+            mov x17, xzr
+            mov x18, xzr
+            isb
+            eret
+
+        __k4_sync_el0:
+            sub sp, sp, #176
+            stp x0, x1, [sp, #0]
+            stp x2, x3, [sp, #16]
+            stp x4, x5, [sp, #32]
+            stp x6, x7, [sp, #48]
+            stp x8, x9, [sp, #64]
+            stp x10, x11, [sp, #80]
+            stp x12, x13, [sp, #96]
+            stp x14, x15, [sp, #112]
+            stp x16, x17, [sp, #128]
+            stp x18, x19, [sp, #144]
+            stp x29, x30, [sp, #160]
+            mrs x0, esr_el1
+            mrs x1, far_el1
+            mov x2, sp
+            bl k4_el0_sync_handler
+            cmp x0, #2
+            b.eq __k4_el0_return
+            cbz x0, 2f
+            mrs x2, elr_el1
+            add x2, x2, #4
+            msr elr_el1, x2
+        2:
+            ldp x29, x30, [sp, #160]
+            ldp x18, x19, [sp, #144]
+            ldp x16, x17, [sp, #128]
+            ldp x14, x15, [sp, #112]
+            ldp x12, x13, [sp, #96]
+            ldp x10, x11, [sp, #80]
+            ldp x8, x9, [sp, #64]
+            ldp x6, x7, [sp, #48]
+            ldp x4, x5, [sp, #32]
+            ldp x2, x3, [sp, #16]
+            ldp x0, x1, [sp, #0]
+            add sp, sp, #176
+            eret
+
+        __k4_el0_return:
+            ldr x0, [sp, #0]
+            adrp x9, __k4_saved_el1_sp
+            add x9, x9, :lo12:__k4_saved_el1_sp
+            ldr x10, [x9]
+            mov sp, x10
+            ldp x29, x30, [sp, #80]
+            ldp x27, x28, [sp, #64]
+            ldp x25, x26, [sp, #48]
+            ldp x23, x24, [sp, #32]
+            ldp x21, x22, [sp, #16]
+            ldp x19, x20, [sp, #0]
+            add sp, sp, #96
+            ret
         "#
     );
 
@@ -480,6 +601,156 @@ mod bare {
             && sentinel == K3_RO_SENTINEL_VALUE
     }
 
+    /// Handles synchronous Lower-EL (`EL0`) traps captured at vector offset `0x400`.
+    ///
+    /// Returns `0` to `eret` back, `1` to skip a faulting 4-byte instruction, or `2` to return to `EL1`.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k4_el0_sync_handler(esr: u64, far: u64, regs: *mut u64) -> u64 {
+        if is_k4_el0_svc(esr, K4_SVC_CAP_PING) {
+            // SAFETY: `__k4_sync_el0` pushes `x0` at `[sp, #0]` and passes `sp` in `regs`.
+            let arg0 = unsafe { read_volatile(regs) };
+            if arg0 == K4_EL0_ARG_MAGIC {
+                // SAFETY: Writing `K4_EL0_REPLY_MAGIC` updates saved `EL0` `x0` before `eret`.
+                unsafe {
+                    write_volatile(regs, K4_EL0_REPLY_MAGIC);
+                }
+                EL0_SVC_SEEN.store(true, Ordering::SeqCst);
+                return 0;
+            }
+        }
+        let sentinel_addr = (&raw const K3_RO_SENTINEL) as u64;
+        if is_expected_k4_el0_iso_fault(esr) && far == sentinel_addr {
+            EL0_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
+            return 1;
+        }
+        if is_k4_el0_svc(esr, K4_SVC_EXIT) {
+            EL0_EXITED.store(true, Ordering::SeqCst);
+            return 2;
+        }
+        loop {
+            // SAFETY: `wfe` parks the core on an unexpected Lower-EL synchronous exception.
+            unsafe {
+                core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
+            }
+        }
+    }
+
+    fn remap_l3_page(pa: usize, desc: u64) -> bool {
+        if !(RAM_L2_BASE..RAM_L2_BASE + RAM_L2_SIZE).contains(&pa) || !pa.is_multiple_of(PAGE_SIZE)
+        {
+            return false;
+        }
+        let idx = (pa - RAM_L2_BASE) / PAGE_SIZE;
+        // SAFETY: Single-core EL1 owns `L3_TABLE`; we flush the TLB immediately after updating the entry.
+        unsafe {
+            (*L3_TABLE.0.get()).0[idx] = desc;
+            core::arch::asm!(
+                "dsb ish",
+                "tlbi vmalle1",
+                "dsb ish",
+                "isb",
+                options(nostack),
+            );
+        }
+        true
+    }
+
+    fn zero_scrub_frame(pa: usize) {
+        let words = PAGE_SIZE / core::mem::size_of::<u64>();
+        for w in 0..words {
+            // SAFETY: `pa` is a 4 KiB-aligned page inside RW-mapped `[__heap_frames_start .. __heap_frames_end)`.
+            unsafe {
+                write_volatile((pa as *mut u64).add(w), 0);
+            }
+        }
+    }
+
+    fn run_k4_el0_sandbox_test() -> (bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, false, false);
+        };
+        let (Some(code_pa), Some(stack_pa)) = (alloc.alloc_frame(), alloc.alloc_frame()) else {
+            return (false, false, false);
+        };
+
+        let payload_start = (&raw const __k4_el0_payload_start) as usize;
+        let payload_end = (&raw const __k4_el0_payload_end) as usize;
+        let payload_len = payload_end.saturating_sub(payload_start);
+        if payload_len == 0 || payload_len > PAGE_SIZE {
+            let _ = alloc.free_frame(stack_pa);
+            let _ = alloc.free_frame(code_pa);
+            return (false, false, false);
+        }
+
+        zero_scrub_frame(code_pa);
+        zero_scrub_frame(stack_pa);
+        for i in 0..payload_len {
+            // SAFETY: Source lies inside `.rodata` payload bounds; destination lies inside RW-mapped `code_pa`.
+            unsafe {
+                let byte = read_volatile((payload_start + i) as *const u8);
+                write_volatile((code_pa + i) as *mut u8, byte);
+            }
+        }
+
+        let mut off = 0usize;
+        while off < payload_len {
+            // SAFETY: Clean D-cache to PoU and invalidate I-cache for copied EL0 instructions before `eret`.
+            unsafe {
+                core::arch::asm!(
+                    "dc cvau, {addr}",
+                    "dsb ish",
+                    "ic ivau, {addr}",
+                    "dsb ish",
+                    "isb",
+                    addr = in(reg) (code_pa + off),
+                    options(nostack),
+                );
+            }
+            off += 64;
+        }
+
+        if !remap_l3_page(code_pa, l3_el0_code_desc(code_pa as u64))
+            || !remap_l3_page(stack_pa, l3_el0_data_desc(stack_pa as u64))
+        {
+            let _ = remap_l3_page(code_pa, l3_page_desc(code_pa as u64, true, false));
+            let _ = remap_l3_page(stack_pa, l3_page_desc(stack_pa as u64, true, false));
+            let _ = alloc.free_frame(stack_pa);
+            let _ = alloc.free_frame(code_pa);
+            return (false, false, false);
+        }
+
+        EL0_SVC_SEEN.store(false, Ordering::SeqCst);
+        EL0_ISO_FAULT_SEEN.store(false, Ordering::SeqCst);
+        EL0_EXITED.store(false, Ordering::SeqCst);
+
+        let sentinel_addr = (&raw const K3_RO_SENTINEL) as u64;
+        // SAFETY: `code_pa` is mapped EL0 RX with verified payload; `stack_pa` is mapped EL0 RW+XN;
+        // `k4_enter_el0` returns to EL1 when the payload issues `svc #0x11`.
+        let reply = unsafe {
+            k4_enter_el0(
+                code_pa as u64,
+                (stack_pa + PAGE_SIZE) as u64,
+                K4_EL0_ARG_MAGIC,
+                sentinel_addr,
+            )
+        };
+
+        let _ = remap_l3_page(code_pa, l3_page_desc(code_pa as u64, true, false));
+        let _ = remap_l3_page(stack_pa, l3_page_desc(stack_pa as u64, true, false));
+        zero_scrub_frame(code_pa);
+        zero_scrub_frame(stack_pa);
+        let freed_ok = alloc.free_frame(stack_pa) && alloc.free_frame(code_pa);
+
+        let el0_ok = freed_ok && EL0_EXITED.load(Ordering::SeqCst) && reply == K4_EL0_REPLY_MAGIC;
+        (
+            el0_ok,
+            EL0_SVC_SEEN.load(Ordering::SeqCst),
+            EL0_ISO_FAULT_SEEN.load(Ordering::SeqCst),
+        )
+    }
+
     fn psci_system_off() {
         // SAFETY: QEMU `virt` implements PSCI 0.2 `SYSTEM_OFF` via `hvc #0`.
         unsafe {
@@ -556,6 +827,32 @@ mod bare {
             &mut line,
         );
         write_banner(&line[..k3_len], pl011_tx_full, pl011_write);
+
+        let (el0_ok, svc_el0_ok, el0_iso_fault_ok, cap_ring_ok, cap_audit_ok) = if mmu_on && wxn_on
+        {
+            let (el0_ok, svc_el0_ok, el0_iso_fault_ok) = run_k4_el0_sandbox_test();
+            let k4_ring0 = run_k4_ring0_selftest();
+            (
+                el0_ok,
+                svc_el0_ok,
+                el0_iso_fault_ok,
+                k4_ring0.cap_ring_ok,
+                k4_ring0.cap_audit_ok,
+            )
+        } else {
+            (false, false, false, false, false)
+        };
+        let k4_len = format_k4_line(
+            K4BootSummary {
+                el0_ok,
+                svc_el0_ok,
+                el0_iso_fault_ok,
+                cap_ring_ok,
+                cap_audit_ok,
+            },
+            &mut line,
+        );
+        write_banner(&line[..k4_len], pl011_tx_full, pl011_write);
 
         psci_system_off();
         loop {

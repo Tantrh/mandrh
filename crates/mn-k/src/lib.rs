@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0/K1/K2/K3 contracts: PL011 UART, EL1/ESR, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0/K1/K2/K3/K4 contracts: PL011 UART, EL1/EL0, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -7,7 +7,8 @@
 
 use mn_abi::{
     AbiOp, AttestTier, CapHandle, ExtTlvHeader, HardwareTrustAttrs, MemSafety, RIGHT_DELEGATE,
-    RIGHT_READ, RIGHT_WRITE, TlvError, cap_table::run_cap_table_conformance,
+    RIGHT_READ, RIGHT_WRITE, TlvError, cap_audit::run_cap_audit_conformance,
+    cap_ring::run_cap_ring_conformance, cap_table::run_cap_table_conformance,
     codec::run_abi_codec_conformance, quota_ledger::run_quota_ledger_conformance, walk_tlv_stream,
 };
 
@@ -25,8 +26,30 @@ pub const K2_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K2 mmu=on wxn=on gic=v2
 pub const K3_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K3 frames=16 wx_fault=ok cap_table=ok quota=ok\n";
 
+/// Exact K4 verification line expected on QEMU `virt` PL011 serial output.
+pub const K4_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K4 el0=ok svc_el0=ok el0_iso_fault=ok cap_ring=ok cap_audit=ok\n";
+
+/// AArch64 `ESR_EL1.EC` value for a Data Abort from a lower exception level (`EL0`).
+pub const ESR_EC_DABT_LOWER: u32 = 0x24;
+
 /// AArch64 `ESR_EL1.EC` value for a Data Abort from the current exception level.
 pub const ESR_EC_DABT_CURR: u32 = 0x25;
+
+/// `SVC` immediate for the K4 `EL0 -> EL1` capability ping hypercall.
+pub const K4_SVC_CAP_PING: u16 = 0x0010;
+
+/// `SVC` immediate for returning from the K4 `EL0` probe payload back to `EL1`.
+pub const K4_SVC_EXIT: u16 = 0x0011;
+
+/// Argument token passed into `EL0` and verified on `SVC #0x10`.
+pub const K4_EL0_ARG_MAGIC: u64 = 0x4D4E_4B34;
+
+/// Reply token written by `EL1` into saved `EL0` `x0` on `SVC #0x10`.
+pub const K4_EL0_REPLY_MAGIC: u64 = 0x5352_5834;
+
+/// `SPSR_EL1` value entering `EL0t` with `DAIF` masked.
+pub const SPSR_EL0T_DAIF_MASKED: u64 = 0x0000_03C0;
 
 /// `ESR_EL1.ISS.WnR` bit indicating a write access caused the Data Abort.
 pub const ESR_DABT_WNR_BIT: u32 = 1 << 6;
@@ -121,7 +144,9 @@ pub const DESC_TABLE_OR_PAGE: u64 = 0b11;
 pub const DESC_ATTR_DEVICE: u64 = 0 << 2;
 pub const DESC_ATTR_NORMAL: u64 = 1 << 2;
 pub const DESC_AP_EL1_RW: u64 = 0;
+pub const DESC_AP_EL0_RW: u64 = 0b01 << 6;
 pub const DESC_AP_EL1_RO: u64 = 0b10 << 6;
+pub const DESC_AP_EL0_RO: u64 = 0b11 << 6;
 pub const DESC_SH_INNER: u64 = 0b11 << 8;
 pub const DESC_AF: u64 = 1 << 10;
 pub const DESC_PXN: u64 = 1 << 53;
@@ -190,6 +215,29 @@ pub const fn l3_page_desc(pa: u64, writable: bool, executable: bool) -> u64 {
         | DESC_ATTR_NORMAL
         | ap
         | pxn
+        | DESC_UXN
+}
+
+/// Builds an L3 `4 KiB` `EL0` execute-only/read-only code descriptor (`PXN=1`, `UXN=0`, `AP_EL0_RO`).
+pub const fn l3_el0_code_desc(pa: u64) -> u64 {
+    (pa & 0x0000_FFFF_FFFF_F000)
+        | DESC_TABLE_OR_PAGE
+        | DESC_AF
+        | DESC_SH_INNER
+        | DESC_ATTR_NORMAL
+        | DESC_AP_EL0_RO
+        | DESC_PXN
+}
+
+/// Builds an L3 `4 KiB` `EL0` read-write non-executable data descriptor (`PXN=1`, `UXN=1`, `AP_EL0_RW`).
+pub const fn l3_el0_data_desc(pa: u64) -> u64 {
+    (pa & 0x0000_FFFF_FFFF_F000)
+        | DESC_TABLE_OR_PAGE
+        | DESC_AF
+        | DESC_SH_INNER
+        | DESC_ATTR_NORMAL
+        | DESC_AP_EL0_RW
+        | DESC_PXN
         | DESC_UXN
 }
 
@@ -274,6 +322,18 @@ pub const fn is_expected_k1_svc(esr: u64) -> bool {
 pub const fn is_expected_k3_ro_write_fault(esr: u64) -> bool {
     decode_esr_ec(esr) == ESR_EC_DABT_CURR
         && (decode_esr_iss(esr) & ESR_DABT_WNR_BIT) != 0
+        && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_PERM_L3
+}
+
+/// Returns `true` when `esr` matches an `AArch64` `SVC` trap with immediate `imm`.
+pub const fn is_k4_el0_svc(esr: u64, imm: u16) -> bool {
+    decode_esr_ec(esr) == ESR_EC_SVC64 && decode_esr_iss(esr) == (imm as u32)
+}
+
+/// Returns `true` when `esr` is a Lower-EL (`EL0`) Level 3 read permission Data Abort.
+pub const fn is_expected_k4_el0_iso_fault(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_DABT_LOWER
+        && (decode_esr_iss(esr) & ESR_DABT_WNR_BIT) == 0
         && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_PERM_L3
 }
 
@@ -369,6 +429,25 @@ pub fn run_k3_ring0_selftest() -> K3Ring0SelfTest {
         cap_table_ok,
         quota_ok,
         all_passed: cap_table_ok && quota_ok,
+    }
+}
+
+/// Summary of the `#![no_std]` Ring-0 `CapRing` and `CapAuditRing` checks in K4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K4Ring0SelfTest {
+    pub cap_ring_ok: bool,
+    pub cap_audit_ok: bool,
+    pub all_passed: bool,
+}
+
+/// Runs `mn-abi` Ring-0 capability ring and audit ring conformance checks without heap alloc.
+pub fn run_k4_ring0_selftest() -> K4Ring0SelfTest {
+    let cap_ring_ok = run_cap_ring_conformance().is_ok_and(|r| r.all_passed);
+    let cap_audit_ok = run_cap_audit_conformance().is_ok_and(|r| r.all_passed);
+    K4Ring0SelfTest {
+        cap_ring_ok,
+        cap_audit_ok,
+        all_passed: cap_ring_ok && cap_audit_ok,
     }
 }
 
@@ -468,6 +547,16 @@ pub struct K3BootSummary {
     pub quota_ok: bool,
 }
 
+/// Measured facts printed on the K4 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K4BootSummary {
+    pub el0_ok: bool,
+    pub svc_el0_ok: bool,
+    pub el0_iso_fault_ok: bool,
+    pub cap_ring_ok: bool,
+    pub cap_audit_ok: bool,
+}
+
 fn push_bytes(buf: &mut [u8; 96], pos: &mut usize, src: &[u8]) {
     for &b in src {
         if *pos < buf.len() {
@@ -554,6 +643,43 @@ pub fn format_k3_line(summary: K3BootSummary, buf: &mut [u8; 96]) -> usize {
     pos
 }
 
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k4_line(summary: K4BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K4 el0=");
+    push_bytes(buf, &mut pos, if summary.el0_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" svc_el0=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.svc_el0_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" el0_iso_fault=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.el0_iso_fault_ok {
+            b"ok"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b" cap_ring=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.cap_ring_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" cap_audit=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.cap_audit_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
 /// Writes `bytes` through a PL011-style data register.
 ///
 /// `write_dr` stores one byte. `tx_full` reports whether the transmit FIFO is full.
@@ -594,6 +720,13 @@ pub fn contains_k3_line(haystack: &[u8]) -> bool {
     haystack
         .windows(K3_EXPECTED_LINE.len())
         .any(|window| window == K3_EXPECTED_LINE)
+}
+
+/// Returns `true` when `haystack` contains the expected K4 verification line.
+pub fn contains_k4_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K4_EXPECTED_LINE.len())
+        .any(|window| window == K4_EXPECTED_LINE)
 }
 
 #[cfg(test)]
@@ -841,6 +974,78 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K3 frames=0 wx_fault=err cap_table=err quota=err\n"
+        );
+    }
+
+    #[test]
+    fn l3_el0_descriptors_enforce_pxn_and_wx_boundaries() {
+        let code = l3_el0_code_desc(0x400A_0000);
+        assert_eq!(code & (0b11 << 6), DESC_AP_EL0_RO);
+        assert_ne!(code & DESC_PXN, 0);
+        assert_eq!(code & DESC_UXN, 0);
+
+        let data = l3_el0_data_desc(0x400A_1000);
+        assert_eq!(data & (0b11 << 6), DESC_AP_EL0_RW);
+        assert_ne!(data & DESC_PXN, 0);
+        assert_ne!(data & DESC_UXN, 0);
+    }
+
+    #[test]
+    fn decodes_k4_el0_svc_and_iso_fault_esr() {
+        let ping_esr = ((ESR_EC_SVC64 as u64) << 26) | (K4_SVC_CAP_PING as u64);
+        assert!(is_k4_el0_svc(ping_esr, K4_SVC_CAP_PING));
+        assert!(!is_k4_el0_svc(ping_esr, K4_SVC_EXIT));
+
+        let exit_esr = ((ESR_EC_SVC64 as u64) << 26) | (K4_SVC_EXIT as u64);
+        assert!(is_k4_el0_svc(exit_esr, K4_SVC_EXIT));
+
+        let iso_esr = ((ESR_EC_DABT_LOWER as u64) << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(is_expected_k4_el0_iso_fault(iso_esr));
+
+        let write_esr = iso_esr | (ESR_DABT_WNR_BIT as u64);
+        assert!(!is_expected_k4_el0_iso_fault(write_esr));
+
+        let el1_esr = ((ESR_EC_DABT_CURR as u64) << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(!is_expected_k4_el0_iso_fault(el1_esr));
+
+        let bad_dfsc = ((ESR_EC_DABT_LOWER as u64) << 26) | 0x07;
+        assert!(!is_expected_k4_el0_iso_fault(bad_dfsc));
+    }
+
+    #[test]
+    fn k4_ring0_selftest_and_format_line() {
+        let report = run_k4_ring0_selftest();
+        assert!(report.cap_ring_ok);
+        assert!(report.cap_audit_ok);
+        assert!(report.all_passed);
+
+        let mut buf = [0u8; 96];
+        let len = format_k4_line(
+            K4BootSummary {
+                el0_ok: true,
+                svc_el0_ok: true,
+                el0_iso_fault_ok: true,
+                cap_ring_ok: true,
+                cap_audit_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K4_EXPECTED_LINE);
+        assert!(contains_k4_line(&buf[..len]));
+
+        let err_len = format_k4_line(
+            K4BootSummary {
+                el0_ok: false,
+                svc_el0_ok: false,
+                el0_iso_fault_ok: false,
+                cap_ring_ok: false,
+                cap_audit_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K4 el0=err svc_el0=err el0_iso_fault=err cap_ring=err cap_audit=err\n"
         );
     }
 }
