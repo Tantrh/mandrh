@@ -563,7 +563,7 @@ fn render_page(
     );
     let hero_preload = if route == "/" {
         format!(
-            "\n<link rel=\"preload\" as=\"image\" href=\"{base}assets/brand/foundry-hero.jpg\" media=\"(min-width: 720px) and (prefers-color-scheme: dark)\">"
+            "\n<link rel=\"preload\" as=\"image\" href=\"{base}assets/brand/foundry-hero.jpg\" media=\"(min-width: 720px)\">"
         )
     } else {
         String::new()
@@ -648,7 +648,7 @@ fn render_page(
 </div>\n\
 </div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
 <div id=\"morph-popover\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\n\
-<div class=\"pop-head\"><strong>Effects Fidelity</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"pop-head\"><strong>Effects</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
 <div class=\"morph-auto-row\">\n\
 <label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
 <span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
@@ -675,7 +675,7 @@ fn render_page(
 <a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
 </div>\n\
 <div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\n\
-<div class=\"pop-head\"><strong>Spacing Density</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"pop-head\"><strong>Spacing</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\

@@ -38,6 +38,7 @@
   --mn-muted: #A7A2B6;
   --mn-border: #6E6880;
   --mn-border-strong: #857D96;
+  --mn-header-bg: color-mix(in srgb, var(--mn-bg) 88%, transparent);
   --mn-specular: rgba(255, 255, 255, 0.08);
   --mn-glass-alpha: 84%;
   --mn-accent: #F472B6;
@@ -267,6 +268,7 @@ body {
   inset: 0;
   z-index: -1;
   pointer-events: none;
+  background-color: var(--mn-bg);
   background-image:
     linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 36%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
     linear-gradient(90deg, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 100%),
@@ -279,17 +281,13 @@ body {
   :root:has(#mn-theme-auto:checked) .page-backdrop,
   :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .page-backdrop {
     background-image:
-      radial-gradient(ellipse 72% 54% at 50% 18%, rgba(174, 25, 91, 0.08) 0%, transparent 68%),
-      radial-gradient(ellipse 56% 48% at 82% 12%, rgba(244, 114, 182, 0.07) 0%, transparent 64%),
-      linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 24%, transparent) 72%, color-mix(in srgb, var(--mn-bg) 42%, transparent) 100%),
+      linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 28%, transparent) 100%),
       url("brand/hero-grid-light.svg");
   }
 }
 :root:has(#mn-theme-light:checked) .page-backdrop {
   background-image:
-    radial-gradient(ellipse 72% 54% at 50% 18%, rgba(174, 25, 91, 0.08) 0%, transparent 68%),
-    radial-gradient(ellipse 56% 48% at 82% 12%, rgba(244, 114, 182, 0.07) 0%, transparent 64%),
-    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 24%, transparent) 72%, color-mix(in srgb, var(--mn-bg) 42%, transparent) 100%),
+    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 28%, transparent) 100%),
     url("brand/hero-grid-light.svg");
 }
 @media (min-width: 720px) {
@@ -301,10 +299,24 @@ body {
         url("brand/foundry-hero.jpg");
     }
   }
+  @media (prefers-color-scheme: light) {
+    :root:not(:has(#mn-theme-dark:checked)) .page-backdrop {
+      background-image:
+        radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 58%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
+        linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 42%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 78%, transparent) 100%),
+        url("brand/foundry-hero.jpg");
+    }
+  }
   :root:has(#mn-theme-dark:checked) .page-backdrop {
     background-image:
       radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
       linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 18%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
+      url("brand/foundry-hero.jpg");
+  }
+  :root:has(#mn-theme-light:checked) .page-backdrop {
+    background-image:
+      radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 58%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
+      linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 42%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 78%, transparent) 100%),
       url("brand/foundry-hero.jpg");
   }
 }
@@ -333,9 +345,7 @@ body {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: color-mix(in srgb, var(--mn-bg) var(--mn-glass-alpha), transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: var(--mn-header-bg);
 }
 
 .header-inner {
@@ -380,7 +390,7 @@ body {
   color: var(--mn-prose);
   text-decoration: none;
   font-size: 0.86rem;
-  font-weight: 500;
+  font-weight: 560;
   padding: 0.38rem 0.78rem;
   border-radius: var(--mn-r-pill);
   white-space: nowrap;
@@ -423,8 +433,6 @@ body {
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 .morph-trigger { position: relative; }
-.density-trigger,
-.cvd-toggle { display: none; }
 .nav-icon-btn { display: inline-flex; text-decoration: none; }
 :is(.morph-trigger, .density-trigger, .cvd-toggle, .nav-icon-btn, .mobile-menu-btn):hover {
   border-color: var(--mn-border-strong);
@@ -440,10 +448,10 @@ body {
 }
 .morph-trigger-dot {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 6px;
-  height: 6px;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--mn-accent);
   pointer-events: none;
@@ -469,14 +477,14 @@ body {
 @keyframes mn-progress-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 .mode-switch {
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
   height: 34px;
   padding: 3px;
   border-radius: var(--mn-r-ctrl);
   border: 1px solid var(--mn-border);
-  background: var(--mn-band);
+  background: var(--mn-panel);
 }
 .mode-opt {
   display: inline-flex;
@@ -497,9 +505,9 @@ body {
   color: var(--mn-accent-ink);
 }
 :root:has(#mn-cvd:checked) .cvd-toggle {
-  background: var(--mn-info-soft);
-  border-color: var(--mn-info);
-  color: var(--mn-info);
+  background: var(--mn-accent-soft);
+  border-color: var(--mn-border-strong);
+  color: var(--mn-ink);
 }
 :root:has(#mn-theme-light:focus-visible) .mode-opt[for="mn-theme-light"],
 :root:has(#mn-theme-auto:focus-visible) .mode-opt[for="mn-theme-auto"],
@@ -610,7 +618,7 @@ body {
 }
 
 [popover] {
-  margin: 72px 14px auto auto;
+  margin: auto;
   width: min(320px, calc(100vw - 28px));
   padding: 0.75rem var(--mn-sp-3);
   border-radius: var(--mn-r-lg);
@@ -619,7 +627,8 @@ body {
   color: var(--mn-ink);
   box-shadow: var(--mn-shadow-lg);
 }
-[popover]::backdrop { background: rgba(0, 0, 0, 0.35); }
+.mobile-nav { margin: 72px 12px auto auto; }
+[popover]::backdrop { background: rgba(2, 4, 10, 0.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .pop-head {
   display: flex;
   align-items: center;
@@ -1858,7 +1867,9 @@ blockquote {
   --mn-r-lg: 4px;
   --mn-r-pill: 4px;
 }
+:root:has(#morph-f0:checked) .site-header::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--mn-bg); }
 :root:has(#morph-f1:checked) .morph-trigger-val::after { content: "F1"; }
+:root:has(#morph-f1:checked) .site-header::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--mn-band); }
 :root:has(#morph-f1:checked) .hero,
 :root:has(#morph-f1:checked) .stage-card,
 :root:has(#morph-f1:checked) .telemetry-rail,
@@ -1874,6 +1885,8 @@ blockquote {
   --mn-r-lg: 8px;
 }
 :root:has(#morph-f2:checked) .morph-trigger-val::after { content: "F2"; }
+:root:has(#morph-f2:checked) .site-header::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--mn-bg); }
+:root:has(#morph-f2:checked) :is(.nav-btn, .nav-ext-link, .nav-icon-btn, .mobile-menu-btn, .mode-switch, .cvd-toggle, .morph-trigger, .density-trigger) { border-radius: var(--mn-r-sm); transform: none; }
 :root:has(#morph-f2:checked) .hero,
 :root:has(#morph-f2:checked) .stage-card,
 :root:has(#morph-f2:checked) .telemetry-rail,
@@ -1881,6 +1894,16 @@ blockquote {
 :root:has(#morph-f2:checked) .nx-bento-card { box-shadow: none; }
 
 :root:has(#morph-f3:checked) .morph-trigger-val::after { content: "F3"; }
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) {
+    :root:has(#morph-auto:checked) .site-header::before,
+    :root:has(#morph-f3:checked) .site-header::before {
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      backdrop-filter: blur(16px) saturate(160%);
+      background: color-mix(in srgb, var(--mn-header-bg) 95%, transparent);
+    }
+  }
+}
 
 :root:has(#morph-f4:checked) {
   --mn-r-md: 14px;
@@ -1889,9 +1912,9 @@ blockquote {
 :root:has(#morph-f4:checked) .morph-trigger-val::after { content: "F4"; }
 :root:has(#morph-f4:checked) .site-header::before,
 :root:has(#morph-f4:checked) [popover] {
-  background: color-mix(in srgb, var(--mn-panel) var(--mn-glass-alpha), transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.25);
-  backdrop-filter: blur(14px) saturate(1.25);
+  background: color-mix(in srgb, var(--mn-header-bg) 95%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  backdrop-filter: blur(16px) saturate(155%);
 }
 :root:has(#morph-f4:checked) .stage-card,
 :root:has(#morph-f4:checked) .zone-2-demo {
@@ -1916,9 +1939,9 @@ blockquote {
 :root:has(#morph-f5:checked) .morph-trigger-val::after { content: "F5"; }
 :root:has(#morph-f5:checked) .site-header::before,
 :root:has(#morph-f5:checked) [popover] {
-  background: color-mix(in srgb, var(--mn-panel) var(--mn-glass-alpha), transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
-  backdrop-filter: blur(22px) saturate(1.5);
+  background: color-mix(in srgb, var(--mn-header-bg) 94%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
 }
 :root:has(#morph-f5:checked) .stage-card,
 :root:has(#morph-f5:checked) .zone-2-demo {
