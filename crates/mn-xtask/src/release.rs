@@ -203,20 +203,61 @@ fn copy_regular(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn windows_bsdtar_path_from(system_root: Option<&std::ffi::OsStr>) -> PathBuf {
+    system_root
+        .map(PathBuf::from)
+        .map(|sr| sr.join("System32").join("tar.exe"))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("tar"))
+}
+
+fn windows_bsdtar_path() -> PathBuf {
+    windows_bsdtar_path_from(env::var_os("SystemRoot").as_deref())
+}
+
+fn windows_powershell_bin() -> &'static str {
+    let probe = Command::new("pwsh")
+        .args(["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if probe.is_ok_and(|s| s.success()) {
+        "pwsh"
+    } else {
+        "powershell"
+    }
+}
+
+fn ps_single_quote(raw: &str) -> String {
+    raw.replace('\'', "''")
+}
+
 fn archive_stage(stage_dir: &Path, archive_path: &Path, is_windows: bool) -> Result<(), String> {
     if is_windows {
         if cfg!(windows) {
-            let mut cmd = Command::new("powershell");
-            cmd.args([
-                "-NoProfile",
-                "-Command",
-                &format!(
-                    "Compress-Archive -Path '{}' -DestinationPath '{}' -Force",
-                    stage_dir.join("*").display(),
-                    archive_path.display()
-                ),
-            ]);
-            run_checked(&mut cmd, "powershell Compress-Archive")?;
+            let _ = fs::remove_file(archive_path);
+            let tar_bin = windows_bsdtar_path();
+            let mut tar_cmd = Command::new(&tar_bin);
+            tar_cmd
+                .args(["-a", "-cf"])
+                .arg(archive_path)
+                .arg("-C")
+                .arg(stage_dir)
+                .arg(".");
+            if run_checked(&mut tar_cmd, "tar.exe -a -cf").is_ok() {
+                return Ok(());
+            }
+            let _ = fs::remove_file(archive_path);
+            let shell = windows_powershell_bin();
+            let stage_glob = ps_single_quote(&stage_dir.join("*").to_string_lossy());
+            let out_escaped = ps_single_quote(&archive_path.to_string_lossy());
+            let script = format!(
+                "$ErrorActionPreference = 'Stop'; Compress-Archive -Path '{stage_glob}' -DestinationPath '{out_escaped}' -Force"
+            );
+            let mut cmd = Command::new(shell);
+            cmd.args(["-NoProfile", "-Command", &script]);
+            run_checked(&mut cmd, &format!("{shell} Compress-Archive"))?;
         } else {
             let mut cmd = Command::new("zip");
             cmd.current_dir(stage_dir)
@@ -378,17 +419,21 @@ fn extract_archive(archive: &Path, dst: &Path) -> Result<(), String> {
         .ok_or_else(|| "Invalid archive filename.".to_owned())?;
     if name.ends_with(".zip") {
         if cfg!(windows) {
-            let mut cmd = Command::new("powershell");
-            cmd.args([
-                "-NoProfile",
-                "-Command",
-                &format!(
-                    "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
-                    archive.display(),
-                    dst.display()
-                ),
-            ]);
-            run_checked(&mut cmd, "powershell Expand-Archive")?;
+            let tar_bin = windows_bsdtar_path();
+            let mut tar_cmd = Command::new(&tar_bin);
+            tar_cmd.args(["-xf"]).arg(archive).args(["-C"]).arg(dst);
+            if run_checked(&mut tar_cmd, "tar.exe -xf").is_ok() {
+                return Ok(());
+            }
+            let shell = windows_powershell_bin();
+            let src_escaped = ps_single_quote(&archive.to_string_lossy());
+            let dst_escaped = ps_single_quote(&dst.to_string_lossy());
+            let script = format!(
+                "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '{src_escaped}' -DestinationPath '{dst_escaped}' -Force"
+            );
+            let mut cmd = Command::new(shell);
+            cmd.args(["-NoProfile", "-Command", &script]);
+            run_checked(&mut cmd, &format!("{shell} Expand-Archive"))?;
         } else {
             let mut cmd = Command::new("unzip");
             cmd.args(["-q"]).arg(archive).args(["-d"]).arg(dst);
@@ -786,6 +831,27 @@ mod tests {
         assert!(!sc.contains(PENDING));
         assert!(hb.contains("https://github.com/Tantrh/mandrh/releases/download/v0.0.1/"));
         assert!(sc.contains("\"bin/mn.exe\""));
+    }
+
+    #[test]
+    fn windows_bsdtar_path_prefers_existing_system32_tar() {
+        let Ok(tmp) = make_temp_dir("mn-release-bsdtar-test") else {
+            panic!("failed creating temp dir");
+        };
+        assert_eq!(
+            windows_bsdtar_path_from(Some(tmp.path.as_os_str())),
+            PathBuf::from("tar")
+        );
+        let sys32 = tmp.path.join("System32");
+        assert!(fs::create_dir_all(&sys32).is_ok());
+        let tar_exe = sys32.join("tar.exe");
+        assert!(fs::write(&tar_exe, b"").is_ok());
+        assert_eq!(
+            windows_bsdtar_path_from(Some(tmp.path.as_os_str())),
+            tar_exe
+        );
+        assert_eq!(windows_bsdtar_path_from(None), PathBuf::from("tar"));
+        assert_eq!(ps_single_quote("C:\\it's\\dir"), "C:\\it''s\\dir");
     }
 
     #[test]
