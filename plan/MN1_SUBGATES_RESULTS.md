@@ -39,6 +39,7 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 * `mn nv-check --json`: `nv_record_codec_and_increment_ok=true`, `write_lock_blocks_post_boot_increment=true`, `handle_range_and_overflow_guarded=true`, `dual_slot_torn_write_recovery_ok=true`, `disk_behind_tpm_rollback_rejected=true`, `all_passed=true`.
 * `mn cpio-check --json`: `encode_decode_reproducible_ok=true`, `traversal_and_unsorted_rejected=true`, `suid_symlink_and_nonzero_uid_rejected=true`, `padding_tamper_and_trailing_garbage_rejected=true`, `missing_init_executable_rejected=true`, `all_passed=true`.
 * `mn cmdline-check --json`: `hardened_cmdline_validates_and_canonicalizes_ok=true`, `shell_and_debug_escapes_rejected=true`, `last_wins_override_and_rw_rejected=true`, `missing_mandatory_hardening_rejected=true`, `bidi_ctrl_and_unclosed_quote_rejected=true`, `all_passed=true`.
+* `mn sysctl-check --json`: `hardened_profile_validates_and_hashes_ok=true`, `duplicate_last_wins_override_rejected=true`, `missing_and_weakened_hardening_rejected=true`, `core_pattern_pipe_and_modprobe_helper_rejected=true`, `traversal_key_and_bidi_char_rejected=true`, `all_passed=true`.
 * `mn hw-probe --json` reports host `KVM`, `TPM`, and `UKI` tool readiness honestly with `mn3_hw_ready=false`.
 * `cargo xtask uki-check` confirms zero `.py`, `.uki`, `.erofs`, `.iso`, `.img`, `.qcow2`, or `.vmlinuz` files and zero `ukify` or `mkosi` workflow commands.
 

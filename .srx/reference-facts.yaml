@@ -19,6 +19,7 @@ cmd: mn|abi-check|mn-abi-check|shipped|--json|Verify #![no_std] zero-alloc canon
 cmd: mn|arena-check|mn-arena-check|shipped|--json|Verify #![no_std] Substrate-K physical frame arena quotas, zero-scrub, and domain reclaim.
 cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.
 cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 JCS audit hash chain and tamper detection.
+cmd: mn|balloon-check|mn-balloon-check|shipped|--json|Verify VirtIO 1.2 virtio-balloon safe RAM floor, deflate guards, and VMGenID hint fencing.
 cmd: mn|blk-check|mn-blk-check|shipped|--json|Verify VirtIO 1.2 virtio-blk request codec, read-only rootfs guard, and CoW sector budget.
 cmd: mn|boot-check|mn-boot-check|shipped|--json|Verify systemd-boot A/B assessment filenames, fallback selection, and hardened loader.conf.
 cmd: mn|breakglass-check|mn-breakglass-check|shipped|--json|Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.
@@ -72,6 +73,7 @@ cmd: mn|snap-check|mn-snap-check|shipped|--json|Verify quiesced microVM snapshot
 cmd: mn|sshsig-check|mn-sshsig-check|shipped|--json|Verify OpenSSH SSHSIG v1 armor codec, SHA-256 signing pre-image, and allowed_signers matching.
 cmd: mn|state-check|mn-state-check|shipped|--json|Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
+cmd: mn|sysctl-check|mn-sysctl-check|shipped|--json|Verify immutable Linux kernel sysctl hardening profile, zero-swap, and pipe-escape guards.
 cmd: mn|tcb-check|mn-tcb-check|shipped|--json|Verify vendor SEV-SNP/TDX/CCA TCB component SVN floors, monotonic ratchets, and MNTC wire codec.
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
 cmd: mn|timer-check|mn-timer-check|shipped|--json|Verify #![no_std] Substrate-K virtual clock coarsening, deadline ordering, and quarantine purge.

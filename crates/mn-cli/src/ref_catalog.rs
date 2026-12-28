@@ -130,6 +130,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "balloon-check",
+        "mn-balloon-check",
+        "--json",
+        "Verify VirtIO 1.2 virtio-balloon safe RAM floor, deflate guards, and VMGenID hint fencing.",
+    ),
+    (
+        "mn",
         "blk-check",
         "mn-blk-check",
         "--json",
@@ -498,6 +505,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-status",
         "--json",
         "Print Mandrh version, substrate, ABI op count, and GUI RAM cap.",
+    ),
+    (
+        "mn",
+        "sysctl-check",
+        "mn-sysctl-check",
+        "--json",
+        "Verify immutable Linux kernel sysctl hardening profile, zero-swap, and pipe-escape guards.",
     ),
     (
         "mn",

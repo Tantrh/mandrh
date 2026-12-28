@@ -201,6 +201,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "sysctl-check",
+        &[
+            "\"all_passed\":true",
+            "\"core_pattern_pipe_and_modprobe_helper_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -594,6 +602,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"fork_epoch_blocks_read_until_reseed\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "balloon-check",
+        &[
+            "\"all_passed\":true",
+            "\"rogue_deflate_below_host_target_blocked\":true",
         ],
     )?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;

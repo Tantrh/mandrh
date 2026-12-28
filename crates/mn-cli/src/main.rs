@@ -37,6 +37,7 @@ use mn_init::{
     run_mn1_init_conformance,
     sshsig::run_sshsig_conformance,
     state_aead::run_state_aead_conformance,
+    sysctl_policy::run_sysctl_policy_conformance,
     tpm_eventlog::run_tpm_log_conformance,
     uki::{build_uki_plan, parse_and_validate_uki_recipe},
     validate_seed_yaml,
@@ -65,6 +66,7 @@ use mn_vmm::{
     snapshot::run_snapshot_conformance,
     tiles::run_tile_conformance,
     uffd_pager::run_uffd_pager_conformance,
+    virtio_balloon::run_virtio_balloon_conformance,
     virtio_blk::run_virtio_blk_conformance,
     virtio_ring::run_virtio_ring_conformance,
     virtio_rng::run_virtio_rng_conformance,
@@ -96,9 +98,11 @@ struct DoctorReport {
     ratchet_ok: bool,
     quote_cache_ok: bool,
     sshsig_ok: bool,
+    sysctl_policy_ok: bool,
     tcb_policy_ok: bool,
     uart_console_ok: bool,
     uffd_pager_ok: bool,
+    virtio_balloon_ok: bool,
     virtio_blk_ok: bool,
     virtio_rng_ok: bool,
     pixman_ok: bool,
@@ -170,9 +174,11 @@ fn run_doctor_checks() -> DoctorReport {
     let ratchet_ok = run_ratchet_session_conformance().is_ok_and(|r| r.all_passed);
     let quote_cache_ok = run_quote_cache_conformance().is_ok_and(|r| r.all_passed);
     let sshsig_ok = run_sshsig_conformance().is_ok_and(|r| r.all_passed);
+    let sysctl_policy_ok = run_sysctl_policy_conformance().is_ok_and(|r| r.all_passed);
     let tcb_policy_ok = run_tcb_policy_conformance().is_ok_and(|r| r.all_passed);
     let uart_console_ok = run_mn3_uart_console_conformance().is_ok_and(|r| r.all_passed);
     let uffd_pager_ok = run_uffd_pager_conformance().is_ok_and(|r| r.all_passed);
+    let virtio_balloon_ok = run_virtio_balloon_conformance().is_ok_and(|r| r.all_passed);
     let virtio_blk_ok = run_virtio_blk_conformance().is_ok_and(|r| r.all_passed);
     let virtio_rng_ok = run_virtio_rng_conformance().is_ok_and(|r| r.all_passed);
     let pixman_ok = PixmanWaylandCaps::quarantined_default().validate();
@@ -300,9 +306,11 @@ fn run_doctor_checks() -> DoctorReport {
         && ratchet_ok
         && quote_cache_ok
         && sshsig_ok
+        && sysctl_policy_ok
         && tcb_policy_ok
         && uart_console_ok
         && uffd_pager_ok
+        && virtio_balloon_ok
         && virtio_blk_ok
         && virtio_rng_ok
         && pixman_ok
@@ -371,9 +379,11 @@ fn run_doctor_checks() -> DoctorReport {
         ratchet_ok,
         quote_cache_ok,
         sshsig_ok,
+        sysctl_policy_ok,
         tcb_policy_ok,
         uart_console_ok,
         uffd_pager_ok,
+        virtio_balloon_ok,
         virtio_blk_ok,
         virtio_rng_ok,
         pixman_ok,
@@ -501,7 +511,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"abi_codec_ok\":{},\"acpi_dmar_ok\":{},\"attest_token_ok\":{},\"cap_audit_ok\":{},\"cap_ring_ok\":{},\"cap_table_ok\":{},\"cert_chain_ok\":{},\"cmdline_policy_ok\":{},\"gpt_layout_ok\":{},\"initrd_cpio_ok\":{},\"irq_router_ok\":{},\"mem_arena_ok\":{},\"net_tap_ok\":{},\"nv_counter_ok\":{},\"pci_ecam_ok\":{},\"ratchet_ok\":{},\"quote_cache_ok\":{},\"sshsig_ok\":{},\"tcb_policy_ok\":{},\"uart_console_ok\":{},\"uffd_pager_ok\":{},\"virtio_blk_ok\":{},\"virtio_rng_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"iommu_pt_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"quote_ok\":{},\"enroll_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"timer_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"tpm_log_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"vring_ok\":{},\"vsock_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"pe_uki_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"boot_entries_ok\":{},\"cgroup_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"abi_codec_ok\":{},\"acpi_dmar_ok\":{},\"attest_token_ok\":{},\"cap_audit_ok\":{},\"cap_ring_ok\":{},\"cap_table_ok\":{},\"cert_chain_ok\":{},\"cmdline_policy_ok\":{},\"gpt_layout_ok\":{},\"initrd_cpio_ok\":{},\"irq_router_ok\":{},\"mem_arena_ok\":{},\"net_tap_ok\":{},\"nv_counter_ok\":{},\"pci_ecam_ok\":{},\"ratchet_ok\":{},\"quote_cache_ok\":{},\"sshsig_ok\":{},\"sysctl_policy_ok\":{},\"tcb_policy_ok\":{},\"uart_console_ok\":{},\"uffd_pager_ok\":{},\"virtio_balloon_ok\":{},\"virtio_blk_ok\":{},\"virtio_rng_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"iommu_pt_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"quote_ok\":{},\"enroll_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"timer_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"tpm_log_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"vring_ok\":{},\"vsock_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"pe_uki_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"boot_entries_ok\":{},\"cgroup_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.abi_codec_ok,
                     report.acpi_dmar_ok,
@@ -521,9 +531,11 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.ratchet_ok,
                     report.quote_cache_ok,
                     report.sshsig_ok,
+                    report.sysctl_policy_ok,
                     report.tcb_policy_ok,
                     report.uart_console_ok,
                     report.uffd_pager_ok,
+                    report.virtio_balloon_ok,
                     report.virtio_blk_ok,
                     report.virtio_rng_ok,
                     report.pcr11_ok,
@@ -576,7 +588,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | abi_codec_ok={} | acpi_dmar_ok={} | attest_token_ok={} | cap_audit_ok={} | cap_ring_ok={} | cap_table_ok={} | cert_chain_ok={} | cmdline_policy_ok={} | gpt_layout_ok={} | initrd_cpio_ok={} | irq_router_ok={} | mem_arena_ok={} | net_tap_ok={} | nv_counter_ok={} | pci_ecam_ok={} | ratchet_ok={} | quote_cache_ok={} | sshsig_ok={} | tcb_policy_ok={} | uart_console_ok={} | uffd_pager_ok={} | virtio_blk_ok={} | virtio_rng_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | iommu_pt_ok={} | attest_sim_ok={} | crl_ok={} | quote_ok={} | enroll_ok={} | ring0_sim_ok={} | sched_ok={} | timer_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | tpm_log_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | vring_ok={} | vsock_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | pe_uki_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | boot_entries_ok={} | cgroup_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
+                    "OK: mn doctor | abi_codec_ok={} | acpi_dmar_ok={} | attest_token_ok={} | cap_audit_ok={} | cap_ring_ok={} | cap_table_ok={} | cert_chain_ok={} | cmdline_policy_ok={} | gpt_layout_ok={} | initrd_cpio_ok={} | irq_router_ok={} | mem_arena_ok={} | net_tap_ok={} | nv_counter_ok={} | pci_ecam_ok={} | ratchet_ok={} | quote_cache_ok={} | sshsig_ok={} | sysctl_policy_ok={} | tcb_policy_ok={} | uart_console_ok={} | uffd_pager_ok={} | virtio_balloon_ok={} | virtio_blk_ok={} | virtio_rng_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | iommu_pt_ok={} | attest_sim_ok={} | crl_ok={} | quote_ok={} | enroll_ok={} | ring0_sim_ok={} | sched_ok={} | timer_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | tpm_log_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | vring_ok={} | vsock_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | pe_uki_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | boot_entries_ok={} | cgroup_ok={} | rpc_sim_ok={} | rpc_stream_ok={}",
                     report.abi_codec_ok,
                     report.acpi_dmar_ok,
                     report.attest_token_ok,
@@ -595,9 +607,11 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.ratchet_ok,
                     report.quote_cache_ok,
                     report.sshsig_ok,
+                    report.sysctl_policy_ok,
                     report.tcb_policy_ok,
                     report.uart_console_ok,
                     report.uffd_pager_ok,
+                    report.virtio_balloon_ok,
                     report.virtio_blk_ok,
                     report.virtio_rng_ok,
                     report.pcr11_ok,
@@ -764,6 +778,62 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 (code, out)
             }
             Err(err) => (1, format!("ERR: mn rng-check failed: {err:?}")),
+        },
+        "balloon-check" => match run_virtio_balloon_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"inflate_deflate_and_header_codec_ok\":{},\"target_above_safe_floor_rejected\":{},\"rogue_deflate_below_host_target_blocked\":{},\"duplicate_oob_and_uninflated_pfn_rejected\":{},\"fork_epoch_fences_stale_free_page_hints\":{},\"all_passed\":{}}}",
+                        report.inflate_deflate_and_header_codec_ok,
+                        report.target_above_safe_floor_rejected,
+                        report.rogue_deflate_below_host_target_blocked,
+                        report.duplicate_oob_and_uninflated_pfn_rejected,
+                        report.fork_epoch_fences_stale_free_page_hints,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn balloon-check | codec={} | floor={} | def_tgt={} | pfn={} | hint_ep={} | all_passed={}",
+                        report.inflate_deflate_and_header_codec_ok,
+                        report.target_above_safe_floor_rejected,
+                        report.rogue_deflate_below_host_target_blocked,
+                        report.duplicate_oob_and_uninflated_pfn_rejected,
+                        report.fork_epoch_fences_stale_free_page_hints,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn balloon-check failed: {err:?}")),
+        },
+        "sysctl-check" => match run_sysctl_policy_conformance() {
+            Ok(report) => {
+                let code = if report.all_passed { 0 } else { 1 };
+                let out = if json {
+                    format!(
+                        "{{\"hardened_profile_validates_and_hashes_ok\":{},\"duplicate_last_wins_override_rejected\":{},\"missing_and_weakened_hardening_rejected\":{},\"core_pattern_pipe_and_modprobe_helper_rejected\":{},\"traversal_key_and_bidi_char_rejected\":{},\"all_passed\":{}}}",
+                        report.hardened_profile_validates_and_hashes_ok,
+                        report.duplicate_last_wins_override_rejected,
+                        report.missing_and_weakened_hardening_rejected,
+                        report.core_pattern_pipe_and_modprobe_helper_rejected,
+                        report.traversal_key_and_bidi_char_rejected,
+                        report.all_passed
+                    )
+                } else {
+                    format!(
+                        "OK: mn sysctl-check | hash={} | dup={} | req={} | pipe_mod={} | key_bidi={} | all_passed={}",
+                        report.hardened_profile_validates_and_hashes_ok,
+                        report.duplicate_last_wins_override_rejected,
+                        report.missing_and_weakened_hardening_rejected,
+                        report.core_pattern_pipe_and_modprobe_helper_rejected,
+                        report.traversal_key_and_bidi_char_rejected,
+                        report.all_passed
+                    )
+                };
+                (code, out)
+            }
+            Err(err) => (1, format!("ERR: mn sysctl-check failed: {err:?}")),
         },
         "pci-check" => match run_mn3_pci_ecam_conformance() {
             Ok(report) => {
@@ -3019,7 +3089,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         "--version" | "-V" | "version" => (0, format!("mn {}", env!("CARGO_PKG_VERSION"))),
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | arena-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | cpio-check [--json] | crl-check [--json] | dmar-check [--json] | enroll-check [--json] | erofs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
+            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | cpio-check [--json] | crl-check [--json] | dmar-check [--json] | enroll-check [--json] | erofs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -3078,8 +3148,10 @@ mod tests {
         assert!(out.contains("\"ratchet_ok\":true"));
         assert!(out.contains("\"tcb_policy_ok\":true"));
         assert!(out.contains("\"sshsig_ok\":true"));
+        assert!(out.contains("\"sysctl_policy_ok\":true"));
         assert!(out.contains("\"uart_console_ok\":true"));
         assert!(out.contains("\"uffd_pager_ok\":true"));
+        assert!(out.contains("\"virtio_balloon_ok\":true"));
         assert!(out.contains("\"virtio_blk_ok\":true"));
         assert!(out.contains("\"virtio_rng_ok\":true"));
         assert!(out.contains("\"cuckoo_rejected\":true"));
@@ -3127,6 +3199,19 @@ mod tests {
         assert!(out.contains("\"cgroup_ok\":true"));
         assert!(out.contains("\"rpc_sim_ok\":true"));
         assert!(out.contains("\"rpc_stream_ok\":true"));
+    }
+
+    #[test]
+    fn balloon_check_and_sysctl_check_json_report_all_passed() {
+        let (bc, bo) = run_cli(&args(&["balloon-check", "--json"]));
+        assert_eq!(bc, 0);
+        assert!(bo.contains("\"all_passed\":true"));
+        assert!(bo.contains("\"rogue_deflate_below_host_target_blocked\":true"));
+
+        let (sc, so) = run_cli(&args(&["sysctl-check", "--json"]));
+        assert_eq!(sc, 0);
+        assert!(so.contains("\"all_passed\":true"));
+        assert!(so.contains("\"core_pattern_pipe_and_modprobe_helper_rejected\":true"));
     }
 
     #[test]
