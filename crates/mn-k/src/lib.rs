@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K9 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID isolation, SMP, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K10 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -51,6 +51,97 @@ pub const K8_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K8 vmid=2 iso_fault=ok 
 
 /// Exact K9 verification line expected on QEMU `virt -smp 2` PL011 serial output.
 pub const K9_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K9 smp=2 psci_cpu1=ok sgi_ipi=1 lock=ok\n";
+
+/// Exact K10 verification line expected on QEMU `virt,virtualization=on` serial output.
+pub const K10_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K10 vmmio_wr=ok vmmio_rd=ok virq=ok\n";
+
+/// `ESR_EL2.ISS.ISV` bit indicating valid instruction syndrome for Stage-2 MMIO decode.
+pub const ESR_DABT_ISV_BIT: u32 = 1 << 24;
+
+/// Unmapped IPA emulating a trapped Stage-2 virtual device MMIO register in K10.
+pub const K10_VDEV_MMIO_IPA: u64 = 0x0000_0000_8100_0000;
+
+/// Command word written by Guest `EL1` to `K10_VDEV_MMIO_IPA`.
+pub const K10_VDEV_CMD: u64 = 0x4D4E_5631;
+
+/// Acknowledge word returned by `EL2` on a trapped Guest `EL1` MMIO read.
+pub const K10_VDEV_ACK: u64 = 0x4143_4B31;
+
+/// `HVC` immediate issued by Guest `EL1`'s virtual IRQ handler to clear `HCR_EL2.VI`.
+pub const K10_HVC_VIRQ_EOI: u16 = 0x000A;
+
+/// Token set by Guest `EL1`'s virtual IRQ handler to prove hardware `vIRQ` delivery.
+pub const K10_VIRQ_ACK_MAGIC: u64 = 0x5649_5251;
+
+/// `HCR_EL2.IMO`: route physical IRQs to `EL2` and enable `HCR_EL2.VI` virtual IRQ injection.
+pub const HCR_EL2_IMO: u64 = 1 << 4;
+
+/// `HCR_EL2.VI`: pending virtual IRQ injected from `EL2` into Guest `EL1`.
+pub const HCR_EL2_VI: u64 = 1 << 7;
+
+/// Decoded Stage-2 Data Abort syndrome for trapped virtual MMIO emulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stage2MmioTrap {
+    pub is_write: bool,
+    pub srt: u8,
+    pub access_bytes: u8,
+}
+
+/// Decodes a trapped Stage-2 Data Abort `ESR_EL2` when `ISV=1`.
+pub const fn decode_s2_mmio_trap(esr: u64) -> Option<Stage2MmioTrap> {
+    if decode_esr_ec(esr) != ESR_EC_DABT_LOWER {
+        return None;
+    }
+    let iss = decode_esr_iss(esr);
+    if (iss & ESR_DABT_ISV_BIT) == 0 {
+        return None;
+    }
+    let sas = ((iss >> 22) & 0x03) as u8;
+    let access_bytes = 1u8 << sas;
+    let srt = ((iss >> 16) & 0x1F) as u8;
+    let is_write = (iss & ESR_DABT_WNR_BIT) != 0;
+    Some(Stage2MmioTrap {
+        is_write,
+        srt,
+        access_bytes,
+    })
+}
+
+/// Measured facts printed on the K10 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K10BootSummary {
+    pub vmmio_wr_ok: bool,
+    pub vmmio_rd_ok: bool,
+    pub virq_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k10_line(summary: K10BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K10 vmmio_wr=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.vmmio_wr_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" vmmio_rd=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.vmmio_rd_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" virq=");
+    push_bytes(buf, &mut pos, if summary.virq_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K10 verification line.
+pub fn contains_k10_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K10_EXPECTED_LINE.len())
+        .any(|window| window == K10_EXPECTED_LINE)
+}
 
 /// PSCI 0.2 `CPU_OFF` function identifier (32-bit calling convention over `HVC #0`).
 pub const PSCI_0_2_FN_CPU_OFF: u64 = 0x8400_0002;
@@ -2026,6 +2117,66 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K9 smp=1 psci_cpu1=err sgi_ipi=0 lock=err\n"
+        );
+    }
+
+    #[test]
+    fn k10_s2_mmio_decode_and_format_line() {
+        let wr_esr = ((ESR_EC_DABT_LOWER as u64) << 26)
+            | (ESR_DABT_ISV_BIT as u64)
+            | (0b10u64 << 22)
+            | (ESR_DABT_WNR_BIT as u64);
+        assert_eq!(
+            decode_s2_mmio_trap(wr_esr),
+            Some(Stage2MmioTrap {
+                is_write: true,
+                srt: 0,
+                access_bytes: 4,
+            })
+        );
+
+        let rd_esr = ((ESR_EC_DABT_LOWER as u64) << 26)
+            | (ESR_DABT_ISV_BIT as u64)
+            | (0b10u64 << 22)
+            | (2u64 << 16);
+        assert_eq!(
+            decode_s2_mmio_trap(rd_esr),
+            Some(Stage2MmioTrap {
+                is_write: false,
+                srt: 2,
+                access_bytes: 4,
+            })
+        );
+
+        // Missing ISV bit or wrong EC must fail closed.
+        let no_isv = ((ESR_EC_DABT_LOWER as u64) << 26) | (0b10u64 << 22);
+        assert_eq!(decode_s2_mmio_trap(no_isv), None);
+        let wrong_ec = ((ESR_EC_DABT_CURR as u64) << 26) | (ESR_DABT_ISV_BIT as u64);
+        assert_eq!(decode_s2_mmio_trap(wrong_ec), None);
+
+        let mut buf = [0u8; 96];
+        let len = format_k10_line(
+            K10BootSummary {
+                vmmio_wr_ok: true,
+                vmmio_rd_ok: true,
+                virq_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K10_EXPECTED_LINE);
+        assert!(contains_k10_line(&buf[..len]));
+
+        let err_len = format_k10_line(
+            K10BootSummary {
+                vmmio_wr_ok: false,
+                vmmio_rd_ok: false,
+                virq_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K10 vmmio_wr=err vmmio_rd=err virq=err\n"
         );
     }
 }
