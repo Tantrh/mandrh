@@ -50,6 +50,8 @@ pub const GAME_ID_CROSS: u32 = 16;
 pub const GAME_ID_TANK: u32 = 17;
 /// Supported game ID for `Summit Hop` (3D Neon Iso-Pyramid).
 pub const GAME_ID_HOP: u32 = 18;
+/// Supported game ID for `Summit Invade` (3D Neon Formation Invaders).
+pub const GAME_ID_INVADE: u32 = 19;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

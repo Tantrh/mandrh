@@ -9,6 +9,7 @@ pub mod cue;
 pub mod cycle;
 pub mod green;
 pub mod hop;
+pub mod invade;
 pub mod latch;
 pub mod math;
 pub mod maze;
@@ -32,6 +33,7 @@ use cue::CueGame;
 use cycle::CycleGame;
 use green::GreenGame;
 use hop::HopGame;
+use invade::InvadeGame;
 use latch::LatchGame;
 use math::Mat4;
 use maze::MazeGame;
@@ -39,11 +41,11 @@ use mesh::all_meshes;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_GREEN,
-    GAME_ID_HOP, GAME_ID_LATCH, GAME_ID_MAZE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL,
-    GAME_ID_SENTINEL, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR,
-    HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
-    HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
-    OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_LATCH, GAME_ID_MAZE, GAME_ID_RIDGE, GAME_ID_RINK,
+    GAME_ID_ROLL, GAME_ID_SENTINEL, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT,
+    GAME_ID_VECTOR, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
+    MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use ridge::RidgeGame;
 use rink::RinkGame;
@@ -73,7 +75,7 @@ pub struct FlagshipMeta {
 }
 
 /// Canonical catalog of all 14 Mandrh 3D WebGL2 Flagship games (Vyuha 14-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 18] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 19] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -492,6 +494,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 18] = [
         ],
         drill_idx: 4,
     },
+    FlagshipMeta {
+        id: GAME_ID_INVADE,
+        slug: "invade",
+        title: "Summit Invade",
+        genre: "Formation Invaders (3D)",
+        eyebrow: "VYUHA INVADERS QUARTET · NEON FORMATION INVADERS (3D)",
+        card_desc: "3D neon formation invaders with diving raiders, destructible bunkers, Aegis Dome, and Fork-Undo.",
+        lead: "Defend the carrier deck against three escalating 40-ship waves with Aegis Dome and Fork-Undo recovery.",
+        controls_hint: "Keys: A/D strafe, Space fire plasma, 3 Aegis Dome, U Fork-Undo, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: ["Left", "Lives", "Score", "Wave", "Aegis", "Undo", "State"],
+        hud_defaults: ["40/40", "3", "0", "W1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Fire", 64),
+            ("[3] Aegis", 16),
+            ("[U] Fork-Undo", 32),
+            ("X-Ray [X]", 128),
+            ("Pause", 0),
+        ],
+        drill_idx: 5,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -636,6 +660,7 @@ enum GameState {
     Cross(Box<CrossGame>),
     Tank(Box<TankGame>),
     Hop(Box<HopGame>),
+    Invade(Box<InvadeGame>),
 }
 
 impl GameState {
@@ -659,6 +684,7 @@ impl GameState {
             GAME_ID_CROSS => Ok(Self::Cross(Box::new(CrossGame::new(utc_day)))),
             GAME_ID_TANK => Ok(Self::Tank(Box::new(TankGame::new(utc_day)))),
             GAME_ID_HOP => Ok(Self::Hop(Box::new(HopGame::new(utc_day)))),
+            GAME_ID_INVADE => Ok(Self::Invade(Box::new(InvadeGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -796,6 +822,7 @@ impl FlagshipEngine {
             GameState::Cross(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Tank(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Hop(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Invade(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -885,6 +912,7 @@ impl FlagshipEngine {
             GameState::Cross(g) => g.render(&mut ctx),
             GameState::Tank(g) => g.render(&mut ctx),
             GameState::Hop(g) => g.render(&mut ctx),
+            GameState::Invade(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -965,7 +993,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(19, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(20, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
