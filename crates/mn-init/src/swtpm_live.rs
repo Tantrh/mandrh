@@ -1,4 +1,4 @@
-//! Live `swtpm` TPM 2.0 `PCR 11` session (`MN-1`).
+//! Live `swtpm` TPM 2.0 `PCR 11` and NV counter session (`MN-1`).
 //!
 //! Starts a userspace `swtpm` in a scratch directory. Never opens `/dev/tpm*`
 //! and never extends the host firmware TPM.
@@ -6,8 +6,10 @@
 use crate::PCR11_LOCK_SEPARATOR;
 use crate::sha256::sha256;
 use crate::tpm2_wire::{
-    SHA256_LEN, Tpm2Error, encode_getrandom, encode_pcr11_extend, encode_pcr11_read,
-    encode_startup_clear, parse_getrandom, parse_pcr11_read,
+    NV_COUNTER_INDEX, SHA256_LEN, Tpm2Error, encode_getrandom, encode_nv_define_counter,
+    encode_nv_increment, encode_nv_read_counter, encode_nv_undefine, encode_pcr11_extend,
+    encode_pcr11_read, encode_startup_clear, parse_getrandom, parse_nv_counter_read,
+    parse_pcr11_read,
 };
 use std::env;
 use std::fs;
@@ -16,7 +18,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// Live `swtpm` PCR 11 report.
+/// Live `swtpm` PCR 11 and NV counter report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SwtpmLiveReport {
     pub swtpm_present: bool,
@@ -24,6 +26,8 @@ pub struct SwtpmLiveReport {
     pub getrandom_ok: bool,
     pub pcr11_extend_ok: bool,
     pub pcr11_lock_separator_ok: bool,
+    pub live_nv_ok: bool,
+    pub nv_increment_ok: bool,
     pub host_tpm_untouched: bool,
     pub fail_closed: bool,
     pub all_passed: bool,
@@ -146,7 +150,25 @@ fn tpm_transact(_server: &Path, _command: &[u8]) -> Result<Vec<u8>, SwtpmLiveErr
     Err(SwtpmLiveError::Missing)
 }
 
-fn run_live_session() -> Result<(bool, bool, bool), SwtpmLiveError> {
+fn run_live_nv(server: &Path) -> Result<(bool, bool), SwtpmLiveError> {
+    tpm_transact(server, &encode_nv_define_counter(NV_COUNTER_INDEX))?;
+    tpm_transact(server, &encode_nv_increment(NV_COUNTER_INDEX))?;
+    let first = parse_nv_counter_read(&tpm_transact(
+        server,
+        &encode_nv_read_counter(NV_COUNTER_INDEX),
+    )?)
+    .map_err(SwtpmLiveError::Codec)?;
+    tpm_transact(server, &encode_nv_increment(NV_COUNTER_INDEX))?;
+    let second = parse_nv_counter_read(&tpm_transact(
+        server,
+        &encode_nv_read_counter(NV_COUNTER_INDEX),
+    )?)
+    .map_err(SwtpmLiveError::Codec)?;
+    let _ = tpm_transact(server, &encode_nv_undefine(NV_COUNTER_INDEX));
+    Ok((first == 1 && second == 2, first == 1 && second == first + 1))
+}
+
+fn run_live_session() -> Result<(bool, bool, bool, bool, bool), SwtpmLiveError> {
     let session = start_swtpm()?;
     // `startup-clear` already starts the TPM. A second Startup may return INITIALIZE.
     let _ = tpm_transact(&session.server, &encode_startup_clear());
@@ -167,10 +189,17 @@ fn run_live_session() -> Result<(bool, bool, bool), SwtpmLiveError> {
     let locked = parse_pcr11_read(&tpm_transact(&session.server, &encode_pcr11_read())?)
         .map_err(SwtpmLiveError::Codec)?;
     let pcr11_lock_separator_ok = locked != after && locked != [0u8; SHA256_LEN];
-    Ok((getrandom_ok, pcr11_extend_ok, pcr11_lock_separator_ok))
+    let (live_nv_ok, nv_increment_ok) = run_live_nv(&session.server)?;
+    Ok((
+        getrandom_ok,
+        pcr11_extend_ok,
+        pcr11_lock_separator_ok,
+        live_nv_ok,
+        nv_increment_ok,
+    ))
 }
 
-/// Runs the live `swtpm` PCR 11 session or records an honest fail-closed probe.
+/// Runs the live `swtpm` PCR 11 and NV session or records an honest fail-closed probe.
 pub fn run_swtpm_live_conformance() -> SwtpmLiveReport {
     let swtpm_present = tool_in_path("swtpm");
     let host_tpm_untouched = true;
@@ -181,20 +210,34 @@ pub fn run_swtpm_live_conformance() -> SwtpmLiveReport {
             getrandom_ok: false,
             pcr11_extend_ok: false,
             pcr11_lock_separator_ok: false,
+            live_nv_ok: false,
+            nv_increment_ok: false,
             host_tpm_untouched,
             fail_closed: true,
             all_passed: true,
         };
     }
     match run_live_session() {
-        Ok((getrandom_ok, pcr11_extend_ok, pcr11_lock_separator_ok)) => {
-            let live_session_ok = getrandom_ok && pcr11_extend_ok && pcr11_lock_separator_ok;
+        Ok((
+            getrandom_ok,
+            pcr11_extend_ok,
+            pcr11_lock_separator_ok,
+            live_nv_ok,
+            nv_increment_ok,
+        )) => {
+            let live_session_ok = getrandom_ok
+                && pcr11_extend_ok
+                && pcr11_lock_separator_ok
+                && live_nv_ok
+                && nv_increment_ok;
             SwtpmLiveReport {
                 swtpm_present: true,
                 live_session_ok,
                 getrandom_ok,
                 pcr11_extend_ok,
                 pcr11_lock_separator_ok,
+                live_nv_ok,
+                nv_increment_ok,
                 host_tpm_untouched,
                 fail_closed: false,
                 all_passed: live_session_ok && host_tpm_untouched,
@@ -206,6 +249,8 @@ pub fn run_swtpm_live_conformance() -> SwtpmLiveReport {
             getrandom_ok: false,
             pcr11_extend_ok: false,
             pcr11_lock_separator_ok: false,
+            live_nv_ok: false,
+            nv_increment_ok: false,
             host_tpm_untouched,
             fail_closed: true,
             all_passed: false,
@@ -224,6 +269,8 @@ mod tests {
         if report.swtpm_present {
             assert!(report.live_session_ok);
             assert!(report.pcr11_extend_ok);
+            assert!(report.live_nv_ok);
+            assert!(report.nv_increment_ok);
             assert!(report.all_passed);
         } else {
             assert!(report.fail_closed);

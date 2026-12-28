@@ -20,3 +20,4 @@
 * Booted `Substrate-K` `K7` on QEMU `virt,virtualization=on`. The `EL2` path enables Stage-2, traps `HVC`, and faults unmapped IPA `0x80000000`. Primary gate `MN-3` stays `planned`.
 * Measured live `sha256` `dm-integrity` on Lima Linux root. `mn dm-live-check` writes a sector, rejects payload tamper, and stays fail-closed on Darwin. Primary gate `MN-1` stays `scaffold`.
 * Booted `Substrate-K` `K8` on QEMU `virt,virtualization=on`. VMID `1` maps private IPA `0x41000000`. VMID `2` hides that IPA and faults the guest load. Primary gate `MN-3` stays `planned`.
+* Measured live `aes-xts` `dm-crypt` on Lima Linux root. `mn dm-live-check` writes a sector, hides plaintext, and rejects a wrong key. `mn swtpm-check` increments a software NV counter. Primary gate `MN-1` stays `scaffold`.

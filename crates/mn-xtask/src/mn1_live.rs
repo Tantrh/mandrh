@@ -1,4 +1,4 @@
-//! MN-1 live host harness: vacuum, Firecracker probe, TPM, swtpm, dm-integrity, and PRNG reseed.
+//! MN-1 live host harness: vacuum, Firecracker probe, TPM, swtpm, dm-crypt, dm-integrity, and PRNG reseed.
 
 use std::path::Path;
 use std::process::Command;
@@ -23,7 +23,9 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
 
     let vacuum_live = vacuum.contains("\"live_vacuum_into_ok\":true");
     let swtpm_live = swtpm.contains("\"live_session_ok\":true");
-    let dm_live = dm.contains("\"live_integrity_ok\":true");
+    let swtpm_nv = swtpm.contains("\"live_nv_ok\":true");
+    let dm_live =
+        dm.contains("\"live_integrity_ok\":true") && dm.contains("\"live_crypt_ok\":true");
     let kvm_ready = fc.contains("\"mn1_kvm_ready\":true");
     let launched = fc.contains("\"launched\":true");
     let mn1_measured = kvm_ready && launched && vacuum_live && dm_live;
@@ -31,11 +33,11 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
 
     if json {
         println!(
-            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"dm_live\":{dm_live},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"mn1_measured\":{mn1_measured}}}"
+            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"swtpm_nv\":{swtpm_nv},\"dm_live\":{dm_live},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"mn1_measured\":{mn1_measured}}}"
         );
     } else {
         println!(
-            "OK: MN-1 live harness | vacuum_live={vacuum_live} | swtpm_live={swtpm_live} | dm_live={dm_live} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | mn1_measured={mn1_measured}"
+            "OK: MN-1 live harness | vacuum_live={vacuum_live} | swtpm_live={swtpm_live} | swtpm_nv={swtpm_nv} | dm_live={dm_live} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | mn1_measured={mn1_measured}"
         );
     }
     Ok(())

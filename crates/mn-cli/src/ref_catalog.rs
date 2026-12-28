@@ -70,7 +70,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "xtask mn1-live",
         "cargo-xtask-mn1-live",
         "--json",
-        "Run MN-1 live vacuum, Firecracker, TPM, swtpm, dm-integrity, and PRNG harness.",
+        "Run MN-1 live vacuum, Firecracker, TPM, swtpm, dm-crypt, dm-integrity, and PRNG harness.",
     ),
     (
         "cargo",
@@ -266,7 +266,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "dm-live-check",
         "mn-dm-live-check",
         "--json",
-        "Run live sha256 dm-integrity loop checks on Linux root or record fail-closed host readiness.",
+        "Run live sha256 dm-integrity and aes-xts dm-crypt loop checks on Linux root or record fail-closed host readiness.",
     ),
     (
         "mn",
@@ -637,7 +637,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "swtpm-check",
         "mn-swtpm-check",
         "--json",
-        "Start swtpm and extend PCR 11 without mutating the host firmware TPM.",
+        "Start swtpm, extend PCR 11, and increment a software NV counter without mutating the host firmware TPM.",
     ),
     (
         "mn",

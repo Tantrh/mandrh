@@ -10,7 +10,7 @@ cmd: cargo|xtask k0|cargo-xtask-k0|shipped||Build Substrate-K and verify K0-K6 E
 cmd: cargo|xtask learn|cargo-xtask-learn|shipped|--all,--json|Run local onboarding katas in gitignored .srx/learn-scratch/.
 cmd: cargo|xtask mn0|cargo-xtask-mn0|shipped||Run workspace tests, mn sim --json, and mn doctor --json.
 cmd: cargo|xtask mn1|cargo-xtask-mn1|shipped||Run MN-1 boot ratchet, dm-integrity, and UKI assembly gate checks.
-cmd: cargo|xtask mn1-live|cargo-xtask-mn1-live|shipped|--json|Run MN-1 live vacuum, Firecracker, TPM, swtpm, dm-integrity, and PRNG harness.
+cmd: cargo|xtask mn1-live|cargo-xtask-mn1-live|shipped|--json|Run MN-1 live vacuum, Firecracker, TPM, swtpm, dm-crypt, dm-integrity, and PRNG harness.
 cmd: cargo|xtask mn2|cargo-xtask-mn2|shipped||Run MN-2.1 pure-Rust BLAKE3 quote binding and peer ratchet checks.
 cmd: cargo|xtask mn3|cargo-xtask-mn3|shipped||Run MN-3.1 #![no_std] Ring-0 IOMMU model and Track-B boundary checks.
 cmd: cargo|xtask plan check|cargo-xtask-plan-check|shipped||Verify plan/README.md ASD-STE100 header.
@@ -38,7 +38,7 @@ cmd: mn|cose-check|mn-cose-check|shipped|--json|Verify RFC 8949 deterministic CB
 cmd: mn|cpio-check|mn-cpio-check|shipped|--json|Verify pure-Rust SVR4 newc CPIO initramfs codec, root-only policy, and trailing-garbage guards.
 cmd: mn|cpuid-check|mn-cpuid-check|shipped|--json|Verify #![no_std] zero-alloc Substrate-K CPUID filter, nested virt strip, and mitigation checks.
 cmd: mn|crl-check|mn-crl-check|shipped|--json|Verify offline BLAKE3-authenticated MNCR revocation list and monotonic key-epoch ratchets.
-cmd: mn|dm-live-check|mn-dm-live-check|shipped|--json|Run live sha256 dm-integrity loop checks on Linux root or record fail-closed host readiness.
+cmd: mn|dm-live-check|mn-dm-live-check|shipped|--json|Run live sha256 dm-integrity and aes-xts dm-crypt loop checks on Linux root or record fail-closed host readiness.
 cmd: mn|dmar-check|mn-dmar-check|shipped|--json|Verify #![no_std] Substrate-K ACPI DMAR table parser, interrupt remapping, and RMRR/MMIO guards.
 cmd: mn|doctor|mn-doctor|shipped|--json|Verify PCR 11, BranchBudget, pixman, cuckoo, sim, init-sim, attest-sim, and ring0-sim.
 cmd: mn|eat-check|mn-eat-check|shipped|--json|Verify RFC 9711 EAT deterministic CBOR claims, COSE_Sign1 binding, secboot, and debug locks.
@@ -91,7 +91,7 @@ cmd: mn|snap-check|mn-snap-check|shipped|--json|Verify quiesced microVM snapshot
 cmd: mn|sshsig-check|mn-sshsig-check|shipped|--json|Verify OpenSSH SSHSIG v1 armor codec, SHA-256 signing pre-image, and allowed_signers matching.
 cmd: mn|state-check|mn-state-check|shipped|--json|Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
-cmd: mn|swtpm-check|mn-swtpm-check|shipped|--json|Start swtpm and extend PCR 11 without mutating the host firmware TPM.
+cmd: mn|swtpm-check|mn-swtpm-check|shipped|--json|Start swtpm, extend PCR 11, and increment a software NV counter without mutating the host firmware TPM.
 cmd: mn|sysctl-check|mn-sysctl-check|shipped|--json|Verify immutable Linux kernel sysctl hardening profile, zero-swap, and pipe-escape guards.
 cmd: mn|tcb-check|mn-tcb-check|shipped|--json|Verify vendor SEV-SNP/TDX/CCA TCB component SVN floors, monotonic ratchets, and MNTC wire codec.
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.

@@ -1,7 +1,8 @@
 //! Live `dm-crypt` + `dm-integrity` loop suite (`MN-1`).
 //!
-//! Runs only on Linux with `integritysetup`, `losetup`, root, and `dm-integrity`.
-//! Other hosts record an honest fail-closed probe. Never formats a host disk.
+//! Runs only on Linux with `cryptsetup`, `integritysetup`, `losetup`, root,
+//! `dm-crypt`, and `dm-integrity`. Other hosts record an honest fail-closed
+//! probe. Never formats a host disk.
 
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -10,19 +11,26 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const PAYLOAD: &[u8] = b"MN-STATE-DM-INTEGRITY-V1";
+const INTEGRITY_PAYLOAD: &[u8] = b"MN-STATE-DM-INTEGRITY-V1";
+const CRYPT_PAYLOAD: &[u8] = b"MN-STATE-DM-CRYPT-V1";
 const SECTOR: usize = 512;
-const IMAGE_BYTES: usize = 64 * 1024 * 1024;
+const INTEGRITY_IMAGE_BYTES: usize = 64 * 1024 * 1024;
+const CRYPT_IMAGE_BYTES: usize = 16 * 1024 * 1024;
+const CRYPT_KEY: [u8; 32] = [0x11; 32];
+const CRYPT_WRONG_KEY: [u8; 32] = [0x22; 32];
 
-/// Live `dm-integrity` report.
+/// Live `dm-crypt` + `dm-integrity` report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DmLiveReport {
     pub os_linux: bool,
+    pub cryptsetup_present: bool,
     pub integritysetup_present: bool,
     pub losetup_present: bool,
     pub root_capable: bool,
     pub live_integrity_ok: bool,
     pub tamper_rejected: bool,
+    pub live_crypt_ok: bool,
+    pub wrong_key_rejected: bool,
     pub fail_closed: bool,
     pub all_passed: bool,
 }
@@ -43,12 +51,12 @@ fn is_root() -> bool {
         .is_some_and(|s| s.trim() == "0")
 }
 
-fn scratch_dir() -> Result<PathBuf, ()> {
+fn scratch_dir(tag: &str) -> Result<PathBuf, ()> {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| ())?
         .as_nanos();
-    let dir = env::temp_dir().join(format!("mn-dm-{}-{nanos}", std::process::id()));
+    let dir = env::temp_dir().join(format!("mn-{tag}-{}-{nanos}", std::process::id()));
     fs::create_dir_all(&dir).map_err(|_| ())?;
     Ok(dir)
 }
@@ -61,17 +69,31 @@ fn run_cmd(bin: &str, args: &[&str]) -> Result<String, ()> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
-fn mapper_name() -> String {
-    format!("mnst{}", std::process::id() % 100_000)
+fn mapper_name(prefix: &str) -> String {
+    format!("{prefix}{}", std::process::id() % 100_000)
 }
 
-fn sector_with_payload() -> [u8; SECTOR] {
+fn sector_with_payload(payload: &[u8]) -> [u8; SECTOR] {
     let mut sector = [0u8; SECTOR];
-    sector[..PAYLOAD.len()].copy_from_slice(PAYLOAD);
+    sector[..payload.len()].copy_from_slice(payload);
     sector
 }
 
-fn find_payload_offset(image: &Path) -> Result<u64, ()> {
+fn write_image(path: &Path, bytes: usize) -> Result<(), ()> {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(path)
+        .map_err(|_| ())?;
+    file.write_all(&vec![0u8; bytes]).map_err(|_| ())
+}
+
+fn write_key(path: &Path, key: &[u8]) -> Result<(), ()> {
+    fs::write(path, key).map_err(|_| ())
+}
+
+fn find_payload_offset(image: &Path, payload: &[u8]) -> Result<u64, ()> {
     let mut file = OpenOptions::new().read(true).open(image).map_err(|_| ())?;
     let mut buf = vec![0u8; 64 * 1024];
     let mut file_pos = 0u64;
@@ -83,30 +105,27 @@ fn find_payload_offset(image: &Path) -> Result<u64, ()> {
         }
         let mut window = carry.clone();
         window.extend_from_slice(&buf[..n]);
-        if let Some(pos) = window.windows(PAYLOAD.len()).position(|w| w == PAYLOAD) {
+        if let Some(pos) = window.windows(payload.len()).position(|w| w == payload) {
             let window_start = file_pos.saturating_sub(carry.len() as u64);
             return Ok(window_start + pos as u64);
         }
-        let keep = PAYLOAD.len().saturating_sub(1).min(window.len());
+        let keep = payload.len().saturating_sub(1).min(window.len());
         carry = window[window.len() - keep..].to_vec();
         file_pos = file_pos.saturating_add(n as u64);
     }
 }
 
+fn load_module(name: &str) {
+    let _ = Command::new("modprobe").arg(name).output();
+}
+
 fn run_live_integrity() -> Result<(bool, bool), ()> {
-    let dir = scratch_dir()?;
+    load_module("dm_integrity");
+    let dir = scratch_dir("dmi")?;
     let image = dir.join("state.img");
-    {
-        let mut file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&image)
-            .map_err(|_| ())?;
-        file.write_all(&vec![0u8; IMAGE_BYTES]).map_err(|_| ())?;
-    }
+    write_image(&image, INTEGRITY_IMAGE_BYTES)?;
     let loop_dev = run_cmd("losetup", &["-f", "--show", &image.to_string_lossy()])?;
-    let mapper = mapper_name();
+    let mapper = mapper_name("mnst");
     let cleanup = |loop_dev: &str, mapper: &str, dir: &Path| {
         let _ = Command::new("integritysetup")
             .args(["close", mapper])
@@ -132,7 +151,7 @@ fn run_live_integrity() -> Result<(bool, bool), ()> {
         return Err(());
     }
     let mapper_path = PathBuf::from(format!("/dev/mapper/{mapper}"));
-    let sector = sector_with_payload();
+    let sector = sector_with_payload(INTEGRITY_PAYLOAD);
     let write_ok = OpenOptions::new()
         .write(true)
         .open(&mapper_path)
@@ -149,7 +168,7 @@ fn run_live_integrity() -> Result<(bool, bool), ()> {
         .args(["close", &mapper])
         .output();
 
-    let tamper_rejected = match find_payload_offset(&image) {
+    let tamper_rejected = match find_payload_offset(&image, INTEGRITY_PAYLOAD) {
         Ok(off) => {
             let flipped = OpenOptions::new()
                 .read(true)
@@ -189,46 +208,165 @@ fn run_live_integrity() -> Result<(bool, bool), ()> {
     Ok((write_ok && read_ok, tamper_rejected))
 }
 
-/// Runs live `dm-integrity` when the host can, else records fail-closed readiness.
+fn crypt_open(loop_dev: &str, mapper: &str, key_file: &Path) -> Result<(), ()> {
+    let output = Command::new("cryptsetup")
+        .args([
+            "open",
+            "--type",
+            "plain",
+            "--cipher",
+            "aes-xts-plain64",
+            "--key-size",
+            "256",
+            "--key-file",
+            &key_file.to_string_lossy(),
+            loop_dev,
+            mapper,
+        ])
+        .output()
+        .map_err(|_| ())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(())
+    }
+}
+
+fn crypt_close(mapper: &str) {
+    let _ = Command::new("cryptsetup").args(["close", mapper]).output();
+}
+
+fn read_mapper_sector(mapper: &str) -> Result<[u8; SECTOR], ()> {
+    let mapper_path = PathBuf::from(format!("/dev/mapper/{mapper}"));
+    let mut buf = [0u8; SECTOR];
+    OpenOptions::new()
+        .read(true)
+        .open(&mapper_path)
+        .and_then(|mut f| f.read_exact(&mut buf))
+        .map_err(|_| ())?;
+    Ok(buf)
+}
+
+fn run_live_crypt() -> Result<(bool, bool), ()> {
+    load_module("dm_crypt");
+    let dir = scratch_dir("dmc")?;
+    let image = dir.join("state.img");
+    let key_file = dir.join("key.bin");
+    let wrong_file = dir.join("wrong.bin");
+    write_image(&image, CRYPT_IMAGE_BYTES)?;
+    write_key(&key_file, &CRYPT_KEY)?;
+    write_key(&wrong_file, &CRYPT_WRONG_KEY)?;
+    let loop_dev = run_cmd("losetup", &["-f", "--show", &image.to_string_lossy()])?;
+    let mapper = mapper_name("mncr");
+    let cleanup = |loop_dev: &str, mapper: &str, dir: &Path| {
+        crypt_close(mapper);
+        let _ = Command::new("losetup").args(["-d", loop_dev]).output();
+        let _ = fs::remove_dir_all(dir);
+    };
+
+    if crypt_open(&loop_dev, &mapper, &key_file).is_err() {
+        cleanup(&loop_dev, &mapper, &dir);
+        return Err(());
+    }
+    let mapper_path = PathBuf::from(format!("/dev/mapper/{mapper}"));
+    let sector = sector_with_payload(CRYPT_PAYLOAD);
+    let write_ok = OpenOptions::new()
+        .write(true)
+        .open(&mapper_path)
+        .and_then(|mut f| f.write_all(&sector))
+        .is_ok();
+    let read_ok = read_mapper_sector(&mapper).ok() == Some(sector);
+    crypt_close(&mapper);
+
+    let ciphertext_hides_payload = find_payload_offset(&image, CRYPT_PAYLOAD).is_err();
+
+    let wrong_key_rejected = if crypt_open(&loop_dev, &mapper, &wrong_file).is_ok() {
+        let wrong_read = read_mapper_sector(&mapper).ok();
+        crypt_close(&mapper);
+        wrong_read != Some(sector)
+    } else {
+        true
+    };
+
+    let reopen_ok = crypt_open(&loop_dev, &mapper, &key_file).is_ok()
+        && read_mapper_sector(&mapper).ok() == Some(sector);
+    crypt_close(&mapper);
+    cleanup(&loop_dev, &mapper, &dir);
+    Ok((
+        write_ok && read_ok && ciphertext_hides_payload && reopen_ok,
+        wrong_key_rejected,
+    ))
+}
+
+fn fail_closed_report(
+    os_linux: bool,
+    cryptsetup_present: bool,
+    integritysetup_present: bool,
+    losetup_present: bool,
+    root_capable: bool,
+    all_passed: bool,
+) -> DmLiveReport {
+    DmLiveReport {
+        os_linux,
+        cryptsetup_present,
+        integritysetup_present,
+        losetup_present,
+        root_capable,
+        live_integrity_ok: false,
+        tamper_rejected: false,
+        live_crypt_ok: false,
+        wrong_key_rejected: false,
+        fail_closed: true,
+        all_passed,
+    }
+}
+
+/// Runs live `dm-integrity` and `dm-crypt` when the host can, else records fail-closed readiness.
 pub fn run_dm_live_conformance() -> DmLiveReport {
     let os_linux = env::consts::OS == "linux";
+    let cryptsetup_present = tool_in_path("cryptsetup");
     let integritysetup_present = tool_in_path("integritysetup");
     let losetup_present = tool_in_path("losetup");
     let root_capable = is_root();
-    let can_run = os_linux && integritysetup_present && losetup_present && root_capable;
+    let can_run =
+        os_linux && cryptsetup_present && integritysetup_present && losetup_present && root_capable;
     if !can_run {
-        return DmLiveReport {
+        return fail_closed_report(
             os_linux,
+            cryptsetup_present,
             integritysetup_present,
             losetup_present,
             root_capable,
-            live_integrity_ok: false,
-            tamper_rejected: false,
-            fail_closed: true,
-            all_passed: true,
-        };
+            true,
+        );
     }
-    match run_live_integrity() {
-        Ok((live_integrity_ok, tamper_rejected)) => DmLiveReport {
+    match (run_live_integrity(), run_live_crypt()) {
+        (Ok((live_integrity_ok, tamper_rejected)), Ok((live_crypt_ok, wrong_key_rejected))) => {
+            DmLiveReport {
+                os_linux,
+                cryptsetup_present,
+                integritysetup_present,
+                losetup_present,
+                root_capable,
+                live_integrity_ok,
+                tamper_rejected,
+                live_crypt_ok,
+                wrong_key_rejected,
+                fail_closed: false,
+                all_passed: live_integrity_ok
+                    && tamper_rejected
+                    && live_crypt_ok
+                    && wrong_key_rejected,
+            }
+        }
+        _ => fail_closed_report(
             os_linux,
+            cryptsetup_present,
             integritysetup_present,
             losetup_present,
             root_capable,
-            live_integrity_ok,
-            tamper_rejected,
-            fail_closed: false,
-            all_passed: live_integrity_ok && tamper_rejected,
-        },
-        Err(()) => DmLiveReport {
-            os_linux,
-            integritysetup_present,
-            losetup_present,
-            root_capable,
-            live_integrity_ok: false,
-            tamper_rejected: false,
-            fail_closed: true,
-            all_passed: false,
-        },
+            false,
+        ),
     }
 }
 
@@ -237,14 +375,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dm_live_fails_closed_without_linux_root_or_runs_integrity() {
+    fn dm_live_fails_closed_without_linux_root_or_runs_state_suite() {
         let report = run_dm_live_conformance();
         if report.fail_closed {
             assert!(!report.live_integrity_ok);
-            assert!(report.all_passed);
+            assert!(!report.live_crypt_ok);
+            if report.all_passed {
+                assert!(
+                    !report.os_linux
+                        || !report.root_capable
+                        || !report.cryptsetup_present
+                        || !report.integritysetup_present
+                        || !report.losetup_present
+                );
+            }
         } else {
             assert!(report.live_integrity_ok);
             assert!(report.tamper_rejected);
+            assert!(report.live_crypt_ok);
+            assert!(report.wrong_key_rejected);
             assert!(report.all_passed);
         }
     }

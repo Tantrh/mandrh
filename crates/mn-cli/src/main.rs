@@ -1677,24 +1677,27 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.all_passed { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"swtpm_present\":{},\"live_session_ok\":{},\"getrandom_ok\":{},\"pcr11_extend_ok\":{},\"pcr11_lock_separator_ok\":{},\"host_tpm_untouched\":{},\"fail_closed\":{},\"all_passed\":{}}}",
+                    "{{\"swtpm_present\":{},\"live_session_ok\":{},\"getrandom_ok\":{},\"pcr11_extend_ok\":{},\"pcr11_lock_separator_ok\":{},\"live_nv_ok\":{},\"nv_increment_ok\":{},\"host_tpm_untouched\":{},\"fail_closed\":{},\"all_passed\":{}}}",
                     report.swtpm_present,
                     report.live_session_ok,
                     report.getrandom_ok,
                     report.pcr11_extend_ok,
                     report.pcr11_lock_separator_ok,
+                    report.live_nv_ok,
+                    report.nv_increment_ok,
                     report.host_tpm_untouched,
                     report.fail_closed,
                     report.all_passed
                 )
             } else {
                 format!(
-                    "OK: mn swtpm-check | swtpm={} | live={} | random={} | extend={} | lock={} | untouched={} | fail_closed={} | all_passed={}",
+                    "OK: mn swtpm-check | swtpm={} | live={} | random={} | extend={} | lock={} | nv={} | untouched={} | fail_closed={} | all_passed={}",
                     report.swtpm_present,
                     report.live_session_ok,
                     report.getrandom_ok,
                     report.pcr11_extend_ok,
                     report.pcr11_lock_separator_ok,
+                    report.live_nv_ok,
                     report.host_tpm_untouched,
                     report.fail_closed,
                     report.all_passed
@@ -1707,25 +1710,31 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.all_passed { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"os_linux\":{},\"integritysetup_present\":{},\"losetup_present\":{},\"root_capable\":{},\"live_integrity_ok\":{},\"tamper_rejected\":{},\"fail_closed\":{},\"all_passed\":{}}}",
+                    "{{\"os_linux\":{},\"cryptsetup_present\":{},\"integritysetup_present\":{},\"losetup_present\":{},\"root_capable\":{},\"live_integrity_ok\":{},\"tamper_rejected\":{},\"live_crypt_ok\":{},\"wrong_key_rejected\":{},\"fail_closed\":{},\"all_passed\":{}}}",
                     report.os_linux,
+                    report.cryptsetup_present,
                     report.integritysetup_present,
                     report.losetup_present,
                     report.root_capable,
                     report.live_integrity_ok,
                     report.tamper_rejected,
+                    report.live_crypt_ok,
+                    report.wrong_key_rejected,
                     report.fail_closed,
                     report.all_passed
                 )
             } else {
                 format!(
-                    "OK: mn dm-live-check | linux={} | integritysetup={} | losetup={} | root={} | live={} | tamper={} | fail_closed={} | all_passed={}",
+                    "OK: mn dm-live-check | linux={} | cryptsetup={} | integritysetup={} | losetup={} | root={} | integrity={} | tamper={} | crypt={} | wrong_key={} | fail_closed={} | all_passed={}",
                     report.os_linux,
+                    report.cryptsetup_present,
                     report.integritysetup_present,
                     report.losetup_present,
                     report.root_capable,
                     report.live_integrity_ok,
                     report.tamper_rejected,
+                    report.live_crypt_ok,
+                    report.wrong_key_rejected,
                     report.fail_closed,
                     report.all_passed
                 )
@@ -4497,6 +4506,10 @@ mod tests {
         assert_eq!(sw_c, 0);
         assert!(sw_o.contains("\"all_passed\":true"));
         assert!(sw_o.contains("\"host_tpm_untouched\":true"));
+        if sw_o.contains("\"swtpm_present\":true") {
+            assert!(sw_o.contains("\"live_nv_ok\":true"));
+            assert!(sw_o.contains("\"nv_increment_ok\":true"));
+        }
 
         let (dm_c, dm_o) = run_cli(&args(&["dm-live-check", "--json"]));
         assert_eq!(dm_c, 0);

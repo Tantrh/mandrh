@@ -46,8 +46,8 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 * `mn vacuum-check --json` runs live SQLite `VACUUM INTO` when `sqlite3` is present and rejects path injection plus snapshot tamper.
 * `mn fc-launch --json` probes Linux KVM, `userfaultfd`, and `Firecracker >= 1.19.0`. Execute stays fail-closed without images.
 * `mn tpm-live-check --json` locks software `PCR 11` on success, error, and fault paths. Host firmware TPM stays untouched.
-* `mn swtpm-check --json` starts userspace `swtpm`, extends software `PCR 11`, and keeps `host_tpm_untouched=true`.
-* `mn dm-live-check --json` runs `sha256` `dm-integrity` on Linux root. Lima measured `live_integrity_ok=true` and `tamper_rejected=true`. Other hosts record `fail_closed=true` and `all_passed=true`.
+* `mn swtpm-check --json` starts userspace `swtpm`, extends software `PCR 11`, increments a software NV counter, and keeps `host_tpm_untouched=true`.
+* `mn dm-live-check --json` runs `sha256` `dm-integrity` and `aes-xts` `dm-crypt` on Linux root. Lima measured `live_integrity_ok=true`, `tamper_rejected=true`, `live_crypt_ok=true`, and `wrong_key_rejected=true`. Other hosts record `fail_closed=true` and `all_passed=true`.
 * `mn prng-reseed-check --json` reads host entropy, blocks fork reads until reseed, and diverges branch output.
 * `cargo xtask uki-assemble --json` prints the zero-Python assembly plan. `--execute` writes only under gitignored `.mn-cache/`.
 * `cargo xtask mn1-live --json` runs the live harness and keeps `mn1_measured=false` until a KVM boot succeeds.

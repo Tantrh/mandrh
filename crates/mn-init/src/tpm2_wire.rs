@@ -1,6 +1,7 @@
 //! Minimal TPM 2.0 wire codec for live `swtpm` sessions (`MN-1`).
 //!
-//! Encodes `TPM2_Startup`, `TPM2_GetRandom`, `TPM2_PCR_Read`, and `TPM2_PCR_Extend`.
+//! Encodes `TPM2_Startup`, `TPM2_GetRandom`, `TPM2_PCR_Read`, `TPM2_PCR_Extend`,
+//! `TPM2_NV_DefineSpace`, `TPM2_NV_Increment`, `TPM2_NV_Read`, and `TPM2_NV_UndefineSpace`.
 //! Uses big-endian TPM integers. Rejects truncated or oversized responses.
 
 /// `TPM_ST_NO_SESSIONS` command tag.
@@ -17,6 +18,16 @@ pub const TPM_CC_GET_RANDOM: u32 = 0x0000_017B;
 pub const TPM_CC_PCR_READ: u32 = 0x0000_017E;
 /// `TPM_CC_PCR_Extend`.
 pub const TPM_CC_PCR_EXTEND: u32 = 0x0000_0182;
+/// `TPM_CC_NV_UndefineSpace`.
+pub const TPM_CC_NV_UNDEFINE_SPACE: u32 = 0x0000_0122;
+/// `TPM_CC_NV_DefineSpace`.
+pub const TPM_CC_NV_DEFINE_SPACE: u32 = 0x0000_012A;
+/// `TPM_CC_NV_Increment`.
+pub const TPM_CC_NV_INCREMENT: u32 = 0x0000_0134;
+/// `TPM_CC_NV_Read`.
+pub const TPM_CC_NV_READ: u32 = 0x0000_014E;
+/// `TPM_RH_OWNER`.
+pub const TPM_RH_OWNER: u32 = 0x4000_0001;
 /// `TPM_SU_CLEAR`.
 pub const TPM_SU_CLEAR: u16 = 0x0000;
 /// SHA-256 algorithm identifier.
@@ -25,6 +36,12 @@ pub const TPM_ALG_SHA256: u16 = 0x000B;
 pub const PCR11_INDEX: u32 = 11;
 /// SHA-256 digest length.
 pub const SHA256_LEN: usize = 32;
+/// NV monotonic counter width.
+pub const NV_COUNTER_LEN: usize = 8;
+/// Mandrh live NV counter index inside the frozen handle range.
+pub const NV_COUNTER_INDEX: u32 = 0x0140_0001;
+/// `TPMA_NV` bits: owner/auth read+write and `TPM_NT_COUNTER`.
+pub const NV_COUNTER_ATTRS: u32 = (1 << 1) | (1 << 2) | (1 << 4) | (1 << 17) | (1 << 18);
 /// Maximum accepted TPM response size.
 pub const MAX_TPM_RESPONSE: usize = 4_096;
 
@@ -72,6 +89,15 @@ pub fn encode_getrandom(count: u16) -> Vec<u8> {
     finish_command(TPM_ST_NO_SESSIONS, &body)
 }
 
+fn push_pw_auth(body: &mut Vec<u8>) {
+    // authorization area: one TPM_RS_PW session, empty nonce, empty hmac
+    push_u32(body, 9);
+    push_u32(body, TPM_RS_PW);
+    push_u16(body, 0); // nonce size
+    body.push(0); // sessionAttributes
+    push_u16(body, 0); // hmac size
+}
+
 fn pcr11_select() -> [u8; 3] {
     // PCR 11 lives in byte 1, bit 3.
     [0x00, 0x08, 0x00]
@@ -93,15 +119,60 @@ pub fn encode_pcr11_extend(digest: &[u8; SHA256_LEN]) -> Vec<u8> {
     let mut body = Vec::with_capacity(64);
     push_u32(&mut body, TPM_CC_PCR_EXTEND);
     push_u32(&mut body, PCR11_INDEX);
-    // authorization area: one TPM_RS_PW session, empty nonce, empty hmac
-    push_u32(&mut body, 9);
-    push_u32(&mut body, TPM_RS_PW);
-    push_u16(&mut body, 0); // nonce size
-    body.push(0); // sessionAttributes
-    push_u16(&mut body, 0); // hmac size
+    push_pw_auth(&mut body);
     push_u32(&mut body, 1); // TPML_DIGEST_VALUES.count
     push_u16(&mut body, TPM_ALG_SHA256);
     body.extend_from_slice(digest);
+    finish_command(TPM_ST_SESSIONS, &body)
+}
+
+/// Encodes `TPM2_NV_DefineSpace` for an 8-byte owner/auth counter index.
+pub fn encode_nv_define_counter(nv_index: u32) -> Vec<u8> {
+    let mut public = Vec::with_capacity(14);
+    push_u32(&mut public, nv_index);
+    push_u16(&mut public, TPM_ALG_SHA256);
+    push_u32(&mut public, NV_COUNTER_ATTRS);
+    push_u16(&mut public, 0); // empty authPolicy
+    push_u16(&mut public, NV_COUNTER_LEN as u16);
+    let mut body = Vec::with_capacity(48);
+    push_u32(&mut body, TPM_CC_NV_DEFINE_SPACE);
+    push_u32(&mut body, TPM_RH_OWNER);
+    push_pw_auth(&mut body);
+    push_u16(&mut body, 0); // empty NV auth
+    push_u16(&mut body, public.len() as u16);
+    body.extend_from_slice(&public);
+    finish_command(TPM_ST_SESSIONS, &body)
+}
+
+/// Encodes `TPM2_NV_Increment` authorized by the NV index password.
+pub fn encode_nv_increment(nv_index: u32) -> Vec<u8> {
+    let mut body = Vec::with_capacity(32);
+    push_u32(&mut body, TPM_CC_NV_INCREMENT);
+    push_u32(&mut body, nv_index);
+    push_u32(&mut body, nv_index);
+    push_pw_auth(&mut body);
+    finish_command(TPM_ST_SESSIONS, &body)
+}
+
+/// Encodes `TPM2_NV_Read` of the 8-byte counter authorized by the NV index password.
+pub fn encode_nv_read_counter(nv_index: u32) -> Vec<u8> {
+    let mut body = Vec::with_capacity(36);
+    push_u32(&mut body, TPM_CC_NV_READ);
+    push_u32(&mut body, nv_index);
+    push_u32(&mut body, nv_index);
+    push_pw_auth(&mut body);
+    push_u16(&mut body, NV_COUNTER_LEN as u16);
+    push_u16(&mut body, 0);
+    finish_command(TPM_ST_SESSIONS, &body)
+}
+
+/// Encodes `TPM2_NV_UndefineSpace` for the owner hierarchy.
+pub fn encode_nv_undefine(nv_index: u32) -> Vec<u8> {
+    let mut body = Vec::with_capacity(32);
+    push_u32(&mut body, TPM_CC_NV_UNDEFINE_SPACE);
+    push_u32(&mut body, TPM_RH_OWNER);
+    push_u32(&mut body, nv_index);
+    push_pw_auth(&mut body);
     finish_command(TPM_ST_SESSIONS, &body)
 }
 
@@ -175,6 +246,29 @@ pub fn parse_pcr11_read(bytes: &[u8]) -> Result<[u8; SHA256_LEN], Tpm2Error> {
     Ok(out)
 }
 
+/// Extracts the big-endian `u64` counter from a `TPM2_NV_Read` response.
+pub fn parse_nv_counter_read(bytes: &[u8]) -> Result<u64, Tpm2Error> {
+    let (tag, size, _rc) = parse_response_header(bytes)?;
+    let mut body = bytes.get(10..size as usize).ok_or(Tpm2Error::Truncated)?;
+    if tag == TPM_ST_SESSIONS {
+        let param_size = read_u32(body, 0)? as usize;
+        body = body.get(4..).ok_or(Tpm2Error::Truncated)?;
+        if param_size < 2 + NV_COUNTER_LEN {
+            return Err(Tpm2Error::ShortDigest);
+        }
+    }
+    let len = read_u16(body, 0)? as usize;
+    if len != NV_COUNTER_LEN {
+        return Err(Tpm2Error::ShortDigest);
+    }
+    let data = body
+        .get(2..2 + NV_COUNTER_LEN)
+        .ok_or(Tpm2Error::Truncated)?;
+    Ok(u64::from_be_bytes([
+        data[0], data[1], data[2], data[3], data[4], data[5], data[6], data[7],
+    ]))
+}
+
 /// Extracts random bytes from a `TPM2_GetRandom` response.
 pub fn parse_getrandom(bytes: &[u8], expect: usize) -> Result<Vec<u8>, Tpm2Error> {
     let (_tag, size, _rc) = parse_response_header(bytes)?;
@@ -208,6 +302,25 @@ mod tests {
         let extend = encode_pcr11_extend(&[0x11; 32]);
         assert_eq!(&extend[0..2], &TPM_ST_SESSIONS.to_be_bytes());
         assert_eq!(&extend[6..10], &TPM_CC_PCR_EXTEND.to_be_bytes());
+        let define = encode_nv_define_counter(NV_COUNTER_INDEX);
+        assert_eq!(&define[6..10], &TPM_CC_NV_DEFINE_SPACE.to_be_bytes());
+        let increment = encode_nv_increment(NV_COUNTER_INDEX);
+        assert_eq!(&increment[6..10], &TPM_CC_NV_INCREMENT.to_be_bytes());
+        let read = encode_nv_read_counter(NV_COUNTER_INDEX);
+        assert_eq!(&read[6..10], &TPM_CC_NV_READ.to_be_bytes());
+        let undefine = encode_nv_undefine(NV_COUNTER_INDEX);
+        assert_eq!(&undefine[6..10], &TPM_CC_NV_UNDEFINE_SPACE.to_be_bytes());
+    }
+
+    #[test]
+    fn parses_session_nv_counter_read() {
+        let mut resp = vec![0u8; 29];
+        resp[0..2].copy_from_slice(&TPM_ST_SESSIONS.to_be_bytes());
+        resp[2..6].copy_from_slice(&29u32.to_be_bytes());
+        resp[10..14].copy_from_slice(&10u32.to_be_bytes());
+        resp[14..16].copy_from_slice(&8u16.to_be_bytes());
+        resp[16..24].copy_from_slice(&2u64.to_be_bytes());
+        assert_eq!(parse_nv_counter_read(&resp), Ok(2));
     }
 
     #[test]
