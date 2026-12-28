@@ -38,6 +38,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `mn cert-check --json`: `der_codec_and_ber_malleability_rejected_ok=true`, `three_level_chain_verified_ok=true`, `non_ca_issuer_and_path_len_enforced=true`, `expired_and_untrusted_root_rejected=true`, `intermediate_crl_revocation_cascades_ok=true`, `all_passed=true`.
 * `mn ratchet-check --json`: `bidirectional_encrypt_decrypt_round_trip_ok=true`, `forward_secrecy_advances_chain_key_ok=true`, `out_of_order_and_replay_window_enforced=true`, `tamper_reflection_and_wrong_aad_rejected=true`, `epoch_rekey_and_close_zeroize_ok=true`, `all_passed=true`.
 * `mn tcb-check --json`: `all_three_vendors_pass_at_floor_ok=true`, `single_component_ucode_downgrade_rejected=true`, `debug_and_smt_policy_enforced=true`, `monotonic_floor_ratchet_blocks_relaxation=true`, `wire_codec_round_trip_and_tamper_rejected=true`, `all_passed=true`.
+* `mn qcache-check --json`: `insert_hit_and_ttl_expiry_ok=true`, `clock_rollback_and_ttl_cap_rejected=true`, `crl_epoch_advance_evicts_stale_entries=true`, `peer_revocation_and_tier_ratchet_enforced=true`, `deterministic_eviction_and_header_codec_ok=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

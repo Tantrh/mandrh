@@ -9,6 +9,7 @@ pub mod kv_pool;
 pub mod mesh;
 pub mod migration;
 pub mod policy;
+pub mod quote_cache;
 pub mod quote_format;
 pub mod ratchet_session;
 pub mod revocation;

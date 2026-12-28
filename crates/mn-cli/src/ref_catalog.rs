@@ -361,6 +361,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "qcache-check",
+        "mn-qcache-check",
+        "--json",
+        "Verify bounded peer attestation quote cache, TTL caps, CRL epoch invalidation, and tier ratchets.",
+    ),
+    (
+        "mn",
         "quote-check",
         "mn-quote-check",
         "--json",
@@ -386,6 +393,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-ring0-sim",
         "--json",
         "Simulate #![no_std] Substrate-K IOMMU isolation and fault quarantine.",
+    ),
+    (
+        "mn",
+        "rng-check",
+        "mn-rng-check",
+        "--json",
+        "Verify VirtIO 1.2 virtio-rng VMGenID reseed barriers, branch divergence, and token-bucket throttling.",
     ),
     (
         "mn",

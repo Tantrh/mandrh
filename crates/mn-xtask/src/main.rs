@@ -286,6 +286,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
             "\"single_component_ucode_downgrade_rejected\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "qcache-check",
+        &[
+            "\"all_passed\":true",
+            "\"crl_epoch_advance_evicts_stale_entries\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
@@ -547,6 +555,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"read_only_device_blocks_write_and_discard\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "rng-check",
+        &[
+            "\"all_passed\":true",
+            "\"fork_epoch_blocks_read_until_reseed\":true",
         ],
     )?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;
