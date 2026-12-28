@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K12` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K13` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -23,8 +23,9 @@
 * **K10 virtual MMIO and virtual IRQ test:** Guest `EL1` writes `K10_VDEV_CMD` to IPA `0x81000000` and reads `K10_VDEV_ACK` via `EL2` Stage-2 decode. `EL2` injects `HCR_EL2.VI` and clears it on `HVC #0x0A`.
 * **K11 Stage-2 XN, WFI trap, virtual counter, and EL2 cap test:** Guest `EL1` executes at Stage-2 `XN` IPA `0x41000000` and traps to `EL2`. `EL2` traps `WFI` via `HCR_EL2.TWI`, checks `CNTVOFF_EL2`, and runs `HVC #0x0B` capability audit.
 * **K12 EL2 W^X MMU, CNTHP preemption, and cross-VM IPC test:** `EL2` enables its `4 KiB` Stage-1 `W^X` `MMU`. `VMID 1` sends a message via `HVC #0x0C` and is preempted by `CNTHP` PPI `26`. `VMID 2` receives via `HVC #0x0D` and `EL2` cascade-revokes `root`.
+* **K13 dual-core SMP EL2 test:** `pCPU 0` boots `pCPU 1` at `EL2` via `PSCI SMC #0`. Both cores run `VMID 1` and `VMID 2` together across an `EL2` rendezvous, `TtasLock`, and Stage-2 isolation fault.
 
-## K0–K12 Exit Criteria
+## K0–K13 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -35,11 +36,12 @@
 7. Read `Mandrh Substrate-K K4 el0=ok svc_el0=ok el0_iso_fault=ok cap_ring=ok cap_audit=ok` from the serial console.
 8. Read `Mandrh Substrate-K K5 asid=2 preempt_irq=30 xdom_iso=ok svc_audit=ok` from the serial console.
 9. Read `Mandrh Substrate-K K6 ipc_xdom=ok cap_deny=ok uxn_fault=ok revoke=ok` from the serial console.
-10. Boot the same ELF with `qemu-system-aarch64 -machine virt,virtualization=on`.
+10. Boot the same ELF with `qemu-system-aarch64 -machine virt,virtualization=on -smp 2`.
 11. Read `Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok` from the serial console.
 12. Read `Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok` from the serial console.
 13. Read `Mandrh Substrate-K K9 smp=2 psci_cpu1=ok sgi_ipi=1 lock=ok` from the serial console.
 14. Read `Mandrh Substrate-K K10 vmmio_wr=ok vmmio_rd=ok virq=ok` from the serial console.
 15. Read `Mandrh Substrate-K K11 s2_xn=ok twi=ok vcnt=ok el2_cap=ok` from the serial console.
 16. Read `Mandrh Substrate-K K12 el2_mmu=on preempt_irq=26 vm_ipc=ok revoke=ok` from the serial console.
-17. Keep primary gate `MN-3` at `planned`.
+17. Read `Mandrh Substrate-K K13 smp_el2=2 vmid_par=ok iso_par=ok lock_el2=ok` from the serial console.
+18. Keep primary gate `MN-3` at `planned`.

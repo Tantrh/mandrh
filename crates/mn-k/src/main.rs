@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K12 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K13 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -23,17 +23,18 @@ mod bare {
         K8_VMID_B, K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI,
         K10_VDEV_ACK, K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary,
         K11_CNTVOFF, K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary,
-        K12_HVC_IPC_RECV, K12_HVC_IPC_SEND, K12BootSummary, KernelLayout, MAIR_EL1_VALUE,
-        PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF,
-        PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
-        PSCI_AFFINITY_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C,
-        SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED,
-        SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VTCR_EL2_K7,
-        build_domain_tables, build_stage1_el2_tables, build_stage1_tables, build_stage2_identity,
-        build_stage2_k11, build_stage2_vmid, decode_current_el, decode_mpidr_aff0,
-        decode_s2_mmio_trap, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
-        format_k5_line, format_k6_line, format_k7_line, format_k8_line, format_k9_line,
-        format_k10_line, format_k11_line, format_k12_line, gicd_sgir_target_cpu,
+        K12_HVC_IPC_RECV, K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT,
+        K13_VM1_MAGIC, K13_VM2_MAGIC, K13BootSummary, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_AFFINITY_OFF, PageTable,
+        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
+        SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF,
+        TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VTCR_EL2_K7, build_domain_tables,
+        build_stage1_el2_tables, build_stage1_tables, build_stage2_identity, build_stage2_k11,
+        build_stage2_vmid, decode_current_el, decode_mpidr_aff0, decode_s2_mmio_trap,
+        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
+        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
+        format_k11_line, format_k12_line, format_k13_line, gicd_sgir_target_cpu,
         is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
         is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
         is_k11_s2_xn_fault, is_k11_trapped_wfi, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
@@ -123,6 +124,19 @@ mod bare {
     static K11_EL2_CAP_OK: AtomicBool = AtomicBool::new(false);
     static K12_PREEMPT_IRQ_SEEN: AtomicBool = AtomicBool::new(false);
     static K12_PREEMPT_IRQ_ID: AtomicU32 = AtomicU32::new(0);
+    static K13_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K13_CPU1_ONLINE: AtomicBool = AtomicBool::new(false);
+    static K13_CPU1_MMU_OK: AtomicBool = AtomicBool::new(false);
+    static K13_CPU1_EL: AtomicU32 = AtomicU32::new(0);
+    static K13_CPU1_MPIDR: AtomicU32 = AtomicU32::new(0);
+    static K13_CPU1_GUEST_STACK: AtomicU64 = AtomicU64::new(0);
+    static K13_START_PARALLEL: AtomicBool = AtomicBool::new(false);
+    static K13_RENDEZVOUS: AtomicU32 = AtomicU32::new(0);
+    static K13_ISO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
+    static K13_CPU0_EXIT: AtomicBool = AtomicBool::new(false);
+    static K13_CPU1_EXIT: AtomicBool = AtomicBool::new(false);
+    static K13_CPU1_VM_RET: AtomicU64 = AtomicU64::new(0);
+    static K13_CPU1_DONE: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "C" {
         static __k1_vectors: u8;
@@ -135,6 +149,9 @@ mod bare {
         static __k11_guest_el1: u8;
         static __k12_guest_a: u8;
         static __k12_guest_b: u8;
+        static __k13_el2_cpu1_entry: u8;
+        static __k13_guest_a: u8;
+        static __k13_guest_b: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -336,8 +353,12 @@ mod bare {
 
         __k7_el1_return:
             ldr x0, [sp, #0]
-            adrp x9, __k7_saved_el2_sp
-            add x9, x9, :lo12:__k7_saved_el2_sp
+            mrs x9, mpidr_el1
+            and x9, x9, #0xFF
+            lsl x9, x9, #3
+            adrp x10, __k7_saved_el2_sp
+            add x10, x10, :lo12:__k7_saved_el2_sp
+            add x9, x10, x9
             ldr x10, [x9]
             mov sp, x10
             ldp x29, x30, [sp, #80]
@@ -387,8 +408,12 @@ mod bare {
             stp x25, x26, [sp, #48]
             stp x27, x28, [sp, #64]
             stp x29, x30, [sp, #80]
-            adrp x9, __k7_saved_el2_sp
-            add x9, x9, :lo12:__k7_saved_el2_sp
+            mrs x9, mpidr_el1
+            and x9, x9, #0xFF
+            lsl x9, x9, #3
+            adrp x10, __k7_saved_el2_sp
+            add x10, x10, :lo12:__k7_saved_el2_sp
+            add x9, x10, x9
             mov x10, sp
             str x10, [x9]
             msr elr_el2, x0
@@ -408,8 +433,12 @@ mod bare {
             stp x25, x26, [sp, #48]
             stp x27, x28, [sp, #64]
             stp x29, x30, [sp, #80]
-            adrp x9, __k7_saved_el2_sp
-            add x9, x9, :lo12:__k7_saved_el2_sp
+            mrs x9, mpidr_el1
+            and x9, x9, #0xFF
+            lsl x9, x9, #3
+            adrp x10, __k7_saved_el2_sp
+            add x10, x10, :lo12:__k7_saved_el2_sp
+            add x9, x10, x9
             mov x10, sp
             str x10, [x9]
             msr elr_el2, x0
@@ -623,7 +652,7 @@ mod bare {
             .quad 0
         .balign 8
         __k7_saved_el2_sp:
-            .quad 0
+            .quad 0, 0
 
         .section .rodata
         .balign 4
@@ -832,6 +861,42 @@ mod bare {
         1:
             wfe
             b 1b
+
+        .global __k13_el2_cpu1_entry
+        __k13_el2_cpu1_entry:
+            mov sp, x0
+            msr cptr_el2, xzr
+            isb
+            bl k13_el2_cpu1_main
+        1:
+            wfe
+            b 1b
+
+        .global __k13_guest_a
+        __k13_guest_a:
+            mov x2, x0
+            mov x0, #1
+            hvc #0x0e
+            str x2, [x1]
+            ldr x3, [x1]
+            str xzr, [x1]
+            cmp x0, #1
+            csel x0, x3, xzr, eq
+            hvc #0x0f
+            wfe
+            b __k13_guest_a
+
+        .global __k13_guest_b
+        __k13_guest_b:
+            mov x2, x0
+            mov x0, #2
+            hvc #0x0e
+            ldr x3, [x1]
+            cmp x0, #1
+            csel x0, x2, xzr, eq
+            hvc #0x0f
+            wfe
+            b __k13_guest_b
         "#
     );
 
@@ -1701,7 +1766,7 @@ mod bare {
         (ipc_xdom_ok, cap_deny_ok, uxn_fault_ok, revoke_ok)
     }
 
-    /// Handles K7/K8/K10/K11/K12 `EL1` `HVC` and Stage-2 faults at `EL2`.
+    /// Handles K7/K8/K10/K11/K12/K13 `EL1` `HVC` and Stage-2 faults at `EL2`.
     ///
     /// Returns `0` to `ERET`, `1` to skip the faulting instruction, `2` to restore `EL2`,
     /// and `3` to recover `ELR_EL2` from saved guest `x30`.
@@ -1801,6 +1866,41 @@ mod bare {
             }
             return 0;
         }
+        if is_k7_hvc(esr, K13_HVC_BARRIER) {
+            let mpidr: u64;
+            // SAFETY: Reading `MPIDR_EL1` is non-faulting at `EL2`.
+            unsafe {
+                core::arch::asm!("mrs {m}, mpidr_el1", m = out(reg) mpidr, options(nomem, nostack));
+            }
+            let aff0 = decode_mpidr_aff0(mpidr);
+            K13_RENDEZVOUS.fetch_or(1u32 << (aff0 & 1), Ordering::SeqCst);
+            let mut spins = 0u32;
+            while K13_RENDEZVOUS.load(Ordering::SeqCst) != 0b11 && spins < 2_000_000 {
+                core::hint::spin_loop();
+                spins += 1;
+            }
+            increment_shared_counter(K9_LOCK_ITERS);
+            let ok = u64::from(K13_RENDEZVOUS.load(Ordering::SeqCst) == 0b11);
+            // SAFETY: Returning barrier result through saved guest `x0` at `regs`.
+            unsafe {
+                write_volatile(regs, ok);
+            }
+            return 0;
+        }
+        if is_k7_hvc(esr, K13_HVC_EXIT) {
+            let mpidr: u64;
+            // SAFETY: Reading `MPIDR_EL1` is non-faulting at `EL2`.
+            unsafe {
+                core::arch::asm!("mrs {m}, mpidr_el1", m = out(reg) mpidr, options(nomem, nostack));
+            }
+            let aff0 = decode_mpidr_aff0(mpidr);
+            if aff0 == 0 {
+                K13_CPU0_EXIT.store(true, Ordering::SeqCst);
+            } else if aff0 == 1 {
+                K13_CPU1_EXIT.store(true, Ordering::SeqCst);
+            }
+            return 2;
+        }
         if is_k7_hvc(esr, K7_HVC_EXIT) {
             K7_GUEST_DONE.store(true, Ordering::SeqCst);
             K8_GUEST_DONE.store(true, Ordering::SeqCst);
@@ -1819,7 +1919,11 @@ mod bare {
             return 1;
         }
         if is_k7_s2_data_abort(esr) && far == K8_PRIVATE_IPA {
-            K8_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
+            if K13_ACTIVE.load(Ordering::SeqCst) {
+                K13_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
+            } else {
+                K8_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
+            }
             return 1;
         }
         if far == K10_VDEV_MMIO_IPA
@@ -2547,7 +2651,7 @@ mod bare {
     }
 
     fn psci_system_off() {
-        // SAFETY: QEMU `virt` implements PSCI 0.2 `SYSTEM_OFF` via `hvc #0`.
+        // SAFETY: QEMU `virt` implements PSCI 0.2 `SYSTEM_OFF` via `hvc #0` at `EL1`.
         unsafe {
             core::arch::asm!(
                 "hvc #0",
@@ -2555,6 +2659,332 @@ mod bare {
                 options(nomem, nostack),
             );
         }
+    }
+
+    fn psci_el2_cpu_on(target_cpu: u64, entry_pa: u64, context_id: u64) -> i64 {
+        let ret: i64;
+        // SAFETY: QEMU `virt,virtualization=on` uses `smc #0` for PSCI 0.2 calls from `EL2`.
+        unsafe {
+            core::arch::asm!(
+                "smc #0",
+                in("x0") PSCI_0_2_FN64_CPU_ON,
+                in("x1") target_cpu,
+                in("x2") entry_pa,
+                in("x3") context_id,
+                lateout("x0") ret,
+                options(nomem, nostack),
+            );
+        }
+        ret
+    }
+
+    fn psci_el2_cpu_off() -> ! {
+        // SAFETY: QEMU `virt,virtualization=on` uses `smc #0` for PSCI 0.2 `CPU_OFF` from `EL2`.
+        unsafe {
+            core::arch::asm!(
+                "smc #0",
+                in("x0") PSCI_0_2_FN_CPU_OFF,
+                options(nomem, nostack),
+            );
+        }
+        loop {
+            // SAFETY: `wfe` parks the core if `CPU_OFF` unexpectedly returns.
+            unsafe {
+                core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
+            }
+        }
+    }
+
+    fn psci_el2_affinity_info(target_cpu: u64) -> i64 {
+        let ret: i64;
+        // SAFETY: QEMU `virt,virtualization=on` uses `smc #0` for PSCI 0.2 `AFFINITY_INFO` from `EL2`.
+        unsafe {
+            core::arch::asm!(
+                "smc #0",
+                in("x0") PSCI_0_2_FN64_AFFINITY_INFO,
+                in("x1") target_cpu,
+                in("x2") 0u64,
+                lateout("x0") ret,
+                options(nomem, nostack),
+            );
+        }
+        ret
+    }
+
+    fn psci_el2_system_off() {
+        // SAFETY: QEMU `virt,virtualization=on` uses `smc #0` for PSCI 0.2 `SYSTEM_OFF` from `EL2`.
+        unsafe {
+            core::arch::asm!(
+                "smc #0",
+                in("x0") PSCI_0_2_FN_SYSTEM_OFF,
+                options(nomem, nostack),
+            );
+        }
+    }
+
+    fn enable_el2_stage1_mmu_on_secondary() -> bool {
+        let l1_pa = L1_TABLE.0.get() as u64;
+        let sctlr: u64;
+        // SAFETY: `L1_TABLE` is immutable after CPU 0 initialized it in K12.
+        unsafe {
+            core::arch::asm!(
+                "msr mair_el2, {mair}",
+                "msr tcr_el2, {tcr}",
+                "msr ttbr0_el2, {ttbr}",
+                "dsb ish",
+                "isb",
+                "tlbi alle2",
+                "dsb ish",
+                "isb",
+                "mrs {sctlr}, sctlr_el2",
+                "orr {sctlr}, {sctlr}, {flags}",
+                "msr sctlr_el2, {sctlr}",
+                "isb",
+                "mrs {sctlr}, sctlr_el2",
+                mair = in(reg) MAIR_EL1_VALUE,
+                tcr = in(reg) TCR_EL2_VALUE,
+                ttbr = in(reg) l1_pa,
+                flags = in(reg) (SCTLR_M | SCTLR_C | SCTLR_I | SCTLR_WXN),
+                sctlr = out(reg) sctlr,
+            );
+        }
+        (sctlr & (SCTLR_M | SCTLR_WXN)) == (SCTLR_M | SCTLR_WXN)
+    }
+
+    /// Rust entry for secondary `EL2` core CPU 1 brought online via `PSCI CPU_ON` (`smc #0`).
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k13_el2_cpu1_main() -> ! {
+        let el = u32::from(read_current_el());
+        let mpidr: u64;
+        let vbar = (&raw const __k7_vectors) as u64;
+        let vbar_readback: u64;
+        // SAFETY: Reading `MPIDR_EL1` and installing `VBAR_EL2` are valid at `EL2`.
+        unsafe {
+            core::arch::asm!("mrs {m}, mpidr_el1", m = out(reg) mpidr, options(nomem, nostack));
+            core::arch::asm!(
+                "msr vbar_el2, {base}",
+                "isb",
+                "mrs {out}, vbar_el2",
+                base = in(reg) vbar,
+                out = out(reg) vbar_readback,
+                options(nomem, nostack),
+            );
+        }
+        let aff0 = u32::from(decode_mpidr_aff0(mpidr));
+        let mmu_ok = vbar_readback == vbar && enable_el2_stage1_mmu_on_secondary();
+        let vttbr_b = vttbr_with_vmid(L1_STAGE2_B.0.get() as u64, K8_VMID_B);
+        let hcr: u64;
+        // SAFETY: CPU 0 finalized `L1_STAGE2_B` before issuing `PSCI CPU_ON`.
+        unsafe {
+            core::arch::asm!(
+                "msr vtcr_el2, {vtcr}",
+                "msr vttbr_el2, {vttbr}",
+                "dsb ish",
+                "tlbi vmalls12e1",
+                "dsb ish",
+                "isb",
+                "mrs {hcr}, hcr_el2",
+                "orr {hcr}, {hcr}, {flags}",
+                "msr hcr_el2, {hcr}",
+                "isb",
+                "mrs {hcr}, hcr_el2",
+                vtcr = in(reg) VTCR_EL2_K7,
+                vttbr = in(reg) vttbr_b,
+                flags = in(reg) HCR_EL2_K7,
+                hcr = out(reg) hcr,
+            );
+        }
+        let s2_ok = (hcr & 1) != 0;
+        K13_CPU1_EL.store(el, Ordering::SeqCst);
+        K13_CPU1_MPIDR.store(aff0, Ordering::SeqCst);
+        K13_CPU1_MMU_OK.store(mmu_ok && s2_ok, Ordering::SeqCst);
+        K13_CPU1_ONLINE.store(true, Ordering::SeqCst);
+        // SAFETY: Publish online state and wake CPU 0.
+        unsafe {
+            core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
+        }
+
+        let mut spins = 0u32;
+        while !K13_START_PARALLEL.load(Ordering::SeqCst) && spins < 2_000_000 {
+            core::hint::spin_loop();
+            spins += 1;
+        }
+        if K13_START_PARALLEL.load(Ordering::SeqCst) {
+            let guest_b = (&raw const __k13_guest_b) as u64;
+            let guest_b_sp = K13_CPU1_GUEST_STACK.load(Ordering::SeqCst);
+            // SAFETY: Guest B stub lives in executable RAM; `VMID 2` hides `K8_PRIVATE_IPA`.
+            let vm_b_ret = unsafe {
+                k12_enter_el1(
+                    guest_b,
+                    guest_b_sp,
+                    K13_VM2_MAGIC,
+                    K8_PRIVATE_IPA,
+                    SPSR_EL2_EL1H_DAIF,
+                )
+            };
+            K13_CPU1_VM_RET.store(vm_b_ret, Ordering::SeqCst);
+        }
+        K13_CPU1_DONE.store(true, Ordering::SeqCst);
+        // SAFETY: Publish completion before powering off CPU 1 via PSCI.
+        unsafe {
+            core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
+        }
+        psci_el2_cpu_off()
+    }
+
+    fn run_k13_smp_el2_test() -> (usize, bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (1, false, false, false);
+        };
+        let (Some(cpu1_el2_stack_pa), Some(guest_a_stack_pa), Some(guest_b_stack_pa)) = (
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+        ) else {
+            return (1, false, false, false);
+        };
+        zero_scrub_frame(cpu1_el2_stack_pa);
+        zero_scrub_frame(guest_a_stack_pa);
+        zero_scrub_frame(guest_b_stack_pa);
+
+        // SAFETY: CPU 1 is offline; CPU 0 exclusively rebuilds Stage-2 VMID 1 and VMID 2 tables.
+        let tables_ok = unsafe {
+            let ok = build_stage2_vmid(
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                L2_STAGE2_A.0.get() as u64,
+                false,
+            ) && build_stage2_vmid(
+                &mut *L1_STAGE2_B.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+                L2_STAGE2_B.0.get() as u64,
+                true,
+            );
+            core::arch::asm!("dsb ish", options(nomem, nostack));
+            ok
+        };
+        if !tables_ok {
+            zero_scrub_frame(guest_b_stack_pa);
+            zero_scrub_frame(guest_a_stack_pa);
+            zero_scrub_frame(cpu1_el2_stack_pa);
+            let _ = alloc.free_frame(guest_b_stack_pa);
+            let _ = alloc.free_frame(guest_a_stack_pa);
+            let _ = alloc.free_frame(cpu1_el2_stack_pa);
+            return (1, false, false, false);
+        }
+
+        K13_CPU1_ONLINE.store(false, Ordering::SeqCst);
+        K13_CPU1_MMU_OK.store(false, Ordering::SeqCst);
+        K13_CPU1_EL.store(0, Ordering::SeqCst);
+        K13_CPU1_MPIDR.store(0, Ordering::SeqCst);
+        K13_CPU1_GUEST_STACK.store((guest_b_stack_pa + PAGE_SIZE) as u64, Ordering::SeqCst);
+        K13_START_PARALLEL.store(false, Ordering::SeqCst);
+        K13_RENDEZVOUS.store(0, Ordering::SeqCst);
+        K13_ISO_FAULT_SEEN.store(false, Ordering::SeqCst);
+        K13_CPU0_EXIT.store(false, Ordering::SeqCst);
+        K13_CPU1_EXIT.store(false, Ordering::SeqCst);
+        K13_CPU1_VM_RET.store(0, Ordering::SeqCst);
+        K13_CPU1_DONE.store(false, Ordering::SeqCst);
+        K13_ACTIVE.store(true, Ordering::SeqCst);
+        // SAFETY: CPU 1 is offline; CPU 0 exclusively resets `K9_COUNTER`.
+        unsafe {
+            write_volatile(K9_COUNTER.0.get(), 0);
+        }
+
+        let entry_pa = (&raw const __k13_el2_cpu1_entry) as u64;
+        let psci_ret = psci_el2_cpu_on(1, entry_pa, (cpu1_el2_stack_pa + PAGE_SIZE) as u64);
+        if psci_ret != 0 {
+            K13_ACTIVE.store(false, Ordering::SeqCst);
+            zero_scrub_frame(guest_b_stack_pa);
+            zero_scrub_frame(guest_a_stack_pa);
+            zero_scrub_frame(cpu1_el2_stack_pa);
+            let _ = alloc.free_frame(guest_b_stack_pa);
+            let _ = alloc.free_frame(guest_a_stack_pa);
+            let _ = alloc.free_frame(cpu1_el2_stack_pa);
+            return (1, false, false, false);
+        }
+
+        let mut online_spins = 0u32;
+        while !K13_CPU1_ONLINE.load(Ordering::SeqCst) && online_spins < 2_000_000 {
+            core::hint::spin_loop();
+            online_spins += 1;
+        }
+        let online_ok = K13_CPU1_ONLINE.load(Ordering::SeqCst)
+            && K13_CPU1_EL.load(Ordering::SeqCst) == 2
+            && K13_CPU1_MPIDR.load(Ordering::SeqCst) == 1
+            && K13_CPU1_MMU_OK.load(Ordering::SeqCst);
+
+        let vm_a_ret = if online_ok {
+            install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+            K13_START_PARALLEL.store(true, Ordering::SeqCst);
+            // SAFETY: Release CPU 1 to launch `VMID 2` concurrently with `VMID 1`.
+            unsafe {
+                core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
+            }
+            let guest_a = (&raw const __k13_guest_a) as u64;
+            // SAFETY: Guest A runs in `VMID 1`, where `K8_PRIVATE_IPA` is mapped read-write.
+            unsafe {
+                k12_enter_el1(
+                    guest_a,
+                    (guest_a_stack_pa + PAGE_SIZE) as u64,
+                    K13_VM1_MAGIC,
+                    K8_PRIVATE_IPA,
+                    SPSR_EL2_EL1H_DAIF,
+                )
+            }
+        } else {
+            0
+        };
+
+        let mut done_spins = 0u32;
+        while !K13_CPU1_DONE.load(Ordering::SeqCst) && done_spins < 2_000_000 {
+            core::hint::spin_loop();
+            done_spins += 1;
+        }
+        let mut off_polls = 0u32;
+        let mut cpu1_off = false;
+        while off_polls < 100_000 {
+            if psci_el2_affinity_info(1) == PSCI_AFFINITY_OFF {
+                cpu1_off = true;
+                break;
+            }
+            core::hint::spin_loop();
+            off_polls += 1;
+        }
+        K13_ACTIVE.store(false, Ordering::SeqCst);
+
+        let counter_val = if cpu1_off {
+            // SAFETY: CPU 1 is confirmed powered off via `PSCI AFFINITY_INFO`.
+            unsafe { read_volatile(K9_COUNTER.0.get()) }
+        } else {
+            0
+        };
+        let freed_ok = if cpu1_off {
+            zero_scrub_frame(guest_b_stack_pa);
+            zero_scrub_frame(guest_a_stack_pa);
+            zero_scrub_frame(cpu1_el2_stack_pa);
+            alloc.free_frame(guest_b_stack_pa)
+                && alloc.free_frame(guest_a_stack_pa)
+                && alloc.free_frame(cpu1_el2_stack_pa)
+        } else {
+            false
+        };
+
+        let smp_el2 = if online_ok && cpu1_off && freed_ok {
+            2
+        } else {
+            1
+        };
+        let vmid_par_ok = K13_RENDEZVOUS.load(Ordering::SeqCst) == 0b11
+            && vm_a_ret == K13_VM1_MAGIC
+            && K13_CPU1_VM_RET.load(Ordering::SeqCst) == K13_VM2_MAGIC
+            && K13_CPU0_EXIT.load(Ordering::SeqCst)
+            && K13_CPU1_EXIT.load(Ordering::SeqCst);
+        let iso_par_ok = K13_ISO_FAULT_SEEN.load(Ordering::SeqCst);
+        let lock_el2_ok = cpu1_off && counter_val == 2 * K9_LOCK_ITERS;
+        (smp_el2, vmid_par_ok, iso_par_ok, lock_el2_ok)
     }
 
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
@@ -2634,7 +3064,23 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k12_len], pl011_tx_full, pl011_write);
-            psci_system_off();
+            let (smp_el2, vmid_par_ok, iso_par_ok, lock_el2_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k13_smp_el2_test()
+                } else {
+                    (1, false, false, false)
+                };
+            let k13_len = format_k13_line(
+                K13BootSummary {
+                    smp_el2,
+                    vmid_par_ok,
+                    iso_par_ok,
+                    lock_el2_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k13_len], pl011_tx_full, pl011_write);
+            psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.
                 unsafe {

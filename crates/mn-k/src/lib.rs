@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K12 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K13 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -61,6 +61,71 @@ pub const K11_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K11 s2_xn=ok twi=ok vc
 /// Exact K12 verification line expected on QEMU `virt,virtualization=on` serial output.
 pub const K12_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K12 el2_mmu=on preempt_irq=26 vm_ipc=ok revoke=ok\n";
+
+/// Exact K13 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
+pub const K13_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K13 smp_el2=2 vmid_par=ok iso_par=ok lock_el2=ok\n";
+
+/// `HVC` immediate for dual-core `EL2` rendezvous barrier and cross-core `TtasLock` test.
+pub const K13_HVC_BARRIER: u16 = 0x000E;
+
+/// `HVC` immediate for per-CPU guest exit in K13.
+pub const K13_HVC_EXIT: u16 = 0x000F;
+
+/// Magic token written and read back by `VMID 1` on `pCPU 0` in K13.
+pub const K13_VM1_MAGIC: u64 = 0x564D_3133_534D_5031;
+
+/// Magic token returned by `VMID 2` on `pCPU 1` after its parallel Stage-2 fault in K13.
+pub const K13_VM2_MAGIC: u64 = 0x564D_3233_534D_5032;
+
+/// Returns the byte offset into the two-slot per-CPU `EL2` stack pointer array.
+pub const fn k13_smp_slot_offset(mpidr: u64) -> Option<usize> {
+    let aff0 = decode_mpidr_aff0(mpidr) as usize;
+    if aff0 < 2 { Some(aff0 * 8) } else { None }
+}
+
+/// Measured facts printed on the K13 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K13BootSummary {
+    pub smp_el2: usize,
+    pub vmid_par_ok: bool,
+    pub iso_par_ok: bool,
+    pub lock_el2_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k13_line(summary: K13BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K13 smp_el2=");
+    push_decimal(buf, &mut pos, summary.smp_el2);
+    push_bytes(buf, &mut pos, b" vmid_par=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.vmid_par_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" iso_par=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.iso_par_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" lock_el2=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.lock_el2_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K13 verification line.
+pub fn contains_k13_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K13_EXPECTED_LINE.len())
+        .any(|window| window == K13_EXPECTED_LINE)
+}
 
 /// `GICD_IPRIORITYR6` offset (IRQs `24..=27`, including `CNTHP` PPI `26`).
 pub const GICD_IPRIORITYR6: usize = 0x418;
@@ -2550,6 +2615,40 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K12 el2_mmu=off preempt_irq=0 vm_ipc=err revoke=err\n"
+        );
+    }
+
+    #[test]
+    fn k13_smp_slot_and_format_line() {
+        assert_eq!(k13_smp_slot_offset(0x0000_0000_8000_0000), Some(0));
+        assert_eq!(k13_smp_slot_offset(0x0000_0000_8000_0001), Some(8));
+        assert_eq!(k13_smp_slot_offset(0x0000_0000_8000_0002), None);
+
+        let mut buf = [0u8; 96];
+        let len = format_k13_line(
+            K13BootSummary {
+                smp_el2: 2,
+                vmid_par_ok: true,
+                iso_par_ok: true,
+                lock_el2_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K13_EXPECTED_LINE);
+        assert!(contains_k13_line(&buf[..len]));
+
+        let err_len = format_k13_line(
+            K13BootSummary {
+                smp_el2: 1,
+                vmid_par_ok: false,
+                iso_par_ok: false,
+                lock_el2_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K13 smp_el2=1 vmid_par=err iso_par=err lock_el2=err\n"
         );
     }
 }
