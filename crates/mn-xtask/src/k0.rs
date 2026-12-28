@@ -176,6 +176,8 @@ fn boot_qemu(elf: &Path, machine: &str, smp: &str) -> Result<String, String> {
             "cortex-a72",
             "-smp",
             smp,
+            "-nic",
+            "none",
             "-nographic",
             "-monitor",
             "none",

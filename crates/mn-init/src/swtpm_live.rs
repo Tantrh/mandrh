@@ -7,11 +7,10 @@ use crate::PCR11_LOCK_SEPARATOR;
 use crate::sha256::sha256;
 use crate::tpm2_wire::{
     SHA256_LEN, Tpm2Error, encode_getrandom, encode_pcr11_extend, encode_pcr11_read,
-    encode_startup_clear, parse_getrandom, parse_pcr11_read, parse_response_header,
+    encode_startup_clear, parse_getrandom, parse_pcr11_read,
 };
 use std::env;
 use std::fs;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -110,6 +109,8 @@ fn start_swtpm() -> Result<SwtpmSession, SwtpmLiveError> {
 
 #[cfg(unix)]
 fn tpm_transact(server: &Path, command: &[u8]) -> Result<Vec<u8>, SwtpmLiveError> {
+    use crate::tpm2_wire::parse_response_header;
+    use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
     let mut stream = UnixStream::connect(server).map_err(|_| SwtpmLiveError::IoFault)?;
     stream
