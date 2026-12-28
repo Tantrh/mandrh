@@ -41,6 +41,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `mn qcache-check --json`: `insert_hit_and_ttl_expiry_ok=true`, `clock_rollback_and_ttl_cap_rejected=true`, `crl_epoch_advance_evicts_stale_entries=true`, `peer_revocation_and_tier_ratchet_enforced=true`, `deterministic_eviction_and_header_codec_ok=true`, `all_passed=true`.
 * `mn token-check --json`: `mint_encode_decode_and_verify_ok=true`, `tamper_channel_swap_and_audience_mismatch_rejected=true`, `attenuation_narrows_and_blocks_escalation_ok=true`, `expiry_crl_epoch_and_revocation_enforced=true`, `key_rotation_and_mte_hw_cap_orthogonality_ok=true`, `all_passed=true`.
 * `mn cose-check --json`: `encode_decode_and_blake3_verify_ok=true`, `payload_header_and_aad_tamper_rejected=true`, `non_canonical_and_indefinite_cbor_rejected=true`, `unprotected_alg_and_weak_alg_rejected=true`, `sig_structure_deterministic_ok=true`, `all_passed=true`.
+* `mn eat-check --json`: `sign_verify_and_cbor_round_trip_ok=true`, `secboot_false_and_debug_enabled_rejected=true`, `nonce_aud_profile_and_aad_mismatch_rejected=true`, `ttl_expiry_and_not_yet_valid_rejected=true`, `unsorted_keys_bad_ueid_and_trailing_bytes_rejected=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

@@ -242,6 +242,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "eat-check",
+        "mn-eat-check",
+        "--json",
+        "Verify RFC 9711 EAT deterministic CBOR claims, COSE_Sign1 binding, secboot, and debug locks.",
+    ),
+    (
+        "mn",
         "enroll-check",
         "mn-enroll-check",
         "--json",
@@ -330,6 +337,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-lock-check",
         "--json,--path",
         "Validate sharbh-binaries.lock schema and fail-closed pending execution guard.",
+    ),
+    (
+        "mn",
+        "luks-check",
+        "mn-luks-check",
+        "--json",
+        "Verify Linux LUKS2 binary header SHA-256, cipher/KDF policy, and torn-write recovery.",
     ),
     (
         "mn",

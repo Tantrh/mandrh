@@ -7,6 +7,7 @@ pub mod erofs;
 pub mod gpt_layout;
 pub mod initrd_cpio;
 pub mod lockfile;
+pub mod luks2_header;
 pub mod nv_counter;
 pub mod pairing;
 pub mod pe_uki;

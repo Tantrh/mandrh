@@ -185,6 +185,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "luks-check",
+        &[
+            "\"all_passed\":true",
+            "\"dual_header_torn_write_recovery_ok\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "sb-check",
         &[
             "\"all_passed\":true",
@@ -325,6 +333,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"tamper_channel_swap_and_audience_mismatch_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "eat-check",
+        &[
+            "\"all_passed\":true",
+            "\"secboot_false_and_debug_enabled_rejected\":true",
         ],
     )?;
     run_mn_json_check(
