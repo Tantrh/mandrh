@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K5 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K6 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -16,12 +16,14 @@ mod bare {
         K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC,
         K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL,
         K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary,
-        KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF,
-        PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C,
-        SCTLR_I, SCTLR_M, SCTLR_WXN, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, TCR_EL1_VALUE,
-        TIMER_PPI_INTID, build_domain_tables, build_stage1_tables, decode_current_el,
-        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC, K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND,
+        K6BootSummary, K6IpcState, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR,
+        PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator,
+        RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SPSR_EL0T_DAIF_MASKED,
+        SPSR_EL0T_IRQ_ENABLED, TCR_EL1_VALUE, TIMER_PPI_INTID, build_domain_tables,
+        build_stage1_tables, decode_current_el, format_k1_line, format_k2_line, format_k3_line,
+        format_k4_line, format_k5_line, format_k6_line, is_expected_k1_svc,
+        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
         is_k4_el0_svc, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, run_k1_abi_selftest,
         run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit, timer_countdown_ticks,
         ttbr0_with_asid, write_banner,
@@ -43,6 +45,14 @@ mod bare {
     static L2_DOM_B: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
     static L3_DOM_B: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
 
+    #[repr(transparent)]
+    struct K6IpcCell(UnsafeCell<Option<K6IpcState>>);
+
+    // SAFETY: `K6_IPC` is accessed exclusively on single-core EL1 during K6 execution.
+    unsafe impl Sync for K6IpcCell {}
+
+    static K6_IPC: K6IpcCell = K6IpcCell(UnsafeCell::new(None));
+
     #[unsafe(link_section = ".rodata")]
     static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
 
@@ -62,6 +72,8 @@ mod bare {
     static K5_PREEMPT_IRQ_ID: AtomicU32 = AtomicU32::new(0);
     static K5_EXPECTED_XDOM_FAR: AtomicU64 = AtomicU64::new(0);
     static K5_XDOM_ISO_SEEN: AtomicBool = AtomicBool::new(false);
+    static K6_EXPECTED_UXN_FAR: AtomicU64 = AtomicU64::new(0);
+    static K6_UXN_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "C" {
         static __k1_vectors: u8;
@@ -77,6 +89,10 @@ mod bare {
         static __k5_dom_a_payload_end: u8;
         static __k5_dom_b_payload_start: u8;
         static __k5_dom_b_payload_end: u8;
+        static __k6_dom_a_payload_start: u8;
+        static __k6_dom_a_payload_end: u8;
+        static __k6_dom_b_payload_start: u8;
+        static __k6_dom_b_payload_end: u8;
         fn k4_enter_el0(code_va: u64, stack_top: u64, arg0: u64, probe_addr: u64, spsr: u64)
         -> u64;
     }
@@ -267,6 +283,38 @@ mod bare {
             b 1b
         __k5_dom_b_payload_end:
 
+        .balign 4
+        .global __k6_dom_a_payload_start
+        .global __k6_dom_a_payload_end
+        __k6_dom_a_payload_start:
+            sub sp, sp, #16
+            str x1, [sp]
+            svc #0x30
+            mov x3, x0
+            ldr x0, [sp]
+            svc #0x30
+            orr x0, x0, x3, lsl #32
+            svc #0x11
+        1:
+            b 1b
+        __k6_dom_a_payload_end:
+
+        .balign 4
+        .global __k6_dom_b_payload_start
+        .global __k6_dom_b_payload_end
+        __k6_dom_b_payload_start:
+            sub sp, sp, #16
+            mov x2, #0x03C0
+            movk x2, #0xD65F, lsl #16
+            str w2, [sp]
+            svc #0x31
+            mov x1, sp
+            blr x1
+            svc #0x11
+        1:
+            b 1b
+        __k6_dom_b_payload_end:
+
         .text
         .global k4_enter_el0
         k4_enter_el0:
@@ -325,6 +373,12 @@ mod bare {
             bl k4_el0_sync_handler
             cmp x0, #2
             b.eq __k4_el0_return
+            cmp x0, #3
+            b.ne 3f
+            ldr x2, [sp, #168]
+            msr elr_el1, x2
+            b 2f
+        3:
             cbz x0, 2f
             mrs x2, elr_el1
             add x2, x2, #4
@@ -699,6 +753,43 @@ mod bare {
                 return 0;
             }
         }
+        if is_k4_el0_svc(esr, K6_SVC_IPC_SEND) {
+            // SAFETY: `__k4_sync_el0` passes saved `EL0` `x0` at `regs`; single-core EL1 owns `K6_IPC`.
+            let res = unsafe {
+                let packed_cap = read_volatile(regs);
+                match &mut *K6_IPC.0.get() {
+                    Some(state) => state.handle_send(packed_cap, K6_IPC_MSG_MAGIC),
+                    None => 0,
+                }
+            };
+            // SAFETY: Updating saved `EL0` `x0` returns the IPC send status after `eret`.
+            unsafe {
+                write_volatile(regs, res);
+            }
+            return 0;
+        }
+        if is_k4_el0_svc(esr, K6_SVC_IPC_RECV) {
+            // SAFETY: `__k4_sync_el0` passes saved `EL0` `x0` at `regs`; single-core EL1 owns `K6_IPC`.
+            let res = unsafe {
+                let packed_cap = read_volatile(regs);
+                match &mut *K6_IPC.0.get() {
+                    Some(state) => state.handle_recv(packed_cap, K6_IPC_MSG_MAGIC),
+                    None => 0,
+                }
+            };
+            // SAFETY: Updating saved `EL0` `x0` returns the received IPC payload after `eret`.
+            unsafe {
+                write_volatile(regs, res);
+            }
+            return 0;
+        }
+        if is_expected_k6_el0_uxn_fault(esr) {
+            let uxn_far = K6_EXPECTED_UXN_FAR.load(Ordering::SeqCst);
+            if uxn_far != 0 && far == uxn_far {
+                K6_UXN_FAULT_SEEN.store(true, Ordering::SeqCst);
+                return 3;
+            }
+        }
         let sentinel_addr = (&raw const K3_RO_SENTINEL) as u64;
         if is_expected_k4_el0_iso_fault(esr) {
             if far == sentinel_addr {
@@ -1063,6 +1154,159 @@ mod bare {
         (asid_count, preempt_irq, xdom_iso_ok, svc_audit_ok)
     }
 
+    fn run_k6_ipc_and_uxn_test() -> (bool, bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, false, false, false);
+        };
+        let (Some(code_a), Some(pa_a), Some(code_b), Some(pa_b)) = (
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+        ) else {
+            return (false, false, false, false);
+        };
+
+        let ok_a = copy_el0_payload(
+            code_a,
+            (&raw const __k6_dom_a_payload_start) as usize,
+            (&raw const __k6_dom_a_payload_end) as usize,
+        );
+        let ok_b = copy_el0_payload(
+            code_b,
+            (&raw const __k6_dom_b_payload_start) as usize,
+            (&raw const __k6_dom_b_payload_end) as usize,
+        );
+        zero_scrub_frame(pa_a);
+        zero_scrub_frame(pa_b);
+
+        let layout = KernelLayout {
+            text_start: (&raw const __text_start) as usize,
+            text_end: (&raw const __text_end) as usize,
+            rodata_end: (&raw const __rodata_end) as usize,
+            ram_end: (&raw const __ram_end) as usize,
+        };
+        let spec_a = DomainMapSpec {
+            layout,
+            code_pa: code_a,
+            own_data_pa: pa_a,
+            peer_data_pa: pa_b,
+        };
+        let spec_b = DomainMapSpec {
+            layout,
+            code_pa: code_b,
+            own_data_pa: pa_b,
+            peer_data_pa: pa_a,
+        };
+        let l1_a_pa = L1_DOM_A.0.get() as u64;
+        let l1_b_pa = L1_DOM_B.0.get() as u64;
+        // SAFETY: Single-core EL1 owns domain page tables prior to activating them via `TTBR0_EL1`.
+        let tables_ok = ok_a
+            && ok_b
+            && unsafe {
+                build_domain_tables(
+                    spec_a,
+                    &mut *L1_DOM_A.0.get(),
+                    &mut *L2_DOM_A.0.get(),
+                    &mut *L3_DOM_A.0.get(),
+                    L2_DOM_A.0.get() as u64,
+                    L3_DOM_A.0.get() as u64,
+                ) && build_domain_tables(
+                    spec_b,
+                    &mut *L1_DOM_B.0.get(),
+                    &mut *L2_DOM_B.0.get(),
+                    &mut *L3_DOM_B.0.get(),
+                    L2_DOM_B.0.get() as u64,
+                    L3_DOM_B.0.get() as u64,
+                )
+            };
+        let Some(ipc_state) = K6IpcState::new() else {
+            let _ = alloc.free_frame(pa_b);
+            let _ = alloc.free_frame(code_b);
+            let _ = alloc.free_frame(pa_a);
+            let _ = alloc.free_frame(code_a);
+            return (false, false, false, false);
+        };
+        if !tables_ok {
+            let _ = alloc.free_frame(pa_b);
+            let _ = alloc.free_frame(code_b);
+            let _ = alloc.free_frame(pa_a);
+            let _ = alloc.free_frame(code_a);
+            return (false, false, false, false);
+        }
+
+        let cap_weak_id = ipc_state.cap_weak_id();
+        let cap_tx_id = ipc_state.cap_tx_id();
+        let cap_rx_id = ipc_state.cap_rx_id();
+        // SAFETY: Single-core EL1 initializes `K6_IPC` before entering Domain A.
+        unsafe {
+            *K6_IPC.0.get() = Some(ipc_state);
+        }
+
+        EL0_EXITED.store(false, Ordering::SeqCst);
+        switch_ttbr0(ttbr0_with_asid(l1_a_pa, K5_ASID_DOM_A), true);
+        // SAFETY: Domain A code/data pages are mapped EL0 RX/RW+XN under `ASID = 1`.
+        let dom_a_ret = unsafe {
+            k4_enter_el0(
+                code_a as u64,
+                (pa_a + PAGE_SIZE) as u64,
+                cap_weak_id,
+                cap_tx_id,
+                SPSR_EL0T_DAIF_MASKED,
+            )
+        };
+        let dom_a_exited = EL0_EXITED.load(Ordering::SeqCst);
+
+        let uxn_target = (pa_b + PAGE_SIZE - 16) as u64;
+        EL0_EXITED.store(false, Ordering::SeqCst);
+        K6_UXN_FAULT_SEEN.store(false, Ordering::SeqCst);
+        K6_EXPECTED_UXN_FAR.store(uxn_target, Ordering::SeqCst);
+        // Switch ASID 1 -> ASID 2 without full TLB flush.
+        switch_ttbr0(ttbr0_with_asid(l1_b_pa, K5_ASID_DOM_B), false);
+        // SAFETY: Domain B code/data pages are mapped EL0 RX/RW+XN under `ASID = 2`;
+        // `blr` to stack triggers an `EL0` `UXN` Instruction Abort recovered via saved `x30`.
+        let dom_b_ret = unsafe {
+            k4_enter_el0(
+                code_b as u64,
+                (pa_b + PAGE_SIZE) as u64,
+                cap_rx_id,
+                0,
+                SPSR_EL0T_DAIF_MASKED,
+            )
+        };
+        let dom_b_exited = EL0_EXITED.load(Ordering::SeqCst);
+        K6_EXPECTED_UXN_FAR.store(0, Ordering::SeqCst);
+        switch_ttbr0(
+            ttbr0_with_asid(L1_TABLE.0.get() as u64, K5_ASID_KERNEL),
+            true,
+        );
+
+        // SAFETY: Single-core EL1 owns `K6_IPC` after returning from `EL0` domains.
+        let revoke_ok = unsafe {
+            let slot = &mut *K6_IPC.0.get();
+            let ok = slot.as_mut().is_some_and(K6IpcState::revoke_and_verify);
+            *slot = None;
+            ok
+        };
+
+        zero_scrub_frame(code_a);
+        zero_scrub_frame(pa_a);
+        zero_scrub_frame(code_b);
+        zero_scrub_frame(pa_b);
+        let freed_ok = alloc.free_frame(pa_b)
+            && alloc.free_frame(code_b)
+            && alloc.free_frame(pa_a)
+            && alloc.free_frame(code_a);
+
+        let expected_dom_a = (K6_IPC_ERR_DENIED << 32) | K6_IPC_OK;
+        let cap_deny_ok = dom_a_exited && dom_a_ret == expected_dom_a;
+        let ipc_xdom_ok = freed_ok && dom_b_exited && dom_b_ret == K6_IPC_MSG_MAGIC;
+        let uxn_fault_ok = K6_UXN_FAULT_SEEN.load(Ordering::SeqCst);
+        (ipc_xdom_ok, cap_deny_ok, uxn_fault_ok, revoke_ok)
+    }
+
     fn psci_system_off() {
         // SAFETY: QEMU `virt` implements PSCI 0.2 `SYSTEM_OFF` via `hvc #0`.
         unsafe {
@@ -1181,6 +1425,22 @@ mod bare {
             &mut line,
         );
         write_banner(&line[..k5_len], pl011_tx_full, pl011_write);
+
+        let (ipc_xdom_ok, cap_deny_ok, uxn_fault_ok, revoke_ok) = if mmu_on && wxn_on {
+            run_k6_ipc_and_uxn_test()
+        } else {
+            (false, false, false, false)
+        };
+        let k6_len = format_k6_line(
+            K6BootSummary {
+                ipc_xdom_ok,
+                cap_deny_ok,
+                uxn_fault_ok,
+                revoke_ok,
+            },
+            &mut line,
+        );
+        write_banner(&line[..k6_len], pl011_tx_full, pl011_write);
 
         psci_system_off();
         loop {

@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K5 contracts: PL011 UART, EL1/EL0, ASID, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K6 contracts: PL011 UART, EL1/EL0, ASID, IPC, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -7,9 +7,9 @@
 
 use mn_abi::{
     AbiOp, AttestTier, CapHandle, ExtTlvHeader, HardwareTrustAttrs, MemSafety, RIGHT_DELEGATE,
-    RIGHT_READ, RIGHT_WRITE, TlvError,
+    RIGHT_INTENT, RIGHT_READ, RIGHT_WRITE, TlvError,
     cap_audit::{AuditOutcome, CapAuditEvent, CapAuditRing, run_cap_audit_conformance},
-    cap_ring::run_cap_ring_conformance,
+    cap_ring::{CapRing, RingSlot, run_cap_ring_conformance},
     cap_table::{CapTable, run_cap_table_conformance},
     codec::run_abi_codec_conformance,
     quota_ledger::{QuotaKind, QuotaLedger, QuotaLimits, run_quota_ledger_conformance},
@@ -37,6 +37,28 @@ pub const K4_EXPECTED_LINE: &[u8] =
 /// Exact K5 verification line expected on QEMU `virt` PL011 serial output.
 pub const K5_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K5 asid=2 preempt_irq=30 xdom_iso=ok svc_audit=ok\n";
+
+/// Exact K6 verification line expected on QEMU `virt` PL011 serial output.
+pub const K6_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K6 ipc_xdom=ok cap_deny=ok uxn_fault=ok revoke=ok\n";
+
+/// AArch64 `ESR_EL1.EC` value for an Instruction Abort from a lower exception level (`EL0`).
+pub const ESR_EC_IABT_LOWER: u32 = 0x20;
+
+/// `SVC` immediate for sending a capability-gated IPC message from Domain A.
+pub const K6_SVC_IPC_SEND: u16 = 0x0030;
+
+/// `SVC` immediate for receiving a capability-gated IPC message in Domain B.
+pub const K6_SVC_IPC_RECV: u16 = 0x0031;
+
+/// Return code for an accepted `SVC #0x30` capability-gated send.
+pub const K6_IPC_OK: u64 = 0x0000_0001;
+
+/// Return code for a denied `SVC #0x30` send missing required capability rights.
+pub const K6_IPC_ERR_DENIED: u64 = 0x0000_000E;
+
+/// Magic message payload transferred across Domain A -> `CapRing` -> Domain B.
+pub const K6_IPC_MSG_MAGIC: u64 = 0x4950_4336_CAFE_0006;
 
 /// `SPSR_EL1` value entering `EL0t` with `D|A|F` masked and `I` (IRQ) enabled.
 pub const SPSR_EL0T_IRQ_ENABLED: u64 = 0x0000_0340;
@@ -421,6 +443,183 @@ pub const fn is_expected_k4_el0_iso_fault(esr: u64) -> bool {
         && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_PERM_L3
 }
 
+/// Returns `true` when `esr` is a Lower-EL (`EL0`) Level 3 Instruction Abort (`UXN` violation).
+pub const fn is_expected_k6_el0_uxn_fault(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_IABT_LOWER
+        && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_PERM_L3
+}
+
+/// Packs a [`CapHandle`] slot and generation into a single 64-bit register token.
+pub const fn pack_cap_id(handle: CapHandle) -> u64 {
+    (handle.slot as u64) | ((handle.generation as u64) << 32)
+}
+
+/// Produces a deterministic 32-byte payload digest from a 64-bit message token.
+pub const fn k6_payload_digest(msg: u64) -> [u8; 32] {
+    let b = msg.to_le_bytes();
+    [
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[0], b[1], b[2], b[3], b[4], b[5], b[6],
+        b[7], b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[0], b[1], b[2], b[3], b[4], b[5],
+        b[6], b[7],
+    ]
+}
+
+/// Live `#![no_std]` Ring-0 IPC broker uniting `CapTable`, `CapRing`, `QuotaLedger`, and `CapAuditRing`.
+pub struct K6IpcState {
+    table: CapTable<8>,
+    ring: CapRing<4>,
+    ledger: QuotaLedger,
+    audit: CapAuditRing<8>,
+    root: CapHandle,
+    cap_tx: CapHandle,
+    cap_rx: CapHandle,
+    cap_weak: CapHandle,
+    next_ts: u64,
+}
+
+impl K6IpcState {
+    /// Initializes domains `1` and `2`, root/derived capabilities, IPC ring, and audit chain.
+    pub fn new() -> Option<Self> {
+        let mut table: CapTable<8> = CapTable::new();
+        let root = table
+            .mint_root(RIGHT_READ | RIGHT_WRITE | RIGHT_INTENT | RIGHT_DELEGATE)
+            .ok()?;
+        let cap_tx = table.derive(root, RIGHT_WRITE | RIGHT_INTENT).ok()?;
+        let cap_rx = table.derive(root, RIGHT_READ).ok()?;
+        let cap_weak = table.derive(root, RIGHT_WRITE).ok()?;
+        let ring = CapRing::<4>::new(RIGHT_WRITE | RIGHT_INTENT).ok()?;
+        let mut ledger = QuotaLedger::new();
+        let limits = QuotaLimits {
+            max_syscalls: 16,
+            max_ipc_msgs: 8,
+            max_frames: 8,
+            max_bytes: 32_768,
+        };
+        ledger.register_domain(1, limits).ok()?;
+        ledger.register_domain(2, limits).ok()?;
+        let audit = CapAuditRing::<8>::new().ok()?;
+        Some(Self {
+            table,
+            ring,
+            ledger,
+            audit,
+            root,
+            cap_tx,
+            cap_rx,
+            cap_weak,
+            next_ts: 0,
+        })
+    }
+
+    /// Register token for the attenuated handle missing `RIGHT_INTENT`.
+    pub const fn cap_weak_id(&self) -> u64 {
+        pack_cap_id(self.cap_weak)
+    }
+
+    /// Register token for the valid Domain A send handle.
+    pub const fn cap_tx_id(&self) -> u64 {
+        pack_cap_id(self.cap_tx)
+    }
+
+    /// Register token for the valid Domain B receive handle.
+    pub const fn cap_rx_id(&self) -> u64 {
+        pack_cap_id(self.cap_rx)
+    }
+
+    /// Handles `SVC #0x30`: denies `cap_weak` with audit record, or enqueues `msg` via `cap_tx`.
+    pub fn handle_send(&mut self, packed_cap: u64, msg: u64) -> u64 {
+        self.next_ts = self.next_ts.saturating_add(100);
+        let slot = RingSlot {
+            op_tag: 0x30,
+            flags: 0,
+            seq: 1,
+            payload_hash: k6_payload_digest(msg),
+        };
+        if packed_cap == pack_cap_id(self.cap_weak) {
+            if self.ring.try_push(self.cap_weak, slot).is_ok() {
+                return 0;
+            }
+            let event = CapAuditEvent {
+                timestamp_ns: self.next_ts,
+                domain_id: 1,
+                op: AbiOp::CapInvoke,
+                outcome: AuditOutcome::DeniedMissingRight,
+                cap_slot: self.cap_weak.slot,
+                cap_gen: self.cap_weak.generation,
+            };
+            if self.audit.append(event).is_err() {
+                return 0;
+            }
+            return K6_IPC_ERR_DENIED;
+        }
+        if packed_cap == pack_cap_id(self.cap_tx) {
+            if self
+                .table
+                .validate(self.cap_tx, RIGHT_WRITE | RIGHT_INTENT)
+                .is_err()
+                || self.ledger.charge(1, QuotaKind::IpcMsg, 1).is_err()
+                || self.ring.try_push(self.cap_tx, slot).is_err()
+            {
+                return 0;
+            }
+            let event = CapAuditEvent {
+                timestamp_ns: self.next_ts,
+                domain_id: 1,
+                op: AbiOp::CapInvoke,
+                outcome: AuditOutcome::Allowed,
+                cap_slot: self.cap_tx.slot,
+                cap_gen: self.cap_tx.generation,
+            };
+            if self.audit.append(event).is_err() {
+                return 0;
+            }
+            return K6_IPC_OK;
+        }
+        0
+    }
+
+    /// Handles `SVC #0x31`: validates `cap_rx`, pops Domain A's slot, verifies digest, and audits.
+    pub fn handle_recv(&mut self, packed_cap: u64, expected_msg: u64) -> u64 {
+        self.next_ts = self.next_ts.saturating_add(100);
+        if packed_cap != pack_cap_id(self.cap_rx)
+            || self.table.validate(self.cap_rx, RIGHT_READ).is_err()
+            || self.ledger.charge(2, QuotaKind::IpcMsg, 1).is_err()
+        {
+            return 0;
+        }
+        let Ok(slot) = self.ring.try_pop(self.cap_rx) else {
+            return 0;
+        };
+        if slot.op_tag != 0x30
+            || slot.seq != 1
+            || slot.payload_hash != k6_payload_digest(expected_msg)
+        {
+            return 0;
+        }
+        let event = CapAuditEvent {
+            timestamp_ns: self.next_ts,
+            domain_id: 2,
+            op: AbiOp::CapInvoke,
+            outcome: AuditOutcome::Allowed,
+            cap_slot: self.cap_rx.slot,
+            cap_gen: self.cap_rx.generation,
+        };
+        if self.audit.append(event).is_err() {
+            return 0;
+        }
+        expected_msg
+    }
+
+    /// Cascade-revokes `root`, checks derived handles fail closed, and verifies the SHA-256 audit chain.
+    pub fn revoke_and_verify(&mut self) -> bool {
+        self.table.revoke_cascade(self.root) == Ok(4)
+            && self.table.validate(self.cap_tx, RIGHT_WRITE).is_err()
+            && self.table.validate(self.cap_rx, RIGHT_READ).is_err()
+            && self.audit.verify_chain() == Ok(3)
+            && self.audit.stats() == (3, 0, 1)
+    }
+}
+
 /// Zero-alloc `#![no_std]` bitmap allocator for up to 32 `4 KiB` physical frames.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PhysFrameAllocator {
@@ -694,6 +893,15 @@ pub struct K5BootSummary {
     pub svc_audit_ok: bool,
 }
 
+/// Measured facts printed on the K6 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K6BootSummary {
+    pub ipc_xdom_ok: bool,
+    pub cap_deny_ok: bool,
+    pub uxn_fault_ok: bool,
+    pub revoke_ok: bool,
+}
+
 fn push_bytes(buf: &mut [u8; 96], pos: &mut usize, src: &[u8]) {
     for &b in src {
         if *pos < buf.len() {
@@ -840,6 +1048,37 @@ pub fn format_k5_line(summary: K5BootSummary, buf: &mut [u8; 96]) -> usize {
     pos
 }
 
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k6_line(summary: K6BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K6 ipc_xdom=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.ipc_xdom_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" cap_deny=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.cap_deny_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" uxn_fault=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.uxn_fault_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" revoke=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.revoke_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
 /// Writes `bytes` through a PL011-style data register.
 ///
 /// `write_dr` stores one byte. `tx_full` reports whether the transmit FIFO is full.
@@ -894,6 +1133,13 @@ pub fn contains_k5_line(haystack: &[u8]) -> bool {
     haystack
         .windows(K5_EXPECTED_LINE.len())
         .any(|window| window == K5_EXPECTED_LINE)
+}
+
+/// Returns `true` when `haystack` contains the expected K6 verification line.
+pub fn contains_k6_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K6_EXPECTED_LINE.len())
+        .any(|window| window == K6_EXPECTED_LINE)
 }
 
 #[cfg(test)]
@@ -1307,6 +1553,68 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K5 asid=0 preempt_irq=0 xdom_iso=err svc_audit=err\n"
+        );
+    }
+
+    #[test]
+    fn decodes_k6_el0_uxn_instruction_abort_esr() {
+        let valid = ((ESR_EC_IABT_LOWER as u64) << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(is_expected_k6_el0_uxn_fault(valid));
+
+        let data_abort = ((ESR_EC_DABT_LOWER as u64) << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(!is_expected_k6_el0_uxn_fault(data_abort));
+
+        let el1_iabt = (0x21u64 << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(!is_expected_k6_el0_uxn_fault(el1_iabt));
+
+        let wrong_ifsc = ((ESR_EC_IABT_LOWER as u64) << 26) | 0x07;
+        assert!(!is_expected_k6_el0_uxn_fault(wrong_ifsc));
+    }
+
+    #[test]
+    fn k6_ipc_state_enforces_deny_transfer_audit_and_cascade_revoke() {
+        let Some(mut state) = K6IpcState::new() else {
+            panic!("failed to initialize K6IpcState");
+        };
+        assert_eq!(
+            state.handle_send(state.cap_weak_id(), K6_IPC_MSG_MAGIC),
+            K6_IPC_ERR_DENIED
+        );
+        assert_eq!(
+            state.handle_send(state.cap_tx_id(), K6_IPC_MSG_MAGIC),
+            K6_IPC_OK
+        );
+        assert_eq!(
+            state.handle_recv(state.cap_rx_id(), K6_IPC_MSG_MAGIC),
+            K6_IPC_MSG_MAGIC
+        );
+        assert!(state.revoke_and_verify());
+
+        let mut buf = [0u8; 96];
+        let len = format_k6_line(
+            K6BootSummary {
+                ipc_xdom_ok: true,
+                cap_deny_ok: true,
+                uxn_fault_ok: true,
+                revoke_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K6_EXPECTED_LINE);
+        assert!(contains_k6_line(&buf[..len]));
+
+        let err_len = format_k6_line(
+            K6BootSummary {
+                ipc_xdom_ok: false,
+                cap_deny_ok: false,
+                uxn_fault_ok: false,
+                revoke_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K6 ipc_xdom=err cap_deny=err uxn_fault=err revoke=err\n"
         );
     }
 }
