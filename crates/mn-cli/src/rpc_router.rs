@@ -11,10 +11,12 @@ use mn_attest::{
     compute_binding_digest,
 };
 use mn_init::{AbBootManager, InitError, Pcr11Ratchet, RollbackOutcome, UkSlot};
+use mn_vmm::tiles::DirtyTileRect;
 use mn_vmm::viewport_vsock::{
-    DEFAULT_VIEWPORT_FPS, DEFAULT_VIEWPORT_HEIGHT, DEFAULT_VIEWPORT_WIDTH, ViewportActor,
-    ViewportCloseReceipt, ViewportFrameSummary, ViewportInputKind, ViewportSessionOpenSpec,
-    ViewportSessionSummary, ViewportTakeoverState, ViewportVsockError, ViewportVsockServer,
+    DEFAULT_VIEWPORT_FPS, DEFAULT_VIEWPORT_HEIGHT, DEFAULT_VIEWPORT_WIDTH, DirtyTileFrame,
+    MAX_DIRTY_RECTS_PER_FRAME, ViewportActor, ViewportCloseReceipt, ViewportFrameSummary,
+    ViewportInputKind, ViewportSessionOpenSpec, ViewportSessionSummary, ViewportTakeoverState,
+    ViewportVsockError, ViewportVsockServer,
 };
 use mn_vmm::{ForkTier, ForkWorldSession, PixmanWaylandCaps, VmmError};
 use std::io::{Cursor, Read, Write};
@@ -1299,6 +1301,7 @@ pub enum ViewportRpcReply {
     FramePulled {
         session: ViewportSessionSummary,
         frame: ViewportFrameSummary,
+        tiles: Vec<DirtyTileFrame>,
     },
     InputAccepted(ViewportSessionSummary),
     TakeoverUpdated(ViewportSessionSummary),
@@ -1564,13 +1567,41 @@ pub fn encode_viewport_reply_frame(
         | (ViewportRpcOp::TakeoverResume, ViewportRpcReply::TakeoverResumed(s)) => {
             encode_session_summary(&mut payload, s)?;
         }
-        (ViewportRpcOp::FramePull, ViewportRpcReply::FramePulled { session, frame }) => {
+        (
+            ViewportRpcOp::FramePull,
+            ViewportRpcReply::FramePulled {
+                session,
+                frame,
+                tiles,
+            },
+        ) => {
+            if tiles.len() > MAX_DIRTY_RECTS_PER_FRAME || tiles.len() != frame.dirty_rect_count {
+                return Err(HostRpcError::InvalidPayload);
+            }
+            let sum_bytes = tiles
+                .iter()
+                .fold(0u64, |acc, t| acc.saturating_add(t.qoi_bytes.len() as u64));
+            if sum_bytes != frame.total_bytes {
+                return Err(HostRpcError::InvalidPayload);
+            }
             encode_session_summary(&mut payload, session)?;
             push_len_str(&mut payload, &frame.session_id)?;
             push_u64(&mut payload, frame.frame_seq);
             payload.extend_from_slice(&(frame.dirty_rect_count as u32).to_le_bytes());
             push_u64(&mut payload, frame.total_bytes);
             payload.extend_from_slice(&(frame.vsock_chunks as u32).to_le_bytes());
+            let tile_count = u16::try_from(tiles.len()).map_err(|_| HostRpcError::InvalidPayload)?;
+            payload.extend_from_slice(&tile_count.to_le_bytes());
+            for tile in tiles {
+                payload.extend_from_slice(&tile.rect.x.to_le_bytes());
+                payload.extend_from_slice(&tile.rect.y.to_le_bytes());
+                payload.extend_from_slice(&tile.rect.width.to_le_bytes());
+                payload.extend_from_slice(&tile.rect.height.to_le_bytes());
+                let qoi_len = u32::try_from(tile.qoi_bytes.len())
+                    .map_err(|_| HostRpcError::InvalidPayload)?;
+                payload.extend_from_slice(&qoi_len.to_le_bytes());
+                payload.extend_from_slice(&tile.qoi_bytes);
+            }
         }
         (ViewportRpcOp::SessionClose, ViewportRpcReply::SessionClosed(receipt)) => {
             push_len_str(&mut payload, &receipt.session_id)?;
@@ -1593,16 +1624,51 @@ pub fn decode_viewport_reply_frame(
         ViewportRpcOp::SessionOpen => {
             ViewportRpcReply::SessionOpened(decode_session_summary(&mut r)?)
         }
-        ViewportRpcOp::FramePull => ViewportRpcReply::FramePulled {
-            session: decode_session_summary(&mut r)?,
-            frame: ViewportFrameSummary {
+        ViewportRpcOp::FramePull => {
+            let session = decode_session_summary(&mut r)?;
+            let frame = ViewportFrameSummary {
                 session_id: read_len_str(&mut r)?,
                 frame_seq: read_u64(&mut r)?,
                 dirty_rect_count: r.read_u32()? as usize,
                 total_bytes: read_u64(&mut r)?,
                 vsock_chunks: r.read_u32()? as usize,
-            },
-        },
+            };
+            let tile_count = usize::from(r.read_u16()?);
+            if tile_count > MAX_DIRTY_RECTS_PER_FRAME || tile_count != frame.dirty_rect_count {
+                return Err(HostRpcError::InvalidPayload);
+            }
+            let mut tiles = Vec::with_capacity(tile_count);
+            let mut sum_bytes = 0u64;
+            for _ in 0..tile_count {
+                let x = r.read_u16()?;
+                let y = r.read_u16()?;
+                let width = r.read_u16()?;
+                let height = r.read_u16()?;
+                let qoi_len = r.read_u32()? as usize;
+                if qoi_len > MAX_RPC_PAYLOAD_BYTES {
+                    return Err(HostRpcError::PayloadTooLarge(qoi_len as u32));
+                }
+                let qoi_bytes = r.take(qoi_len)?.to_vec();
+                sum_bytes = sum_bytes.saturating_add(qoi_bytes.len() as u64);
+                tiles.push(DirtyTileFrame {
+                    rect: DirtyTileRect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    },
+                    qoi_bytes,
+                });
+            }
+            if sum_bytes != frame.total_bytes {
+                return Err(HostRpcError::InvalidPayload);
+            }
+            ViewportRpcReply::FramePulled {
+                session,
+                frame,
+                tiles,
+            }
+        }
         ViewportRpcOp::InputSend => {
             ViewportRpcReply::InputAccepted(decode_session_summary(&mut r)?)
         }
@@ -1673,8 +1739,13 @@ impl ViewportRpcRouter {
                 Ok(ViewportRpcReply::SessionOpened(summary))
             }
             ViewportRpcRequest::FramePull { session_id, now_ns } => {
-                let (session, frame) = self.server.pull_frame(&session_id, now_ns)?;
-                Ok(ViewportRpcReply::FramePulled { session, frame })
+                let (session, frame, tiles) =
+                    self.server.pull_frame_with_tiles(&session_id, now_ns)?;
+                Ok(ViewportRpcReply::FramePulled {
+                    session,
+                    frame,
+                    tiles,
+                })
             }
             ViewportRpcRequest::InputSend {
                 session_id,
@@ -1964,7 +2035,12 @@ pub fn run_viewport_rpc_conformance() -> Result<bool, HostRpcError> {
 
     Ok(
         matches!(r0, ViewportRpcReply::SessionOpened(s) if s.attest_tier == AttestTier::ConfidentialRam)
-            && matches!(r1, ViewportRpcReply::FramePulled { .. })
+            && matches!(
+                r1,
+                ViewportRpcReply::FramePulled { tiles, .. }
+                    if !tiles.is_empty()
+                        && mn_vmm::tiles::decode_qoi_rgba(&tiles[0].qoi_bytes).is_ok()
+            )
             && matches!(r2, ViewportRpcReply::InputAccepted(_))
             && matches!(r3, ViewportRpcReply::TakeoverUpdated(s) if matches!(s.state, ViewportTakeoverState::HumanTakeoverRequested { .. }))
             && matches!(r4, ViewportRpcReply::TakeoverResumed(s) if s.state == ViewportTakeoverState::AgentActive)
@@ -2427,7 +2503,9 @@ mod tests {
                     now_ns: 101,
                 }
             )?,
-            ViewportRpcReply::FramePulled { .. }
+            ViewportRpcReply::FramePulled { tiles, .. }
+                if !tiles.is_empty()
+                    && mn_vmm::tiles::decode_qoi_rgba(&tiles[0].qoi_bytes).is_ok()
         ));
         assert!(matches!(
             call_viewport_unix_socket(

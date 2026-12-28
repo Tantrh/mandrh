@@ -624,8 +624,24 @@ impl ViewportVsockServer {
             last_input_buf: Vec::new(),
             scratch_rootfs_buf: vec![0xA5u8; DEFAULT_SCRATCH_ROOTFS_BYTES],
         };
-        let summary = session.summary(&spec.session_id);
-        self.sessions.insert(spec.session_id, session);
+        let summary = {
+            let sid = spec.session_id.clone();
+            self.sessions.insert(sid.clone(), session);
+            let tile_w = spec.width.min(16);
+            let tile_h = spec.height.min(16);
+            let rgba = render_surface_tile_rgba(spec.guest_port as u8, tile_w, tile_h);
+            let rect = DirtyTileRect {
+                x: 0,
+                y: 0,
+                width: tile_w,
+                height: tile_h,
+            };
+            let _ = self.push_dirty_frame(&sid, &[(rect, &rgba)], spec.now_ns)?;
+            match self.sessions.get(&sid) {
+                Some(s) => s.summary(&sid),
+                None => return Err(ViewportVsockError::UnknownSession),
+            }
+        };
         Ok(summary)
     }
 
@@ -750,6 +766,31 @@ impl ViewportVsockServer {
         ))
     }
 
+    /// Pulls the latest frame summary alongside its staged QOI dirty-rect tiles.
+    pub fn pull_frame_with_tiles(
+        &mut self,
+        session_id: &str,
+        now_ns: u64,
+    ) -> Result<
+        (
+            ViewportSessionSummary,
+            ViewportFrameSummary,
+            Vec<DirtyTileFrame>,
+        ),
+        ViewportVsockError,
+    > {
+        let Some(session) = self.sessions.get_mut(session_id) else {
+            return Err(ViewportVsockError::UnknownSession);
+        };
+        session.expire_takeover_if_needed(now_ns);
+        session.last_activity_ns = now_ns;
+        Ok((
+            session.summary(session_id),
+            session.frame_summary(session_id),
+            session.latest_tiles.clone(),
+        ))
+    }
+
     /// Validates and forwards one input event across `virtio-vsock` host-to-guest credit control.
     pub fn send_input(
         &mut self,
@@ -801,7 +842,25 @@ impl ViewportVsockServer {
         self.router.apply_guest_credit_update(&ack_hdr)?;
         session.last_input_buf = payload.as_bytes().to_vec();
         session.last_activity_ns = now_ns;
-        Ok(session.summary(session_id))
+        let (tile_w, tile_h, seed) = (
+            session.width.min(16),
+            session.height.min(16),
+            session
+                .frame_seq
+                .wrapping_add(payload.bytes().next().unwrap_or(1) as u64) as u8,
+        );
+        let rgba = render_surface_tile_rgba(seed, tile_w, tile_h);
+        let rect = DirtyTileRect {
+            x: 0,
+            y: 0,
+            width: tile_w,
+            height: tile_h,
+        };
+        let _ = self.push_dirty_frame(session_id, &[(rect, &rgba)], now_ns)?;
+        match self.sessions.get(session_id) {
+            Some(s) => Ok(s.summary(session_id)),
+            None => Err(ViewportVsockError::UnknownSession),
+        }
     }
 
     /// Requests (`accept == false`) or accepts (`accept == true`) human takeover.
@@ -915,6 +974,16 @@ fn build_test_attest_tlv(tier: AttestTier, digest_byte: u8) -> [u8; ATTEST_TLV_F
     frame
 }
 
+fn render_surface_tile_rgba(seed: u8, width: u16, height: u16) -> Vec<u8> {
+    let total = usize::from(width) * usize::from(height);
+    let mut px = Vec::with_capacity(total * 4);
+    for idx in 0..total {
+        let base = seed.wrapping_add((idx % 16) as u8).wrapping_mul(7);
+        px.extend_from_slice(&[base, base.wrapping_add(64), base.wrapping_add(128), 255]);
+    }
+    px
+}
+
 fn synthetic_tile_rgba() -> Vec<u8> {
     let mut px = Vec::with_capacity(4 * 4 * 4);
     for i in 0u8..16 {
@@ -1014,10 +1083,10 @@ pub fn run_viewport_vsock_conformance() -> Result<ViewportVsockConformanceReport
     };
     let frame = srv.push_dirty_frame("vp-1", &[(rect, &rgba)], 10_001)?;
     let (pulled_session, pulled_frame) = srv.pull_frame("vp-1", 10_002)?;
-    let qoi_dirty_rects_and_vsock_ok = frame.frame_seq == 1
+    let qoi_dirty_rects_and_vsock_ok = frame.frame_seq == 2
         && frame.dirty_rect_count == 1
         && frame.vsock_chunks == 1
-        && pulled_session.frame_seq == 1
+        && pulled_session.frame_seq == 2
         && pulled_frame.total_bytes == frame.total_bytes;
 
     let _ = srv.open_session(ViewportSessionOpenSpec {

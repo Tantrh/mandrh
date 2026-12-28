@@ -3594,11 +3594,16 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     };
                     (0, out)
                 }
-                Ok(ViewportRpcReply::FramePulled { session, frame }) => {
+                Ok(ViewportRpcReply::FramePulled {
+                    session,
+                    frame,
+                    tiles,
+                }) => {
                     let st = state_label(session.state);
+                    let tile_count = tiles.len();
                     let out = if json {
                         format!(
-                            "{{\"ok\":true,\"op\":\"pull\",\"session_id\":\"{}\",\"frame_seq\":{},\"dirty_rect_count\":{},\"total_bytes\":{},\"state\":\"{st}\"}}",
+                            "{{\"ok\":true,\"op\":\"pull\",\"session_id\":\"{}\",\"frame_seq\":{},\"dirty_rect_count\":{},\"tile_count\":{tile_count},\"total_bytes\":{},\"state\":\"{st}\"}}",
                             session.session_id,
                             frame.frame_seq,
                             frame.dirty_rect_count,
@@ -3606,7 +3611,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                         )
                     } else {
                         format!(
-                            "OK: mn viewport-call | op=pull | session={} | frame_seq={} | rects={} | bytes={} | state={st}",
+                            "OK: mn viewport-call | op=pull | session={} | frame_seq={} | rects={} | tiles={tile_count} | bytes={} | state={st}",
                             session.session_id,
                             frame.frame_seq,
                             frame.dirty_rect_count,
@@ -5252,6 +5257,8 @@ mod tests {
         ]));
         assert_eq!(c1, 0, "{o1}");
         assert!(o1.contains("\"op\":\"pull\""));
+        assert!(o1.contains("\"dirty_rect_count\":1"));
+        assert!(o1.contains("\"tile_count\":1"));
 
         let (c2, o2) = run_cli(&args(&[
             "viewport-call",
