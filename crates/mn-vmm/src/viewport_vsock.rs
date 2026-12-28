@@ -301,10 +301,9 @@ impl ViewportSessionState {
     }
 
     fn frame_summary(&self, session_id: &str) -> ViewportFrameSummary {
-        let total_bytes = self
-            .latest_tiles
-            .iter()
-            .fold(0u64, |acc, tile| acc.saturating_add(tile.qoi_bytes.len() as u64));
+        let total_bytes = self.latest_tiles.iter().fold(0u64, |acc, tile| {
+            acc.saturating_add(tile.qoi_bytes.len() as u64)
+        });
         ViewportFrameSummary {
             session_id: session_id.to_owned(),
             frame_seq: self.frame_seq,
@@ -696,9 +695,9 @@ impl ViewportVsockServer {
                 fwd_cnt: 0,
             };
             let _rem_credit = self.router.receive_guest_rw(&rx_hdr, chunk_len)?;
-            let _cu = self
-                .router
-                .host_consume_rx(session.guest_port, VSOCK_PORT_VIEWPORT, chunk_len)?;
+            let _cu =
+                self.router
+                    .host_consume_rx(session.guest_port, VSOCK_PORT_VIEWPORT, chunk_len)?;
             remaining = remaining.saturating_sub(u64::from(chunk_len));
             chunks = chunks.saturating_add(1);
         }
@@ -745,7 +744,10 @@ impl ViewportVsockServer {
         };
         session.expire_takeover_if_needed(now_ns);
         session.last_activity_ns = now_ns;
-        Ok((session.summary(session_id), session.frame_summary(session_id)))
+        Ok((
+            session.summary(session_id),
+            session.frame_summary(session_id),
+        ))
     }
 
     /// Validates and forwards one input event across `virtio-vsock` host-to-guest credit control.
@@ -780,9 +782,9 @@ impl ViewportVsockServer {
             session.origin = origin;
         }
         let tx_len = (payload.len() as u32).max(1);
-        let _tx_hdr =
-            self.router
-                .send_host_rw(session.guest_port, VSOCK_PORT_VIEWPORT, tx_len)?;
+        let _tx_hdr = self
+            .router
+            .send_host_rw(session.guest_port, VSOCK_PORT_VIEWPORT, tx_len)?;
         session.host_tx_total = session.host_tx_total.wrapping_add(tx_len);
         let ack_hdr = VsockHdr {
             src_cid: self.guest_cid,

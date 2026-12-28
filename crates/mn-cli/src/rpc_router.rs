@@ -1638,12 +1638,8 @@ impl ViewportRpcRouter {
         min_attest_tier: AttestTier,
     ) -> Result<Self, HostRpcError> {
         negotiate_viewport_capability(peer_cap_flags)?;
-        let server = ViewportVsockServer::new(
-            guest_cid,
-            peer_cap_flags,
-            egress_allowlist,
-            min_attest_tier,
-        )?;
+        let server =
+            ViewportVsockServer::new(guest_cid, peer_cap_flags, egress_allowlist, min_attest_tier)?;
         Ok(Self {
             peer_cap_flags,
             server,
@@ -1651,10 +1647,7 @@ impl ViewportRpcRouter {
     }
 
     /// Dispatches one `ADR-0037` viewport RPC request.
-    pub fn dispatch(
-        &mut self,
-        req: ViewportRpcRequest,
-    ) -> Result<ViewportRpcReply, HostRpcError> {
+    pub fn dispatch(&mut self, req: ViewportRpcRequest) -> Result<ViewportRpcReply, HostRpcError> {
         negotiate_viewport_capability(self.peer_cap_flags)?;
         match req {
             ViewportRpcRequest::SessionOpen {
@@ -1802,7 +1795,8 @@ pub fn serve_viewport_unix_socket(
     max_requests: usize,
 ) -> Result<usize, HostRpcError> {
     let listener = bind_unix_socket(socket_path)?;
-    let result = serve_viewport_unix_listener(listener, egress_allowlist, min_attest_tier, max_requests);
+    let result =
+        serve_viewport_unix_listener(listener, egress_allowlist, min_attest_tier, max_requests);
     if max_requests > 0 {
         let _ = std::fs::remove_file(socket_path);
     }
@@ -1968,12 +1962,14 @@ pub fn run_viewport_rpc_conformance() -> Result<bool, HostRpcError> {
         },
     )?;
 
-    Ok(matches!(r0, ViewportRpcReply::SessionOpened(s) if s.attest_tier == AttestTier::ConfidentialRam)
-        && matches!(r1, ViewportRpcReply::FramePulled { .. })
-        && matches!(r2, ViewportRpcReply::InputAccepted(_))
-        && matches!(r3, ViewportRpcReply::TakeoverUpdated(s) if matches!(s.state, ViewportTakeoverState::HumanTakeoverRequested { .. }))
-        && matches!(r4, ViewportRpcReply::TakeoverResumed(s) if s.state == ViewportTakeoverState::AgentActive)
-        && matches!(r5, ViewportRpcReply::SessionClosed(c) if c.disposable_rootfs_wiped && c.vsock_rst_sent))
+    Ok(
+        matches!(r0, ViewportRpcReply::SessionOpened(s) if s.attest_tier == AttestTier::ConfidentialRam)
+            && matches!(r1, ViewportRpcReply::FramePulled { .. })
+            && matches!(r2, ViewportRpcReply::InputAccepted(_))
+            && matches!(r3, ViewportRpcReply::TakeoverUpdated(s) if matches!(s.state, ViewportTakeoverState::HumanTakeoverRequested { .. }))
+            && matches!(r4, ViewportRpcReply::TakeoverResumed(s) if s.state == ViewportTakeoverState::AgentActive)
+            && matches!(r5, ViewportRpcReply::SessionClosed(c) if c.disposable_rootfs_wiped && c.vsock_rst_sent),
+    )
 }
 
 #[cfg(test)]
