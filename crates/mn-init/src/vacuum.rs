@@ -93,13 +93,14 @@ fn file_digest(path: &Path) -> Result<[u8; 32], VacuumError> {
 
 /// Captures an atomic SQLite `VACUUM INTO` snapshot of `src` at `dst`.
 pub fn vacuum_into(src: &Path, dst: &Path) -> Result<[u8; 32], VacuumError> {
+    validate_db_path(src)?;
+    let dst_sql = sqlite_quote(dst)?;
     if !sqlite3_available() {
         return Err(VacuumError::SqliteMissing);
     }
     if dst.exists() {
         fs::remove_file(dst).map_err(|_| VacuumError::IoFault)?;
     }
-    let dst_sql = sqlite_quote(dst)?;
     run_sqlite(src, &format!("VACUUM INTO '{dst_sql}';"))?;
     if !read_header_ok(dst)? {
         return Err(VacuumError::HeaderMismatch);
