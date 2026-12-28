@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+const PAYLOAD: &[u8] = b"MN-STATE-DM-INTEGRITY-V1";
+const SECTOR: usize = 512;
+const IMAGE_BYTES: usize = 64 * 1024 * 1024;
+
 /// Live `dm-integrity` report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DmLiveReport {
@@ -61,6 +65,34 @@ fn mapper_name() -> String {
     format!("mnst{}", std::process::id() % 100_000)
 }
 
+fn sector_with_payload() -> [u8; SECTOR] {
+    let mut sector = [0u8; SECTOR];
+    sector[..PAYLOAD.len()].copy_from_slice(PAYLOAD);
+    sector
+}
+
+fn find_payload_offset(image: &Path) -> Result<u64, ()> {
+    let mut file = OpenOptions::new().read(true).open(image).map_err(|_| ())?;
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut file_pos = 0u64;
+    let mut carry = Vec::new();
+    loop {
+        let n = file.read(&mut buf).map_err(|_| ())?;
+        if n == 0 {
+            return Err(());
+        }
+        let mut window = carry.clone();
+        window.extend_from_slice(&buf[..n]);
+        if let Some(pos) = window.windows(PAYLOAD.len()).position(|w| w == PAYLOAD) {
+            let window_start = file_pos.saturating_sub(carry.len() as u64);
+            return Ok(window_start + pos as u64);
+        }
+        let keep = PAYLOAD.len().saturating_sub(1).min(window.len());
+        carry = window[window.len() - keep..].to_vec();
+        file_pos = file_pos.saturating_add(n as u64);
+    }
+}
+
 fn run_live_integrity() -> Result<(bool, bool), ()> {
     let dir = scratch_dir()?;
     let image = dir.join("state.img");
@@ -71,8 +103,7 @@ fn run_live_integrity() -> Result<(bool, bool), ()> {
             .truncate(true)
             .open(&image)
             .map_err(|_| ())?;
-        file.write_all(&vec![0u8; 32 * 1024 * 1024])
-            .map_err(|_| ())?;
+        file.write_all(&vec![0u8; IMAGE_BYTES]).map_err(|_| ())?;
     }
     let loop_dev = run_cmd("losetup", &["-f", "--show", &image.to_string_lossy()])?;
     let mapper = mapper_name();
@@ -85,13 +116,7 @@ fn run_live_integrity() -> Result<(bool, bool), ()> {
     };
 
     let format = Command::new("integritysetup")
-        .args([
-            "format",
-            &loop_dev,
-            "--integrity",
-            "hmac-sha256",
-            "--batch-mode",
-        ])
+        .args(["format", &loop_dev, "--integrity", "sha256", "--batch-mode"])
         .output()
         .map_err(|_| ())?;
     if !format.status.success() {
@@ -99,7 +124,7 @@ fn run_live_integrity() -> Result<(bool, bool), ()> {
         return Err(());
     }
     let open = Command::new("integritysetup")
-        .args(["open", &loop_dev, &mapper])
+        .args(["open", &loop_dev, &mapper, "--integrity-recalculate"])
         .output()
         .map_err(|_| ())?;
     if !open.status.success() {
@@ -107,44 +132,58 @@ fn run_live_integrity() -> Result<(bool, bool), ()> {
         return Err(());
     }
     let mapper_path = PathBuf::from(format!("/dev/mapper/{mapper}"));
-    let payload = b"MN-STATE-DM-INTEGRITY-V1";
+    let sector = sector_with_payload();
     let write_ok = OpenOptions::new()
         .write(true)
         .open(&mapper_path)
-        .and_then(|mut f| f.write_all(payload))
+        .and_then(|mut f| f.write_all(&sector))
         .is_ok();
-    let mut read_back = [0u8; 24];
+    let mut read_back = [0u8; SECTOR];
     let read_ok = OpenOptions::new()
         .read(true)
         .open(&mapper_path)
         .and_then(|mut f| f.read_exact(&mut read_back))
         .is_ok()
-        && read_back == *payload;
+        && read_back == sector;
     let _ = Command::new("integritysetup")
         .args(["close", &mapper])
         .output();
 
-    // Flip one payload byte in the loop image and require reopen or read to fail.
-    if let Ok(mut img) = OpenOptions::new().read(true).write(true).open(&image) {
-        let _ = img.seek(SeekFrom::Start(1024 * 1024));
-        let _ = img.write_all(&[0x5A]);
-    }
-    let reopen = Command::new("integritysetup")
-        .args(["open", &loop_dev, &mapper])
-        .output()
-        .map_err(|_| ())?;
-    let tamper_rejected = if reopen.status.success() {
-        let mut buf = [0u8; 24];
-        let read = OpenOptions::new()
-            .read(true)
-            .open(&mapper_path)
-            .and_then(|mut f| f.read_exact(&mut buf));
-        let _ = Command::new("integritysetup")
-            .args(["close", &mapper])
-            .output();
-        read.is_err() || buf != *payload
-    } else {
-        true
+    let tamper_rejected = match find_payload_offset(&image) {
+        Ok(off) => {
+            let flipped = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&loop_dev)
+                .and_then(|mut dev| {
+                    dev.seek(SeekFrom::Start(off))?;
+                    dev.write_all(&[0x5A])?;
+                    dev.flush()
+                })
+                .is_ok();
+            if !flipped {
+                false
+            } else {
+                let reopen = Command::new("integritysetup")
+                    .args(["open", &loop_dev, &mapper])
+                    .output()
+                    .map_err(|_| ())?;
+                if reopen.status.success() {
+                    let mut buf = [0u8; SECTOR];
+                    let read = OpenOptions::new()
+                        .read(true)
+                        .open(&mapper_path)
+                        .and_then(|mut f| f.read_exact(&mut buf));
+                    let _ = Command::new("integritysetup")
+                        .args(["close", &mapper])
+                        .output();
+                    read.is_err() || buf != sector
+                } else {
+                    true
+                }
+            }
+        }
+        Err(()) => false,
     };
     cleanup(&loop_dev, &mapper, &dir);
     Ok((write_ok && read_ok, tamper_rejected))

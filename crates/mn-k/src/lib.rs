@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K7 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K8 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID isolation, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -44,6 +44,24 @@ pub const K6_EXPECTED_LINE: &[u8] =
 
 /// Exact K7 verification line expected on QEMU `virt,virtualization=on` serial output.
 pub const K7_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok\n";
+
+/// Exact K8 verification line expected on QEMU `virt,virtualization=on` serial output.
+pub const K8_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok\n";
+
+/// Private IPA mapped only for K8 VMID 1.
+pub const K8_PRIVATE_IPA: u64 = 0x0000_0000_4100_0000;
+
+/// `HVC` immediate used by the K8 `EL1` guest hypercall probe.
+pub const K8_HVC_PING: u16 = 0x0009;
+
+/// Stage-2 `2 MiB` block size.
+pub const S2_L2_BLOCK_SIZE: u64 = 2 * 1024 * 1024;
+
+/// K8 VMID for the guest that owns the private IPA.
+pub const K8_VMID_A: u64 = 1;
+
+/// K8 VMID for the guest that must fault on the private IPA.
+pub const K8_VMID_B: u64 = 2;
 
 /// `HVC` immediate used by the K7 `EL1` guest hypercall probe.
 pub const K7_HVC_PING: u16 = 0x0007;
@@ -285,6 +303,52 @@ pub fn build_stage2_identity(l1: &mut PageTable) -> bool {
     l1.0[0] = s2_l1_block(0, true, false);
     l1.0[1] = s2_l1_block(0x4000_0000, false, true);
     l1.0[0] != 0 && l1.0[1] != 0 && l1.0[2] == 0
+}
+
+/// Builds a Stage-2 `2 MiB` block descriptor with `S2AP=RW`.
+pub const fn s2_l2_block(pa: u64, executable: bool) -> u64 {
+    let xn = if executable { 0 } else { 0b10 << 53 };
+    (pa & 0x0000_FFFF_FFE0_0000)
+        | DESC_VALID
+        | DESC_AF
+        | (0b1111 << 2)
+        | (0b11 << 6)
+        | DESC_SH_INNER
+        | xn
+}
+
+/// Packs a Stage-2 table address and 8-bit VMID into `VTTBR_EL2`.
+pub const fn vttbr_with_vmid(table_pa: u64, vmid: u64) -> u64 {
+    (table_pa & 0x0000_FFFF_FFFF_F000) | ((vmid & 0xff) << 48)
+}
+
+/// Builds a VMID Stage-2 map of Device MMIO plus RAM `2 MiB` blocks.
+///
+/// When `hide_private` is `true`, the `2 MiB` block at [`K8_PRIVATE_IPA`] stays unmapped.
+pub fn build_stage2_vmid(
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l2_pa: u64,
+    hide_private: bool,
+) -> bool {
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = table_desc(l2_pa);
+    let mut i = 0usize;
+    while i < 512 {
+        let pa = 0x4000_0000u64 + (i as u64) * S2_L2_BLOCK_SIZE;
+        l2.0[i] = s2_l2_block(pa, true);
+        i += 1;
+    }
+    if hide_private {
+        let idx = ((K8_PRIVATE_IPA - 0x4000_0000) / S2_L2_BLOCK_SIZE) as usize;
+        if idx >= 512 {
+            return false;
+        }
+        l2.0[idx] = 0;
+    }
+    l1.0[0] != 0 && l1.0[1] != 0 && l1.0[2] == 0 && l2.0[0] != 0
 }
 
 /// Builds an L1 or L2 table descriptor pointing to a `4 KiB`-aligned next-level table.
@@ -1141,6 +1205,41 @@ pub fn contains_k7_line(haystack: &[u8]) -> bool {
         .any(|window| window == K7_EXPECTED_LINE)
 }
 
+/// Result of the K8 two-VMID Stage-2 isolation self-test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K8BootSummary {
+    /// Number of VMIDs exercised (`2` on success).
+    pub vmid_count: u8,
+    /// `true` when VMID 2 faulted on the private IPA.
+    pub iso_fault_ok: bool,
+    /// `true` when both guests reached `EL2` through `HVC`.
+    pub hvc_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k8_line(summary: K8BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K8 vmid=");
+    push_decimal(buf, &mut pos, summary.vmid_count as usize);
+    push_bytes(buf, &mut pos, b" iso_fault=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.iso_fault_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" hvc=");
+    push_bytes(buf, &mut pos, if summary.hvc_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the exact K8 verification line.
+pub fn contains_k8_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K8_EXPECTED_LINE.len())
+        .any(|window| window == K8_EXPECTED_LINE)
+}
+
 /// Formats `summary` into `buf` without heap allocation and returns the byte length written.
 pub fn format_k6_line(summary: K6BootSummary, buf: &mut [u8; 96]) -> usize {
     let mut pos = 0usize;
@@ -1734,5 +1833,31 @@ mod tests {
         );
         assert_eq!(&buf[..len], K7_EXPECTED_LINE);
         assert!(contains_k7_line(&buf[..len]));
+    }
+
+    #[test]
+    fn k8_vmid_stage2_hide_private_and_format_line() {
+        let mut l1_a = PageTable::EMPTY;
+        let mut l2_a = PageTable::EMPTY;
+        let mut l1_b = PageTable::EMPTY;
+        let mut l2_b = PageTable::EMPTY;
+        assert!(build_stage2_vmid(&mut l1_a, &mut l2_a, 0x4008_1000, false));
+        assert!(build_stage2_vmid(&mut l1_b, &mut l2_b, 0x4008_2000, true));
+        let private_idx = ((K8_PRIVATE_IPA - 0x4000_0000) / S2_L2_BLOCK_SIZE) as usize;
+        assert_ne!(l2_a.0[private_idx], 0);
+        assert_eq!(l2_b.0[private_idx], 0);
+        assert_eq!(vttbr_with_vmid(0x4008_0000, K8_VMID_B) >> 48, K8_VMID_B);
+
+        let mut buf = [0u8; 96];
+        let len = format_k8_line(
+            K8BootSummary {
+                vmid_count: 2,
+                iso_fault_ok: true,
+                hvc_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K8_EXPECTED_LINE);
+        assert!(contains_k8_line(&buf[..len]));
     }
 }

@@ -6,7 +6,7 @@ cmd: cargo|xtask agents render|cargo-xtask-agents-render|shipped||Project .agent
 cmd: cargo|xtask docs check|cargo-xtask-docs-check|shipped||Run ASD-STE100 header, version, hype-term, and refcheck checks.
 cmd: cargo|xtask gates check|cargo-xtask-gates-check|shipped||Validate .srx/gates.yaml primary gates and sub-gates.
 cmd: cargo|xtask install-hooks|cargo-xtask-install-hooks|shipped||Configure Git core.hooksPath to use .githooks.
-cmd: cargo|xtask k0|cargo-xtask-k0|shipped||Build Substrate-K and verify K0-K6 EL1 plus K7 EL2 Stage-2 QEMU UART lines.
+cmd: cargo|xtask k0|cargo-xtask-k0|shipped||Build Substrate-K and verify K0-K6 EL1 plus K7-K8 EL2 Stage-2 QEMU UART lines.
 cmd: cargo|xtask learn|cargo-xtask-learn|shipped|--all,--json|Run local onboarding katas in gitignored .srx/learn-scratch/.
 cmd: cargo|xtask mn0|cargo-xtask-mn0|shipped||Run workspace tests, mn sim --json, and mn doctor --json.
 cmd: cargo|xtask mn1|cargo-xtask-mn1|shipped||Run MN-1 boot ratchet, dm-integrity, and UKI assembly gate checks.
@@ -38,7 +38,7 @@ cmd: mn|cose-check|mn-cose-check|shipped|--json|Verify RFC 8949 deterministic CB
 cmd: mn|cpio-check|mn-cpio-check|shipped|--json|Verify pure-Rust SVR4 newc CPIO initramfs codec, root-only policy, and trailing-garbage guards.
 cmd: mn|cpuid-check|mn-cpuid-check|shipped|--json|Verify #![no_std] zero-alloc Substrate-K CPUID filter, nested virt strip, and mitigation checks.
 cmd: mn|crl-check|mn-crl-check|shipped|--json|Verify offline BLAKE3-authenticated MNCR revocation list and monotonic key-epoch ratchets.
-cmd: mn|dm-live-check|mn-dm-live-check|shipped|--json|Run live dm-integrity loop checks on Linux root or record fail-closed host readiness.
+cmd: mn|dm-live-check|mn-dm-live-check|shipped|--json|Run live sha256 dm-integrity loop checks on Linux root or record fail-closed host readiness.
 cmd: mn|dmar-check|mn-dmar-check|shipped|--json|Verify #![no_std] Substrate-K ACPI DMAR table parser, interrupt remapping, and RMRR/MMIO guards.
 cmd: mn|doctor|mn-doctor|shipped|--json|Verify PCR 11, BranchBudget, pixman, cuckoo, sim, init-sim, attest-sim, and ring0-sim.
 cmd: mn|eat-check|mn-eat-check|shipped|--json|Verify RFC 9711 EAT deterministic CBOR claims, COSE_Sign1 binding, secboot, and debug locks.

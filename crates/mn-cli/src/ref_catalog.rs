@@ -42,7 +42,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "xtask k0",
         "cargo-xtask-k0",
         "",
-        "Build Substrate-K and verify K0-K6 EL1 plus K7 EL2 Stage-2 QEMU UART lines.",
+        "Build Substrate-K and verify K0-K6 EL1 plus K7-K8 EL2 Stage-2 QEMU UART lines.",
     ),
     (
         "cargo",
@@ -266,7 +266,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "dm-live-check",
         "mn-dm-live-check",
         "--json",
-        "Run live dm-integrity loop checks on Linux root or record fail-closed host readiness.",
+        "Run live sha256 dm-integrity loop checks on Linux root or record fail-closed host readiness.",
     ),
     (
         "mn",

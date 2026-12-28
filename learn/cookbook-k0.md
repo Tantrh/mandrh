@@ -10,7 +10,7 @@ symbols:
 diagnostics:
   - "MN-3"
 ---
-# Cookbook: Boot the Substrate-K K0–K7 QEMU Paths
+# Cookbook: Boot the Substrate-K K0–K8 QEMU Paths
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
@@ -40,6 +40,7 @@ QEMU serial output must contain these lines:
 ```text
 Mandrh Substrate-K K0
 Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok
+Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok
 ```
 
-Primary gate `MN-3` stays `planned` after `K7` passes.
+Primary gate `MN-3` stays `planned` after `K8` passes.

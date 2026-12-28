@@ -17,7 +17,8 @@ const K4_LINE: &str =
 const K5_LINE: &str = "Mandrh Substrate-K K5 asid=2 preempt_irq=30 xdom_iso=ok svc_audit=ok";
 const K6_LINE: &str = "Mandrh Substrate-K K6 ipc_xdom=ok cap_deny=ok uxn_fault=ok revoke=ok";
 const K7_LINE: &str = "Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok";
-const QEMU_TIMEOUT: Duration = Duration::from_secs(5);
+const K8_LINE: &str = "Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok";
+const QEMU_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
 pub fn run(repo_root: &Path) -> Result<(), String> {
@@ -95,9 +96,14 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
             "K7 QEMU serial did not contain '{K7_LINE}'. Captured: {serial_el2}"
         ));
     }
+    if !serial_el2.contains(K8_LINE) {
+        return Err(format!(
+            "K8 QEMU serial did not contain '{K8_LINE}'. Captured: {serial_el2}"
+        ));
+    }
 
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}')."
     );
     Ok(())
 }
@@ -254,5 +260,6 @@ mod tests {
             K7_LINE,
             "Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok"
         );
+        assert_eq!(K8_LINE, "Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok");
     }
 }
