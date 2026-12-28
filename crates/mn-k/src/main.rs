@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K18 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K19 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -14,46 +14,48 @@ mod bare {
         CNTHCTL_EL2_EL1PCTEN, DomainMapSpec, EL2_TIMER_PPI_INTID, FRAME_POOL_PAGES, GICC_BASE,
         GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE, GICD_CTLR, GICD_IPRIORITYR0,
         GICD_IPRIORITYR6, GICD_IPRIORITYR7, GICD_ISENABLER0, GICD_SGIR, GICH_BASE, GICH_HCR,
-        GICH_LR0, GICH_VTR, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TWI, HCR_EL2_VI, K0_BANNER,
-        K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC,
-        K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A,
-        K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY,
-        K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC, K6_IPC_OK,
-        K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT, K7_HVC_PING,
-        K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A, K8_VMID_B,
-        K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI, K10_VDEV_ACK,
-        K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary, K11_CNTVOFF,
-        K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary, K12_HVC_IPC_RECV,
-        K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT, K13_VM1_MAGIC,
-        K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA,
+        GICH_LR0, GICH_VTR, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TWI, HCR_EL2_VI,
+        K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
+        K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
+        K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
+        K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
+        K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT,
+        K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A,
+        K8_VMID_B, K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI,
+        K10_VDEV_ACK, K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary,
+        K11_CNTVOFF, K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary,
+        K12_HVC_IPC_RECV, K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT,
+        K13_VM1_MAGIC, K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA,
         K14_VGIC_SPI_ID, K14BootSummary, K14GuestTableAddrs, K15_VIRTIO_IRQ_ID,
         K15_VIRTIO_MMIO_IPA, K15_VIRTIO_MMIO_SIZE, K15BootSummary, K15GuestMapSpec,
         K15VirtioMmioDev, K16_RNG_REQ_LEN, K16_RNG_SEED, K16_VIRTIO_MMIO_IPA, K16_VIRTIO_MMIO_SIZE,
         K16_VIRTQ_SIZE, K16BootSummary, K16VirtioRngDev, K17_BLK_SECTOR_SIZE, K17_VIRTIO_BLK_IPA,
         K17_VIRTIO_BLK_IRQ_ID, K17_VIRTIO_BLK_SIZE, K17BootSummary, K17VirtioBlkDev, K18_HVC_PSCI,
         K18_VUART_EXPECTED_TX, K18_VUART_IPA, K18_VUART_SIZE, K18BootSummary, K18PsciAction,
-        K18VirtualUart, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR,
-        PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
-        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
-        PSCI_VERSION_0_2, PageTable, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C,
-        SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED,
-        SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock,
-        VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN, VIRTIO_BLK_T_OUT, VIRTQ_DESC_F_WRITE, VTCR_EL2_K7,
-        VirtioBlkReqHeader, VirtqDesc, VirtqUsedElem, build_domain_tables,
-        build_k14_guest_s1_tables, build_k15_guest_s1_tables, build_k18_guest_dtb,
-        build_stage1_el2_tables, build_stage1_tables, build_stage2_identity, build_stage2_k11,
-        build_stage2_k14, build_stage2_vmid, decode_current_el, decode_hpfar_ipa,
-        decode_mpidr_aff0, decode_s2_mmio_trap, device_l1_block, format_k1_line, format_k2_line,
-        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
-        format_k8_line, format_k9_line, format_k10_line, format_k11_line, format_k12_line,
-        format_k13_line, format_k14_line, format_k15_line, format_k16_line, format_k17_line,
-        format_k18_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
-        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
-        is_k11_s2_xn_fault, is_k11_trapped_wfi, k16_dma_range_allowed, k16_rng_entropy_block,
-        k18_psci_dispatch, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary,
-        run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
-        timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
+        K18VirtualUart, K19_VGICD_IPA, K19_VGICD_SIZE, K19_VMPIDR_VALUE, K19_VPIDR_VALUE,
+        K19_VSGI_ID, K19BootSummary, K19VirtualGicd, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
+        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PhysFrameAllocator,
+        RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID,
+        SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE,
+        TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN,
+        VIRTIO_BLK_T_OUT, VIRTQ_DESC_F_WRITE, VTCR_EL2_K7, VirtioBlkReqHeader, VirtqDesc,
+        VirtqUsedElem, build_domain_tables, build_k14_guest_s1_tables, build_k15_guest_s1_tables,
+        build_k18_guest_dtb, build_stage1_el2_tables, build_stage1_tables, build_stage2_identity,
+        build_stage2_k11, build_stage2_k14, build_stage2_vmid, decode_current_el, decode_hpfar_ipa,
+        decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block,
+        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
+        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
+        format_k11_line, format_k12_line, format_k13_line, format_k14_line, format_k15_line,
+        format_k16_line, format_k17_line, format_k18_line, format_k19_line, gicd_sgir_target_cpu,
+        gich_lr_pending, gich_lr_state, gich_vtr_list_regs, is_expected_k1_svc,
+        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
+        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
+        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, l3_el0_code_desc,
+        l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, run_k1_abi_selftest,
+        run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
+        sanitize_k19_id_aa64pfr0, timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
         verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
@@ -130,6 +132,15 @@ mod bare {
     static K18_PSCI_VER_SEEN: AtomicBool = AtomicBool::new(false);
     static K18_PSCI_FEAT_CALLS: AtomicU32 = AtomicU32::new(0);
     static K18_PSCI_OFF_SEEN: AtomicBool = AtomicBool::new(false);
+
+    #[repr(transparent)]
+    struct K19VgicdCell(UnsafeCell<K19VirtualGicd>);
+
+    // SAFETY: `K19_VGICD` is accessed exclusively on single-core `EL2` during K19 execution.
+    unsafe impl Sync for K19VgicdCell {}
+
+    static K19_VGICD: K19VgicdCell = K19VgicdCell(UnsafeCell::new(K19VirtualGicd::new()));
+    static K19_TID3_TRAP_SEEN: AtomicBool = AtomicBool::new(false);
 
     #[unsafe(link_section = ".rodata")]
     static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
@@ -214,6 +225,7 @@ mod bare {
         static __k16_guest_el1: u8;
         static __k17_guest_el1: u8;
         static __k18_guest_el1: u8;
+        static __k19_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -1686,6 +1698,82 @@ mod bare {
             hvc #0
             wfe
             b __k18_guest_el1
+
+        .global __k19_guest_el1
+        __k19_guest_el1:
+            mov x9, x0
+            tlbi vmalle1
+            dsb ish
+            isb
+            mrs x2, sctlr_el1
+            mov x3, #0x1005
+            movk x3, #0x0008, lsl #16
+            orr x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            mov x4, #1
+            // Verify virtual CPU IDs from `VPIDR_EL2` and `VMPIDR_EL2`.
+            mrs x10, midr_el1
+            movz x11, #0x0019
+            movk x11, #0x4D0F, lsl #16
+            cmp x10, x11
+            csel x4, x4, xzr, eq
+            mrs x10, mpidr_el1
+            movz x11, #0x0003
+            movk x11, #0x8000, lsl #16
+            cmp x10, x11
+            csel x4, x4, xzr, eq
+            // Trigger `HCR_EL2.TID3` trap on `ID_AA64PFR0_EL1` (`rt = 10 < 20`).
+            mrs x10, id_aa64pfr0_el1
+            tst x10, #0xF0
+            csel x4, x4, xzr, ne
+            tst x10, #0xFF00
+            csel x4, x4, xzr, eq
+            // Probe trapped virtual `GICD` at `x9` (`0x8600_0000`) using `w10` (`srt < 20`).
+            ldr w10, [x9, #0x04]
+            cmp w10, #1
+            csel x4, x4, xzr, eq
+            ldr w10, [x9, #0x08]
+            movz w11, #0x043B
+            movk w11, #0x0001, lsl #16
+            cmp w10, w11
+            csel x4, x4, xzr, eq
+            mov w10, #0x20
+            str w10, [x9, #0x100]
+            ldr w10, [x9, #0x100]
+            cmp w10, #0x20
+            csel x4, x4, xzr, eq
+            mov w10, #1
+            str w10, [x9, #0x00]
+            // Enable `GICv2` virtual CPU interface (`0x0804_0000`).
+            movz x14, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x14, #0x04]
+            mov w10, #1
+            str w10, [x14, #0x00]
+            dsb sy
+            isb
+            mov x5, xzr
+            movz w10, #0x0005
+            movk w10, #0x0200, lsl #16
+            str w10, [x9, #0xf00]
+            msr daifclr, #2
+            isb
+            nop
+            nop
+            msr daifset, #2
+            isb
+            dsb ish
+            mrs x2, sctlr_el1
+            bic x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            orr x1, x5, x4, lsl #32
+            movz x0, #0x8400, lsl #16
+            movk x0, #0x0008
+            hvc #0
+            wfe
+            b __k19_guest_el1
         "#
     );
 
@@ -2751,6 +2839,63 @@ mod bare {
                 K8_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
             }
             return 1;
+        }
+        if let Some(trap) = decode_sysreg_trap(esr)
+            && trap.is_id_aa64pfr0_read()
+            && trap.rt < 20
+        {
+            let host_pfr0: u64;
+            // SAFETY: Reading `ID_AA64PFR0_EL1` is non-faulting at `EL2`.
+            unsafe {
+                core::arch::asm!(
+                    "mrs {p}, id_aa64pfr0_el1",
+                    p = out(reg) host_pfr0,
+                    options(nomem, nostack),
+                );
+            }
+            let sanitized = sanitize_k19_id_aa64pfr0(host_pfr0);
+            // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; `trap.rt < 20` is in bounds.
+            unsafe {
+                write_volatile(regs.add(usize::from(trap.rt)), sanitized);
+            }
+            K19_TID3_TRAP_SEEN.store(true, Ordering::SeqCst);
+            return 1;
+        }
+        if (K19_VGICD_IPA..K19_VGICD_IPA + K19_VGICD_SIZE).contains(&far)
+            && let Some(trap) = decode_s2_mmio_trap(esr)
+            && trap.access_bytes == 4
+            && trap.srt < 20
+        {
+            let offset = far - K19_VGICD_IPA;
+            if trap.is_write {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; single-core `EL2` owns `K19_VGICD`.
+                let res = unsafe {
+                    let val = (read_volatile(regs.add(usize::from(trap.srt))) & 0xFFFF_FFFF) as u32;
+                    (*K19_VGICD.0.get()).write32(offset, val)
+                };
+                if let Some(maybe_sgi) = res {
+                    if let Some(sgi_id) = maybe_sgi {
+                        // SAFETY: `GICH_LR0` is mapped at `0x0803_0100` on QEMU `virt,virtualization=on`.
+                        unsafe {
+                            write_volatile(
+                                (GICH_BASE + GICH_LR0) as *mut u32,
+                                gich_lr_pending(sgi_id, 0x10),
+                            );
+                        }
+                    }
+                    return 1;
+                }
+            } else {
+                // SAFETY: Single-core `EL2` owns `K19_VGICD`; `trap.srt < 20` is in bounds of `regs`.
+                let val = unsafe { (*K19_VGICD.0.get()).read32(offset) };
+                if let Some(val) = val {
+                    // SAFETY: Updating saved guest register `trap.srt` emulates the trapped MMIO read.
+                    unsafe {
+                        write_volatile(regs.add(usize::from(trap.srt)), u64::from(val));
+                    }
+                    return 1;
+                }
+            }
         }
         if (K18_VUART_IPA..K18_VUART_IPA + K18_VUART_SIZE).contains(&far)
             && let Some(trap) = decode_s2_mmio_trap(esr)
@@ -4803,6 +4948,128 @@ mod bare {
         (fdt_ok, psci_ok, vuart_ok, ansi_drop)
     }
 
+    fn run_k19_vcpu_tid3_vgicd_test() -> (bool, bool, bool, u32) {
+        let layout = KernelLayout {
+            text_start: (&raw const __text_start) as usize,
+            text_end: (&raw const __text_end) as usize,
+            rodata_end: (&raw const __rodata_end) as usize,
+            ram_end: (&raw const __ram_end) as usize,
+        };
+        // SAFETY: Single-core `EL2` owns Guest Stage-1 and Stage-2 tables prior to entering guest.
+        let tables_ok = unsafe {
+            let ok = build_stage1_tables(
+                layout,
+                &mut *L1_DOM_A.0.get(),
+                &mut *L2_DOM_A.0.get(),
+                &mut *L3_DOM_A.0.get(),
+                L2_DOM_A.0.get() as u64,
+                L3_DOM_A.0.get() as u64,
+            ) && build_stage2_identity(&mut *L1_STAGE2.0.get());
+            if ok {
+                (*L1_DOM_A.0.get()).0[2] = device_l1_block(0x8000_0000);
+            }
+            ok
+        };
+        if !tables_ok {
+            return (false, false, false, 0);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Single-core `EL2` resets `K19_VGICD` and enables `GICH` with empty `LR0`.
+        unsafe {
+            *K19_VGICD.0.get() = K19VirtualGicd::new();
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 1);
+        }
+        K19_TID3_TRAP_SEEN.store(false, Ordering::SeqCst);
+        K18_PSCI_OFF_SEEN.store(false, Ordering::SeqCst);
+
+        let saved_vpidr: u64;
+        let saved_vmpidr: u64;
+        let guest_s1_l1 = L1_DOM_A.0.get() as u64;
+        let guest_vbar = (&raw const __k14_guest_vectors) as u64;
+        // SAFETY: Save/override `VPIDR_EL2`/`VMPIDR_EL2`, program Guest `EL1` regs, and enable `IMO | TID3`.
+        unsafe {
+            core::arch::asm!(
+                "mrs {vp}, vpidr_el2",
+                "mrs {vm}, vmpidr_el2",
+                "msr vpidr_el2, {nvp}",
+                "msr vmpidr_el2, {nvm}",
+                "msr mair_el1, {mair}",
+                "msr tcr_el1, {tcr}",
+                "msr ttbr0_el1, {ttbr}",
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "isb",
+                vp = out(reg) saved_vpidr,
+                vm = out(reg) saved_vmpidr,
+                nvp = in(reg) K19_VPIDR_VALUE,
+                nvm = in(reg) K19_VMPIDR_VALUE,
+                mair = in(reg) MAIR_EL1_VALUE,
+                tcr = in(reg) TCR_EL1_VALUE,
+                ttbr = in(reg) guest_s1_l1,
+                vbar = in(reg) guest_vbar,
+                options(nomem, nostack),
+            );
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr = (hcr & !HCR_EL2_VI) | HCR_EL2_IMO | HCR_EL2_TID3;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        let guest = (&raw const __k19_guest_el1) as u64;
+        let stack_top = (&raw const __heap_frames_end) as u64;
+        // SAFETY: Guest `EL1` verifies virtual IDs, triggers `TID3`, and sends `vGICD_SGIR` `SGI #5`.
+        let guest_ret =
+            unsafe { k12_enter_el1(guest, stack_top, K19_VGICD_IPA, 0, SPSR_EL2_EL1H_DAIF) };
+
+        // SAFETY: Restore `HCR_EL2`, `VPIDR_EL2`, `VMPIDR_EL2`, sample `GICH_LR0`, and clear `GICH`.
+        let (lr0_after, typer_reads, iidr_reads, sgi_count, last_sgi) = unsafe {
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr &= !(HCR_EL2_IMO | HCR_EL2_TID3);
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "msr vpidr_el2, {vp}",
+                "msr vmpidr_el2, {vm}",
+                "isb",
+                h = in(reg) hcr,
+                vp = in(reg) saved_vpidr,
+                vm = in(reg) saved_vmpidr,
+                options(nomem, nostack),
+            );
+            let lr = read_volatile((GICH_BASE + GICH_LR0) as *const u32);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            let gicd = &*K19_VGICD.0.get();
+            (
+                lr,
+                gicd.typer_reads(),
+                gicd.iidr_reads(),
+                gicd.sgi_count(),
+                gicd.last_sgi(),
+            )
+        };
+
+        let guest_ok =
+            ((guest_ret >> 32) & 0xFFFF) == 1 && K18_PSCI_OFF_SEEN.load(Ordering::SeqCst);
+        let vsgi = (guest_ret & 0xFFFF_FFFF) as u32;
+        let vpidr_ok = guest_ok;
+        let tid3_el2_zero = guest_ok && K19_TID3_TRAP_SEEN.load(Ordering::SeqCst);
+        let vgicd_ok = guest_ok
+            && typer_reads == 1
+            && iidr_reads == 1
+            && sgi_count == 1
+            && last_sgi == Some(K19_VSGI_ID)
+            && gich_lr_state(lr0_after) == 0;
+        (vpidr_ok, tid3_el2_zero, vgicd_ok, vsgi)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -4975,6 +5242,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k18_len], pl011_tx_full, pl011_write);
+            let (vpidr_ok, tid3_el2_zero, vgicd_ok, vsgi) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k19_vcpu_tid3_vgicd_test()
+                } else {
+                    (false, false, false, 0)
+                };
+            let k19_len = format_k19_line(
+                K19BootSummary {
+                    vpidr_ok,
+                    tid3_el2_zero,
+                    vgicd_ok,
+                    vsgi,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k19_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

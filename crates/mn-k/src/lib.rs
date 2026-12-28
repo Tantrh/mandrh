@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K18 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K19 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -85,6 +85,224 @@ pub const K17_EXPECTED_LINE: &[u8] =
 /// Exact K18 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
 pub const K18_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K18 fdt=ok psci=0.2 vuart=ok ansi_drop=2\n";
+
+/// Exact K19 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
+pub const K19_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K19 vpidr=ok tid3_el2=0 vgicd=ok vsgi=5\n";
+
+/// `HCR_EL2.TID3` bit trapping guest reads of `AArch64` ID group 3 registers (`ID_AA64PFR0_EL1`).
+pub const HCR_EL2_TID3: u64 = 1 << 18;
+
+/// AArch64 `ESR_EL2.EC` value for trapped `MSR`/`MRS` system register accesses.
+pub const ESR_EC_SYS64: u32 = 0x18;
+
+/// Virtual `MIDR_EL1` presented to the K19 guest through `VPIDR_EL2`.
+pub const K19_VPIDR_VALUE: u64 = 0x0000_0000_4D0F_0019;
+
+/// Virtual `MPIDR_EL1` presented to the K19 guest through `VMPIDR_EL2` (`RES1` bit 31 | `Aff0 = 3`).
+pub const K19_VMPIDR_VALUE: u64 = 0x0000_0000_8000_0003;
+
+/// Trapped Stage-2 IPA exposing the K19 virtual `GICv2` Distributor (`vGICD`).
+pub const K19_VGICD_IPA: u64 = 0x0000_0000_8600_0000;
+
+/// Address span of the K19 virtual `GICv2` Distributor MMIO aperture.
+pub const K19_VGICD_SIZE: u64 = 0x1000;
+
+/// Virtual `GICD_TYPER` value (`ITLinesNumber=1`, 64 IRQs, 1 vCPU).
+pub const K19_VGICD_TYPER: u32 = 0x0000_0001;
+
+/// Virtual `GICD_IIDR` value identifying the Mandrh `vGICD`.
+pub const K19_VGICD_IIDR: u32 = 0x0001_043B;
+
+/// Virtual SGI interrupt ID triggered via trapped `vGICD_SGIR` in K19.
+pub const K19_VSGI_ID: u32 = 5;
+
+/// Decoded syndrome fields from an `ESR_EL2.EC = 0x18` (`MSR`/`MRS`) trap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SysRegTrap {
+    pub is_read: bool,
+    pub op0: u8,
+    pub op1: u8,
+    pub crn: u8,
+    pub crm: u8,
+    pub op2: u8,
+    pub rt: u8,
+}
+
+impl SysRegTrap {
+    /// Returns `true` when the trapped instruction is `MRS <Xt>, ID_AA64PFR0_EL1`.
+    pub const fn is_id_aa64pfr0_read(&self) -> bool {
+        self.is_read
+            && self.op0 == 3
+            && self.op1 == 0
+            && self.crn == 0
+            && self.crm == 4
+            && self.op2 == 0
+    }
+}
+
+/// Decodes an `AArch64` trapped `MSR`/`MRS` syndrome from `ESR_EL2`.
+pub const fn decode_sysreg_trap(esr: u64) -> Option<SysRegTrap> {
+    if decode_esr_ec(esr) != ESR_EC_SYS64 {
+        return None;
+    }
+    let iss = decode_esr_iss(esr);
+    Some(SysRegTrap {
+        is_read: (iss & 1) != 0,
+        crm: ((iss >> 1) & 0xF) as u8,
+        rt: ((iss >> 5) & 0x1F) as u8,
+        crn: ((iss >> 10) & 0xF) as u8,
+        op1: ((iss >> 14) & 0x7) as u8,
+        op2: ((iss >> 17) & 0x7) as u8,
+        op0: ((iss >> 20) & 0x3) as u8,
+    })
+}
+
+/// Strips `EL2` (`bits[11:8]`), `EL3` (`bits[15:12]`), and `SVE` (`bits[35:32]`) from `ID_AA64PFR0_EL1`.
+pub const fn sanitize_k19_id_aa64pfr0(host_pfr0: u64) -> u64 {
+    host_pfr0 & !((0xFu64 << 8) | (0xFu64 << 12) | (0xFu64 << 32))
+}
+
+/// Pure `#![no_std]` virtual `GICv2` Distributor (`vGICD`) routing `SGIR` to `GICH_LR0`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K19VirtualGicd {
+    ctlr: u32,
+    isenabler0: u32,
+    typer_reads: u32,
+    iidr_reads: u32,
+    sgi_count: u32,
+    last_sgi: Option<u32>,
+}
+
+impl Default for K19VirtualGicd {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl K19VirtualGicd {
+    /// Creates a reset virtual `GICv2` Distributor state machine.
+    pub const fn new() -> Self {
+        Self {
+            ctlr: 0,
+            isenabler0: 0,
+            typer_reads: 0,
+            iidr_reads: 0,
+            sgi_count: 0,
+            last_sgi: None,
+        }
+    }
+
+    /// Reads a 32-bit virtual `GICD` register at `offset`.
+    pub fn read32(&mut self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(self.ctlr),
+            0x004 => {
+                self.typer_reads = self.typer_reads.saturating_add(1);
+                Some(K19_VGICD_TYPER)
+            }
+            0x008 => {
+                self.iidr_reads = self.iidr_reads.saturating_add(1);
+                Some(K19_VGICD_IIDR)
+            }
+            0x100 => Some(self.isenabler0),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit virtual `GICD` register at `offset`.
+    ///
+    /// Returns `Some(Some(sgi_id))` when `GICD_SGIR` requests injecting a virtual SGI.
+    pub fn write32(&mut self, offset: u64, val: u32) -> Option<Option<u32>> {
+        match offset {
+            0x000 => {
+                self.ctlr = val & 1;
+                Some(None)
+            }
+            0x100 => {
+                self.isenabler0 |= val;
+                Some(None)
+            }
+            0x180 => {
+                self.isenabler0 &= !val;
+                Some(None)
+            }
+            0xF00 => {
+                let sgi_id = val & 0xF;
+                let filter = (val >> 24) & 0x3;
+                let cpu_list = (val >> 16) & 0xFF;
+                let targeted = filter == 0b10 || (filter == 0b00 && (cpu_list & 1) != 0);
+                if self.ctlr == 1 && (self.isenabler0 & (1u32 << sgi_id)) != 0 && targeted {
+                    self.last_sgi = Some(sgi_id);
+                    self.sgi_count = self.sgi_count.saturating_add(1);
+                    Some(Some(sgi_id))
+                } else {
+                    Some(None)
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub const fn ctlr(&self) -> u32 {
+        self.ctlr
+    }
+
+    pub const fn isenabler0(&self) -> u32 {
+        self.isenabler0
+    }
+
+    pub const fn typer_reads(&self) -> u32 {
+        self.typer_reads
+    }
+
+    pub const fn iidr_reads(&self) -> u32 {
+        self.iidr_reads
+    }
+
+    pub const fn sgi_count(&self) -> u32 {
+        self.sgi_count
+    }
+
+    pub const fn last_sgi(&self) -> Option<u32> {
+        self.last_sgi
+    }
+}
+
+/// Measured facts printed on the K19 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K19BootSummary {
+    pub vpidr_ok: bool,
+    pub tid3_el2_zero: bool,
+    pub vgicd_ok: bool,
+    pub vsgi: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k19_line(summary: K19BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K19 vpidr=");
+    push_bytes(buf, &mut pos, if summary.vpidr_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" tid3_el2=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.tid3_el2_zero { b"0" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" vgicd=");
+    push_bytes(buf, &mut pos, if summary.vgicd_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" vsgi=");
+    push_decimal(buf, &mut pos, summary.vsgi as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K19 verification line.
+pub fn contains_k19_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K19_EXPECTED_LINE.len())
+        .any(|window| window == K19_EXPECTED_LINE)
+}
 
 /// Flattened Device Tree (`FDT`) magic value (big-endian on wire).
 pub const FDT_MAGIC: u32 = 0xD00D_FEED;
@@ -4615,6 +4833,75 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K18 fdt=err psci=err vuart=err ansi_drop=0\n"
+        );
+    }
+
+    #[test]
+    fn k19_sysreg_tid3_vgicd_and_format_line() {
+        let mrs_pfr0_esr =
+            ((ESR_EC_SYS64 as u64) << 26) | (3u64 << 20) | (4u64 << 1) | (10u64 << 5) | 1u64;
+        let Some(trap) = decode_sysreg_trap(mrs_pfr0_esr) else {
+            panic!("decode_sysreg_trap returned None");
+        };
+        assert!(trap.is_id_aa64pfr0_read());
+        assert_eq!(trap.rt, 10);
+        assert_eq!(decode_sysreg_trap((ESR_EC_HVC64 as u64) << 26), None);
+        let msr_pfr0_esr = mrs_pfr0_esr & !1u64;
+        assert!(decode_sysreg_trap(msr_pfr0_esr).is_some_and(|t| !t.is_id_aa64pfr0_read()));
+
+        assert_eq!(
+            sanitize_k19_id_aa64pfr0(0x0000_0001_0000_2222),
+            0x0000_0000_0000_0022
+        );
+
+        let mut gicd = K19VirtualGicd::new();
+        assert_eq!(gicd.read32(0x004), Some(K19_VGICD_TYPER));
+        assert_eq!(gicd.read32(0x008), Some(K19_VGICD_IIDR));
+        assert_eq!(gicd.read32(0x00C), None);
+        assert_eq!(gicd.write32(0xF00, 0x0200_0000 | K19_VSGI_ID), Some(None));
+        assert_eq!(gicd.write32(0x100, 1u32 << K19_VSGI_ID), Some(None));
+        assert_eq!(gicd.read32(0x100), Some(1u32 << K19_VSGI_ID));
+        assert_eq!(gicd.write32(0xF00, 0x0200_0000 | K19_VSGI_ID), Some(None));
+        assert_eq!(gicd.write32(0x000, 1), Some(None));
+        assert_eq!(gicd.read32(0x000), Some(1));
+        assert_eq!(
+            gicd.write32(0xF00, 0x0200_0000 | K19_VSGI_ID),
+            Some(Some(K19_VSGI_ID))
+        );
+        assert_eq!(gicd.sgi_count(), 1);
+        assert_eq!(gicd.last_sgi(), Some(K19_VSGI_ID));
+        assert_eq!(gicd.write32(0x180, 1u32 << K19_VSGI_ID), Some(None));
+        assert_eq!(gicd.write32(0xF00, 0x0200_0000 | K19_VSGI_ID), Some(None));
+        assert_eq!(gicd.typer_reads(), 1);
+        assert_eq!(gicd.iidr_reads(), 1);
+        assert_eq!(gicd.ctlr(), 1);
+        assert_eq!(gicd.isenabler0(), 0);
+
+        let mut buf = [0u8; 96];
+        let len = format_k19_line(
+            K19BootSummary {
+                vpidr_ok: true,
+                tid3_el2_zero: true,
+                vgicd_ok: true,
+                vsgi: K19_VSGI_ID,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K19_EXPECTED_LINE);
+        assert!(contains_k19_line(&buf[..len]));
+
+        let err_len = format_k19_line(
+            K19BootSummary {
+                vpidr_ok: false,
+                tid3_el2_zero: false,
+                vgicd_ok: false,
+                vsgi: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K19 vpidr=err tid3_el2=err vgicd=err vsgi=0\n"
         );
     }
 }
