@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K13 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K14 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -65,6 +65,152 @@ pub const K12_EXPECTED_LINE: &[u8] =
 /// Exact K13 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
 pub const K13_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K13 smp_el2=2 vmid_par=ok iso_par=ok lock_el2=ok\n";
+
+/// Exact K14 verification line expected on QEMU `virt,virtualization=on -smp 2` serial output.
+pub const K14_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K14 s1_s2=on hpfar=ok vgic_irq=48 lr_eoi=ok\n";
+
+/// QEMU `virt` `GICv2` virtual interface control (`GICH`) MMIO base address.
+pub const GICH_BASE: usize = 0x0803_0000;
+
+/// `GICH_HCR` offset (hypervisor control register).
+pub const GICH_HCR: usize = 0x000;
+
+/// `GICH_VTR` offset (virtualization type register).
+pub const GICH_VTR: usize = 0x004;
+
+/// `GICH_LR0` offset (list register 0).
+pub const GICH_LR0: usize = 0x100;
+
+/// QEMU `virt` `GICv2` virtual CPU interface (`GICV`) MMIO base address.
+pub const GICV_BASE: usize = 0x0804_0000;
+
+/// Virtual SPI interrupt ID injected through `GICH_LR0` in K14.
+pub const K14_VGIC_SPI_ID: u32 = 48;
+
+/// First Guest Stage-1 VA aliased to [`K14_MAPPED_IPA`].
+pub const K14_ALIAS_VA: u64 = 0x0000_0000_4020_0000;
+
+/// Guest Stage-1 VA mapped to [`K14_UNMAPPED_IPA`] to trigger `HPFAR_EL2` fault.
+pub const K14_FAULT_VA: u64 = 0x0000_0000_4020_1000;
+
+/// Second Guest Stage-1 VA aliased to [`K14_MAPPED_IPA`].
+pub const K14_ALIAS2_VA: u64 = 0x0000_0000_4020_2000;
+
+/// Stage-2 mapped `2 MiB`-aligned IPA backing both K14 Guest VA aliases.
+pub const K14_MAPPED_IPA: u64 = 0x0000_0000_4100_0000;
+
+/// Stage-2 unmapped `2 MiB`-aligned IPA faulted through [`K14_FAULT_VA`].
+pub const K14_UNMAPPED_IPA: u64 = 0x0000_0000_4120_0000;
+
+/// Extracts the faulting `4 KiB`-aligned IPA from `HPFAR_EL2`.
+pub const fn decode_hpfar_ipa(hpfar: u64) -> u64 {
+    (hpfar & 0x0000_0FFF_FFFF_FFF0) << 8
+}
+
+/// Encodes a pending virtual interrupt entry for `GICH_LRn`.
+pub const fn gich_lr_pending(virtual_id: u32, priority5: u32) -> u32 {
+    (0b01u32 << 28) | ((priority5 & 0x1F) << 23) | (virtual_id & 0x03FF)
+}
+
+/// Extracts the 2-bit state field (`0=invalid`, `1=pending`, `2=active`, `3=pending+active`) from `GICH_LRn`.
+pub const fn gich_lr_state(lr: u32) -> u32 {
+    (lr >> 28) & 0x03
+}
+
+/// Extracts the number of implemented list registers from `GICH_VTR`.
+pub const fn gich_vtr_list_regs(vtr: u32) -> u32 {
+    (vtr & 0x3F) + 1
+}
+
+/// Physical addresses of the K14 Guest Stage-1 subtables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K14GuestTableAddrs {
+    pub l2_pa: u64,
+    pub l3_low_pa: u64,
+    pub l3_high_pa: u64,
+}
+
+/// Builds Guest `EL1` Stage-1 tables with two VA aliases to [`K14_MAPPED_IPA`] and one to [`K14_UNMAPPED_IPA`].
+pub fn build_k14_guest_s1_tables(
+    layout: KernelLayout,
+    addrs: K14GuestTableAddrs,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3_low: &mut PageTable,
+    l3_high: &mut PageTable,
+) -> bool {
+    if !addrs.l3_high_pa.is_multiple_of(PAGE_SIZE as u64) {
+        return false;
+    }
+    if !build_stage1_tables(layout, l1, l2, l3_low, addrs.l2_pa, addrs.l3_low_pa) {
+        return false;
+    }
+    *l3_high = PageTable::EMPTY;
+    l2.0[1] = table_desc(addrs.l3_high_pa);
+    l3_high.0[0] = l3_page_desc(K14_MAPPED_IPA, true, false);
+    l3_high.0[1] = l3_page_desc(K14_UNMAPPED_IPA, true, false);
+    l3_high.0[2] = l3_page_desc(K14_MAPPED_IPA, true, false);
+    true
+}
+
+/// Builds Hypervisor Stage-2 tables with [`K14_MAPPED_IPA`] mapped and [`K14_UNMAPPED_IPA`] unmapped.
+pub fn build_stage2_k14(l1: &mut PageTable, l2: &mut PageTable, l2_pa: u64) -> bool {
+    let unmapped_idx = ((K14_UNMAPPED_IPA - 0x4000_0000) / S2_L2_BLOCK_SIZE) as usize;
+    if unmapped_idx >= 512 {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = table_desc(l2_pa);
+    let mut i = 0usize;
+    while i < 512 {
+        let pa = 0x4000_0000u64 + (i as u64) * S2_L2_BLOCK_SIZE;
+        l2.0[i] = if i == unmapped_idx {
+            0
+        } else {
+            s2_l2_block(pa, true)
+        };
+        i += 1;
+    }
+    l1.0[0] != 0 && l1.0[1] != 0 && l1.0[2] == 0 && l2.0[unmapped_idx] == 0
+}
+
+/// Measured facts printed on the K14 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K14BootSummary {
+    pub s1_s2_on: bool,
+    pub hpfar_ok: bool,
+    pub vgic_irq: u32,
+    pub lr_eoi_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k14_line(summary: K14BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K14 s1_s2=");
+    push_bytes(buf, &mut pos, if summary.s1_s2_on { b"on" } else { b"off" });
+    push_bytes(buf, &mut pos, b" hpfar=");
+    push_bytes(buf, &mut pos, if summary.hpfar_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" vgic_irq=");
+    push_decimal(buf, &mut pos, summary.vgic_irq as usize);
+    push_bytes(buf, &mut pos, b" lr_eoi=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.lr_eoi_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K14 verification line.
+pub fn contains_k14_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K14_EXPECTED_LINE.len())
+        .any(|window| window == K14_EXPECTED_LINE)
+}
 
 /// `HVC` immediate for dual-core `EL2` rendezvous barrier and cross-core `TtasLock` test.
 pub const K13_HVC_BARRIER: u16 = 0x000E;
@@ -2649,6 +2795,77 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K13 smp_el2=1 vmid_par=err iso_par=err lock_el2=err\n"
+        );
+    }
+
+    #[test]
+    fn k14_two_stage_hpfar_vgic_and_format_line() {
+        assert_eq!(decode_hpfar_ipa(K14_UNMAPPED_IPA >> 8), K14_UNMAPPED_IPA);
+        let lr = gich_lr_pending(K14_VGIC_SPI_ID, 0x10);
+        assert_eq!(gich_lr_state(lr), 0b01);
+        assert_eq!(lr & 0x03FF, K14_VGIC_SPI_ID);
+        assert_eq!(gich_lr_state(0), 0);
+        assert_eq!(gich_vtr_list_regs(3), 4);
+
+        let layout = KernelLayout {
+            text_start: 0x4008_0000,
+            text_end: 0x4008_2000,
+            rodata_end: 0x4008_3000,
+            ram_end: 0x4008_5000,
+        };
+        let addrs = K14GuestTableAddrs {
+            l2_pa: 0x4009_0000,
+            l3_low_pa: 0x4009_1000,
+            l3_high_pa: 0x4009_2000,
+        };
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3_low = PageTable::EMPTY;
+        let mut l3_high = PageTable::EMPTY;
+        assert!(build_k14_guest_s1_tables(
+            layout,
+            addrs,
+            &mut l1,
+            &mut l2,
+            &mut l3_low,
+            &mut l3_high
+        ));
+        assert_eq!(l2.0[1], table_desc(0x4009_2000));
+        assert_eq!(l3_high.0[0], l3_page_desc(K14_MAPPED_IPA, true, false));
+        assert_eq!(l3_high.0[1], l3_page_desc(K14_UNMAPPED_IPA, true, false));
+        assert_eq!(l3_high.0[2], l3_page_desc(K14_MAPPED_IPA, true, false));
+
+        let mut s2_l1 = PageTable::EMPTY;
+        let mut s2_l2 = PageTable::EMPTY;
+        assert!(build_stage2_k14(&mut s2_l1, &mut s2_l2, 0x4009_3000));
+        assert_ne!(s2_l2.0[8], 0);
+        assert_eq!(s2_l2.0[9], 0);
+
+        let mut buf = [0u8; 96];
+        let len = format_k14_line(
+            K14BootSummary {
+                s1_s2_on: true,
+                hpfar_ok: true,
+                vgic_irq: K14_VGIC_SPI_ID,
+                lr_eoi_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K14_EXPECTED_LINE);
+        assert!(contains_k14_line(&buf[..len]));
+
+        let err_len = format_k14_line(
+            K14BootSummary {
+                s1_s2_on: false,
+                hpfar_ok: false,
+                vgic_irq: 0,
+                lr_eoi_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K14 s1_s2=off hpfar=err vgic_irq=0 lr_eoi=err\n"
         );
     }
 }
