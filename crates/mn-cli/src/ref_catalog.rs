@@ -711,10 +711,24 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "viewport-call",
+        "mn-viewport-call",
+        "--accept,--actor,--fps,--guest-port,--height,--json,--kind,--now-ns,--op,--payload,--seq,--session,--socket,--tier,--url,--width",
+        "Send one framed ADR-0037 Tier B viewport RPC request over AF_UNIX.",
+    ),
+    (
+        "mn",
         "viewport-check",
         "mn-viewport-check",
         "--json",
         "Verify Tier B virtio-vsock dirty-rect viewport server, attestation, SSRF, and takeover invariants.",
+    ),
+    (
+        "mn",
+        "viewport-serve",
+        "mn-viewport-serve",
+        "--allowlist,--json,--max-requests,--min-tier,--socket",
+        "Serve framed ADR-0037 Tier B viewport RPC requests on an owner-only AF_UNIX socket.",
     ),
     (
         "mn",

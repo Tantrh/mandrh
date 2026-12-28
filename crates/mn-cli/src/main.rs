@@ -7,7 +7,7 @@ use mn_abi::{
     quota_ledger::run_quota_ledger_conformance,
 };
 use mn_attest::{
-    AttestError, QuoteBinding, attest_token::run_attest_token_conformance,
+    AttestError, AttestWirePayload, QuoteBinding, attest_token::run_attest_token_conformance,
     audit_chain::run_audit_chain_conformance, compute_binding_digest,
     cose_sign1::run_cose_sign1_conformance, eat_claims::run_eat_claims_conformance,
     keywrap::run_keywrap_conformance, kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
@@ -19,7 +19,9 @@ use mn_attest::{
 };
 use mn_cli::rpc_router::{
     DEFAULT_LOCAL_RPC_PEER_ID, DEFAULT_SLOT_A_BACKUP, HostRpcReply, HostRpcRequest,
-    call_unix_socket, run_rpc_conformance, run_viewport_rpc_conformance, serve_unix_socket,
+    ViewportRpcReply, ViewportRpcRequest, call_unix_socket, call_viewport_unix_socket,
+    run_rpc_conformance, run_viewport_rpc_conformance, serve_unix_socket,
+    serve_viewport_unix_socket,
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, RollbackOutcome, UkSlot,
@@ -75,7 +77,10 @@ use mn_vmm::{
     snapshot::run_snapshot_conformance,
     tiles::run_tile_conformance,
     uffd_pager::run_uffd_pager_conformance,
-    viewport_vsock::run_viewport_vsock_conformance,
+    viewport_vsock::{
+        DEFAULT_VIEWPORT_FPS, DEFAULT_VIEWPORT_HEIGHT, DEFAULT_VIEWPORT_WIDTH, ViewportActor,
+        ViewportInputKind, ViewportTakeoverState, run_viewport_vsock_conformance,
+    },
     virtio_balloon::run_virtio_balloon_conformance,
     virtio_blk::run_virtio_blk_conformance,
     virtio_console::run_virtio_console_conformance,
@@ -3264,6 +3269,304 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn tpm-log-check failed: {err:?}")),
         },
+        "viewport-serve" => {
+            let Some(socket) = flag_value(args, "--socket") else {
+                return (
+                    2,
+                    "ERR: --socket <path> is required for viewport-serve.".to_owned(),
+                );
+            };
+            let allowlist: Vec<String> = flag_value(args, "--allowlist")
+                .map(|raw| {
+                    raw.split(',')
+                        .map(|h| h.trim().to_owned())
+                        .filter(|h| !h.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let min_tier = match flag_value(args, "--min-tier") {
+                Some("measured") | None => AttestTier::MeasuredBoot,
+                Some("tee") => AttestTier::ConfidentialRam,
+                Some(other) => {
+                    return (
+                        2,
+                        format!("ERR: invalid --min-tier value '{other}'; use measured or tee."),
+                    );
+                }
+            };
+            let max_requests = match flag_value(args, "--max-requests") {
+                Some(raw) => match raw.parse::<usize>() {
+                    Ok(v) => v,
+                    Err(_) => {
+                        return (2, format!("ERR: invalid --max-requests value '{raw}'."));
+                    }
+                },
+                None => 0,
+            };
+            match serve_viewport_unix_socket(Path::new(socket), allowlist, min_tier, max_requests) {
+                Ok(served) => {
+                    let out = if json {
+                        format!("{{\"ok\":true,\"socket\":\"{socket}\",\"served\":{served}}}")
+                    } else {
+                        format!("OK: mn viewport-serve | socket={socket} | served={served}")
+                    };
+                    (0, out)
+                }
+                Err(err) => (2, format!("ERR: mn viewport-serve failed: {err:?}")),
+            }
+        }
+        "viewport-call" => {
+            let Some(socket) = flag_value(args, "--socket") else {
+                return (
+                    2,
+                    "ERR: --socket <path> is required for viewport-call.".to_owned(),
+                );
+            };
+            let op_name = flag_value(args, "--op").unwrap_or("pull");
+            let session_id = flag_value(args, "--session").unwrap_or("vp-1").to_owned();
+            let seq = match flag_value(args, "--seq") {
+                Some(raw) => match raw.parse::<u32>() {
+                    Ok(v) => v,
+                    Err(_) => return (2, format!("ERR: invalid --seq value '{raw}'.")),
+                },
+                None => 1,
+            };
+            let now_ns = match flag_value(args, "--now-ns") {
+                Some(raw) => match raw.parse::<u64>() {
+                    Ok(v) => v,
+                    Err(_) => return (2, format!("ERR: invalid --now-ns value '{raw}'.")),
+                },
+                None => 1_000,
+            };
+            let req = match op_name {
+                "open" => {
+                    let url = flag_value(args, "--url")
+                        .unwrap_or("https://portal.example.invalid/")
+                        .to_owned();
+                    let width = match flag_value(args, "--width") {
+                        Some(raw) => match raw.parse::<u16>() {
+                            Ok(v) => v,
+                            Err(_) => return (2, format!("ERR: invalid --width value '{raw}'.")),
+                        },
+                        None => DEFAULT_VIEWPORT_WIDTH,
+                    };
+                    let height = match flag_value(args, "--height") {
+                        Some(raw) => match raw.parse::<u16>() {
+                            Ok(v) => v,
+                            Err(_) => return (2, format!("ERR: invalid --height value '{raw}'.")),
+                        },
+                        None => DEFAULT_VIEWPORT_HEIGHT,
+                    };
+                    let target_fps = match flag_value(args, "--fps") {
+                        Some(raw) => match raw.parse::<u8>() {
+                            Ok(v) => v,
+                            Err(_) => return (2, format!("ERR: invalid --fps value '{raw}'.")),
+                        },
+                        None => DEFAULT_VIEWPORT_FPS,
+                    };
+                    let guest_port = match flag_value(args, "--guest-port") {
+                        Some(raw) => match raw.parse::<u32>() {
+                            Ok(v) => v,
+                            Err(_) => {
+                                return (2, format!("ERR: invalid --guest-port value '{raw}'."));
+                            }
+                        },
+                        None => 54_000,
+                    };
+                    let (attest_tier, mem_safety) = match flag_value(args, "--tier") {
+                        Some("measured") | None => (AttestTier::MeasuredBoot, MemSafety::None),
+                        Some("tee") => (AttestTier::ConfidentialRam, MemSafety::HardwareCap),
+                        Some(other) => {
+                            return (
+                                2,
+                                format!("ERR: invalid --tier value '{other}'; use measured or tee."),
+                            );
+                        }
+                    };
+                    let binding = QuoteBinding {
+                        verifier_nonce: [0x22u8; 32],
+                        peer_iroh_node_id: DEFAULT_LOCAL_RPC_PEER_ID,
+                        tls_exporter_key: [0x33u8; 32],
+                    };
+                    let report_data_blake3 = compute_binding_digest(&binding);
+                    let attest_tlv_frame = AttestWirePayload {
+                        report_data_blake3,
+                        attest_tier,
+                        mem_safety,
+                        schema_version: 1,
+                    }
+                    .encode_ext_tlv();
+                    ViewportRpcRequest::SessionOpen {
+                        session_id,
+                        guest_port,
+                        url,
+                        width,
+                        height,
+                        target_fps,
+                        now_ns,
+                        attest_tlv_frame,
+                    }
+                }
+                "pull" => ViewportRpcRequest::FramePull { session_id, now_ns },
+                "input" => {
+                    let actor = match flag_value(args, "--actor") {
+                        Some("agent") | None => ViewportActor::Agent,
+                        Some("human") => ViewportActor::Human,
+                        Some(other) => {
+                            return (
+                                2,
+                                format!("ERR: invalid --actor value '{other}'; use agent or human."),
+                            );
+                        }
+                    };
+                    let kind_raw = flag_value(args, "--kind").unwrap_or("click");
+                    let kind = match ViewportInputKind::parse(kind_raw) {
+                        Ok(k) => k,
+                        Err(_) => {
+                            return (
+                                2,
+                                format!(
+                                    "ERR: invalid --kind value '{kind_raw}'; use click, move, scroll, key, text, or navigate."
+                                ),
+                            );
+                        }
+                    };
+                    let payload = flag_value(args, "--payload").unwrap_or("{}").to_owned();
+                    ViewportRpcRequest::InputSend {
+                        session_id,
+                        actor,
+                        kind,
+                        payload,
+                        now_ns,
+                    }
+                }
+                "takeover" => ViewportRpcRequest::TakeoverRequest {
+                    session_id,
+                    accept: args.iter().any(|a| a == "--accept"),
+                    now_ns,
+                },
+                "resume" => ViewportRpcRequest::TakeoverResume { session_id, now_ns },
+                "close" => ViewportRpcRequest::SessionClose { session_id },
+                other => {
+                    return (
+                        2,
+                        format!(
+                            "ERR: invalid --op value '{other}'; use open, pull, input, takeover, resume, or close."
+                        ),
+                    );
+                }
+            };
+            let state_label = |s: ViewportTakeoverState| match s {
+                ViewportTakeoverState::AgentActive => "agent_active",
+                ViewportTakeoverState::HumanTakeoverRequested { .. } => "human_takeover_requested",
+                ViewportTakeoverState::HumanTakeoverActive => "human_takeover_active",
+                ViewportTakeoverState::Closed => "closed",
+            };
+            match call_viewport_unix_socket(Path::new(socket), seq, &req) {
+                Ok(ViewportRpcReply::SessionOpened(s)) => {
+                    let st = state_label(s.state);
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"open\",\"session_id\":\"{}\",\"origin\":\"{}\",\"width\":{},\"height\":{},\"state\":\"{st}\"}}",
+                            s.session_id, s.origin, s.width, s.height
+                        )
+                    } else {
+                        format!(
+                            "OK: mn viewport-call | op=open | session={} | state={st}",
+                            s.session_id
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(ViewportRpcReply::FramePulled { session, frame }) => {
+                    let st = state_label(session.state);
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"pull\",\"session_id\":\"{}\",\"frame_seq\":{},\"dirty_rect_count\":{},\"total_bytes\":{},\"state\":\"{st}\"}}",
+                            session.session_id,
+                            frame.frame_seq,
+                            frame.dirty_rect_count,
+                            frame.total_bytes
+                        )
+                    } else {
+                        format!(
+                            "OK: mn viewport-call | op=pull | session={} | frame_seq={} | rects={} | bytes={} | state={st}",
+                            session.session_id,
+                            frame.frame_seq,
+                            frame.dirty_rect_count,
+                            frame.total_bytes
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(ViewportRpcReply::InputAccepted(s)) => {
+                    let st = state_label(s.state);
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"input\",\"session_id\":\"{}\",\"state\":\"{st}\"}}",
+                            s.session_id
+                        )
+                    } else {
+                        format!(
+                            "OK: mn viewport-call | op=input | session={} | state={st}",
+                            s.session_id
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(ViewportRpcReply::TakeoverUpdated(s)) => {
+                    let st = state_label(s.state);
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"takeover\",\"session_id\":\"{}\",\"state\":\"{st}\"}}",
+                            s.session_id
+                        )
+                    } else {
+                        format!(
+                            "OK: mn viewport-call | op=takeover | session={} | state={st}",
+                            s.session_id
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(ViewportRpcReply::TakeoverResumed(s)) => {
+                    let st = state_label(s.state);
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"resume\",\"session_id\":\"{}\",\"state\":\"{st}\"}}",
+                            s.session_id
+                        )
+                    } else {
+                        format!(
+                            "OK: mn viewport-call | op=resume | session={} | state={st}",
+                            s.session_id
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(ViewportRpcReply::SessionClosed(c)) => {
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"close\",\"session_id\":\"{}\",\"disposable_rootfs_wiped\":{},\"zeroed_buffer_bytes\":{},\"vsock_rst_sent\":{}}}",
+                            c.session_id,
+                            c.disposable_rootfs_wiped,
+                            c.zeroed_buffer_bytes,
+                            c.vsock_rst_sent
+                        )
+                    } else {
+                        format!(
+                            "OK: mn viewport-call | op=close | session={} | wiped={} | zeroed={} | rst={}",
+                            c.session_id,
+                            c.disposable_rootfs_wiped,
+                            c.zeroed_buffer_bytes,
+                            c.vsock_rst_sent
+                        )
+                    };
+                    (0, out)
+                }
+                Err(err) => (2, format!("ERR: mn viewport-call failed: {err:?}")),
+            }
+        }
         "viewport-check" => {
             let rpc_ok = run_viewport_rpc_conformance().unwrap_or(false);
             match run_viewport_vsock_conformance() {
@@ -3607,7 +3910,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         "--version" | "-V" | "version" => (0, format!("mn {}", env!("CARGO_PKG_VERSION"))),
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cose-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-check [--json] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json]>"
+            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cose-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-call [--json] --socket <path> [--op <open|pull|input|takeover|resume|close>] [--seq <u32>] [--session <id>] [--url <url>] [--width <u16>] [--height <u16>] [--fps <u8>] [--guest-port <u32>] [--tier <measured|tee>] [--actor <agent|human>] [--kind <click|move|scroll|key|text|navigate>] [--payload <str>] [--accept] [--now-ns <u64>] | viewport-check [--json] | viewport-serve [--json] --socket <path> [--allowlist <hosts>] [--min-tier <measured|tee>] [--max-requests <N>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -4740,6 +5043,168 @@ mod tests {
             panic!("server thread failed")
         };
         assert_eq!(served, 5);
+        let _ = std::fs::remove_file(&sock);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn viewport_serve_and_call_roundtrip_all_six_ops_over_unix_socket() {
+        let (no_srv, _) = run_cli(&args(&["viewport-serve"]));
+        assert_eq!(no_srv, 2);
+        let (bad_tier, _) = run_cli(&args(&[
+            "viewport-serve",
+            "--socket",
+            "/tmp/vp-bad.sock",
+            "--min-tier",
+            "bogus",
+        ]));
+        assert_eq!(bad_tier, 2);
+        let (no_call, _) = run_cli(&args(&["viewport-call"]));
+        assert_eq!(no_call, 2);
+        let (bad_op, _) = run_cli(&args(&[
+            "viewport-call",
+            "--socket",
+            "/tmp/vp-bad.sock",
+            "--op",
+            "bogus",
+        ]));
+        assert_eq!(bad_op, 2);
+
+        let sock = std::env::temp_dir().join(format!("mn-vp-cli-{}.sock", std::process::id()));
+        let sock_str = sock.to_string_lossy().into_owned();
+        let _ = std::fs::remove_file(&sock);
+        let listener = match mn_cli::rpc_router::bind_unix_socket(&sock) {
+            Ok(l) => l,
+            Err(err) => panic!("bind_unix_socket failed: {err:?}"),
+        };
+        let server = std::thread::spawn(move || {
+            mn_cli::rpc_router::serve_viewport_unix_listener(
+                listener,
+                vec!["portal.example.invalid".to_owned()],
+                mn_abi::AttestTier::MeasuredBoot,
+                7,
+            )
+        });
+
+        let (c0, o0) = run_cli(&args(&[
+            "viewport-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "open",
+            "--seq",
+            "1",
+            "--session",
+            "cli-vp-1",
+            "--url",
+            "https://portal.example.invalid/app",
+            "--json",
+        ]));
+        assert_eq!(c0, 0, "{o0}");
+        assert!(o0.contains("\"state\":\"agent_active\""));
+
+        let (c1, o1) = run_cli(&args(&[
+            "viewport-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "pull",
+            "--seq",
+            "2",
+            "--session",
+            "cli-vp-1",
+            "--json",
+        ]));
+        assert_eq!(c1, 0, "{o1}");
+        assert!(o1.contains("\"op\":\"pull\""));
+
+        let (c2, o2) = run_cli(&args(&[
+            "viewport-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "input",
+            "--seq",
+            "3",
+            "--session",
+            "cli-vp-1",
+            "--actor",
+            "agent",
+            "--kind",
+            "click",
+            "--payload",
+            "{\"x\":1,\"y\":2}",
+            "--json",
+        ]));
+        assert_eq!(c2, 0, "{o2}");
+        assert!(o2.contains("\"op\":\"input\""));
+
+        let (c3, o3) = run_cli(&args(&[
+            "viewport-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "takeover",
+            "--seq",
+            "4",
+            "--session",
+            "cli-vp-1",
+            "--json",
+        ]));
+        assert_eq!(c3, 0, "{o3}");
+        assert!(o3.contains("\"state\":\"human_takeover_requested\""));
+
+        let (c4, o4) = run_cli(&args(&[
+            "viewport-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "takeover",
+            "--seq",
+            "5",
+            "--session",
+            "cli-vp-1",
+            "--accept",
+            "--json",
+        ]));
+        assert_eq!(c4, 0, "{o4}");
+        assert!(o4.contains("\"state\":\"human_takeover_active\""));
+
+        let (c5, o5) = run_cli(&args(&[
+            "viewport-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "resume",
+            "--seq",
+            "6",
+            "--session",
+            "cli-vp-1",
+            "--json",
+        ]));
+        assert_eq!(c5, 0, "{o5}");
+        assert!(o5.contains("\"state\":\"agent_active\""));
+
+        let (c6, o6) = run_cli(&args(&[
+            "viewport-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "close",
+            "--seq",
+            "7",
+            "--session",
+            "cli-vp-1",
+            "--json",
+        ]));
+        assert_eq!(c6, 0, "{o6}");
+        assert!(o6.contains("\"disposable_rootfs_wiped\":true"));
+        assert!(o6.contains("\"vsock_rst_sent\":true"));
+
+        let Ok(Ok(served)) = server.join() else {
+            panic!("viewport server thread failed")
+        };
+        assert_eq!(served, 7);
         let _ = std::fs::remove_file(&sock);
     }
 
