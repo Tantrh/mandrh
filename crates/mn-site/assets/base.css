@@ -1112,17 +1112,17 @@ a:focus-visible, summary:focus-visible {
 :root:has(#mn-theme-light:checked) .hero-mark {
   box-shadow: 0 10px 26px -12px rgba(30, 19, 32, 0.22), 0 0 0 1px color-mix(in srgb, var(--mn-ink) 12%, transparent);
 }
-.hero-mark--light { display: none; }
+:is(.hero-mark--light, .brand-mark--light) { display: none; }
 @media (prefers-color-scheme: light) {
-  :root:has(#mn-theme-auto:checked) .hero-mark--dark,
-  :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .hero-mark--dark { display: none; }
-  :root:has(#mn-theme-auto:checked) .hero-mark--light,
-  :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .hero-mark--light { display: block; }
+  :root:has(#mn-theme-auto:checked) :is(.hero-mark--dark, .brand-mark--dark),
+  :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) :is(.hero-mark--dark, .brand-mark--dark) { display: none; }
+  :root:has(#mn-theme-auto:checked) :is(.hero-mark--light, .brand-mark--light),
+  :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) :is(.hero-mark--light, .brand-mark--light) { display: block; }
 }
-:root:has(#mn-theme-light:checked) .hero-mark--dark { display: none; }
-:root:has(#mn-theme-light:checked) .hero-mark--light { display: block; }
-:root:has(:is(#pal-nord, #pal-dracula):checked) .hero-mark--dark { display: block; }
-:root:has(:is(#pal-nord, #pal-dracula):checked) .hero-mark--light { display: none; }
+:root:has(#mn-theme-light:checked) :is(.hero-mark--dark, .brand-mark--dark) { display: none; }
+:root:has(#mn-theme-light:checked) :is(.hero-mark--light, .brand-mark--light) { display: block; }
+:root:has(:is(#pal-nord, #pal-dracula):checked) :is(.hero-mark--dark, .brand-mark--dark) { display: block; }
+:root:has(:is(#pal-nord, #pal-dracula):checked) :is(.hero-mark--light, .brand-mark--light) { display: none; }
 .hero-lanes {
   max-width: min(68ch, 100%);
   overflow-wrap: anywhere;

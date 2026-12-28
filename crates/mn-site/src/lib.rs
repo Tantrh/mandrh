@@ -925,7 +925,7 @@ fn render_page(
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
-<a class=\"brand-link\" href=\"{base}\"><img src=\"{base}assets/mark.svg\" alt=\"\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
+<a class=\"brand-link\" href=\"{base}\"><img class=\"brand-mark--dark\" src=\"{base}assets/mark.svg\" alt=\"\" width=\"30\" height=\"30\"><img class=\"brand-mark--light\" src=\"{base}assets/mark-light.svg\" alt=\"\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">\n\
 <a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
 <a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
