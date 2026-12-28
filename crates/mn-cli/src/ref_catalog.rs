@@ -711,6 +711,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "viewport-check",
+        "mn-viewport-check",
+        "--json",
+        "Verify Tier B virtio-vsock dirty-rect viewport server, attestation, SSRF, and takeover invariants.",
+    ),
+    (
+        "mn",
         "vmm-check",
         "mn-vmm-check",
         "--json",

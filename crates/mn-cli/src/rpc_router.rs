@@ -1,8 +1,9 @@
 //! Unified `ADR-0033` Mandrh Host RPC router (`0x0D90..=0x0D96`).
 
 use mn_abi::rpc::{
-    CAP_FLAG_MANDRH_HOST_V1, HostRpcFrameHeader, HostRpcOp, RPC_HEADER_BYTES, RpcWireError,
-    negotiate_host_capability,
+    CAP_FLAG_BROWSER_VIEWPORT_V1, CAP_FLAG_MANDRH_HOST_V1, HostRpcFrameHeader, HostRpcOp,
+    RPC_HEADER_BYTES, RpcWireError, ViewportRpcFrameHeader, ViewportRpcOp,
+    negotiate_host_capability, negotiate_viewport_capability,
 };
 use mn_abi::{AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, IntentPatch, MemSafety};
 use mn_attest::{
@@ -10,6 +11,11 @@ use mn_attest::{
     compute_binding_digest,
 };
 use mn_init::{AbBootManager, InitError, Pcr11Ratchet, RollbackOutcome, UkSlot};
+use mn_vmm::viewport_vsock::{
+    DEFAULT_VIEWPORT_FPS, DEFAULT_VIEWPORT_HEIGHT, DEFAULT_VIEWPORT_WIDTH, ViewportActor,
+    ViewportCloseReceipt, ViewportFrameSummary, ViewportInputKind, ViewportSessionOpenSpec,
+    ViewportSessionSummary, ViewportTakeoverState, ViewportVsockError, ViewportVsockServer,
+};
 use mn_vmm::{ForkTier, ForkWorldSession, PixmanWaylandCaps, VmmError};
 use std::io::{Cursor, Read, Write};
 use std::path::{Component, Path};
@@ -42,6 +48,7 @@ pub enum HostRpcError {
     Vmm(VmmError),
     Attest(AttestError),
     Init(InitError),
+    Viewport(ViewportVsockError),
     Pcr11UnlockedForBless,
     InvalidRequest,
     PayloadTooLarge(u32),
@@ -71,6 +78,12 @@ impl From<AttestError> for HostRpcError {
 impl From<InitError> for HostRpcError {
     fn from(err: InitError) -> Self {
         Self::Init(err)
+    }
+}
+
+impl From<ViewportVsockError> for HostRpcError {
+    fn from(err: ViewportVsockError) -> Self {
+        Self::Viewport(err)
     }
 }
 
@@ -1227,6 +1240,742 @@ pub fn call_unix_socket(
     Err(HostRpcError::IoError)
 }
 
+/// Request variants mapped 1:1 to `ADR-0037` opcodes `0x0DA0..=0x0DA5`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewportRpcRequest {
+    SessionOpen {
+        session_id: String,
+        guest_port: u32,
+        url: String,
+        width: u16,
+        height: u16,
+        target_fps: u8,
+        now_ns: u64,
+        attest_tlv_frame: [u8; ATTEST_TLV_FRAME_BYTES],
+    },
+    FramePull {
+        session_id: String,
+        now_ns: u64,
+    },
+    InputSend {
+        session_id: String,
+        actor: ViewportActor,
+        kind: ViewportInputKind,
+        payload: String,
+        now_ns: u64,
+    },
+    TakeoverRequest {
+        session_id: String,
+        accept: bool,
+        now_ns: u64,
+    },
+    TakeoverResume {
+        session_id: String,
+        now_ns: u64,
+    },
+    SessionClose {
+        session_id: String,
+    },
+}
+
+impl ViewportRpcRequest {
+    /// Returns the reserved `ADR-0037` opcode matching this request variant.
+    pub const fn op(&self) -> ViewportRpcOp {
+        match self {
+            Self::SessionOpen { .. } => ViewportRpcOp::SessionOpen,
+            Self::FramePull { .. } => ViewportRpcOp::FramePull,
+            Self::InputSend { .. } => ViewportRpcOp::InputSend,
+            Self::TakeoverRequest { .. } => ViewportRpcOp::TakeoverRequest,
+            Self::TakeoverResume { .. } => ViewportRpcOp::TakeoverResume,
+            Self::SessionClose { .. } => ViewportRpcOp::SessionClose,
+        }
+    }
+}
+
+/// Structured reply variants returned by [`ViewportRpcRouter::dispatch`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewportRpcReply {
+    SessionOpened(ViewportSessionSummary),
+    FramePulled {
+        session: ViewportSessionSummary,
+        frame: ViewportFrameSummary,
+    },
+    InputAccepted(ViewportSessionSummary),
+    TakeoverUpdated(ViewportSessionSummary),
+    TakeoverResumed(ViewportSessionSummary),
+    SessionClosed(ViewportCloseReceipt),
+}
+
+fn push_len_str(out: &mut Vec<u8>, s: &str) -> Result<(), HostRpcError> {
+    let len = u16::try_from(s.len()).map_err(|_| HostRpcError::InvalidPayload)?;
+    out.extend_from_slice(&len.to_le_bytes());
+    out.extend_from_slice(s.as_bytes());
+    Ok(())
+}
+
+fn read_len_str(r: &mut Reader<'_>) -> Result<String, HostRpcError> {
+    let len = usize::from(r.read_u16()?);
+    let bytes = r.take(len)?;
+    String::from_utf8(bytes.to_vec()).map_err(|_| HostRpcError::InvalidPayload)
+}
+
+fn push_u64(out: &mut Vec<u8>, v: u64) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+fn read_u64(r: &mut Reader<'_>) -> Result<u64, HostRpcError> {
+    let b = r.read_array::<8>()?;
+    Ok(u64::from_le_bytes(b))
+}
+
+fn encode_takeover_state(out: &mut Vec<u8>, state: ViewportTakeoverState) {
+    match state {
+        ViewportTakeoverState::AgentActive => out.push(0),
+        ViewportTakeoverState::HumanTakeoverRequested {
+            requested_ns,
+            expires_ns,
+        } => {
+            out.push(1);
+            push_u64(out, requested_ns);
+            push_u64(out, expires_ns);
+        }
+        ViewportTakeoverState::HumanTakeoverActive => out.push(2),
+        ViewportTakeoverState::Closed => out.push(3),
+    }
+}
+
+fn decode_takeover_state(r: &mut Reader<'_>) -> Result<ViewportTakeoverState, HostRpcError> {
+    match r.read_u8()? {
+        0 => Ok(ViewportTakeoverState::AgentActive),
+        1 => Ok(ViewportTakeoverState::HumanTakeoverRequested {
+            requested_ns: read_u64(r)?,
+            expires_ns: read_u64(r)?,
+        }),
+        2 => Ok(ViewportTakeoverState::HumanTakeoverActive),
+        3 => Ok(ViewportTakeoverState::Closed),
+        _ => Err(HostRpcError::InvalidPayload),
+    }
+}
+
+fn encode_session_summary(
+    out: &mut Vec<u8>,
+    s: &ViewportSessionSummary,
+) -> Result<(), HostRpcError> {
+    push_len_str(out, &s.session_id)?;
+    push_len_str(out, &s.origin)?;
+    out.extend_from_slice(&s.width.to_le_bytes());
+    out.extend_from_slice(&s.height.to_le_bytes());
+    out.push(s.target_fps);
+    push_u64(out, s.frame_seq);
+    encode_takeover_state(out, s.state);
+    out.push(s.attest_tier as u8);
+    Ok(())
+}
+
+fn decode_session_summary(r: &mut Reader<'_>) -> Result<ViewportSessionSummary, HostRpcError> {
+    Ok(ViewportSessionSummary {
+        session_id: read_len_str(r)?,
+        origin: read_len_str(r)?,
+        width: r.read_u16()?,
+        height: r.read_u16()?,
+        target_fps: r.read_u8()?,
+        frame_seq: read_u64(r)?,
+        state: decode_takeover_state(r)?,
+        attest_tier: decode_attest_tier(r.read_u8()?)?,
+    })
+}
+
+fn wrap_viewport_frame(
+    seq: u32,
+    op: ViewportRpcOp,
+    payload: &[u8],
+) -> Result<Vec<u8>, HostRpcError> {
+    if payload.len() > MAX_RPC_PAYLOAD_BYTES {
+        let len_u32 = u32::try_from(payload.len()).unwrap_or(u32::MAX);
+        return Err(HostRpcError::PayloadTooLarge(len_u32));
+    }
+    let payload_len =
+        u32::try_from(payload.len()).map_err(|_| HostRpcError::PayloadTooLarge(u32::MAX))?;
+    let header = ViewportRpcFrameHeader {
+        op,
+        flags: 0,
+        seq,
+        payload_len,
+    };
+    let mut frame = Vec::with_capacity(RPC_HEADER_BYTES + payload.len());
+    frame.extend_from_slice(&header.encode());
+    frame.extend_from_slice(payload);
+    Ok(frame)
+}
+
+fn unwrap_viewport_frame(frame: &[u8]) -> Result<(ViewportRpcFrameHeader, &[u8]), HostRpcError> {
+    let header = ViewportRpcFrameHeader::decode(frame)?;
+    if header.payload_len as usize > MAX_RPC_PAYLOAD_BYTES {
+        return Err(HostRpcError::PayloadTooLarge(header.payload_len));
+    }
+    let payload = frame
+        .get(RPC_HEADER_BYTES..)
+        .ok_or(HostRpcError::TruncatedPayload)?;
+    if payload.len() != header.payload_len as usize {
+        return Err(if payload.len() < header.payload_len as usize {
+            HostRpcError::TruncatedPayload
+        } else {
+            HostRpcError::InvalidPayload
+        });
+    }
+    Ok((header, payload))
+}
+
+/// Encodes one [`ViewportRpcRequest`] into a canonical little-endian frame.
+pub fn encode_viewport_request_frame(
+    seq: u32,
+    req: &ViewportRpcRequest,
+) -> Result<Vec<u8>, HostRpcError> {
+    let op = req.op();
+    let mut payload = Vec::new();
+    match req {
+        ViewportRpcRequest::SessionOpen {
+            session_id,
+            guest_port,
+            url,
+            width,
+            height,
+            target_fps,
+            now_ns,
+            attest_tlv_frame,
+        } => {
+            push_len_str(&mut payload, session_id)?;
+            payload.extend_from_slice(&guest_port.to_le_bytes());
+            push_len_str(&mut payload, url)?;
+            payload.extend_from_slice(&width.to_le_bytes());
+            payload.extend_from_slice(&height.to_le_bytes());
+            payload.push(*target_fps);
+            push_u64(&mut payload, *now_ns);
+            payload.extend_from_slice(attest_tlv_frame);
+        }
+        ViewportRpcRequest::FramePull { session_id, now_ns } => {
+            push_len_str(&mut payload, session_id)?;
+            push_u64(&mut payload, *now_ns);
+        }
+        ViewportRpcRequest::InputSend {
+            session_id,
+            actor,
+            kind,
+            payload: input_payload,
+            now_ns,
+        } => {
+            push_len_str(&mut payload, session_id)?;
+            payload.push(match actor {
+                ViewportActor::Agent => 0,
+                ViewportActor::Human => 1,
+            });
+            push_len_str(&mut payload, kind.as_str())?;
+            push_len_str(&mut payload, input_payload)?;
+            push_u64(&mut payload, *now_ns);
+        }
+        ViewportRpcRequest::TakeoverRequest {
+            session_id,
+            accept,
+            now_ns,
+        } => {
+            push_len_str(&mut payload, session_id)?;
+            payload.push(u8::from(*accept));
+            push_u64(&mut payload, *now_ns);
+        }
+        ViewportRpcRequest::TakeoverResume { session_id, now_ns } => {
+            push_len_str(&mut payload, session_id)?;
+            push_u64(&mut payload, *now_ns);
+        }
+        ViewportRpcRequest::SessionClose { session_id } => {
+            push_len_str(&mut payload, session_id)?;
+        }
+    }
+    wrap_viewport_frame(seq, op, &payload)
+}
+
+/// Decodes one canonical little-endian buffer into `(seq, ViewportRpcRequest)`.
+pub fn decode_viewport_request_frame(
+    frame: &[u8],
+) -> Result<(u32, ViewportRpcRequest), HostRpcError> {
+    let (header, payload) = unwrap_viewport_frame(frame)?;
+    let mut r = Reader::new(payload);
+    let req = match header.op {
+        ViewportRpcOp::SessionOpen => ViewportRpcRequest::SessionOpen {
+            session_id: read_len_str(&mut r)?,
+            guest_port: r.read_u32()?,
+            url: read_len_str(&mut r)?,
+            width: r.read_u16()?,
+            height: r.read_u16()?,
+            target_fps: r.read_u8()?,
+            now_ns: read_u64(&mut r)?,
+            attest_tlv_frame: r.read_array::<ATTEST_TLV_FRAME_BYTES>()?,
+        },
+        ViewportRpcOp::FramePull => ViewportRpcRequest::FramePull {
+            session_id: read_len_str(&mut r)?,
+            now_ns: read_u64(&mut r)?,
+        },
+        ViewportRpcOp::InputSend => {
+            let session_id = read_len_str(&mut r)?;
+            let actor = match r.read_u8()? {
+                0 => ViewportActor::Agent,
+                1 => ViewportActor::Human,
+                _ => return Err(HostRpcError::InvalidPayload),
+            };
+            let kind_raw = read_len_str(&mut r)?;
+            let kind = ViewportInputKind::parse(&kind_raw)?;
+            let input_payload = read_len_str(&mut r)?;
+            let now_ns = read_u64(&mut r)?;
+            ViewportRpcRequest::InputSend {
+                session_id,
+                actor,
+                kind,
+                payload: input_payload,
+                now_ns,
+            }
+        }
+        ViewportRpcOp::TakeoverRequest => ViewportRpcRequest::TakeoverRequest {
+            session_id: read_len_str(&mut r)?,
+            accept: r.read_bool()?,
+            now_ns: read_u64(&mut r)?,
+        },
+        ViewportRpcOp::TakeoverResume => ViewportRpcRequest::TakeoverResume {
+            session_id: read_len_str(&mut r)?,
+            now_ns: read_u64(&mut r)?,
+        },
+        ViewportRpcOp::SessionClose => ViewportRpcRequest::SessionClose {
+            session_id: read_len_str(&mut r)?,
+        },
+    };
+    r.finish()?;
+    Ok((header.seq, req))
+}
+
+/// Encodes one [`ViewportRpcReply`] into a canonical little-endian frame.
+pub fn encode_viewport_reply_frame(
+    seq: u32,
+    op: ViewportRpcOp,
+    reply: &ViewportRpcReply,
+) -> Result<Vec<u8>, HostRpcError> {
+    let mut payload = Vec::new();
+    match (op, reply) {
+        (ViewportRpcOp::SessionOpen, ViewportRpcReply::SessionOpened(s))
+        | (ViewportRpcOp::InputSend, ViewportRpcReply::InputAccepted(s))
+        | (ViewportRpcOp::TakeoverRequest, ViewportRpcReply::TakeoverUpdated(s))
+        | (ViewportRpcOp::TakeoverResume, ViewportRpcReply::TakeoverResumed(s)) => {
+            encode_session_summary(&mut payload, s)?;
+        }
+        (ViewportRpcOp::FramePull, ViewportRpcReply::FramePulled { session, frame }) => {
+            encode_session_summary(&mut payload, session)?;
+            push_len_str(&mut payload, &frame.session_id)?;
+            push_u64(&mut payload, frame.frame_seq);
+            payload.extend_from_slice(&(frame.dirty_rect_count as u32).to_le_bytes());
+            push_u64(&mut payload, frame.total_bytes);
+            payload.extend_from_slice(&(frame.vsock_chunks as u32).to_le_bytes());
+        }
+        (ViewportRpcOp::SessionClose, ViewportRpcReply::SessionClosed(receipt)) => {
+            push_len_str(&mut payload, &receipt.session_id)?;
+            payload.push(u8::from(receipt.disposable_rootfs_wiped));
+            push_u64(&mut payload, receipt.zeroed_buffer_bytes as u64);
+            payload.push(u8::from(receipt.vsock_rst_sent));
+        }
+        _ => return Err(HostRpcError::InvalidRequest),
+    }
+    wrap_viewport_frame(seq, op, &payload)
+}
+
+/// Decodes one canonical little-endian buffer into `(seq, op, ViewportRpcReply)`.
+pub fn decode_viewport_reply_frame(
+    frame: &[u8],
+) -> Result<(u32, ViewportRpcOp, ViewportRpcReply), HostRpcError> {
+    let (header, payload) = unwrap_viewport_frame(frame)?;
+    let mut r = Reader::new(payload);
+    let reply = match header.op {
+        ViewportRpcOp::SessionOpen => {
+            ViewportRpcReply::SessionOpened(decode_session_summary(&mut r)?)
+        }
+        ViewportRpcOp::FramePull => ViewportRpcReply::FramePulled {
+            session: decode_session_summary(&mut r)?,
+            frame: ViewportFrameSummary {
+                session_id: read_len_str(&mut r)?,
+                frame_seq: read_u64(&mut r)?,
+                dirty_rect_count: r.read_u32()? as usize,
+                total_bytes: read_u64(&mut r)?,
+                vsock_chunks: r.read_u32()? as usize,
+            },
+        },
+        ViewportRpcOp::InputSend => {
+            ViewportRpcReply::InputAccepted(decode_session_summary(&mut r)?)
+        }
+        ViewportRpcOp::TakeoverRequest => {
+            ViewportRpcReply::TakeoverUpdated(decode_session_summary(&mut r)?)
+        }
+        ViewportRpcOp::TakeoverResume => {
+            ViewportRpcReply::TakeoverResumed(decode_session_summary(&mut r)?)
+        }
+        ViewportRpcOp::SessionClose => ViewportRpcReply::SessionClosed(ViewportCloseReceipt {
+            session_id: read_len_str(&mut r)?,
+            disposable_rootfs_wiped: r.read_bool()?,
+            zeroed_buffer_bytes: read_u64(&mut r)? as usize,
+            vsock_rst_sent: r.read_bool()?,
+        }),
+    };
+    r.finish()?;
+    Ok((header.seq, header.op, reply))
+}
+
+/// Stateful `ADR-0037` viewport RPC dispatcher wrapping [`ViewportVsockServer`].
+pub struct ViewportRpcRouter {
+    pub peer_cap_flags: u64,
+    pub server: ViewportVsockServer,
+}
+
+impl ViewportRpcRouter {
+    /// Creates a new viewport RPC router requiring both Mandrh host and viewport capability bits.
+    pub fn new(
+        guest_cid: u64,
+        peer_cap_flags: u64,
+        egress_allowlist: Vec<String>,
+        min_attest_tier: AttestTier,
+    ) -> Result<Self, HostRpcError> {
+        negotiate_viewport_capability(peer_cap_flags)?;
+        let server = ViewportVsockServer::new(
+            guest_cid,
+            peer_cap_flags,
+            egress_allowlist,
+            min_attest_tier,
+        )?;
+        Ok(Self {
+            peer_cap_flags,
+            server,
+        })
+    }
+
+    /// Dispatches one `ADR-0037` viewport RPC request.
+    pub fn dispatch(
+        &mut self,
+        req: ViewportRpcRequest,
+    ) -> Result<ViewportRpcReply, HostRpcError> {
+        negotiate_viewport_capability(self.peer_cap_flags)?;
+        match req {
+            ViewportRpcRequest::SessionOpen {
+                session_id,
+                guest_port,
+                url,
+                width,
+                height,
+                target_fps,
+                now_ns,
+                attest_tlv_frame,
+            } => {
+                let summary = self.server.open_session(ViewportSessionOpenSpec {
+                    session_id,
+                    guest_port,
+                    url,
+                    width,
+                    height,
+                    target_fps,
+                    now_ns,
+                    attest_tlv_frame,
+                })?;
+                Ok(ViewportRpcReply::SessionOpened(summary))
+            }
+            ViewportRpcRequest::FramePull { session_id, now_ns } => {
+                let (session, frame) = self.server.pull_frame(&session_id, now_ns)?;
+                Ok(ViewportRpcReply::FramePulled { session, frame })
+            }
+            ViewportRpcRequest::InputSend {
+                session_id,
+                actor,
+                kind,
+                payload,
+                now_ns,
+            } => {
+                let summary = self
+                    .server
+                    .send_input(&session_id, actor, kind, &payload, now_ns)?;
+                Ok(ViewportRpcReply::InputAccepted(summary))
+            }
+            ViewportRpcRequest::TakeoverRequest {
+                session_id,
+                accept,
+                now_ns,
+            } => {
+                let summary = self.server.request_takeover(&session_id, accept, now_ns)?;
+                Ok(ViewportRpcReply::TakeoverUpdated(summary))
+            }
+            ViewportRpcRequest::TakeoverResume { session_id, now_ns } => {
+                let summary = self.server.resume_agent(&session_id, now_ns)?;
+                Ok(ViewportRpcReply::TakeoverResumed(summary))
+            }
+            ViewportRpcRequest::SessionClose { session_id } => {
+                let receipt = self.server.close_session(&session_id)?;
+                Ok(ViewportRpcReply::SessionClosed(receipt))
+            }
+        }
+    }
+
+    /// Decodes one framed request, dispatches it, and returns the encoded reply frame.
+    pub fn dispatch_frame(&mut self, frame: &[u8]) -> Result<Vec<u8>, HostRpcError> {
+        let (seq, req) = decode_viewport_request_frame(frame)?;
+        let op = req.op();
+        let reply = self.dispatch(req)?;
+        encode_viewport_reply_frame(seq, op, &reply)
+    }
+
+    /// Reads one length-bounded viewport RPC frame from `reader`, dispatches it, and writes the reply.
+    pub fn serve_one_stream<R: Read, W: Write>(
+        &mut self,
+        reader: &mut R,
+        writer: &mut W,
+    ) -> Result<ViewportRpcOp, HostRpcError> {
+        let mut header_bytes = [0u8; RPC_HEADER_BYTES];
+        reader
+            .read_exact(&mut header_bytes)
+            .map_err(|_| HostRpcError::Wire(RpcWireError::TruncatedHeader))?;
+        let header = ViewportRpcFrameHeader::decode(&header_bytes)?;
+        if header.payload_len as usize > MAX_RPC_PAYLOAD_BYTES {
+            return Err(HostRpcError::PayloadTooLarge(header.payload_len));
+        }
+        let payload_len = header.payload_len as usize;
+        let mut frame = Vec::with_capacity(RPC_HEADER_BYTES + payload_len);
+        frame.extend_from_slice(&header_bytes);
+        if payload_len > 0 {
+            let mut payload = vec![0u8; payload_len];
+            reader
+                .read_exact(&mut payload)
+                .map_err(|_| HostRpcError::TruncatedPayload)?;
+            frame.extend_from_slice(&payload);
+        }
+        let reply_frame = self.dispatch_frame(&frame)?;
+        writer
+            .write_all(&reply_frame)
+            .map_err(|_| HostRpcError::IoError)?;
+        writer.flush().map_err(|_| HostRpcError::IoError)?;
+        Ok(header.op)
+    }
+}
+
+/// Serves framed `ADR-0037` viewport RPC calls on an already-bound `UnixListener`.
+#[cfg(unix)]
+pub fn serve_viewport_unix_listener(
+    listener: std::os::unix::net::UnixListener,
+    egress_allowlist: Vec<String>,
+    min_attest_tier: AttestTier,
+    max_requests: usize,
+) -> Result<usize, HostRpcError> {
+    use std::time::Duration;
+
+    let caps = CAP_FLAG_MANDRH_HOST_V1 | CAP_FLAG_BROWSER_VIEWPORT_V1;
+    let mut router = ViewportRpcRouter::new(3, caps, egress_allowlist, min_attest_tier)?;
+    let timeout = Some(Duration::from_secs(5));
+    let mut handled = 0usize;
+    let mut served = 0usize;
+    for incoming in listener.incoming() {
+        if max_requests > 0 && handled >= max_requests {
+            break;
+        }
+        handled = handled.saturating_add(1);
+        let mut stream = incoming.map_err(|_| HostRpcError::IoError)?;
+        stream
+            .set_read_timeout(timeout)
+            .map_err(|_| HostRpcError::IoError)?;
+        stream
+            .set_write_timeout(timeout)
+            .map_err(|_| HostRpcError::IoError)?;
+        let mut writer = stream.try_clone().map_err(|_| HostRpcError::IoError)?;
+        if router.serve_one_stream(&mut stream, &mut writer).is_ok() {
+            served = served.saturating_add(1);
+        }
+        if max_requests > 0 && handled >= max_requests {
+            break;
+        }
+    }
+    Ok(served)
+}
+
+/// Binds an owner-only `AF_UNIX` socket and serves up to `max_requests` viewport RPC calls.
+#[cfg(unix)]
+pub fn serve_viewport_unix_socket(
+    socket_path: &Path,
+    egress_allowlist: Vec<String>,
+    min_attest_tier: AttestTier,
+    max_requests: usize,
+) -> Result<usize, HostRpcError> {
+    let listener = bind_unix_socket(socket_path)?;
+    let result = serve_viewport_unix_listener(listener, egress_allowlist, min_attest_tier, max_requests);
+    if max_requests > 0 {
+        let _ = std::fs::remove_file(socket_path);
+    }
+    result
+}
+
+/// Sends one framed `ADR-0037` viewport RPC request over a local `AF_UNIX` socket.
+#[cfg(unix)]
+pub fn call_viewport_unix_socket(
+    socket_path: &Path,
+    seq: u32,
+    req: &ViewportRpcRequest,
+) -> Result<ViewportRpcReply, HostRpcError> {
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    validate_socket_path(socket_path)?;
+    let mut stream = UnixStream::connect(socket_path).map_err(|_| HostRpcError::IoError)?;
+    let timeout = Some(Duration::from_secs(5));
+    stream
+        .set_read_timeout(timeout)
+        .map_err(|_| HostRpcError::IoError)?;
+    stream
+        .set_write_timeout(timeout)
+        .map_err(|_| HostRpcError::IoError)?;
+
+    let frame = encode_viewport_request_frame(seq, req)?;
+    stream
+        .write_all(&frame)
+        .map_err(|_| HostRpcError::IoError)?;
+    stream.flush().map_err(|_| HostRpcError::IoError)?;
+
+    let mut hdr = [0u8; RPC_HEADER_BYTES];
+    stream
+        .read_exact(&mut hdr)
+        .map_err(|_| HostRpcError::IoError)?;
+    let header = ViewportRpcFrameHeader::decode(&hdr)?;
+    if header.payload_len as usize > MAX_RPC_PAYLOAD_BYTES {
+        return Err(HostRpcError::PayloadTooLarge(header.payload_len));
+    }
+    let mut reply_frame = Vec::with_capacity(RPC_HEADER_BYTES + header.payload_len as usize);
+    reply_frame.extend_from_slice(&hdr);
+    let mut payload = vec![0u8; header.payload_len as usize];
+    stream
+        .read_exact(&mut payload)
+        .map_err(|_| HostRpcError::IoError)?;
+    reply_frame.extend_from_slice(&payload);
+
+    let (reply_seq, reply_op, reply) = decode_viewport_reply_frame(&reply_frame)?;
+    if reply_seq != seq || reply_op != req.op() {
+        return Err(HostRpcError::InvalidPayload);
+    }
+    Ok(reply)
+}
+
+fn roundtrip_viewport_stream(
+    router: &mut ViewportRpcRouter,
+    seq: u32,
+    req: &ViewportRpcRequest,
+) -> Result<(ViewportRpcOp, ViewportRpcReply), HostRpcError> {
+    let encoded = encode_viewport_request_frame(seq, req)?;
+    let mut reader = Cursor::new(encoded);
+    let mut writer = Vec::new();
+    let served_op = router.serve_one_stream(&mut reader, &mut writer)?;
+    let (reply_seq, reply_op, reply) = decode_viewport_reply_frame(&writer)?;
+    if reply_seq != seq || reply_op != served_op || reply_op != req.op() {
+        return Err(HostRpcError::InvalidPayload);
+    }
+    Ok((reply_op, reply))
+}
+
+/// Runs an end-to-end `PairedPeerLedger` -> `EXT_TAG_MANDRH_ATTEST` -> `VIEWPORT_RANGE` conformance check.
+pub fn run_viewport_rpc_conformance() -> Result<bool, HostRpcError> {
+    let mut ledger = PairedPeerLedger::new();
+    let peer_id = [0x42u8; 32];
+    ledger.register_peer(peer_id, AttestTier::MeasuredBoot);
+    let binding = QuoteBinding {
+        verifier_nonce: [0x12u8; 32],
+        peer_iroh_node_id: peer_id,
+        tls_exporter_key: [0x34u8; 32],
+    };
+    let digest = compute_binding_digest(&binding);
+    let next_tier = ledger.verify_and_ratchet(
+        &binding,
+        &digest,
+        HardwareTrustAttrs {
+            attest: AttestTier::ConfidentialRam,
+            mem_safety: MemSafety::HardwareCap,
+        },
+        true,
+    )?;
+    let ext_tlv_frame = AttestWirePayload {
+        report_data_blake3: digest,
+        attest_tier: next_tier,
+        mem_safety: MemSafety::HardwareCap,
+        schema_version: 1,
+    }
+    .encode_ext_tlv();
+
+    let caps = CAP_FLAG_MANDRH_HOST_V1 | CAP_FLAG_BROWSER_VIEWPORT_V1;
+    let mut router = ViewportRpcRouter::new(
+        3,
+        caps,
+        vec!["portal.example.invalid".to_owned()],
+        AttestTier::MeasuredBoot,
+    )?;
+
+    let (_, r0) = roundtrip_viewport_stream(
+        &mut router,
+        1,
+        &ViewportRpcRequest::SessionOpen {
+            session_id: "vp-rpc-1".to_owned(),
+            guest_port: 53_000,
+            url: "https://portal.example.invalid/app".to_owned(),
+            width: DEFAULT_VIEWPORT_WIDTH,
+            height: DEFAULT_VIEWPORT_HEIGHT,
+            target_fps: DEFAULT_VIEWPORT_FPS,
+            now_ns: 1_000,
+            attest_tlv_frame: ext_tlv_frame,
+        },
+    )?;
+    let (_, r1) = roundtrip_viewport_stream(
+        &mut router,
+        2,
+        &ViewportRpcRequest::FramePull {
+            session_id: "vp-rpc-1".to_owned(),
+            now_ns: 1_001,
+        },
+    )?;
+    let (_, r2) = roundtrip_viewport_stream(
+        &mut router,
+        3,
+        &ViewportRpcRequest::InputSend {
+            session_id: "vp-rpc-1".to_owned(),
+            actor: ViewportActor::Agent,
+            kind: ViewportInputKind::Click,
+            payload: "{\"x\":1,\"y\":2}".to_owned(),
+            now_ns: 1_002,
+        },
+    )?;
+    let (_, r3) = roundtrip_viewport_stream(
+        &mut router,
+        4,
+        &ViewportRpcRequest::TakeoverRequest {
+            session_id: "vp-rpc-1".to_owned(),
+            accept: false,
+            now_ns: 1_003,
+        },
+    )?;
+    let (_, r4) = roundtrip_viewport_stream(
+        &mut router,
+        5,
+        &ViewportRpcRequest::TakeoverResume {
+            session_id: "vp-rpc-1".to_owned(),
+            now_ns: 1_004,
+        },
+    )?;
+    let (_, r5) = roundtrip_viewport_stream(
+        &mut router,
+        6,
+        &ViewportRpcRequest::SessionClose {
+            session_id: "vp-rpc-1".to_owned(),
+        },
+    )?;
+
+    Ok(matches!(r0, ViewportRpcReply::SessionOpened(s) if s.attest_tier == AttestTier::ConfidentialRam)
+        && matches!(r1, ViewportRpcReply::FramePulled { .. })
+        && matches!(r2, ViewportRpcReply::InputAccepted(_))
+        && matches!(r3, ViewportRpcReply::TakeoverUpdated(s) if matches!(s.state, ViewportTakeoverState::HumanTakeoverRequested { .. }))
+        && matches!(r4, ViewportRpcReply::TakeoverResumed(s) if s.state == ViewportTakeoverState::AgentActive)
+        && matches!(r5, ViewportRpcReply::SessionClosed(c) if c.disposable_rootfs_wiped && c.vsock_rst_sent))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1623,6 +2372,117 @@ mod tests {
 
         let served = server.join().map_err(|_| HostRpcError::IoError)??;
         assert_eq!(served, 7);
+        let _ = std::fs::remove_file(&sock);
+        Ok(())
+    }
+
+    #[test]
+    fn viewport_rpc_conformance_exercises_all_six_adr0037_ops() -> Result<(), HostRpcError> {
+        assert!(run_viewport_rpc_conformance()?);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn viewport_unix_socket_listener_roundtrips_all_six_opcodes() -> Result<(), HostRpcError> {
+        let sock = std::env::temp_dir().join(format!("mn-vp-rpc-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&sock);
+        let listener = bind_unix_socket(&sock)?;
+        let server = std::thread::spawn(move || {
+            serve_viewport_unix_listener(
+                listener,
+                vec!["portal.example.invalid".to_owned()],
+                AttestTier::MeasuredBoot,
+                6,
+            )
+        });
+
+        let ext_tlv_frame = AttestWirePayload {
+            report_data_blake3: [0x5Au8; 32],
+            attest_tier: AttestTier::MeasuredBoot,
+            mem_safety: MemSafety::None,
+            schema_version: 1,
+        }
+        .encode_ext_tlv();
+
+        assert!(matches!(
+            call_viewport_unix_socket(
+                &sock,
+                1,
+                &ViewportRpcRequest::SessionOpen {
+                    session_id: "unix-vp-1".to_owned(),
+                    guest_port: 54_000,
+                    url: "https://portal.example.invalid/".to_owned(),
+                    width: DEFAULT_VIEWPORT_WIDTH,
+                    height: DEFAULT_VIEWPORT_HEIGHT,
+                    target_fps: DEFAULT_VIEWPORT_FPS,
+                    now_ns: 100,
+                    attest_tlv_frame: ext_tlv_frame,
+                }
+            )?,
+            ViewportRpcReply::SessionOpened(_)
+        ));
+        assert!(matches!(
+            call_viewport_unix_socket(
+                &sock,
+                2,
+                &ViewportRpcRequest::FramePull {
+                    session_id: "unix-vp-1".to_owned(),
+                    now_ns: 101,
+                }
+            )?,
+            ViewportRpcReply::FramePulled { .. }
+        ));
+        assert!(matches!(
+            call_viewport_unix_socket(
+                &sock,
+                3,
+                &ViewportRpcRequest::InputSend {
+                    session_id: "unix-vp-1".to_owned(),
+                    actor: ViewportActor::Agent,
+                    kind: ViewportInputKind::Text,
+                    payload: "hello".to_owned(),
+                    now_ns: 102,
+                }
+            )?,
+            ViewportRpcReply::InputAccepted(_)
+        ));
+        assert!(matches!(
+            call_viewport_unix_socket(
+                &sock,
+                4,
+                &ViewportRpcRequest::TakeoverRequest {
+                    session_id: "unix-vp-1".to_owned(),
+                    accept: false,
+                    now_ns: 103,
+                }
+            )?,
+            ViewportRpcReply::TakeoverUpdated(_)
+        ));
+        assert!(matches!(
+            call_viewport_unix_socket(
+                &sock,
+                5,
+                &ViewportRpcRequest::TakeoverResume {
+                    session_id: "unix-vp-1".to_owned(),
+                    now_ns: 104,
+                }
+            )?,
+            ViewportRpcReply::TakeoverResumed(_)
+        ));
+        assert!(matches!(
+            call_viewport_unix_socket(
+                &sock,
+                6,
+                &ViewportRpcRequest::SessionClose {
+                    session_id: "unix-vp-1".to_owned(),
+                }
+            )?,
+            ViewportRpcReply::SessionClosed(c) if c.disposable_rootfs_wiped && c.vsock_rst_sent
+        ));
+
+        let served = server.join().map_err(|_| HostRpcError::IoError)??;
+        assert_eq!(served, 6);
         let _ = std::fs::remove_file(&sock);
         Ok(())
     }

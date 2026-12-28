@@ -102,6 +102,7 @@ cmd: mn|vacuum-check|mn-vacuum-check|shipped|--json|Run live SQLite VACUUM INTO 
 cmd: mn|vcpu-check|mn-vcpu-check|shipped|--json|Verify #![no_std] Substrate-K vCPU VM-exit dispatch and fault quarantine.
 cmd: mn|verity-check|mn-verity-check|shipped|--json|Verify pure-Rust dm-verity SHA-256 Merkle proofs and tamper rejection.
 cmd: mn|vfio-plan|mn-vfio-plan|shipped|--bdf,--cid,--iommu-group,--json|Emit Cloud Hypervisor pinned VFIO GPU JSON launch config (non-forkable).
+cmd: mn|viewport-check|mn-viewport-check|shipped|--json|Verify Tier B virtio-vsock dirty-rect viewport server, attestation, SSRF, and takeover invariants.
 cmd: mn|vmm-check|mn-vmm-check|shipped|--json|Verify Firecracker >= 1.19.0, virtio-mmio default, and Tier A/B launch guards.
 cmd: mn|vmm-plan|mn-vmm-plan|shipped|--cid,--json,--kernel,--rootfs,--vsock|Emit Firecracker >= 1.19.0 virtio-mmio microVM JSON launch config.
 cmd: mn|vring-check|mn-vring-check|shipped|--json|Verify VirtIO 1.2 split virtqueue descriptors, loop guards, ordering, and bounds.

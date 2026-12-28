@@ -27,6 +27,9 @@ pub const VSOCK_PORT_PROXY_AIRLOCK: u32 = 9401;
 /// Default host port streaming headless QOI tiles over `virtio-vsock`.
 pub const VSOCK_PORT_TILE_STREAM: u32 = 9402;
 
+/// Default host port serving `ADR-0037` Tier B interactive browser viewports over `virtio-vsock`.
+pub const VSOCK_PORT_VIEWPORT: u32 = 9403;
+
 /// Hard maximum payload bytes accepted in one `Rw` frame.
 pub const VSOCK_MAX_PAYLOAD_BYTES: u32 = 65_536;
 

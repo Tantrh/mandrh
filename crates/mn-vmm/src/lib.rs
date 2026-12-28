@@ -13,6 +13,7 @@ pub mod seccomp;
 pub mod snapshot;
 pub mod tiles;
 pub mod uffd_pager;
+pub mod viewport_vsock;
 pub mod virtio_balloon;
 pub mod virtio_blk;
 pub mod virtio_console;

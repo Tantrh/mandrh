@@ -646,6 +646,15 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "viewport-check",
+        &[
+            "\"all_passed\":true",
+            "\"attest_and_cap_enforced\":true",
+            "\"ssrf_and_vault_blocked\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "vring-check",
         &[
             "\"all_passed\":true",
