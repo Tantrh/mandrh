@@ -1684,6 +1684,7 @@ blockquote {
   flex-direction: column;
 }
 .gallery-label {
+  margin-top: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1721,6 +1722,14 @@ blockquote {
   display: block;
   width: 100%;
   height: auto;
+}
+#foundry-kit .social-preview-stage,
+#foundry-kit .lockup-stage {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 0;
 }
 
 .print-media {
