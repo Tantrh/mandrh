@@ -30,3 +30,5 @@ kata: 14-cap-dag-depth|developer|beginner|rustc_test|main.rs|rejects_cyclic_or_e
 hint: 14-cap-dag-depth|Return parent_id != child_id && depth < max_depth.
 kata: 15-fork-rollback-quota|architect|intermediate|rustc_test|main.rs|enforces_single_fork_undo_and_monotonic_epoch|Enforce Fork-Undo Quota and Epoch|Reject mismatched snapshot epochs and decrement remaining Fork-Undo quota fail-closed.
 hint: 15-fork-rollback-quota|Return None when snapshot_epoch != stage_epoch, else return remaining.checked_sub(1).
+kata: 16-crossing-raft-lease|developer|beginner|rustc_test|main.rs|validates_river_raft_lease_bounds|Guard River Raft Lease Bounds|Require positive half_w and checked_sub distance within half_w fail-closed.
+hint: 16-crossing-raft-lease|Return half_w > 0 && px.checked_sub(raft_x).is_some_and(|d| d.abs() <= half_w).

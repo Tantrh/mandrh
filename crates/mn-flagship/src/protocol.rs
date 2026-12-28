@@ -44,6 +44,8 @@ pub const GAME_ID_MAZE: u32 = 13;
 pub const GAME_ID_CYCLE: u32 = 14;
 /// Supported game ID for `Summit Roll` (3D Neon Marble Sky-Run).
 pub const GAME_ID_ROLL: u32 = 15;
+/// Supported game ID for `Summit Cross` (3D Neon Lane-Hopper).
+pub const GAME_ID_CROSS: u32 = 16;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
