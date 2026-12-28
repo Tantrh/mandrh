@@ -305,6 +305,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "nv-check",
+        "mn-nv-check",
+        "--json",
+        "Verify TPM 2.0 NV monotonic counters, write-lock, dual-slot torn-write recovery, and rollback guards.",
+    ),
+    (
+        "mn",
         "pair-check",
         "mn-pair-check",
         "--json",
@@ -435,6 +442,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-status",
         "--json",
         "Print Mandrh version, substrate, ABI op count, and GUI RAM cap.",
+    ),
+    (
+        "mn",
+        "tcb-check",
+        "mn-tcb-check",
+        "--json",
+        "Verify vendor SEV-SNP/TDX/CCA TCB component SVN floors, monotonic ratchets, and MNTC wire codec.",
     ),
     (
         "mn",

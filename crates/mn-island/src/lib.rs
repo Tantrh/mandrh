@@ -17,16 +17,16 @@ use mn_attest::{
     migration::run_migration_conformance, policy::run_policy_conformance,
     quote_format::run_quote_format_conformance, ratchet_session::run_ratchet_session_conformance,
     revocation::run_crl_conformance, run_mn2_attest_conformance,
-    spake2_transcript::run_spake2_conformance, verify_quote,
-    x509_chain::run_cert_chain_conformance,
+    spake2_transcript::run_spake2_conformance, tcb_policy::run_tcb_policy_conformance,
+    verify_quote, x509_chain::run_cert_chain_conformance,
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, boot_entries::run_boot_entries_conformance,
     breakglass::run_breakglass_conformance, erofs::run_erofs_conformance,
-    gpt_layout::run_gpt_layout_conformance, pairing::run_pairing_conformance,
-    pe_uki::run_pe_uki_conformance, run_mn1_init_conformance, sshsig::run_sshsig_conformance,
-    state_aead::run_state_aead_conformance, tpm_eventlog::run_tpm_log_conformance,
-    verity::run_verity_conformance,
+    gpt_layout::run_gpt_layout_conformance, nv_counter::run_nv_counter_conformance,
+    pairing::run_pairing_conformance, pe_uki::run_pe_uki_conformance, run_mn1_init_conformance,
+    sshsig::run_sshsig_conformance, state_aead::run_state_aead_conformance,
+    tpm_eventlog::run_tpm_log_conformance, verity::run_verity_conformance,
 };
 use mn_sim::{
     iommu_pt::run_mn3_iommu_pt_conformance, ipc::run_mn0_ipc_conformance,
@@ -506,6 +506,8 @@ impl CompartmentStudio {
         let irq_router_ok = run_mn3_irq_router_conformance().is_ok_and(|r| r.all_passed);
         let mem_arena_ok = run_mn3_mem_arena_conformance().is_ok_and(|r| r.all_passed);
         let net_tap_ok = run_net_tap_conformance().is_ok_and(|r| r.all_passed);
+        let nv_counter_ok = run_nv_counter_conformance().is_ok_and(|r| r.all_passed);
+        let tcb_policy_ok = run_tcb_policy_conformance().is_ok_and(|r| r.all_passed);
         let mn1_ok = run_mn1_init_conformance().is_ok_and(|r| r.all_passed);
         let gpt_layout_ok = run_gpt_layout_conformance().is_ok_and(|r| r.all_passed);
         let iommu_pt_ok = run_mn3_iommu_pt_conformance().is_ok_and(|r| r.all_passed);
@@ -560,6 +562,8 @@ impl CompartmentStudio {
             && irq_router_ok
             && mem_arena_ok
             && net_tap_ok
+            && nv_counter_ok
+            && tcb_policy_ok
             && mn1_ok
             && gpt_layout_ok
             && iommu_pt_ok
@@ -602,7 +606,7 @@ impl CompartmentStudio {
             && boot_entries_ok
             && cgroup_ok;
         let out = format!(
-            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"abi_codec_ok\": {abi_codec_ok},\n  \"cap_ring_ok\": {cap_ring_ok},\n  \"cap_table_ok\": {cap_table_ok},\n  \"sshsig_ok\": {sshsig_ok},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"irq_router_ok\": {irq_router_ok},\n  \"mem_arena_ok\": {mem_arena_ok},\n  \"net_tap_ok\": {net_tap_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"gpt_layout_ok\": {gpt_layout_ok},\n  \"iommu_pt_ok\": {iommu_pt_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"crl_ok\": {crl_ok},\n  \"quote_ok\": {quote_ok},\n  \"enroll_ok\": {enroll_ok},\n  \"cert_chain_ok\": {cert_chain_ok},\n  \"ratchet_ok\": {ratchet_ok},\n  \"uffd_pager_ok\": {uffd_pager_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"timer_ok\": {timer_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"vcpu_ok\": {vcpu_ok},\n  \"verity_ok\": {verity_ok},\n  \"erofs_ok\": {erofs_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"tpm_log_ok\": {tpm_log_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"vring_ok\": {vring_ok},\n  \"vsock_ok\": {vsock_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"seccomp_ok\": {seccomp_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"keywrap_ok\": {keywrap_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"pe_uki_ok\": {pe_uki_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"boot_entries_ok\": {boot_entries_ok},\n  \"cgroup_ok\": {cgroup_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
+            "{{\n  \"ok\": {ok},\n  \"abi_ops\": {},\n  \"abi_codec_ok\": {abi_codec_ok},\n  \"cap_ring_ok\": {cap_ring_ok},\n  \"cap_table_ok\": {cap_table_ok},\n  \"sshsig_ok\": {sshsig_ok},\n  \"pcr11_unconditional\": {pcr11_ok},\n  \"pixman_cap_ok\": {pixman_ok},\n  \"cuckoo_rejected\": {cuckoo_rejected},\n  \"mn0_sim_ok\": {mn0_ok},\n  \"ipc_ok\": {ipc_ok},\n  \"irq_router_ok\": {irq_router_ok},\n  \"mem_arena_ok\": {mem_arena_ok},\n  \"net_tap_ok\": {net_tap_ok},\n  \"nv_counter_ok\": {nv_counter_ok},\n  \"tcb_policy_ok\": {tcb_policy_ok},\n  \"mn1_init_sim_ok\": {mn1_ok},\n  \"gpt_layout_ok\": {gpt_layout_ok},\n  \"iommu_pt_ok\": {iommu_pt_ok},\n  \"mn2_attest_sim_ok\": {mn2_ok},\n  \"crl_ok\": {crl_ok},\n  \"quote_ok\": {quote_ok},\n  \"enroll_ok\": {enroll_ok},\n  \"cert_chain_ok\": {cert_chain_ok},\n  \"ratchet_ok\": {ratchet_ok},\n  \"uffd_pager_ok\": {uffd_pager_ok},\n  \"mn3_ring0_sim_ok\": {mn3_ok},\n  \"sched_ok\": {sched_ok},\n  \"timer_ok\": {timer_ok},\n  \"mmio_ok\": {mmio_ok},\n  \"vcpu_ok\": {vcpu_ok},\n  \"verity_ok\": {verity_ok},\n  \"erofs_ok\": {erofs_ok},\n  \"state_aead_ok\": {state_aead_ok},\n  \"tpm_log_ok\": {tpm_log_ok},\n  \"vmm_check_ok\": {vmm_check_ok},\n  \"vring_ok\": {vring_ok},\n  \"vsock_ok\": {vsock_ok},\n  \"watchdog_ok\": {watchdog_ok},\n  \"membrane_ok\": {membrane_ok},\n  \"gui_vfio_ok\": {gui_vfio_ok},\n  \"proxy_airlock_ok\": {proxy_airlock_ok},\n  \"scene_ok\": {scene_ok},\n  \"seccomp_ok\": {seccomp_ok},\n  \"snapshot_ok\": {snapshot_ok},\n  \"tile_ok\": {tile_ok},\n  \"kv_pool_ok\": {kv_pool_ok},\n  \"keywrap_ok\": {keywrap_ok},\n  \"migration_ok\": {migration_ok},\n  \"audit_chain_ok\": {audit_chain_ok},\n  \"policy_ok\": {policy_ok},\n  \"mesh_ok\": {mesh_ok},\n  \"pairing_ok\": {pairing_ok},\n  \"pe_uki_ok\": {pe_uki_ok},\n  \"breakglass_ok\": {breakglass_ok},\n  \"boot_entries_ok\": {boot_entries_ok},\n  \"cgroup_ok\": {cgroup_ok},\n  \"max_branches_16gib\": {},\n  \"max_compositor_ram_mib\": {}\n}}",
             AbiOp::ALL.len(),
             BranchBudget::laptop_16gib_default().max_branches,
             PixmanWaylandCaps::quarantined_default().max_compositor_ram_mib
@@ -648,6 +652,8 @@ mod tests {
             "\"irq_router_ok\": true",
             "\"mem_arena_ok\": true",
             "\"net_tap_ok\": true",
+            "\"nv_counter_ok\": true",
+            "\"tcb_policy_ok\": true",
             "\"ratchet_ok\": true",
             "\"uffd_pager_ok\": true",
             "\"crl_ok\": true",

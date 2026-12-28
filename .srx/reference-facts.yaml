@@ -44,6 +44,7 @@ cmd: mn|mesh-check|mn-mesh-check|shipped|--json|Verify SSI mesh handshakes, poli
 cmd: mn|migration-check|mn-migration-check|shipped|--json|Verify warm microVM key zeroize and cross-ISA semantic checkpoint migration.
 cmd: mn|mmio-check|mn-mmio-check|shipped|--json|Verify #![no_std] Substrate-K Stage-2 W^X tables and virtio-mmio isolation.
 cmd: mn|net-check|mn-net-check|shipped|--json|Verify Ethernet/IPv4 TAP egress filter, AirgapLocal sealing, IMDS/RFC1918 block, and anti-spoof.
+cmd: mn|nv-check|mn-nv-check|shipped|--json|Verify TPM 2.0 NV monotonic counters, write-lock, dual-slot torn-write recovery, and rollback guards.
 cmd: mn|pair-check|mn-pair-check|shipped|--json|Verify zero-TOFU SAS pairing, 3-strike lockout, and zero-LAN maintenance guards.
 cmd: mn|pe-uki-check|mn-pe-uki-check|shipped|--json|Verify pure-Rust PE32+ UKI assembly, W^X sections, cmdline policy, and Authenticode SHA-256.
 cmd: mn|policy-check|mn-policy-check|shipped|--json|Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.
@@ -63,6 +64,7 @@ cmd: mn|snap-check|mn-snap-check|shipped|--json|Verify quiesced microVM snapshot
 cmd: mn|sshsig-check|mn-sshsig-check|shipped|--json|Verify OpenSSH SSHSIG v1 armor codec, SHA-256 signing pre-image, and allowed_signers matching.
 cmd: mn|state-check|mn-state-check|shipped|--json|Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
+cmd: mn|tcb-check|mn-tcb-check|shipped|--json|Verify vendor SEV-SNP/TDX/CCA TCB component SVN floors, monotonic ratchets, and MNTC wire codec.
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
 cmd: mn|timer-check|mn-timer-check|shipped|--json|Verify #![no_std] Substrate-K virtual clock coarsening, deadline ordering, and quarantine purge.
 cmd: mn|tpm-log-check|mn-tpm-log-check|shipped|--json|Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.

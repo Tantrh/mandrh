@@ -176,6 +176,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "nv-check",
+        &[
+            "\"all_passed\":true",
+            "\"disk_behind_tpm_rollback_rejected\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "erofs-check",
         &["\"all_passed\":true", "\"verity_pairing_verified\":true"],
     )?;
@@ -260,6 +268,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"out_of_order_and_replay_window_enforced\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "tcb-check",
+        &[
+            "\"all_passed\":true",
+            "\"single_component_ucode_downgrade_rejected\":true",
         ],
     )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;

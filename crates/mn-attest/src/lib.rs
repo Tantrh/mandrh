@@ -13,6 +13,7 @@ pub mod quote_format;
 pub mod ratchet_session;
 pub mod revocation;
 pub mod spake2_transcript;
+pub mod tcb_policy;
 pub mod x509_chain;
 
 use crate::blake3::{blake3_hash, ct_eq_32, to_lower_hex_32};

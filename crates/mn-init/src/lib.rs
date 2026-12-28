@@ -5,6 +5,7 @@ pub mod breakglass;
 pub mod erofs;
 pub mod gpt_layout;
 pub mod lockfile;
+pub mod nv_counter;
 pub mod pairing;
 pub mod pe_uki;
 pub mod sha256;
