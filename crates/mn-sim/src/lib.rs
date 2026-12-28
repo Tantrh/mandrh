@@ -8,6 +8,7 @@ pub mod ipc;
 pub mod irq_router;
 pub mod mem_arena;
 pub mod mmio;
+pub mod pci_ecam;
 pub mod ring0;
 pub mod sched;
 pub mod timer;

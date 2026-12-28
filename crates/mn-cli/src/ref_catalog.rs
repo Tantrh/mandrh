@@ -354,6 +354,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "pci-check",
+        "mn-pci-check",
+        "--json",
+        "Verify #![no_std] Substrate-K PCIe ECAM filter, IOMMU bus-master gate, BAR bounds, and FLR.",
+    ),
+    (
+        "mn",
         "pe-uki-check",
         "mn-pe-uki-check",
         "--json",
@@ -512,6 +519,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-timer-check",
         "--json",
         "Verify #![no_std] Substrate-K virtual clock coarsening, deadline ordering, and quarantine purge.",
+    ),
+    (
+        "mn",
+        "token-check",
+        "mn-token-check",
+        "--json",
+        "Verify BLAKE3-authenticated MNAT attestation tokens, channel binding, attenuation, and revocation.",
     ),
     (
         "mn",

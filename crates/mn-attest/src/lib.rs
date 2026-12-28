@@ -1,6 +1,7 @@
 //! Channel-bound `MN-ATTEST-V1` quote verification, monotonic `min_hw_tier`,
 //! `EXT_TAG_MANDRH_ATTEST` wire codec, `JCS` audit formatting, and migration classes (`MN-2.1`).
 
+pub mod attest_token;
 pub mod audit_chain;
 pub mod blake3;
 pub mod depot;

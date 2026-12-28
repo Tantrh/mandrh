@@ -303,6 +303,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
             "\"crl_epoch_advance_evicts_stale_entries\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "token-check",
+        &[
+            "\"all_passed\":true",
+            "\"tamper_channel_swap_and_audience_mismatch_rejected\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
@@ -455,6 +463,15 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"rmrr_overlap_with_drhd_mmio_rejected\":true",
+            "\"no_std_zero_alloc_verified\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "pci-check",
+        &[
+            "\"all_passed\":true",
+            "\"bus_master_blocked_until_iommu_armed\":true",
             "\"no_std_zero_alloc_verified\":true",
         ],
     )?;
