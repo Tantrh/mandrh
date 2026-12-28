@@ -10,6 +10,7 @@ pub mod mmio;
 pub mod ring0;
 pub mod sched;
 pub mod timer;
+pub mod uart_console;
 pub mod vcpu;
 
 use mn_abi::trace::{TRACE_TLV_FRAME_BYTES, TraceContext};

@@ -29,6 +29,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `mn timer-check --json`: `virtual_offset_and_coarsening_enforced=true`, `clock_rollback_rejected=true`, `deterministic_deadline_ordering_ok=true`, `cross_compartment_cancel_blocked=true`, `quarantine_purges_armed_timers_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn irq-check --json`: `msi_remap_and_priority_eoi_ok=true`, `cross_domain_msi_spoof_blocked=true`, `reserved_vector_and_duplicate_remap_rejected=true`, `irq_storm_throttled_without_sibling_impact=true`, `quarantine_masks_irt_and_purges_pending_irqs=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn arena-check --json`: `alloc_free_and_disjoint_ownership_ok=true`, `per_domain_quota_enforced=true`, `scrub_on_free_prevents_cross_domain_leak=true`, `wrong_domain_free_and_double_free_rejected=true`, `reclaim_domain_scrubs_and_recovers_all_frames=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
+* `mn uart-check --json`: `thr_line_framing_and_lsr_ready_ok=true`, `ansi_escape_and_ctrl_injection_sanitized=true`, `dlab_register_tamper_blocked=true`, `domain_flood_throttled_without_sibling_loss=true`, `quarantine_seals_tx_and_preserves_audit_lines=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

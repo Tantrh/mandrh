@@ -19,6 +19,7 @@ cmd: mn|abi-check|mn-abi-check|shipped|--json|Verify #![no_std] zero-alloc canon
 cmd: mn|arena-check|mn-arena-check|shipped|--json|Verify #![no_std] Substrate-K physical frame arena quotas, zero-scrub, and domain reclaim.
 cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.
 cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 JCS audit hash chain and tamper detection.
+cmd: mn|blk-check|mn-blk-check|shipped|--json|Verify VirtIO 1.2 virtio-blk request codec, read-only rootfs guard, and CoW sector budget.
 cmd: mn|boot-check|mn-boot-check|shipped|--json|Verify systemd-boot A/B assessment filenames, fallback selection, and hardened loader.conf.
 cmd: mn|breakglass-check|mn-breakglass-check|shipped|--json|Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.
 cmd: mn|cap-check|mn-cap-check|shipped|--json|Verify #![no_std] zero-alloc MNCT generational capability table, attenuation, and cascade revoke.
@@ -68,6 +69,7 @@ cmd: mn|tcb-check|mn-tcb-check|shipped|--json|Verify vendor SEV-SNP/TDX/CCA TCB 
 cmd: mn|tile-check|mn-tile-check|shipped|--json|Verify pure-Rust QOI 2D headless tile codec and pixman frame bounds.
 cmd: mn|timer-check|mn-timer-check|shipped|--json|Verify #![no_std] Substrate-K virtual clock coarsening, deadline ordering, and quarantine purge.
 cmd: mn|tpm-log-check|mn-tpm-log-check|shipped|--json|Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.
+cmd: mn|uart-check|mn-uart-check|shipped|--json|Verify #![no_std] Substrate-K 16550A UART console sanitizer, DLAB guard, and flood throttle.
 cmd: mn|uffd-check|mn-uffd-check|shipped|--json|Verify userfaultfd lazy CoW snapshot paging, dirty RAM budget, and VMGenID reseed barrier.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
 cmd: mn|vcpu-check|mn-vcpu-check|shipped|--json|Verify #![no_std] Substrate-K vCPU VM-exit dispatch and fault quarantine.

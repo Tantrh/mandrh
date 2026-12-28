@@ -415,6 +415,15 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
             "\"no_std_zero_alloc_verified\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "uart-check",
+        &[
+            "\"all_passed\":true",
+            "\"ansi_escape_and_ctrl_injection_sanitized\":true",
+            "\"no_std_zero_alloc_verified\":true",
+        ],
+    )?;
     println!("OK: MN-3.1 measured sub-gate passed.");
     Ok(())
 }
@@ -513,6 +522,14 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"imds_rfc1918_and_loopback_blocked\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "blk-check",
+        &[
+            "\"all_passed\":true",
+            "\"read_only_device_blocks_write_and_discard\":true",
         ],
     )?;
     run_mn_json_check(repo_root, "doctor", &["\"ok\":true"])?;

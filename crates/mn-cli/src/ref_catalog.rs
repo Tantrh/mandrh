@@ -130,6 +130,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "blk-check",
+        "mn-blk-check",
+        "--json",
+        "Verify VirtIO 1.2 virtio-blk request codec, read-only rootfs guard, and CoW sector budget.",
+    ),
+    (
+        "mn",
         "boot-check",
         "mn-boot-check",
         "--json",
@@ -470,6 +477,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-tpm-log-check",
         "--json",
         "Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.",
+    ),
+    (
+        "mn",
+        "uart-check",
+        "mn-uart-check",
+        "--json",
+        "Verify #![no_std] Substrate-K 16550A UART console sanitizer, DLAB guard, and flood throttle.",
     ),
     (
         "mn",
