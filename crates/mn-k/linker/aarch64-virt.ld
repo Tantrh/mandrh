@@ -40,6 +40,11 @@ SECTIONS
     __stack_top = .;
 
     . = ALIGN(4096);
+    __heap_frames_start = .;
+    . += 65536;
+    __heap_frames_end = .;
+
+    . = ALIGN(4096);
     __ram_end = .;
 
     /DISCARD/ : {

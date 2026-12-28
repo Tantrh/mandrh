@@ -1,4 +1,4 @@
-//! `Substrate-K` K0/K1/K2 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0/K1/K2/K3 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -11,12 +11,14 @@ mod bare {
     use core::ptr::{read_volatile, write_volatile};
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
     use mn_k::{
-        GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE, GICD_CTLR,
-        GICD_IPRIORITYR7, GICD_ISENABLER0, K0_BANNER, K1BootSummary, K2BootSummary, KernelLayout,
-        MAIR_EL1_VALUE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF,
-        PageTable, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, TCR_EL1_VALUE, TIMER_PPI_INTID,
-        build_stage1_tables, decode_current_el, format_k1_line, format_k2_line, is_expected_k1_svc,
-        run_k1_abi_selftest, timer_countdown_ticks, write_banner,
+        FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE,
+        GICD_CTLR, GICD_IPRIORITYR7, GICD_ISENABLER0, K0_BANNER, K1BootSummary, K2BootSummary,
+        K3_RO_SENTINEL_VALUE, K3BootSummary, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE,
+        PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator,
+        SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, TCR_EL1_VALUE, TIMER_PPI_INTID, build_stage1_tables,
+        decode_current_el, format_k1_line, format_k2_line, format_k3_line, is_expected_k1_svc,
+        is_expected_k3_ro_write_fault, run_k1_abi_selftest, run_k3_ring0_selftest,
+        timer_countdown_ticks, write_banner,
     };
 
     #[repr(transparent)]
@@ -29,8 +31,15 @@ mod bare {
     static L2_TABLE: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
     static L3_TABLE: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
 
+    #[unsafe(link_section = ".rodata")]
+    static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
+
     static SVC_SEEN: AtomicBool = AtomicBool::new(false);
     static SVC_ESR: AtomicU64 = AtomicU64::new(0);
+    static DABT_ARMED: AtomicBool = AtomicBool::new(false);
+    static DABT_SEEN: AtomicBool = AtomicBool::new(false);
+    static DABT_ESR: AtomicU64 = AtomicU64::new(0);
+    static DABT_FAR: AtomicU64 = AtomicU64::new(0);
     static TIMER_IRQ_SEEN: AtomicBool = AtomicBool::new(false);
     static TIMER_IRQ_ID: AtomicU32 = AtomicU32::new(0);
 
@@ -39,6 +48,8 @@ mod bare {
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
+        static __heap_frames_start: u8;
+        static __heap_frames_end: u8;
         static __ram_end: u8;
     }
 
@@ -138,7 +149,13 @@ mod bare {
             stp x18, x19, [sp, #144]
             stp x29, x30, [sp, #160]
             mrs x0, esr_el1
+            mrs x1, far_el1
             bl k1_sync_exception_handler
+            cbz x0, 1f
+            mrs x2, elr_el1
+            add x2, x2, #4
+            msr elr_el1, x2
+        1:
             ldp x29, x30, [sp, #160]
             ldp x18, x19, [sp, #144]
             ldp x16, x17, [sp, #128]
@@ -184,18 +201,29 @@ mod bare {
     );
 
     /// Handles synchronous EL1 exceptions captured by `__k1_vectors`.
+    ///
+    /// Returns `1` when the assembly trampoline should advance `ELR_EL1` by 4 bytes
+    /// to step past a controlled K3 read-only write-fault probe instruction.
     #[unsafe(no_mangle)]
-    pub extern "C" fn k1_sync_exception_handler(esr: u64) {
-        if !is_expected_k1_svc(esr) {
-            loop {
-                // SAFETY: `wfe` parks the core on an unexpected synchronous exception.
-                unsafe {
-                    core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
-                }
+    pub extern "C" fn k1_sync_exception_handler(esr: u64, far: u64) -> u64 {
+        if is_expected_k1_svc(esr) {
+            SVC_ESR.store(esr, Ordering::SeqCst);
+            SVC_SEEN.store(true, Ordering::SeqCst);
+            return 0;
+        }
+        if DABT_ARMED.load(Ordering::SeqCst) && is_expected_k3_ro_write_fault(esr) {
+            DABT_ARMED.store(false, Ordering::SeqCst);
+            DABT_ESR.store(esr, Ordering::SeqCst);
+            DABT_FAR.store(far, Ordering::SeqCst);
+            DABT_SEEN.store(true, Ordering::SeqCst);
+            return 1;
+        }
+        loop {
+            // SAFETY: `wfe` parks the core on an unexpected synchronous exception.
+            unsafe {
+                core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
             }
         }
-        SVC_ESR.store(esr, Ordering::SeqCst);
-        SVC_SEEN.store(true, Ordering::SeqCst);
     }
 
     /// Handles EL1 IRQ exceptions captured from `GICv2` (`GICC_IAR` / `GICC_EOIR`).
@@ -370,6 +398,88 @@ mod bare {
         )
     }
 
+    fn run_k3_frame_pool_test() -> usize {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return 0;
+        };
+        if alloc.total_frames() != FRAME_POOL_PAGES {
+            return 0;
+        }
+        let mut frames = [0usize; FRAME_POOL_PAGES];
+        for (idx, slot) in frames.iter_mut().enumerate() {
+            let Some(pa) = alloc.alloc_frame() else {
+                return 0;
+            };
+            let canary = 0x5A5A_0000_0000_A5A5u64 ^ (idx as u64);
+            let last_word = (PAGE_SIZE / core::mem::size_of::<u64>()) - 1;
+            // SAFETY: `pa` is a 4 KiB-aligned page inside RW-mapped `[__heap_frames_start .. __heap_frames_end)`.
+            unsafe {
+                write_volatile(pa as *mut u64, canary);
+                write_volatile((pa as *mut u64).add(last_word), !canary);
+                if read_volatile(pa as *const u64) != canary
+                    || read_volatile((pa as *const u64).add(last_word)) != !canary
+                {
+                    return 0;
+                }
+            }
+            *slot = pa;
+        }
+        if alloc.alloc_frame().is_some() {
+            return 0;
+        }
+
+        let words = PAGE_SIZE / core::mem::size_of::<u64>();
+        for pa in frames {
+            for w in 0..words {
+                // SAFETY: `pa` is an allocated 4 KiB frame in the RW-mapped pool; scrubbing zeroes all bytes.
+                unsafe {
+                    write_volatile((pa as *mut u64).add(w), 0);
+                }
+            }
+            // SAFETY: Reading back offsets 0 and `PAGE_SIZE - 8` verifies the scrub before freeing.
+            unsafe {
+                if read_volatile(pa as *const u64) != 0
+                    || read_volatile((pa as *const u64).add(words - 1)) != 0
+                {
+                    return 0;
+                }
+            }
+            if !alloc.free_frame(pa) || alloc.free_frame(pa) {
+                return 0;
+            }
+        }
+        if alloc.free_frames() != FRAME_POOL_PAGES {
+            return 0;
+        }
+        FRAME_POOL_PAGES
+    }
+
+    fn probe_wx_ro_fault() -> bool {
+        let addr = (&raw const K3_RO_SENTINEL) as usize;
+        DABT_SEEN.store(false, Ordering::SeqCst);
+        DABT_ESR.store(0, Ordering::SeqCst);
+        DABT_FAR.store(0, Ordering::SeqCst);
+        DABT_ARMED.store(true, Ordering::SeqCst);
+        // SAFETY: `K3_RO_SENTINEL` resides in RO-mapped `.rodata`; the single 4-byte `str` traps via
+        // `k1_sync_exception_handler`, which records `ESR_EL1`/`FAR_EL1` and advances `ELR_EL1` by 4.
+        unsafe {
+            core::arch::asm!(
+                "str xzr, [{addr}]",
+                addr = in(reg) addr,
+                options(nostack),
+            );
+        }
+        DABT_ARMED.store(false, Ordering::SeqCst);
+        // SAFETY: `K3_RO_SENTINEL` is valid readable `.rodata`; volatile read prevents folding.
+        let sentinel = unsafe { read_volatile(&raw const K3_RO_SENTINEL) };
+        DABT_SEEN.load(Ordering::SeqCst)
+            && is_expected_k3_ro_write_fault(DABT_ESR.load(Ordering::SeqCst))
+            && DABT_FAR.load(Ordering::SeqCst) == addr as u64
+            && sentinel == K3_RO_SENTINEL_VALUE
+    }
+
     fn psci_system_off() {
         // SAFETY: QEMU `virt` implements PSCI 0.2 `SYSTEM_OFF` via `hvc #0`.
         unsafe {
@@ -427,6 +537,25 @@ mod bare {
             &mut line,
         );
         write_banner(&line[..k2_len], pl011_tx_full, pl011_write);
+
+        let (frames, wx_fault_ok, ring0_cap_ok, ring0_quota_ok) = if mmu_on && wxn_on {
+            let frames = run_k3_frame_pool_test();
+            let wx_fault_ok = probe_wx_ro_fault();
+            let ring0 = run_k3_ring0_selftest();
+            (frames, wx_fault_ok, ring0.cap_table_ok, ring0.quota_ok)
+        } else {
+            (0, false, false, false)
+        };
+        let k3_len = format_k3_line(
+            K3BootSummary {
+                frames,
+                wx_fault_ok,
+                cap_table_ok: ring0_cap_ok,
+                quota_ok: ring0_quota_ok,
+            },
+            &mut line,
+        );
+        write_banner(&line[..k3_len], pl011_tx_full, pl011_write);
 
         psci_system_off();
         loop {

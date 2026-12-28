@@ -11,6 +11,7 @@ const TARGET: &str = "aarch64-unknown-none";
 const BANNER: &str = "Mandrh Substrate-K K0";
 const K1_LINE: &str = "Mandrh Substrate-K K1 el=1 vbar=ok svc=ok abi_ops=12 tlv=ok";
 const K2_LINE: &str = "Mandrh Substrate-K K2 mmu=on wxn=on gic=v2 timer_irq=30";
+const K3_LINE: &str = "Mandrh Substrate-K K3 frames=16 wx_fault=ok cap_table=ok quota=ok";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
@@ -62,9 +63,14 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
             "K2 QEMU serial did not contain '{K2_LINE}'. Captured: {serial}"
         ));
     }
+    if !serial.contains(K3_LINE) {
+        return Err(format!(
+            "K3 QEMU serial did not contain '{K3_LINE}'. Captured: {serial}"
+        ));
+    }
 
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}')."
     );
     Ok(())
 }
@@ -200,6 +206,10 @@ mod tests {
         assert_eq!(
             K2_LINE,
             "Mandrh Substrate-K K2 mmu=on wxn=on gic=v2 timer_irq=30"
+        );
+        assert_eq!(
+            K3_LINE,
+            "Mandrh Substrate-K K3 frames=16 wx_fault=ok cap_table=ok quota=ok"
         );
     }
 }

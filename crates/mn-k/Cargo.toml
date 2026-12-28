@@ -9,7 +9,7 @@ rust-version = "1.92.0"
 license = "Apache-2.0"
 repository = "https://github.com/Tantrh/mandrh"
 authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
-description = "#![no_std] Substrate-K Type-1 hypervisor boot core (K0 UART, K1 EL1/SVC/mn-abi, K2 MMU/GICv2)."
+description = "#![no_std] Substrate-K Type-1 hypervisor boot core (K0 UART, K1 EL1/SVC/mn-abi, K2 MMU/GICv2, K3 frames/W^X fault/CapTable/QuotaLedger)."
 publish = false
 
 [dependencies]

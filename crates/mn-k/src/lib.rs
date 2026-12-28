@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0/K1/K2 contracts: PL011 UART, EL1/ESR, `mn-abi`, MMU, and `GICv2`.
+//! Host-testable `Substrate-K` K0/K1/K2/K3 contracts: PL011 UART, EL1/ESR, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -7,7 +7,8 @@
 
 use mn_abi::{
     AbiOp, AttestTier, CapHandle, ExtTlvHeader, HardwareTrustAttrs, MemSafety, RIGHT_DELEGATE,
-    RIGHT_READ, RIGHT_WRITE, TlvError, codec::run_abi_codec_conformance, walk_tlv_stream,
+    RIGHT_READ, RIGHT_WRITE, TlvError, cap_table::run_cap_table_conformance,
+    codec::run_abi_codec_conformance, quota_ledger::run_quota_ledger_conformance, walk_tlv_stream,
 };
 
 /// Exact UART banner emitted by the K0 boot stub.
@@ -19,6 +20,28 @@ pub const K1_EXPECTED_LINE: &[u8] =
 
 /// Exact K2 verification line expected on QEMU `virt` PL011 serial output.
 pub const K2_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K2 mmu=on wxn=on gic=v2 timer_irq=30\n";
+
+/// Exact K3 verification line expected on QEMU `virt` PL011 serial output.
+pub const K3_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K3 frames=16 wx_fault=ok cap_table=ok quota=ok\n";
+
+/// AArch64 `ESR_EL1.EC` value for a Data Abort from the current exception level.
+pub const ESR_EC_DABT_CURR: u32 = 0x25;
+
+/// `ESR_EL1.ISS.WnR` bit indicating a write access caused the Data Abort.
+pub const ESR_DABT_WNR_BIT: u32 = 1 << 6;
+
+/// `ESR_EL1.ISS.DFSC` mask for the 6-bit Data Fault Status Code.
+pub const ESR_DABT_DFSC_MASK: u32 = 0x3F;
+
+/// `DFSC` encoding for a Level 3 permission fault.
+pub const ESR_DABT_DFSC_PERM_L3: u32 = 0x0F;
+
+/// Number of `4 KiB` physical frames reserved in the K3 frame pool (`64 KiB`).
+pub const FRAME_POOL_PAGES: usize = 16;
+
+/// Immutable sentinel stored in `.rodata` to verify hardware write-fault trapping.
+pub const K3_RO_SENTINEL_VALUE: u64 = 0xCAFE_BABE_DEAD_BEEF;
 
 /// QEMU `virt` PL011 UART base address.
 pub const PL011_BASE: usize = 0x0900_0000;
@@ -247,6 +270,108 @@ pub const fn is_expected_k1_svc(esr: u64) -> bool {
     decode_esr_ec(esr) == ESR_EC_SVC64 && decode_esr_iss(esr) == (K1_SVC_IMM as u32)
 }
 
+/// Returns `true` when `esr` is an EL1 Level 3 write permission Data Abort.
+pub const fn is_expected_k3_ro_write_fault(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_DABT_CURR
+        && (decode_esr_iss(esr) & ESR_DABT_WNR_BIT) != 0
+        && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_PERM_L3
+}
+
+/// Zero-alloc `#![no_std]` bitmap allocator for up to 32 `4 KiB` physical frames.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhysFrameAllocator {
+    base: usize,
+    count: usize,
+    alloc_bitmap: u32,
+}
+
+impl PhysFrameAllocator {
+    /// Creates an allocator over `[base .. end)` inside the `2 MiB` RAM L2 window.
+    pub const fn new(base: usize, end: usize) -> Option<Self> {
+        let window_end = RAM_L2_BASE + RAM_L2_SIZE;
+        if base < RAM_L2_BASE
+            || end > window_end
+            || !base.is_multiple_of(PAGE_SIZE)
+            || !end.is_multiple_of(PAGE_SIZE)
+            || end <= base
+        {
+            return None;
+        }
+        let count = (end - base) / PAGE_SIZE;
+        if count == 0 || count > 32 {
+            return None;
+        }
+        Some(Self {
+            base,
+            count,
+            alloc_bitmap: 0,
+        })
+    }
+
+    /// Allocates the lowest free `4 KiB` frame physical address.
+    pub fn alloc_frame(&mut self) -> Option<usize> {
+        for idx in 0..self.count {
+            let bit = 1u32 << idx;
+            if (self.alloc_bitmap & bit) == 0 {
+                self.alloc_bitmap |= bit;
+                return Some(self.base + idx * PAGE_SIZE);
+            }
+        }
+        None
+    }
+
+    /// Frees `pa`, rejecting unaligned, out-of-range, or already-free frames.
+    pub fn free_frame(&mut self, pa: usize) -> bool {
+        if pa < self.base || !pa.is_multiple_of(PAGE_SIZE) {
+            return false;
+        }
+        let idx = (pa - self.base) / PAGE_SIZE;
+        if idx >= self.count {
+            return false;
+        }
+        let bit = 1u32 << idx;
+        if (self.alloc_bitmap & bit) == 0 {
+            return false;
+        }
+        self.alloc_bitmap &= !bit;
+        true
+    }
+
+    /// Total frames managed by this allocator.
+    pub const fn total_frames(&self) -> usize {
+        self.count
+    }
+
+    /// Number of currently allocated frames.
+    pub const fn allocated_frames(&self) -> usize {
+        self.alloc_bitmap.count_ones() as usize
+    }
+
+    /// Number of currently free frames.
+    pub const fn free_frames(&self) -> usize {
+        self.count - self.allocated_frames()
+    }
+}
+
+/// Summary of the `#![no_std]` Ring-0 `CapTable` and `QuotaLedger` checks in K3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K3Ring0SelfTest {
+    pub cap_table_ok: bool,
+    pub quota_ok: bool,
+    pub all_passed: bool,
+}
+
+/// Runs `mn-abi` Ring-0 capability table and quota ledger conformance checks without heap alloc.
+pub fn run_k3_ring0_selftest() -> K3Ring0SelfTest {
+    let cap_table_ok = run_cap_table_conformance().is_ok_and(|r| r.all_passed);
+    let quota_ok = run_quota_ledger_conformance().is_ok_and(|r| r.all_passed);
+    K3Ring0SelfTest {
+        cap_table_ok,
+        quota_ok,
+        all_passed: cap_table_ok && quota_ok,
+    }
+}
+
 /// Summary of the `#![no_std]` `mn-abi` self-test executed inside K1 bare-metal boot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct K1AbiSelfTest {
@@ -334,6 +459,15 @@ pub struct K2BootSummary {
     pub timer_irq: u32,
 }
 
+/// Measured facts printed on the K3 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K3BootSummary {
+    pub frames: usize,
+    pub wx_fault_ok: bool,
+    pub cap_table_ok: bool,
+    pub quota_ok: bool,
+}
+
 fn push_bytes(buf: &mut [u8; 96], pos: &mut usize, src: &[u8]) {
     for &b in src {
         if *pos < buf.len() {
@@ -397,6 +531,29 @@ pub fn format_k2_line(summary: K2BootSummary, buf: &mut [u8; 96]) -> usize {
     pos
 }
 
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k3_line(summary: K3BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K3 frames=");
+    push_decimal(buf, &mut pos, summary.frames);
+    push_bytes(buf, &mut pos, b" wx_fault=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.wx_fault_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" cap_table=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.cap_table_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" quota=");
+    push_bytes(buf, &mut pos, if summary.quota_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
 /// Writes `bytes` through a PL011-style data register.
 ///
 /// `write_dr` stores one byte. `tx_full` reports whether the transmit FIFO is full.
@@ -430,6 +587,13 @@ pub fn contains_k2_line(haystack: &[u8]) -> bool {
     haystack
         .windows(K2_EXPECTED_LINE.len())
         .any(|window| window == K2_EXPECTED_LINE)
+}
+
+/// Returns `true` when `haystack` contains the expected K3 verification line.
+pub fn contains_k3_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K3_EXPECTED_LINE.len())
+        .any(|window| window == K3_EXPECTED_LINE)
 }
 
 #[cfg(test)]
@@ -579,5 +743,104 @@ mod tests {
         );
         assert_eq!(&buf[..len], K2_EXPECTED_LINE);
         assert!(contains_k2_line(&buf[..len]));
+    }
+
+    #[test]
+    fn decodes_k3_ro_write_fault_esr() {
+        let valid_esr = ((ESR_EC_DABT_CURR as u64) << 26)
+            | (ESR_DABT_WNR_BIT as u64)
+            | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(is_expected_k3_ro_write_fault(valid_esr));
+
+        let read_fault = ((ESR_EC_DABT_CURR as u64) << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(!is_expected_k3_ro_write_fault(read_fault));
+
+        let wrong_ec = ((ESR_EC_SVC64 as u64) << 26)
+            | (ESR_DABT_WNR_BIT as u64)
+            | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(!is_expected_k3_ro_write_fault(wrong_ec));
+
+        let wrong_dfsc = ((ESR_EC_DABT_CURR as u64) << 26) | (ESR_DABT_WNR_BIT as u64) | 0x07;
+        assert!(!is_expected_k3_ro_write_fault(wrong_dfsc));
+    }
+
+    #[test]
+    fn phys_frame_allocator_exhausts_rejects_double_free_and_reclaims() {
+        let base = 0x400A_0000;
+        let end = base + FRAME_POOL_PAGES * PAGE_SIZE;
+
+        // Invalid bounds must be rejected.
+        assert!(PhysFrameAllocator::new(base - 1, end).is_none());
+        assert!(PhysFrameAllocator::new(base, end + 1).is_none());
+        assert!(PhysFrameAllocator::new(0x3FFF_F000, 0x4000_0000).is_none());
+        assert!(PhysFrameAllocator::new(base, base).is_none());
+        assert!(PhysFrameAllocator::new(base, base + 33 * PAGE_SIZE).is_none());
+        assert!(PhysFrameAllocator::new(base, RAM_L2_BASE + RAM_L2_SIZE + PAGE_SIZE).is_none());
+
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            panic!("valid frame pool bounds rejected");
+        };
+        assert_eq!(alloc.total_frames(), FRAME_POOL_PAGES);
+        assert_eq!(alloc.allocated_frames(), 0);
+        assert_eq!(alloc.free_frames(), FRAME_POOL_PAGES);
+
+        let mut frames = [0usize; FRAME_POOL_PAGES];
+        for (idx, slot) in frames.iter_mut().enumerate() {
+            let Some(pa) = alloc.alloc_frame() else {
+                panic!("expected free frame");
+            };
+            assert_eq!(pa, base + idx * PAGE_SIZE);
+            *slot = pa;
+        }
+        assert!(alloc.alloc_frame().is_none());
+        assert_eq!(alloc.allocated_frames(), FRAME_POOL_PAGES);
+        assert_eq!(alloc.free_frames(), 0);
+
+        // Reject out-of-range and unaligned frees.
+        assert!(!alloc.free_frame(base - PAGE_SIZE));
+        assert!(!alloc.free_frame(end));
+        assert!(!alloc.free_frame(base + 8));
+
+        for pa in frames {
+            assert!(alloc.free_frame(pa));
+            assert!(!alloc.free_frame(pa)); // double-free rejected
+        }
+        assert_eq!(alloc.allocated_frames(), 0);
+        assert_eq!(alloc.free_frames(), FRAME_POOL_PAGES);
+    }
+
+    #[test]
+    fn k3_ring0_selftest_and_format_line() {
+        let report = run_k3_ring0_selftest();
+        assert!(report.cap_table_ok);
+        assert!(report.quota_ok);
+        assert!(report.all_passed);
+
+        let mut buf = [0u8; 96];
+        let len = format_k3_line(
+            K3BootSummary {
+                frames: FRAME_POOL_PAGES,
+                wx_fault_ok: true,
+                cap_table_ok: true,
+                quota_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K3_EXPECTED_LINE);
+        assert!(contains_k3_line(&buf[..len]));
+
+        let err_len = format_k3_line(
+            K3BootSummary {
+                frames: 0,
+                wx_fault_ok: false,
+                cap_table_ok: false,
+                quota_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K3 frames=0 wx_fault=err cap_table=err quota=err\n"
+        );
     }
 }

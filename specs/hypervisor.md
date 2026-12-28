@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`, `K1`, and `K2` boot verified on QEMU `virt`; `MN-3` remains planned)
+* **Status:** Active (`K0`, `K1`, `K2`, and `K3` boot verified on QEMU `virt`; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -13,12 +13,14 @@
 
 * **K1 EL1 self-test:** `_start` zeroes `.bss`. `kmain` installs a `2048`-byte aligned `VBAR_EL1` table, executes `SVC #1`, verifies `ESR_EL1`, runs `#![no_std]` `mn-abi` checks, prints the `K1` status line, and invokes PSCI `SYSTEM_OFF`.
 * **K2 MMU and IRQ self-test:** `kmain` builds identity-mapped `4 KiB` `W^X` Stage-1 tables, enables `SCTLR_EL1.(M | C | I | WXN)`, arms `GICv2` and ARM Generic Timer PPI `30`, handles the IRQ, prints the `K2` status line, and invokes PSCI `SYSTEM_OFF`.
+* **K3 frame pool and Ring-0 self-test:** `kmain` allocates, tests, scrubs, and frees 16 physical `4 KiB` frames. It traps a `.rodata` write as an EL1 Level 3 permission Data Abort. It runs `#![no_std]` `CapTable` and `QuotaLedger` checks, prints the `K3` line, and invokes PSCI `SYSTEM_OFF`.
 
-## K0, K1, and K2 Exit Criteria
+## K0, K1, K2, and K3 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt`.
 3. Read `Mandrh Substrate-K K0` from the serial console.
 4. Read `Mandrh Substrate-K K1 el=1 vbar=ok svc=ok abi_ops=12 tlv=ok` from the serial console.
 5. Read `Mandrh Substrate-K K2 mmu=on wxn=on gic=v2 timer_irq=30` from the serial console.
-6. Keep primary gate `MN-3` at `planned`.
+6. Read `Mandrh Substrate-K K3 frames=16 wx_fault=ok cap_table=ok quota=ok` from the serial console.
+7. Keep primary gate `MN-3` at `planned`.
