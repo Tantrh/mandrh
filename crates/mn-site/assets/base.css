@@ -1472,7 +1472,7 @@ a:focus-visible, summary:focus-visible {
   gap: 0.5rem;
   min-height: 34px;
   padding: var(--mn-btn-pad);
-  border-radius: var(--mn-r-ctrl);
+  border-radius: var(--mn-r-pill);
   border: 1px solid var(--mn-border-strong);
   background: var(--mn-elevated);
   color: var(--mn-ink);
