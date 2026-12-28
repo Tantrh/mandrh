@@ -12,20 +12,20 @@
   --mn-r-md: 12px;
   --mn-r-lg: 14px;
   --mn-r-pill: 999px;
-  --mn-sp-1: 0.25rem;
-  --mn-sp-2: 0.5rem;
-  --mn-sp-3: 1rem;
-  --mn-sp-4: 1.25rem;
-  --mn-sp-5: 1.75rem;
-  --mn-section-gap: 2.5rem;
-  --mn-pad-card: 0.75rem 1.15rem;
-  --mn-gap-grid: 1rem;
-  --mn-footer-gap: 1.5rem;
-  --mn-btn-pad: 0.56rem 1.25rem;
-  --mn-hero-btn-pad: 0.62rem 1.38rem;
-  --mn-btn-fs: 0.88rem;
-  --mn-badge-pad: 0.36rem 1.05rem;
-  --mn-chip-pad: 0.44rem 1.05rem;
+  --mn-sp-1: 0.15rem;
+  --mn-sp-2: 0.28rem;
+  --mn-sp-3: 0.5rem;
+  --mn-sp-4: 0.65rem;
+  --mn-sp-5: 0.8rem;
+  --mn-section-gap: clamp(1.25rem, 2.25vw, 1.75rem);
+  --mn-pad-card: 0.42rem 0.65rem;
+  --mn-gap-grid: 0.55rem;
+  --mn-footer-gap: 0.85rem;
+  --mn-btn-pad: 0.28rem 0.65rem;
+  --mn-hero-btn-pad: 0.34rem 0.78rem;
+  --mn-btn-fs: 0.84rem;
+  --mn-badge-pad: 0.18rem 0.55rem;
+  --mn-chip-pad: 0.22rem 0.55rem;
 
   /* Default: auto OS light/dark (Alpenglow Rose) */
   color-scheme: light dark;
@@ -198,35 +198,37 @@
 
 /* Two-tier 3-mode density spacing overrides */
 :root:has(#density-compact:checked) {
-  --mn-sp-2: 0.35rem;
-  --mn-sp-3: 0.72rem;
-  --mn-sp-4: 0.9rem;
-  --mn-sp-5: 1.15rem;
-  --mn-section-gap: 1.5rem;
-  --mn-pad-card: 0.5rem 0.8rem;
-  --mn-gap-grid: 0.65rem;
-  --mn-footer-gap: 0.95rem;
-  --mn-btn-pad: 0.36rem 0.88rem;
-  --mn-hero-btn-pad: 0.42rem 0.96rem;
-  --mn-btn-fs: 0.84rem;
-  --mn-badge-pad: 0.22rem 0.72rem;
-  --mn-chip-pad: 0.28rem 0.74rem;
+  --mn-sp-1: 0.1rem;
+  --mn-sp-2: 0.2rem;
+  --mn-sp-3: 0.35rem;
+  --mn-sp-4: 0.45rem;
+  --mn-sp-5: 0.55rem;
+  --mn-section-gap: clamp(0.85rem, 1.5vw, 1.2rem);
+  --mn-pad-card: 0.28rem 0.45rem;
+  --mn-gap-grid: 0.4rem;
+  --mn-footer-gap: 0.6rem;
+  --mn-btn-pad: 0.2rem 0.48rem;
+  --mn-hero-btn-pad: 0.24rem 0.56rem;
+  --mn-btn-fs: 0.8rem;
+  --mn-badge-pad: 0.14rem 0.42rem;
+  --mn-chip-pad: 0.16rem 0.42rem;
 }
 
 :root:has(#density-comfortable:checked) {
-  --mn-sp-2: 0.65rem;
-  --mn-sp-3: 1.25rem;
-  --mn-sp-4: 1.65rem;
-  --mn-sp-5: 2.35rem;
-  --mn-section-gap: 3.75rem;
-  --mn-pad-card: 1.05rem 1.55rem;
-  --mn-gap-grid: 1.35rem;
-  --mn-footer-gap: 2.25rem;
-  --mn-btn-pad: 0.74rem 1.55rem;
-  --mn-hero-btn-pad: 0.8rem 1.68rem;
-  --mn-btn-fs: 0.92rem;
-  --mn-badge-pad: 0.48rem 1.32rem;
-  --mn-chip-pad: 0.58rem 1.32rem;
+  --mn-sp-1: 0.24rem;
+  --mn-sp-2: 0.44rem;
+  --mn-sp-3: 0.8rem;
+  --mn-sp-4: 1rem;
+  --mn-sp-5: 1.25rem;
+  --mn-section-gap: clamp(1.9rem, 3.4vw, 2.75rem);
+  --mn-pad-card: 0.65rem 1rem;
+  --mn-gap-grid: 0.85rem;
+  --mn-footer-gap: 1.35rem;
+  --mn-btn-pad: 0.44rem 1rem;
+  --mn-hero-btn-pad: 0.5rem 1.12rem;
+  --mn-btn-fs: 0.9rem;
+  --mn-badge-pad: 0.28rem 0.85rem;
+  --mn-chip-pad: 0.34rem 0.85rem;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -270,37 +272,39 @@ body {
     linear-gradient(90deg, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 100%),
     url("brand/hero-grid-dark.svg");
   background-repeat: no-repeat;
-  background-position: center top;
+  background-position: center center;
   background-size: cover;
 }
 @media (prefers-color-scheme: light) {
   :root:has(#mn-theme-auto:checked) .page-backdrop,
   :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .page-backdrop {
     background-image:
+      radial-gradient(ellipse 72% 54% at 50% 18%, rgba(174, 25, 91, 0.08) 0%, transparent 68%),
+      radial-gradient(ellipse 56% 48% at 82% 12%, rgba(244, 114, 182, 0.07) 0%, transparent 64%),
       linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 24%, transparent) 72%, color-mix(in srgb, var(--mn-bg) 42%, transparent) 100%),
-      linear-gradient(90deg, color-mix(in srgb, var(--mn-bg) 32%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--mn-bg) 32%, transparent) 100%),
       url("brand/hero-grid-light.svg");
   }
 }
 :root:has(#mn-theme-light:checked) .page-backdrop {
   background-image:
+    radial-gradient(ellipse 72% 54% at 50% 18%, rgba(174, 25, 91, 0.08) 0%, transparent 68%),
+    radial-gradient(ellipse 56% 48% at 82% 12%, rgba(244, 114, 182, 0.07) 0%, transparent 64%),
     linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 24%, transparent) 72%, color-mix(in srgb, var(--mn-bg) 42%, transparent) 100%),
-    linear-gradient(90deg, color-mix(in srgb, var(--mn-bg) 32%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--mn-bg) 32%, transparent) 100%),
     url("brand/hero-grid-light.svg");
 }
 @media (min-width: 720px) {
   @media (prefers-color-scheme: dark) {
     :root:not(:has(#mn-theme-light:checked)) .page-backdrop {
       background-image:
-        radial-gradient(ellipse 76% 68% at 50% 28%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 84%, transparent) 66%, color-mix(in srgb, var(--mn-bg) 92%, transparent) 100%),
-        linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 48%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 76%, transparent) 100%),
+        radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
+        linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 18%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
         url("brand/foundry-hero.jpg");
     }
   }
   :root:has(#mn-theme-dark:checked) .page-backdrop {
     background-image:
-      radial-gradient(ellipse 76% 68% at 50% 28%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 84%, transparent) 66%, color-mix(in srgb, var(--mn-bg) 92%, transparent) 100%),
-      linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 48%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 76%, transparent) 100%),
+      radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
+      linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 18%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
       url("brand/foundry-hero.jpg");
   }
 }
@@ -914,7 +918,7 @@ body {
 .container {
   max-width: 1280px;
   margin: 0 auto;
-  padding: var(--mn-sp-5) clamp(14px, 3.6vw, 24px) var(--mn-section-gap);
+  padding: var(--mn-sp-5) clamp(10px, 1.6vw, 16px) var(--mn-section-gap);
 }
 
 .section { margin-block: var(--mn-section-gap); }
@@ -925,13 +929,13 @@ body {
 :is(.hero, .card, .card-link, .prose, .zone-card, .press-item, .doc-nav, [popover]) > :last-child { margin-bottom: 0; }
 .hero > div > :first-child { margin-top: 0; }
 .hero > div > :last-child { margin-bottom: 0; }
-.container .nx-section { margin-block: 1rem; }
-.container .nx-stepper, .container .nx-compare { gap: 0.7rem; }
-.container .nx-step-pane, .container .nx-cmp-row { padding-top: var(--nx-sp-2, 0.5rem); }
-.container .nx-cmp-rows { gap: 0.7rem; }
-.container .nx-acc-sum { padding: 0.68rem var(--nx-sp-3, 1rem); }
-.container .nx-acc-body { padding: 0 var(--nx-sp-3, 1rem) 0.72rem; }
-.container .nx-island-stage { padding: 0.75rem var(--nx-sp-3, 1rem); }
+.container .nx-section { margin-block: 0.5rem; }
+.container .nx-stepper, .container .nx-compare { gap: 0.45rem; }
+.container .nx-step-pane, .container .nx-cmp-row { padding-top: var(--nx-sp-2, 0.28rem); }
+.container .nx-cmp-rows { gap: 0.45rem; }
+.container .nx-acc-sum { padding: 0.4rem var(--nx-sp-3, 0.5rem); }
+.container .nx-acc-body { padding: 0 var(--nx-sp-3, 0.5rem) 0.42rem; }
+.container .nx-island-stage { padding: 0.45rem var(--nx-sp-3, 0.5rem); }
 .eyebrow {
   font-family: var(--mn-font-mono);
   font-size: 0.74rem;
@@ -1041,7 +1045,7 @@ a:focus-visible, summary:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: clamp(1.75rem, 4vw, 3rem) 0 clamp(1.35rem, 2.8vw, 2.2rem);
+  padding: clamp(0.85rem, 1.7vw, 1.25rem) 0 0.75rem;
 }
 .hero-center > * { max-width: 100%; min-width: 0; }
 .hero-center h1 {
@@ -1050,7 +1054,7 @@ a:focus-visible, summary:focus-visible {
   font-size: clamp(2.15rem, 5vw, 3.9rem);
   line-height: 1.08;
   letter-spacing: -0.03em;
-  margin: 0.6rem auto 0.75rem;
+  margin: 0.35rem auto 0.45rem;
 }
 .gradient-text {
   background: linear-gradient(135deg, var(--mn-ink) 20%, var(--mn-accent-hi) 68%, var(--mn-accent) 100%);
@@ -1058,9 +1062,9 @@ a:focus-visible, summary:focus-visible {
   background-clip: text;
   color: transparent;
 }
-.hero-center .lead { margin: 0 auto 1.15rem; max-width: 62ch; }
-.hero-center .btn-row { justify-content: center; gap: 0.75rem; margin: 0 0 var(--mn-sp-4); }
-.hero-center .btn { min-height: 44px; padding: var(--mn-hero-btn-pad); }
+.hero-center .lead { margin: 0 auto 0.65rem; max-width: 62ch; }
+.hero-center .btn-row { justify-content: center; gap: 0.45rem; margin: 0 0 0.6rem; }
+.hero-center .btn { min-height: 36px; padding: var(--mn-hero-btn-pad); }
 .hero-badge {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1076,8 +1080,8 @@ a:focus-visible, summary:focus-visible {
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--mn-accent);
-  margin-top: 0.25rem;
-  margin-bottom: var(--mn-sp-3);
+  margin-top: 0.2rem;
+  margin-bottom: 0.5rem;
   box-shadow: none;
 }
 .hero-sep { color: var(--mn-muted); }
@@ -1100,8 +1104,8 @@ a:focus-visible, summary:focus-visible {
 .hero-lanes {
   max-width: min(68ch, 100%);
   overflow-wrap: anywhere;
-  margin: 0 auto var(--mn-sp-4);
-  padding: 0.55rem 1.15rem;
+  margin: 0 auto 0.55rem;
+  padding: 0.3rem 0.65rem;
   border-radius: var(--mn-r-ctrl);
   font-size: 0.85rem;
   color: var(--mn-muted);
@@ -1135,7 +1139,7 @@ a:focus-visible, summary:focus-visible {
   background: var(--mn-panel);
   border: 1px solid var(--mn-border);
   border-radius: var(--mn-r-lg);
-  padding: var(--mn-sp-3);
+  padding: 0.45rem 0.6rem;
   box-shadow: var(--mn-shadow-lg);
 }
 .stage-bar {
@@ -1143,10 +1147,10 @@ a:focus-visible, summary:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.65rem;
-  padding: 0 0 0.85rem;
+  gap: 0.4rem;
+  padding: 0 0 0.45rem;
   border-bottom: 1px solid var(--mn-border);
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.45rem;
 }
 .stage-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .stage-dots { display: inline-flex; gap: 0.35rem; }
@@ -1168,7 +1172,7 @@ a:focus-visible, summary:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: 28px;
   font-size: 0.76rem;
   font-weight: 620;
   line-height: 1.25;
@@ -1213,10 +1217,10 @@ a:focus-visible, summary:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem 0.65rem;
+  gap: 0.35rem 0.55rem;
   max-width: 100%;
-  margin: 0 auto 0.9rem;
-  padding: 0.35rem 0.7rem;
+  margin: 0 auto 0.55rem;
+  padding: 0.24rem 0.5rem;
   border: 1px solid var(--mn-border);
   border-radius: var(--mn-r-ctrl);
   background: var(--mn-band);
