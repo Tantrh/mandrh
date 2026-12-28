@@ -193,6 +193,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "cose-check",
+        "mn-cose-check",
+        "--json",
+        "Verify RFC 8949 deterministic CBOR and RFC 9052 COSE_Sign1 attestation envelopes and AAD binding.",
+    ),
+    (
+        "mn",
         "cpio-check",
         "mn-cpio-check",
         "--json",
@@ -337,6 +344,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-mmio-check",
         "--json",
         "Verify #![no_std] Substrate-K Stage-2 W^X tables and virtio-mmio isolation.",
+    ),
+    (
+        "mn",
+        "msr-check",
+        "mn-msr-check",
+        "--json",
+        "Verify #![no_std] Substrate-K RDMSR/WRMSR allowlist, SPEC_CTRL/EFER guards, and quarantine.",
     ),
     (
         "mn",

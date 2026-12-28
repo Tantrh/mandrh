@@ -32,6 +32,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `mn uart-check --json`: `thr_line_framing_and_lsr_ready_ok=true`, `ansi_escape_and_ctrl_injection_sanitized=true`, `dlab_register_tamper_blocked=true`, `domain_flood_throttled_without_sibling_loss=true`, `quarantine_seals_tx_and_preserves_audit_lines=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn dmar-check --json`: `encode_parse_and_checksum_ok=true`, `checksum_and_reserved_tamper_rejected=true`, `missing_intr_remap_and_x2apic_opt_out_rejected=true`, `unaligned_drhd_and_missing_include_all_rejected=true`, `rmrr_overlap_with_drhd_mmio_rejected=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn pci-check --json`: `owner_read_and_cap_walk_ok=true`, `cross_domain_bdf_access_blocked=true`, `bus_master_blocked_until_iommu_armed=true`, `ro_register_and_bad_bar_write_rejected=true`, `repeated_violations_quarantine_domain_and_clear_bme=true`, `header_codec_and_flr_reset_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
+* `mn msr-check --json`: `allowed_rw_and_domain_isolation_ok=true`, `vmx_debug_and_unlisted_msrs_denied=true`, `spec_ctrl_and_efer_downgrade_blocked=true`, `non_canonical_and_bad_pat_rejected=true`, `repeated_violations_quarantine_domain_without_sibling_impact=true`, `header_codec_verified_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 
 ## Primary Gate Status
 

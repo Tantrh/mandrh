@@ -4,6 +4,7 @@
 pub mod attest_token;
 pub mod audit_chain;
 pub mod blake3;
+pub mod cose_sign1;
 pub mod depot;
 pub mod keywrap;
 pub mod kv_pool;

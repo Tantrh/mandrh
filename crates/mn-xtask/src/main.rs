@@ -319,6 +319,14 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
             "\"tamper_channel_swap_and_audience_mismatch_rejected\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "cose-check",
+        &[
+            "\"all_passed\":true",
+            "\"non_canonical_and_indefinite_cbor_rejected\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "migration-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "kv-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "audit-check", &["\"all_passed\":true"])?;
@@ -480,6 +488,15 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         &[
             "\"all_passed\":true",
             "\"bus_master_blocked_until_iommu_armed\":true",
+            "\"no_std_zero_alloc_verified\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "msr-check",
+        &[
+            "\"all_passed\":true",
+            "\"spec_ctrl_and_efer_downgrade_blocked\":true",
             "\"no_std_zero_alloc_verified\":true",
         ],
     )?;
