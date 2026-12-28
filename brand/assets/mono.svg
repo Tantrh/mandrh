@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Mandrh monochrome mark: snow-clad mountain peak with upright crescent moon">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Mandrh monochrome mark: Mount Mandara peak, crystal diamond, upright crescent moon, and coiled base">
   <g fill="currentColor">
-    <path d="M108 58 C111 72 119 80 128 80 C137 80 145 72 148 58 C147 75 138 86 128 86 C118 86 109 75 108 58 Z" />
-    <path d="M44 190 L92 126 L128 96 L164 126 L212 190 Z" />
-    <rect x="52" y="194" width="152" height="10" rx="5" />
+    <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" />
+    <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" />
   </g>
+  <path d="M62 158 C64 186 94 202 128 202 C162 202 192 186 194 158" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" />
 </svg>
