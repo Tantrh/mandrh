@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K8` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K9` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -19,11 +19,12 @@
 * **K6 cross-domain IPC and UXN test:** Domain A tests `cap_weak` denial and sends `K6_IPC_MSG_MAGIC` via `SVC #0x30`. Domain B receives it via `SVC #0x31`, traps `UXN` on stack execution, and `EL1` cascade-revokes `root`.
 * **K7 EL2 Stage-2 test:** QEMU `virt,virtualization=on` starts `mn-k` at `EL2`. `kmain` identity-maps Stage-2 RAM and device MMIO, enters an `EL1` guest, traps `HVC #7`, and faults unmapped IPA `0x80000000`.
 * **K8 VMID isolation test:** After `K7`, `kmain` builds two Stage-2 maps. VMID `1` maps private IPA `0x41000000`. VMID `2` hides that IPA. Guest B faults on the private load.
+* **K9 two-core SMP and IPI test:** CPU 0 boots CPU 1 via `PSCI CPU_ON` with shared Stage-1 tables. CPU 0 sends `GICv2 SGI #1`, both cores update a counter under `TtasLock`, and CPU 1 powers off.
 
-## K0–K8 Exit Criteria
+## K0–K9 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
-2. Boot the ELF with `qemu-system-aarch64 -machine virt`.
+2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
 3. Read `Mandrh Substrate-K K0` from the serial console.
 4. Read `Mandrh Substrate-K K1 el=1 vbar=ok svc=ok abi_ops=12 tlv=ok` from the serial console.
 5. Read `Mandrh Substrate-K K2 mmu=on wxn=on gic=v2 timer_irq=30` from the serial console.
@@ -34,4 +35,5 @@
 10. Boot the same ELF with `qemu-system-aarch64 -machine virt,virtualization=on`.
 11. Read `Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok` from the serial console.
 12. Read `Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok` from the serial console.
-13. Keep primary gate `MN-3` at `planned`.
+13. Read `Mandrh Substrate-K K9 smp=2 psci_cpu1=ok sgi_ipi=1 lock=ok` from the serial console.
+14. Keep primary gate `MN-3` at `planned`.

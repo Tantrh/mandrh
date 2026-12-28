@@ -1,10 +1,11 @@
-//! Host-testable `Substrate-K` K0–K8 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID isolation, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K9 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID isolation, SMP, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
 
 #![no_std]
 
+use core::sync::atomic::{AtomicBool, Ordering};
 use mn_abi::{
     AbiOp, AttestTier, CapHandle, ExtTlvHeader, HardwareTrustAttrs, MemSafety, RIGHT_DELEGATE,
     RIGHT_INTENT, RIGHT_READ, RIGHT_WRITE, TlvError,
@@ -47,6 +48,127 @@ pub const K7_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K7 el=2 stage2=on hvc=o
 
 /// Exact K8 verification line expected on QEMU `virt,virtualization=on` serial output.
 pub const K8_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok\n";
+
+/// Exact K9 verification line expected on QEMU `virt -smp 2` PL011 serial output.
+pub const K9_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K9 smp=2 psci_cpu1=ok sgi_ipi=1 lock=ok\n";
+
+/// PSCI 0.2 `CPU_OFF` function identifier (32-bit calling convention over `HVC #0`).
+pub const PSCI_0_2_FN_CPU_OFF: u64 = 0x8400_0002;
+
+/// PSCI 0.2 `CPU_ON` function identifier (64-bit calling convention over `HVC #0`).
+pub const PSCI_0_2_FN64_CPU_ON: u64 = 0xC400_0003;
+
+/// PSCI 0.2 `AFFINITY_INFO` function identifier (64-bit calling convention over `HVC #0`).
+pub const PSCI_0_2_FN64_AFFINITY_INFO: u64 = 0xC400_0004;
+
+/// PSCI `AFFINITY_INFO` status indicating target core is powered off.
+pub const PSCI_AFFINITY_OFF: i64 = 1;
+
+/// `GICD_IPRIORITYR0` offset (banked SGIs `0..=3` on `GICv2`).
+pub const GICD_IPRIORITYR0: usize = 0x400;
+
+/// `GICD_SGIR` offset (software generated interrupt register on `GICv2`).
+pub const GICD_SGIR: usize = 0xF00;
+
+/// Software-generated interrupt ID used for CPU 0 -> CPU 1 IPI proof.
+pub const SGI_IPI_INTID: u32 = 1;
+
+/// Mailbox token checked by CPU 1 upon receiving `SGI #1`.
+pub const K9_IPI_TOKEN: u64 = 0x534D_5039_4950_4931;
+
+/// Lock-protected increments performed per core in the K9 SMP spinlock proof.
+pub const K9_LOCK_ITERS: u64 = 64;
+
+/// Extracts the 8-bit `Aff0` core index from `MPIDR_EL1`.
+pub const fn decode_mpidr_aff0(mpidr: u64) -> u8 {
+    (mpidr & 0xFF) as u8
+}
+
+/// Builds a `GICD_SGIR` value targeting a single CPU (`0..=7`) with SGI `0..=15`.
+pub const fn gicd_sgir_target_cpu(target_cpu: u8, sgi_id: u8) -> u32 {
+    (((1u32 << (target_cpu & 0x07)) & 0xFF) << 16) | ((sgi_id as u32) & 0x0F)
+}
+
+/// `#![no_std]` zero-`unsafe` test-and-test-and-set spinlock using acquire/release atomics.
+pub struct TtasLock {
+    held: AtomicBool,
+}
+
+impl Default for TtasLock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TtasLock {
+    /// Creates an unlocked `TtasLock`.
+    pub const fn new() -> Self {
+        Self {
+            held: AtomicBool::new(false),
+        }
+    }
+
+    /// Acquires the lock, spinning relaxed while contested.
+    pub fn lock(&self) {
+        loop {
+            if self
+                .held
+                .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+                .is_ok()
+            {
+                return;
+            }
+            while self.held.load(Ordering::Relaxed) {
+                core::hint::spin_loop();
+            }
+        }
+    }
+
+    /// Releases the lock.
+    pub fn unlock(&self) {
+        self.held.store(false, Ordering::Release);
+    }
+
+    /// Reports whether the lock is currently held.
+    pub fn is_locked(&self) -> bool {
+        self.held.load(Ordering::Relaxed)
+    }
+}
+
+/// Measured facts printed on the K9 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K9BootSummary {
+    pub smp_cpus: usize,
+    pub psci_cpu1_ok: bool,
+    pub sgi_ipi: u32,
+    pub lock_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k9_line(summary: K9BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K9 smp=");
+    push_decimal(buf, &mut pos, summary.smp_cpus);
+    push_bytes(buf, &mut pos, b" psci_cpu1=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.psci_cpu1_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" sgi_ipi=");
+    push_decimal(buf, &mut pos, summary.sgi_ipi as usize);
+    push_bytes(buf, &mut pos, b" lock=");
+    push_bytes(buf, &mut pos, if summary.lock_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K9 verification line.
+pub fn contains_k9_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K9_EXPECTED_LINE.len())
+        .any(|window| window == K9_EXPECTED_LINE)
+}
 
 /// Private IPA mapped only for K8 VMID 1.
 pub const K8_PRIVATE_IPA: u64 = 0x0000_0000_4100_0000;
@@ -1859,5 +1981,51 @@ mod tests {
         );
         assert_eq!(&buf[..len], K8_EXPECTED_LINE);
         assert!(contains_k8_line(&buf[..len]));
+    }
+
+    #[test]
+    fn decodes_mpidr_sgir_and_ttas_lock() {
+        assert_eq!(decode_mpidr_aff0(0x0000_0000_8000_0000), 0);
+        assert_eq!(decode_mpidr_aff0(0x0000_0000_8000_0001), 1);
+        assert_eq!(gicd_sgir_target_cpu(1, 1), 0x0002_0001);
+        assert_eq!(gicd_sgir_target_cpu(0, 1), 0x0001_0001);
+        assert_eq!(gicd_sgir_target_cpu(3, 5), 0x0008_0005);
+
+        let lock = TtasLock::new();
+        assert!(!lock.is_locked());
+        lock.lock();
+        assert!(lock.is_locked());
+        lock.unlock();
+        assert!(!lock.is_locked());
+    }
+
+    #[test]
+    fn format_k9_line_matches_expected_contract() {
+        let mut buf = [0u8; 96];
+        let len = format_k9_line(
+            K9BootSummary {
+                smp_cpus: 2,
+                psci_cpu1_ok: true,
+                sgi_ipi: SGI_IPI_INTID,
+                lock_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K9_EXPECTED_LINE);
+        assert!(contains_k9_line(&buf[..len]));
+
+        let err_len = format_k9_line(
+            K9BootSummary {
+                smp_cpus: 1,
+                psci_cpu1_ok: false,
+                sgi_ipi: 0,
+                lock_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K9 smp=1 psci_cpu1=err sgi_ipi=0 lock=err\n"
+        );
     }
 }

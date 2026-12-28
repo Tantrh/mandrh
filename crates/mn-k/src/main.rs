@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K8 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K9 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -12,20 +12,23 @@ mod bare {
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
     use mn_k::{
         DomainMapSpec, FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR,
-        GICD_BASE, GICD_CTLR, GICD_IPRIORITYR7, GICD_ISENABLER0, HCR_EL2_K7, K0_BANNER,
-        K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC,
-        K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A,
-        K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY,
-        K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC, K6_IPC_OK,
-        K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT, K7_HVC_PING,
-        K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A, K8_VMID_B,
-        K8BootSummary, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR,
-        PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE,
-        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SPSR_EL0T_DAIF_MASKED,
-        SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TIMER_PPI_INTID, VTCR_EL2_K7,
-        build_domain_tables, build_stage1_tables, build_stage2_identity, build_stage2_vmid,
-        decode_current_el, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
-        format_k5_line, format_k6_line, format_k7_line, format_k8_line, is_expected_k1_svc,
+        GICD_BASE, GICD_CTLR, GICD_IPRIORITYR0, GICD_IPRIORITYR7, GICD_ISENABLER0, GICD_SGIR,
+        HCR_EL2_K7, K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
+        K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
+        K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
+        K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
+        K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT,
+        K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A,
+        K8_VMID_B, K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, KernelLayout,
+        MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF,
+        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN64_AFFINITY_INFO,
+        PSCI_0_2_FN64_CPU_ON, PSCI_AFFINITY_OFF, PageTable, PhysFrameAllocator, RAM_L2_BASE,
+        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SPSR_EL0T_DAIF_MASKED,
+        SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TIMER_PPI_INTID, TtasLock,
+        VTCR_EL2_K7, build_domain_tables, build_stage1_tables, build_stage2_identity,
+        build_stage2_vmid, decode_current_el, decode_mpidr_aff0, format_k1_line, format_k2_line,
+        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
+        format_k8_line, format_k9_line, gicd_sgir_target_cpu, is_expected_k1_svc,
         is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
         is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, l3_el0_code_desc, l3_el0_data_desc,
         l3_page_desc, run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest,
@@ -61,6 +64,15 @@ mod bare {
 
     static K6_IPC: K6IpcCell = K6IpcCell(UnsafeCell::new(None));
 
+    #[repr(transparent)]
+    struct K9CounterCell(UnsafeCell<u64>);
+
+    // SAFETY: `K9_COUNTER` is mutated exclusively while holding `K9_LOCK` across both cores.
+    unsafe impl Sync for K9CounterCell {}
+
+    static K9_LOCK: TtasLock = TtasLock::new();
+    static K9_COUNTER: K9CounterCell = K9CounterCell(UnsafeCell::new(0));
+
     #[unsafe(link_section = ".rodata")]
     static K3_RO_SENTINEL: u64 = K3_RO_SENTINEL_VALUE;
 
@@ -88,6 +100,13 @@ mod bare {
     static K8_HVC_SEEN: AtomicBool = AtomicBool::new(false);
     static K8_ISO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K8_GUEST_DONE: AtomicBool = AtomicBool::new(false);
+    static CPU1_ONLINE: AtomicBool = AtomicBool::new(false);
+    static CPU1_MMU_OK: AtomicBool = AtomicBool::new(false);
+    static CPU1_MPIDR: AtomicU32 = AtomicU32::new(0);
+    static K9_IPI_MAILBOX: AtomicU64 = AtomicU64::new(0);
+    static CPU1_IPI_SEEN: AtomicBool = AtomicBool::new(false);
+    static CPU1_IPI_ID: AtomicU32 = AtomicU32::new(0);
+    static CPU1_DONE: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "C" {
         static __k1_vectors: u8;
@@ -95,6 +114,7 @@ mod bare {
         static __k7_guest_el1: u8;
         static __k8_guest_a: u8;
         static __k8_guest_b: u8;
+        static __k9_cpu1_entry: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -615,6 +635,17 @@ mod bare {
             ldp x0, x1, [sp, #0]
             add sp, sp, #176
             eret
+
+        .global __k9_cpu1_entry
+        __k9_cpu1_entry:
+            mov sp, x0
+            mov x1, #(3 << 20)
+            msr cpacr_el1, x1
+            isb
+            bl k9_cpu1_main
+        1:
+            wfe
+            b 1b
         "#
     );
 
@@ -662,6 +693,9 @@ mod bare {
             }
             TIMER_IRQ_ID.store(intid, Ordering::SeqCst);
             TIMER_IRQ_SEEN.store(true, Ordering::SeqCst);
+        } else if intid == SGI_IPI_INTID && K9_IPI_MAILBOX.load(Ordering::SeqCst) == K9_IPI_TOKEN {
+            CPU1_IPI_ID.store(intid, Ordering::SeqCst);
+            CPU1_IPI_SEEN.store(true, Ordering::SeqCst);
         }
         if intid < mn_k::GIC_SPURIOUS_MIN {
             // SAFETY: Writing the acknowledged `iar` token completes interrupt handling on `GICv2`.
@@ -1633,6 +1667,254 @@ mod bare {
         (iso_fault_ok, hvc_ok)
     }
 
+    fn enable_mmu_on_secondary() -> bool {
+        let l1_pa = L1_TABLE.0.get() as u64;
+        let sctlr: u64;
+        // SAFETY: `L1_TABLE` is immutable after CPU 0 initialization; secondary core shares
+        // identity-mapped W^X tables before using Inner-Shareable atomics.
+        unsafe {
+            core::arch::asm!(
+                "msr mair_el1, {mair}",
+                "msr tcr_el1, {tcr}",
+                "msr ttbr0_el1, {ttbr}",
+                "dsb ish",
+                "isb",
+                "tlbi vmalle1",
+                "dsb ish",
+                "isb",
+                "mrs {sctlr}, sctlr_el1",
+                "orr {sctlr}, {sctlr}, {flags}",
+                "msr sctlr_el1, {sctlr}",
+                "isb",
+                "mrs {sctlr}, sctlr_el1",
+                mair = in(reg) MAIR_EL1_VALUE,
+                tcr = in(reg) TCR_EL1_VALUE,
+                ttbr = in(reg) l1_pa,
+                flags = in(reg) (SCTLR_M | SCTLR_C | SCTLR_I | SCTLR_WXN),
+                sctlr = out(reg) sctlr,
+            );
+        }
+        (sctlr & (SCTLR_M | SCTLR_WXN)) == (SCTLR_M | SCTLR_WXN)
+    }
+
+    fn psci_cpu_on(target_cpu: u64, entry_pa: u64, context_id: u64) -> i64 {
+        let ret: i64;
+        // SAFETY: QEMU `virt` implements PSCI 0.2 `CPU_ON` over `hvc #0`.
+        unsafe {
+            core::arch::asm!(
+                "hvc #0",
+                in("x0") PSCI_0_2_FN64_CPU_ON,
+                in("x1") target_cpu,
+                in("x2") entry_pa,
+                in("x3") context_id,
+                lateout("x0") ret,
+                options(nomem, nostack),
+            );
+        }
+        ret
+    }
+
+    fn psci_cpu_off() -> ! {
+        // SAFETY: QEMU `virt` implements PSCI 0.2 `CPU_OFF` over `hvc #0`.
+        unsafe {
+            core::arch::asm!(
+                "hvc #0",
+                in("x0") PSCI_0_2_FN_CPU_OFF,
+                options(nomem, nostack),
+            );
+        }
+        loop {
+            // SAFETY: `wfe` parks the core if `CPU_OFF` unexpectedly returns.
+            unsafe {
+                core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
+            }
+        }
+    }
+
+    fn psci_affinity_info(target_cpu: u64) -> i64 {
+        let ret: i64;
+        // SAFETY: QEMU `virt` implements PSCI 0.2 `AFFINITY_INFO` over `hvc #0`.
+        unsafe {
+            core::arch::asm!(
+                "hvc #0",
+                in("x0") PSCI_0_2_FN64_AFFINITY_INFO,
+                in("x1") target_cpu,
+                in("x2") 0u64,
+                lateout("x0") ret,
+                options(nomem, nostack),
+            );
+        }
+        ret
+    }
+
+    fn increment_shared_counter(iters: u64) {
+        for _ in 0..iters {
+            K9_LOCK.lock();
+            // SAFETY: `K9_LOCK` serializes all reads/writes to `K9_COUNTER` across CPUs.
+            unsafe {
+                let ptr = K9_COUNTER.0.get();
+                let next = read_volatile(ptr).wrapping_add(1);
+                write_volatile(ptr, next);
+            }
+            K9_LOCK.unlock();
+        }
+    }
+
+    /// Rust entry for secondary core CPU 1 brought online via `PSCI CPU_ON`.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k9_cpu1_main() -> ! {
+        let vbar_ok = install_vectors_and_verify();
+        let mmu_ok = vbar_ok && enable_mmu_on_secondary();
+        let mpidr: u64;
+        // SAFETY: Reading `MPIDR_EL1` is non-faulting at EL1.
+        unsafe {
+            core::arch::asm!("mrs {m}, mpidr_el1", m = out(reg) mpidr, options(nomem, nostack));
+        }
+        let aff0 = u32::from(decode_mpidr_aff0(mpidr));
+        // SAFETY: Banked `GICv2` CPU interface and SGI registers sit at fixed Device MMIO addresses.
+        unsafe {
+            write_volatile((GICD_BASE + GICD_IPRIORITYR0) as *mut u32, 0x8080_8080);
+            write_volatile(
+                (GICD_BASE + GICD_ISENABLER0) as *mut u32,
+                1u32 << SGI_IPI_INTID,
+            );
+            write_volatile((GICC_BASE + GICC_PMR) as *mut u32, 0xFF);
+            write_volatile((GICC_BASE + GICC_CTLR) as *mut u32, 1);
+        }
+        CPU1_MPIDR.store(aff0, Ordering::SeqCst);
+        CPU1_MMU_OK.store(mmu_ok, Ordering::SeqCst);
+        CPU1_ONLINE.store(true, Ordering::SeqCst);
+        // SAFETY: Publish online state and wake CPU 0 if waiting on an event.
+        unsafe {
+            core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
+        }
+
+        // SAFETY: Unmask IRQs on CPU 1 to receive `GICv2 SGI #1` from CPU 0.
+        unsafe {
+            core::arch::asm!("msr daifclr, #2", "isb", options(nomem, nostack));
+        }
+        for _ in 0..64 {
+            if CPU1_IPI_SEEN.load(Ordering::SeqCst) {
+                break;
+            }
+            // SAFETY: Wait for `SGI #1` from CPU 0.
+            unsafe {
+                core::arch::asm!("wfi", options(nomem, nostack));
+            }
+        }
+        // SAFETY: Re-mask IRQs before completing the lock test and powering off.
+        unsafe {
+            core::arch::asm!("msr daifset, #2", "isb", options(nomem, nostack));
+        }
+
+        increment_shared_counter(K9_LOCK_ITERS);
+        CPU1_DONE.store(true, Ordering::SeqCst);
+        // SAFETY: Publish completion before powering off CPU 1 via PSCI.
+        unsafe {
+            core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
+        }
+        psci_cpu_off()
+    }
+
+    fn run_k9_smp_ipi_test() -> (usize, bool, u32, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (1, false, 0, false);
+        };
+        let Some(cpu1_stack_pa) = alloc.alloc_frame() else {
+            return (1, false, 0, false);
+        };
+        zero_scrub_frame(cpu1_stack_pa);
+
+        CPU1_ONLINE.store(false, Ordering::SeqCst);
+        CPU1_MMU_OK.store(false, Ordering::SeqCst);
+        CPU1_MPIDR.store(0, Ordering::SeqCst);
+        K9_IPI_MAILBOX.store(0, Ordering::SeqCst);
+        CPU1_IPI_SEEN.store(false, Ordering::SeqCst);
+        CPU1_IPI_ID.store(0, Ordering::SeqCst);
+        CPU1_DONE.store(false, Ordering::SeqCst);
+        // SAFETY: CPU 1 is offline; CPU 0 exclusively initializes `K9_COUNTER`.
+        unsafe {
+            write_volatile(K9_COUNTER.0.get(), 0);
+        }
+
+        let entry_pa = (&raw const __k9_cpu1_entry) as u64;
+        let psci_ret = psci_cpu_on(1, entry_pa, (cpu1_stack_pa + PAGE_SIZE) as u64);
+        if psci_ret != 0 {
+            zero_scrub_frame(cpu1_stack_pa);
+            let _ = alloc.free_frame(cpu1_stack_pa);
+            return (1, false, 0, false);
+        }
+
+        let mut spins = 0u32;
+        while !CPU1_ONLINE.load(Ordering::SeqCst) && spins < 2_000_000 {
+            core::hint::spin_loop();
+            spins += 1;
+        }
+        let online_ok = CPU1_ONLINE.load(Ordering::SeqCst)
+            && CPU1_MMU_OK.load(Ordering::SeqCst)
+            && CPU1_MPIDR.load(Ordering::SeqCst) == 1;
+
+        if online_ok {
+            K9_IPI_MAILBOX.store(K9_IPI_TOKEN, Ordering::SeqCst);
+            // SAFETY: Ensure mailbox token is visible before sending `GICv2 SGI #1` to CPU 1.
+            unsafe {
+                core::arch::asm!("dsb ish", options(nomem, nostack));
+                write_volatile(
+                    (GICD_BASE + GICD_SGIR) as *mut u32,
+                    gicd_sgir_target_cpu(1, SGI_IPI_INTID as u8),
+                );
+            }
+            let mut ipi_spins = 0u32;
+            while !CPU1_IPI_SEEN.load(Ordering::SeqCst) && ipi_spins < 2_000_000 {
+                core::hint::spin_loop();
+                ipi_spins += 1;
+            }
+            increment_shared_counter(K9_LOCK_ITERS);
+        }
+
+        let mut done_spins = 0u32;
+        while !CPU1_DONE.load(Ordering::SeqCst) && done_spins < 2_000_000 {
+            core::hint::spin_loop();
+            done_spins += 1;
+        }
+        let mut off_polls = 0u32;
+        let mut cpu1_off = false;
+        while off_polls < 100_000 {
+            if psci_affinity_info(1) == PSCI_AFFINITY_OFF {
+                cpu1_off = true;
+                break;
+            }
+            core::hint::spin_loop();
+            off_polls += 1;
+        }
+
+        let counter_val = if cpu1_off {
+            // SAFETY: CPU 1 is confirmed powered off via `PSCI AFFINITY_INFO`.
+            unsafe { read_volatile(K9_COUNTER.0.get()) }
+        } else {
+            0
+        };
+        let freed_ok = if cpu1_off {
+            zero_scrub_frame(cpu1_stack_pa);
+            alloc.free_frame(cpu1_stack_pa)
+        } else {
+            false
+        };
+
+        let sgi_ipi = if CPU1_IPI_SEEN.load(Ordering::SeqCst) {
+            CPU1_IPI_ID.load(Ordering::SeqCst)
+        } else {
+            0
+        };
+        let lock_ok =
+            cpu1_off && CPU1_DONE.load(Ordering::SeqCst) && counter_val == 2 * K9_LOCK_ITERS;
+        let psci_cpu1_ok = online_ok && cpu1_off && freed_ok;
+        let smp_cpus = if psci_cpu1_ok { 2 } else { 1 };
+        (smp_cpus, psci_cpu1_ok, sgi_ipi, lock_ok)
+    }
+
     fn psci_system_off() {
         // SAFETY: QEMU `virt` implements PSCI 0.2 `SYSTEM_OFF` via `hvc #0`.
         unsafe {
@@ -1802,6 +2084,22 @@ mod bare {
             &mut line,
         );
         write_banner(&line[..k6_len], pl011_tx_full, pl011_write);
+
+        let (smp_cpus, psci_cpu1_ok, sgi_ipi, lock_ok) = if mmu_on && wxn_on {
+            run_k9_smp_ipi_test()
+        } else {
+            (1, false, 0, false)
+        };
+        let k9_len = format_k9_line(
+            K9BootSummary {
+                smp_cpus,
+                psci_cpu1_ok,
+                sgi_ipi,
+                lock_ok,
+            },
+            &mut line,
+        );
+        write_banner(&line[..k9_len], pl011_tx_full, pl011_write);
 
         psci_system_off();
         loop {

@@ -18,6 +18,7 @@ const K5_LINE: &str = "Mandrh Substrate-K K5 asid=2 preempt_irq=30 xdom_iso=ok s
 const K6_LINE: &str = "Mandrh Substrate-K K6 ipc_xdom=ok cap_deny=ok uxn_fault=ok revoke=ok";
 const K7_LINE: &str = "Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok";
 const K8_LINE: &str = "Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok";
+const K9_LINE: &str = "Mandrh Substrate-K K9 smp=2 psci_cpu1=ok sgi_ipi=1 lock=ok";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
@@ -53,7 +54,7 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
         return Err(format!("K0 ELF missing at '{}'.", elf.display()));
     }
 
-    let serial = boot_qemu(&elf, "virt")?;
+    let serial = boot_qemu(&elf, "virt", "2")?;
     if !serial.contains(BANNER) {
         return Err(format!(
             "K0 QEMU serial did not contain '{BANNER}'. Captured: {serial}"
@@ -89,8 +90,13 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
             "K6 QEMU serial did not contain '{K6_LINE}'. Captured: {serial}"
         ));
     }
+    if !serial.contains(K9_LINE) {
+        return Err(format!(
+            "K9 QEMU serial did not contain '{K9_LINE}'. Captured: {serial}"
+        ));
+    }
 
-    let serial_el2 = boot_qemu(&elf, "virt,virtualization=on")?;
+    let serial_el2 = boot_qemu(&elf, "virt,virtualization=on", "1")?;
     if !serial_el2.contains(K7_LINE) {
         return Err(format!(
             "K7 QEMU serial did not contain '{K7_LINE}'. Captured: {serial_el2}"
@@ -103,7 +109,7 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
     }
 
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}')."
     );
     Ok(())
 }
@@ -146,7 +152,7 @@ fn elf_path(crate_dir: &Path) -> PathBuf {
     target_root.join(TARGET).join("release").join("mn-k")
 }
 
-fn boot_qemu(elf: &Path, machine: &str) -> Result<String, String> {
+fn boot_qemu(elf: &Path, machine: &str, smp: &str) -> Result<String, String> {
     let qemu = find_qemu().ok_or_else(|| {
         "qemu-system-aarch64 is required for K0 UART proof. Install QEMU and retry.".to_owned()
     })?;
@@ -156,6 +162,8 @@ fn boot_qemu(elf: &Path, machine: &str) -> Result<String, String> {
             machine,
             "-cpu",
             "cortex-a72",
+            "-smp",
+            smp,
             "-nographic",
             "-monitor",
             "none",
@@ -261,5 +269,9 @@ mod tests {
             "Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok"
         );
         assert_eq!(K8_LINE, "Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok");
+        assert_eq!(
+            K9_LINE,
+            "Mandrh Substrate-K K9 smp=2 psci_cpu1=ok sgi_ipi=1 lock=ok"
+        );
     }
 }
