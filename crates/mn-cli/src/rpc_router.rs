@@ -1590,7 +1590,8 @@ pub fn encode_viewport_reply_frame(
             payload.extend_from_slice(&(frame.dirty_rect_count as u32).to_le_bytes());
             push_u64(&mut payload, frame.total_bytes);
             payload.extend_from_slice(&(frame.vsock_chunks as u32).to_le_bytes());
-            let tile_count = u16::try_from(tiles.len()).map_err(|_| HostRpcError::InvalidPayload)?;
+            let tile_count =
+                u16::try_from(tiles.len()).map_err(|_| HostRpcError::InvalidPayload)?;
             payload.extend_from_slice(&tile_count.to_le_bytes());
             for tile in tiles {
                 payload.extend_from_slice(&tile.rect.x.to_le_bytes());
