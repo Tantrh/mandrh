@@ -665,7 +665,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
         gate: "MN-1.1..MN-1.2",
-        scope: "Zero-SSH PID-1 boot, native UKI planner, initrd_cpio verifier (6165ba8), cmdline_policy guard (70e225b40), sysctl_policy guard (8ff810277), UEFI secureboot_db verifier (98a971461), systemd-boot A/B assessment (c29ddd88f), UEFI GPT A/B verifier (0c678e3c9), OpenSSH SSHSIG verifier (eaa967491), PE32+ UKI Authenticode verifier (7a7d136e8), PCR 11 lock, TPM 2.0 event-log replay (93f0255f7), dm-integrity, dm-verity verifier (1d63d8f), STATE AEAD vault (e64de97), EROFS validator (5729e8796), lockfile, allowed_signers, flash seed, LUKS2 header verifier (cf8129d27), MN-1 live vacuum and TPM probe (280a62c), and Substrate-K K0-K5 QEMU boot (W^X MMU, GICv2 IRQ, frame pool, EL0 sandbox, ASID domains; ae94dd0f7..cd1d3448c)",
+        scope: "Zero-SSH PID-1 boot, native UKI planner, initrd_cpio verifier (6165ba8), cmdline_policy guard (70e225b40), sysctl_policy guard (8ff810277), UEFI secureboot_db verifier (98a971461), systemd-boot A/B assessment (c29ddd88f), UEFI GPT A/B verifier (0c678e3c9), OpenSSH SSHSIG verifier (eaa967491), PE32+ UKI Authenticode verifier (7a7d136e8), PCR 11 lock, TPM 2.0 event-log replay (93f0255f7), dm-integrity, dm-verity verifier (1d63d8f), STATE AEAD vault (e64de97), EROFS validator (5729e8796), lockfile, allowed_signers, flash seed, LUKS2 header verifier (cf8129d27), MN-1 live vacuum, TPM probe, swtpm PCR 11, and host PRNG reseed, and Substrate-K K0-K7 QEMU boot (W^X MMU, GICv2 IRQ, frame pool, EL0 sandbox, ASID domains, EL2 Stage-2)",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {

@@ -58,7 +58,7 @@ flowchart LR
 | Quadrant | Assessment |
 | :--- | :--- |
 | **Strengths** | Pure-Rust `Apache-2.0` core (`#![forbid(unsafe_code)]`, zero external deps at `0.0.1`), `mn-abi-v1` verified on `#![no_std]` `mn-sim`, strict one-way `sharbh` boundary, Talos-hardened `PCR 11` + `dm-integrity` + `VACUUM INTO` rollback. |
-| **Weaknesses** | Pre-GA (`0.0.1`) with live `Firecracker`, `swtpm`, and `PagedKvPool` host integration pending `MN-1`; user-side `UKI` assembly adds one build step before prebuilt lane opens. |
+| **Weaknesses** | Pre-GA (`0.0.1`) with live `Firecracker` KVM boot and `PagedKvPool` host integration pending `MN-1`; user-side `UKI` assembly adds one build step before prebuilt lane opens. |
 | **Opportunities** | Rising demand for zero-SSH air-gapped agent appliances after `pingdotgg/t3os` security trade-offs and rival Electron/cloud-agent CVEs. |
 | **Threats** | Upstream kernel/`Firecracker` churn, `16 GiB` RAM pressure under parallel VMs, and three-kernel maintenance drift (mitigated by deferring FreeBSD). |
 

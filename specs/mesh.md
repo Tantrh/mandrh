@@ -22,3 +22,7 @@ Peers persist monotonic `min_hw_tier` per `paired_devices` record and append ver
 
 * **Homogeneous Warm MicroVM Migration:** Same ISA plus pinned CPU template; `BLAKE3` base prefetch, dirty delta stream, destination quote check, `HPKE`/`ML-KEM` `K_comp` re-wrap, and origin zeroize.
 * **Heterogeneous Semantic Checkpoint Migration:** Cross-ISA (`x86_64` <-> `ARM64`); quiesced turn state, content-addressed diff, and `< 10 KiB` token-frontier rehydration.
+
+## Live Host Probe
+
+`mn mesh-live-check` probes `iroh`, `/dev/vfio/vfio`, and `swtpm`. The check keeps `hardware_quote_verified=false` until a hardware quote verifies. Primary gate `MN-2` stays `scaffold`.

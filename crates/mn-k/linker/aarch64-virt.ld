@@ -9,6 +9,8 @@ SECTIONS
         KEEP(*(.text.boot))
         . = ALIGN(2048);
         KEEP(*(.text.vectors))
+        . = ALIGN(2048);
+        KEEP(*(.text.vectors.el2))
         *(.text .text.*)
     }
 

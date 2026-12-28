@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-28`
 
-This receipt records the `K0` boot-stub result. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K7` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -19,6 +19,7 @@ This receipt records the `K0` boot-stub result. Primary gate `MN-3` stays `plann
 | `K4` | Unprivileged `EL0` sandbox, `EL0` `SVC #0x10`/`#0x11`, isolation fault trap, and Ring-0 `CapRing`/`CapAuditRing` checks on QEMU `virt` | **Booted** | `cargo xtask k0` |
 | `K5` | Two `ASID`-tagged `EL0` domains, `GICv2` timer preemption, cross-domain isolation trap, and live `SVC #0x20` audit on QEMU `virt` | **Booted** | `cargo xtask k0` |
 | `K6` | Cross-domain `CapRing` IPC, attenuated capability denial audit, `EL0` `UXN` stack-execution trap, and cascade revocation on QEMU `virt` | **Booted** | `cargo xtask k0` |
+| `K7` | `EL2` Stage-2 identity map, `HVC` trap, and unmapped IPA fault on QEMU `virt,virtualization=on` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -32,6 +33,7 @@ This receipt records the `K0` boot-stub result. Primary gate `MN-3` stays `plann
 * QEMU serial contains `Mandrh Substrate-K K4 el0=ok svc_el0=ok el0_iso_fault=ok cap_ring=ok cap_audit=ok`.
 * QEMU serial contains `Mandrh Substrate-K K5 asid=2 preempt_irq=30 xdom_iso=ok svc_audit=ok`.
 * QEMU serial contains `Mandrh Substrate-K K6 ipc_xdom=ok cap_deny=ok uxn_fault=ok revoke=ok`.
+* QEMU `virt,virtualization=on` serial contains `Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok`.
 
 ## Reproduce Locally
 

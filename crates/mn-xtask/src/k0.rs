@@ -16,6 +16,7 @@ const K4_LINE: &str =
     "Mandrh Substrate-K K4 el0=ok svc_el0=ok el0_iso_fault=ok cap_ring=ok cap_audit=ok";
 const K5_LINE: &str = "Mandrh Substrate-K K5 asid=2 preempt_irq=30 xdom_iso=ok svc_audit=ok";
 const K6_LINE: &str = "Mandrh Substrate-K K6 ipc_xdom=ok cap_deny=ok uxn_fault=ok revoke=ok";
+const K7_LINE: &str = "Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
@@ -51,7 +52,7 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
         return Err(format!("K0 ELF missing at '{}'.", elf.display()));
     }
 
-    let serial = boot_qemu(&elf)?;
+    let serial = boot_qemu(&elf, "virt")?;
     if !serial.contains(BANNER) {
         return Err(format!(
             "K0 QEMU serial did not contain '{BANNER}'. Captured: {serial}"
@@ -88,8 +89,15 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
+    let serial_el2 = boot_qemu(&elf, "virt,virtualization=on")?;
+    if !serial_el2.contains(K7_LINE) {
+        return Err(format!(
+            "K7 QEMU serial did not contain '{K7_LINE}'. Captured: {serial_el2}"
+        ));
+    }
+
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}')."
     );
     Ok(())
 }
@@ -132,14 +140,14 @@ fn elf_path(crate_dir: &Path) -> PathBuf {
     target_root.join(TARGET).join("release").join("mn-k")
 }
 
-fn boot_qemu(elf: &Path) -> Result<String, String> {
+fn boot_qemu(elf: &Path, machine: &str) -> Result<String, String> {
     let qemu = find_qemu().ok_or_else(|| {
         "qemu-system-aarch64 is required for K0 UART proof. Install QEMU and retry.".to_owned()
     })?;
     let mut child = Command::new(qemu)
         .args([
             "-machine",
-            "virt",
+            machine,
             "-cpu",
             "cortex-a72",
             "-nographic",
@@ -241,6 +249,10 @@ mod tests {
         assert_eq!(
             K6_LINE,
             "Mandrh Substrate-K K6 ipc_xdom=ok cap_deny=ok uxn_fault=ok revoke=ok"
+        );
+        assert_eq!(
+            K7_LINE,
+            "Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok"
         );
     }
 }

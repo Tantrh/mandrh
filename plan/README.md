@@ -13,4 +13,4 @@ All eight software-verifiable sub-gates (`MN-0.1`–`MN-3.1`) are `measured`. Pr
 | Hardened Linux `UKI` Appliance | `0.1.0` | `MN-1` (`scaffold`) | `MN-1.1`, `MN-1.2`, `MN-1.3` (`measured`) | Pending Linux `KVM` boot | [MN1_SUBGATES_RESULTS.md](./MN1_SUBGATES_RESULTS.md) |
 | Attested Mesh & `VFIO` Lane | `0.2.0` | `MN-2` (`scaffold`) | `MN-2.1` (`measured`) | Pending `iroh` + TEE + `VFIO` | [MN2_SUBGATE_RESULTS.md](./MN2_SUBGATE_RESULTS.md) |
 | Bare-Metal Type-1 Hypervisor | `0.3.0+` | `MN-3` (`planned`) | `MN-3.1` (`measured`) | Pending bare-metal `IOMMU` | [MN3_SUBGATE_RESULTS.md](./MN3_SUBGATE_RESULTS.md) |
-| `Substrate-K` `K0` UART boot | `0.0.1` | `MN-3` (`planned`) | `K0` boot stub | QEMU `virt` UART banner | [K0_RESULTS.md](./K0_RESULTS.md) |
+| `Substrate-K` `K0`–`K7` QEMU boot | `0.0.1` | `MN-3` (`planned`) | `K0`–`K7` boot stubs | QEMU `virt` and `EL2` Stage-2 | [K0_RESULTS.md](./K0_RESULTS.md) |

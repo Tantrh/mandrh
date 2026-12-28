@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Measured (Sub-Gates `MN-1.1`..`MN-1.3`)
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** `2026-12-27`
+* **Date:** `2026-12-28`
 
 This receipt records the measured verification results for Mandrh sub-gates `MN-1.1`, `MN-1.2`, and `MN-1.3` with zero external runtime dependencies.
 
@@ -46,6 +46,9 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 * `mn vacuum-check --json` runs live SQLite `VACUUM INTO` when `sqlite3` is present and rejects path injection plus snapshot tamper.
 * `mn fc-launch --json` probes Linux KVM, `userfaultfd`, and `Firecracker >= 1.19.0`. Execute stays fail-closed without images.
 * `mn tpm-live-check --json` locks software `PCR 11` on success, error, and fault paths. Host firmware TPM stays untouched.
+* `mn swtpm-check --json` starts userspace `swtpm`, extends software `PCR 11`, and keeps `host_tpm_untouched=true`.
+* `mn dm-live-check --json` runs `hmac-sha256` `dm-integrity` on Linux root. Other hosts record `fail_closed=true` and `all_passed=true`.
+* `mn prng-reseed-check --json` reads host entropy, blocks fork reads until reseed, and diverges branch output.
 * `cargo xtask uki-assemble --json` prints the zero-Python assembly plan. `--execute` writes only under gitignored `.mn-cache/`.
 * `cargo xtask mn1-live --json` runs the live harness and keeps `mn1_measured=false` until a KVM boot succeeds.
 * `cargo xtask uki-check` confirms zero `.py`, `.uki`, `.erofs`, `.iso`, `.img`, `.qcow2`, or `.vmlinuz` files and zero `ukify` or `mkosi` workflow commands.

@@ -4,6 +4,7 @@ scope: shipped_001
 paths:
   - "Cargo.toml"
   - "crates/mn-attest/src/lib.rs"
+  - "crates/mn-attest/src/mesh_live.rs"
   - "crates/mn-vmm/src/gui_vfio.rs"
   - ".srx/gates.yaml"
 symbols:
@@ -81,7 +82,19 @@ cargo run --bin mn -- gui-check --json
 "flr_reset_enforced":true
 ```
 
-## Step 5: Run the Full `MN-2` Gate
+## Step 5: Probe Live Mesh Readiness
+
+Record `iroh`, `VFIO`, and `swtpm` readiness. Keep the hardware quote unverified:
+
+```sh verify=cmd
+cargo run --bin mn -- mesh-live-check --json
+```
+
+```sh verify=output
+"mn2_hw_ready":false
+```
+
+## Step 6: Run the Full `MN-2` Gate
 
 Execute workspace tests and all `MN-2` CLI checks:
 

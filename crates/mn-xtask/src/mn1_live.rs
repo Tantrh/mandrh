@@ -1,4 +1,4 @@
-//! MN-1 live host harness: vacuum, Firecracker probe, TPM probe, and UKI tools.
+//! MN-1 live host harness: vacuum, Firecracker probe, TPM, swtpm, dm-integrity, and PRNG reseed.
 
 use std::path::Path;
 use std::process::Command;
@@ -7,26 +7,35 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
     let vacuum = run_mn(repo_root, "vacuum-check")?;
     let fc = run_mn(repo_root, "fc-launch")?;
     let tpm = run_mn(repo_root, "tpm-live-check")?;
+    let swtpm = run_mn(repo_root, "swtpm-check")?;
+    let dm = run_mn(repo_root, "dm-live-check")?;
+    let prng = run_mn(repo_root, "prng-reseed-check")?;
     let hw = run_mn(repo_root, "hw-probe")?;
 
     require_token(&vacuum, "\"all_passed\":true", "vacuum-check")?;
     require_token(&fc, "\"all_passed\":true", "fc-launch")?;
     require_token(&tpm, "\"all_passed\":true", "tpm-live-check")?;
     require_token(&tpm, "\"host_tpm_untouched\":true", "tpm-live-check")?;
+    require_token(&swtpm, "\"all_passed\":true", "swtpm-check")?;
+    require_token(&swtpm, "\"host_tpm_untouched\":true", "swtpm-check")?;
+    require_token(&dm, "\"all_passed\":true", "dm-live-check")?;
+    require_token(&prng, "\"all_passed\":true", "prng-reseed-check")?;
 
     let vacuum_live = vacuum.contains("\"live_vacuum_into_ok\":true");
+    let swtpm_live = swtpm.contains("\"live_session_ok\":true");
+    let dm_live = dm.contains("\"live_integrity_ok\":true");
     let kvm_ready = fc.contains("\"mn1_kvm_ready\":true");
     let launched = fc.contains("\"launched\":true");
-    let mn1_measured = kvm_ready && launched && vacuum_live;
+    let mn1_measured = kvm_ready && launched && vacuum_live && dm_live;
     let hw_ready = hw.contains("\"mn1_hw_ready\":true");
 
     if json {
         println!(
-            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"vacuum_live\":{vacuum_live},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"mn1_measured\":{mn1_measured}}}"
+            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"dm_live\":{dm_live},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"mn1_measured\":{mn1_measured}}}"
         );
     } else {
         println!(
-            "OK: MN-1 live harness | vacuum_live={vacuum_live} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | mn1_measured={mn1_measured}"
+            "OK: MN-1 live harness | vacuum_live={vacuum_live} | swtpm_live={swtpm_live} | dm_live={dm_live} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | mn1_measured={mn1_measured}"
         );
     }
     Ok(())

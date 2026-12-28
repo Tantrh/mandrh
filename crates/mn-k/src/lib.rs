@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K6 contracts: PL011 UART, EL1/EL0, ASID, IPC, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K7 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -41,6 +41,31 @@ pub const K5_EXPECTED_LINE: &[u8] =
 /// Exact K6 verification line expected on QEMU `virt` PL011 serial output.
 pub const K6_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K6 ipc_xdom=ok cap_deny=ok uxn_fault=ok revoke=ok\n";
+
+/// Exact K7 verification line expected on QEMU `virt,virtualization=on` serial output.
+pub const K7_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok\n";
+
+/// `HVC` immediate used by the K7 `EL1` guest hypercall probe.
+pub const K7_HVC_PING: u16 = 0x0007;
+
+/// `HVC` immediate used by the K7 `EL1` guest to return to `EL2`.
+pub const K7_HVC_EXIT: u16 = 0x0008;
+
+/// Unmapped IPA that must raise a Stage-2 translation fault.
+pub const K7_UNMAPPED_IPA: u64 = 0x0000_0000_8000_0000;
+
+/// AArch64 `ESR_EL2.EC` value for `HVC` from `AArch64` state.
+pub const ESR_EC_HVC64: u32 = 0x16;
+
+/// `HCR_EL2.VM | HCR_EL2.RW` for Stage-2 translation and `AArch64` `EL1`.
+pub const HCR_EL2_K7: u64 = (1 << 0) | (1 << 31);
+
+/// `VTCR_EL2` for 32-bit IPA, 4 KiB granule, start level 1, 40-bit PA.
+pub const VTCR_EL2_K7: u64 =
+    32 | (0b01 << 6) | (0b01 << 8) | (0b01 << 10) | (0b11 << 12) | (0b010 << 16);
+
+/// `SPSR_EL2` value entering `EL1h` with `DAIF` masked.
+pub const SPSR_EL2_EL1H_DAIF: u64 = 0x0000_03C5;
 
 /// AArch64 `ESR_EL1.EC` value for an Instruction Abort from a lower exception level (`EL0`).
 pub const ESR_EC_IABT_LOWER: u32 = 0x20;
@@ -245,6 +270,21 @@ impl KernelLayout {
 /// Builds a `1 GiB` L1 Device-nGnRnE block descriptor (`PXN` and `UXN` set).
 pub const fn device_l1_block(pa: u64) -> u64 {
     (pa & 0x0000_FFFF_C000_0000) | DESC_VALID | DESC_AF | DESC_ATTR_DEVICE | DESC_PXN | DESC_UXN
+}
+
+/// Builds a Stage-2 `1 GiB` block descriptor with `S2AP=RW`.
+pub const fn s2_l1_block(pa: u64, device: bool, executable: bool) -> u64 {
+    let memattr = if device { 0 } else { 0b1111 << 2 };
+    let xn = if executable { 0 } else { 0b10 << 53 };
+    (pa & 0x0000_FFFF_C000_0000) | DESC_VALID | DESC_AF | memattr | (0b11 << 6) | DESC_SH_INNER | xn
+}
+
+/// Identity-maps QEMU `virt` Device MMIO and RAM into a Stage-2 L1 table.
+pub fn build_stage2_identity(l1: &mut PageTable) -> bool {
+    *l1 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = s2_l1_block(0x4000_0000, false, true);
+    l1.0[0] != 0 && l1.0[1] != 0 && l1.0[2] == 0
 }
 
 /// Builds an L1 or L2 table descriptor pointing to a `4 KiB`-aligned next-level table.
@@ -1048,6 +1088,59 @@ pub fn format_k5_line(summary: K5BootSummary, buf: &mut [u8; 96]) -> usize {
     pos
 }
 
+/// Result of the K7 `EL2` Stage-2, `HVC`, and IPA fault self-test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K7BootSummary {
+    /// Exception level sampled at boot (`2` on QEMU `virtualization=on`).
+    pub el: u8,
+    /// `true` when Stage-2 translation is enabled.
+    pub stage2_on: bool,
+    /// `true` when the `EL1` guest `HVC #7` reached `EL2`.
+    pub hvc_ok: bool,
+    /// `true` when an unmapped IPA raised a Stage-2 fault.
+    pub s2_fault_ok: bool,
+}
+
+/// Returns `true` when `esr` is an `AArch64` `HVC` with the expected immediate.
+pub const fn is_k7_hvc(esr: u64, imm: u16) -> bool {
+    decode_esr_ec(esr) == ESR_EC_HVC64 && (decode_esr_iss(esr) as u16) == imm
+}
+
+/// Returns `true` when `esr` is a Stage-2 Data Abort from a lower exception level.
+pub const fn is_k7_s2_data_abort(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_DABT_LOWER
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k7_line(summary: K7BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K7 el=");
+    push_decimal(buf, &mut pos, summary.el as usize);
+    push_bytes(buf, &mut pos, b" stage2=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.stage2_on { b"on" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" hvc=");
+    push_bytes(buf, &mut pos, if summary.hvc_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" s2_fault=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.s2_fault_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the exact K7 verification line.
+pub fn contains_k7_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K7_EXPECTED_LINE.len())
+        .any(|window| window == K7_EXPECTED_LINE)
+}
+
 /// Formats `summary` into `buf` without heap allocation and returns the byte length written.
 pub fn format_k6_line(summary: K6BootSummary, buf: &mut [u8; 96]) -> usize {
     let mut pos = 0usize;
@@ -1616,5 +1709,30 @@ mod tests {
             &buf[..err_len],
             b"Mandrh Substrate-K K6 ipc_xdom=err cap_deny=err uxn_fault=err revoke=err\n"
         );
+    }
+
+    #[test]
+    fn k7_stage2_identity_and_format_line() {
+        let mut l1 = PageTable::EMPTY;
+        assert!(build_stage2_identity(&mut l1));
+        assert_eq!(l1.0[2], 0);
+        assert!(is_k7_hvc(
+            ((ESR_EC_HVC64 as u64) << 26) | u64::from(K7_HVC_PING),
+            K7_HVC_PING
+        ));
+        assert!(is_k7_s2_data_abort((ESR_EC_DABT_LOWER as u64) << 26));
+
+        let mut buf = [0u8; 96];
+        let len = format_k7_line(
+            K7BootSummary {
+                el: 2,
+                stage2_on: true,
+                hvc_ok: true,
+                s2_fault_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K7_EXPECTED_LINE);
+        assert!(contains_k7_line(&buf[..len]));
     }
 }

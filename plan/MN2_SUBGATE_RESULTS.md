@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Measured (Sub-Gate `MN-2.1`)
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** `2026-12-27`
+* **Date:** `2026-12-28`
 
 This receipt records the measured verification results for Mandrh sub-gate `MN-2.1` with zero external runtime dependencies.
 
@@ -42,6 +42,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `mn token-check --json`: `mint_encode_decode_and_verify_ok=true`, `tamper_channel_swap_and_audience_mismatch_rejected=true`, `attenuation_narrows_and_blocks_escalation_ok=true`, `expiry_crl_epoch_and_revocation_enforced=true`, `key_rotation_and_mte_hw_cap_orthogonality_ok=true`, `all_passed=true`.
 * `mn cose-check --json`: `encode_decode_and_blake3_verify_ok=true`, `payload_header_and_aad_tamper_rejected=true`, `non_canonical_and_indefinite_cbor_rejected=true`, `unprotected_alg_and_weak_alg_rejected=true`, `sig_structure_deterministic_ok=true`, `all_passed=true`.
 * `mn eat-check --json`: `sign_verify_and_cbor_round_trip_ok=true`, `secboot_false_and_debug_enabled_rejected=true`, `nonce_aud_profile_and_aad_mismatch_rejected=true`, `ttl_expiry_and_not_yet_valid_rejected=true`, `unsorted_keys_bad_ueid_and_trailing_bytes_rejected=true`, `all_passed=true`.
+* `mn mesh-live-check --json` probes `iroh`, `/dev/vfio/vfio`, and `swtpm`. It keeps `hardware_quote_verified=false` and `mn2_hw_ready=false`.
 
 ## Primary Gate Status
 

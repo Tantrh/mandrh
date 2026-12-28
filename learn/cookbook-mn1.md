@@ -6,7 +6,10 @@ paths:
   - "crates/mn-init/src/uki.rs"
   - "crates/mn-init/src/vacuum.rs"
   - "crates/mn-init/src/tpm_live.rs"
+  - "crates/mn-init/src/swtpm_live.rs"
+  - "crates/mn-init/src/dm_live.rs"
   - "crates/mn-vmm/src/fc_launch.rs"
+  - "crates/mn-vmm/src/prng_reseed.rs"
   - ".srx/uki-recipe.yaml"
   - ".srx/gates.yaml"
 symbols:
@@ -146,6 +149,30 @@ cargo run --bin mn -- tpm-live-check --json
 
 ```sh verify=output
 "host_tpm_untouched":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- swtpm-check --json
+```
+
+```sh verify=output
+"host_tpm_untouched":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- dm-live-check --json
+```
+
+```sh verify=output
+"all_passed":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- prng-reseed-check --json
+```
+
+```sh verify=output
+"branches_diverge_after_reseed":true
 ```
 
 ## Step 6: Run the Full `MN-1` Gate

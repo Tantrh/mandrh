@@ -11,11 +11,12 @@ use mn_attest::{
     audit_chain::run_audit_chain_conformance, compute_binding_digest,
     cose_sign1::run_cose_sign1_conformance, eat_claims::run_eat_claims_conformance,
     keywrap::run_keywrap_conformance, kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
-    migration::run_migration_conformance, policy::run_policy_conformance,
-    quote_cache::run_quote_cache_conformance, quote_format::run_quote_format_conformance,
-    ratchet_session::run_ratchet_session_conformance, revocation::run_crl_conformance,
-    run_mn2_attest_conformance, spake2_transcript::run_spake2_conformance,
-    tcb_policy::run_tcb_policy_conformance, verify_quote, x509_chain::run_cert_chain_conformance,
+    mesh_live::run_mesh_live_conformance, migration::run_migration_conformance,
+    policy::run_policy_conformance, quote_cache::run_quote_cache_conformance,
+    quote_format::run_quote_format_conformance, ratchet_session::run_ratchet_session_conformance,
+    revocation::run_crl_conformance, run_mn2_attest_conformance,
+    spake2_transcript::run_spake2_conformance, tcb_policy::run_tcb_policy_conformance,
+    verify_quote, x509_chain::run_cert_chain_conformance,
 };
 use mn_cli::rpc_router::{
     DEFAULT_LOCAL_RPC_PEER_ID, DEFAULT_SLOT_A_BACKUP, HostRpcReply, HostRpcRequest,
@@ -28,6 +29,7 @@ use mn_init::{
     boot_entries::run_boot_entries_conformance,
     breakglass::run_breakglass_conformance,
     cmdline_policy::run_cmdline_policy_conformance,
+    dm_live::run_dm_live_conformance,
     erofs::run_erofs_conformance,
     gpt_layout::run_gpt_layout_conformance,
     initrd_cpio::run_initrd_cpio_conformance,
@@ -43,6 +45,7 @@ use mn_init::{
     secureboot_db::run_secureboot_db_conformance,
     sshsig::run_sshsig_conformance,
     state_aead::run_state_aead_conformance,
+    swtpm_live::run_swtpm_live_conformance,
     sysctl_policy::run_sysctl_policy_conformance,
     tpm_eventlog::run_tpm_log_conformance,
     tpm_live::run_tpm_live_conformance,
@@ -70,6 +73,7 @@ use mn_vmm::{
     gui_vfio::run_gui_vfio_conformance,
     membrane::run_membrane_conformance,
     net_tap::run_net_tap_conformance,
+    prng_reseed::run_prng_reseed_conformance,
     proxy_airlock::run_proxy_airlock_conformance,
     run_vmm_launch_conformance,
     scene::run_scene_conformance,
@@ -1668,6 +1672,118 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn tpm-live-check failed: {err:?}")),
         },
+        "swtpm-check" => {
+            let report = run_swtpm_live_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"swtpm_present\":{},\"live_session_ok\":{},\"getrandom_ok\":{},\"pcr11_extend_ok\":{},\"pcr11_lock_separator_ok\":{},\"host_tpm_untouched\":{},\"fail_closed\":{},\"all_passed\":{}}}",
+                    report.swtpm_present,
+                    report.live_session_ok,
+                    report.getrandom_ok,
+                    report.pcr11_extend_ok,
+                    report.pcr11_lock_separator_ok,
+                    report.host_tpm_untouched,
+                    report.fail_closed,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn swtpm-check | swtpm={} | live={} | random={} | extend={} | lock={} | untouched={} | fail_closed={} | all_passed={}",
+                    report.swtpm_present,
+                    report.live_session_ok,
+                    report.getrandom_ok,
+                    report.pcr11_extend_ok,
+                    report.pcr11_lock_separator_ok,
+                    report.host_tpm_untouched,
+                    report.fail_closed,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
+        "dm-live-check" => {
+            let report = run_dm_live_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"os_linux\":{},\"integritysetup_present\":{},\"losetup_present\":{},\"root_capable\":{},\"live_integrity_ok\":{},\"tamper_rejected\":{},\"fail_closed\":{},\"all_passed\":{}}}",
+                    report.os_linux,
+                    report.integritysetup_present,
+                    report.losetup_present,
+                    report.root_capable,
+                    report.live_integrity_ok,
+                    report.tamper_rejected,
+                    report.fail_closed,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn dm-live-check | linux={} | integritysetup={} | losetup={} | root={} | live={} | tamper={} | fail_closed={} | all_passed={}",
+                    report.os_linux,
+                    report.integritysetup_present,
+                    report.losetup_present,
+                    report.root_capable,
+                    report.live_integrity_ok,
+                    report.tamper_rejected,
+                    report.fail_closed,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
+        "prng-reseed-check" => {
+            let report = run_prng_reseed_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"host_entropy_ok\":{},\"fork_blocks_until_reseed\":{},\"branches_diverge_after_reseed\":{},\"stale_epoch_rejected\":{},\"all_passed\":{}}}",
+                    report.host_entropy_ok,
+                    report.fork_blocks_until_reseed,
+                    report.branches_diverge_after_reseed,
+                    report.stale_epoch_rejected,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn prng-reseed-check | entropy={} | fork_block={} | diverge={} | stale={} | all_passed={}",
+                    report.host_entropy_ok,
+                    report.fork_blocks_until_reseed,
+                    report.branches_diverge_after_reseed,
+                    report.stale_epoch_rejected,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
+        "mesh-live-check" => {
+            let report = run_mesh_live_conformance();
+            let code = if report.all_passed { 0 } else { 1 };
+            let out = if json {
+                format!(
+                    "{{\"iroh_present\":{},\"vfio_present\":{},\"swtpm_present\":{},\"hardware_quote_verified\":{},\"mn2_hw_ready\":{},\"fail_closed\":{},\"all_passed\":{}}}",
+                    report.iroh_present,
+                    report.vfio_present,
+                    report.swtpm_present,
+                    report.hardware_quote_verified,
+                    report.mn2_hw_ready,
+                    report.fail_closed,
+                    report.all_passed
+                )
+            } else {
+                format!(
+                    "OK: mn mesh-live-check | iroh={} | vfio={} | swtpm={} | quote={} | hw_ready={} | fail_closed={} | all_passed={}",
+                    report.iroh_present,
+                    report.vfio_present,
+                    report.swtpm_present,
+                    report.hardware_quote_verified,
+                    report.mn2_hw_ready,
+                    report.fail_closed,
+                    report.all_passed
+                )
+            };
+            (code, out)
+        }
         "cap-check" => match run_cap_table_conformance() {
             Ok(report) => {
                 let code = if report.all_passed { 0 } else { 1 };
@@ -3910,7 +4026,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         "--version" | "-V" | "version" => (0, format!("mn {}", env!("CARGO_PKG_VERSION"))),
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cose-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-call [--json] --socket <path> [--op <open|pull|input|takeover|resume|close>] [--seq <u32>] [--session <id>] [--url <url>] [--width <u16>] [--height <u16>] [--fps <u8>] [--guest-port <u32>] [--tier <measured|tee>] [--actor <agent|human>] [--kind <click|move|scroll|key|text|navigate>] [--payload <str>] [--accept] [--now-ns <u64>] | viewport-check [--json] | viewport-serve [--json] --socket <path> [--allowlist <hosts>] [--min-tier <measured|tee>] [--max-requests <N>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json]>"
+            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cose-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-call [--json] --socket <path> [--op <open|pull|input|takeover|resume|close>] [--seq <u32>] [--session <id>] [--url <url>] [--width <u16>] [--height <u16>] [--fps <u8>] [--guest-port <u32>] [--tier <measured|tee>] [--actor <agent|human>] [--kind <click|move|scroll|key|text|navigate>] [--payload <str>] [--accept] [--now-ns <u64>] | viewport-check [--json] | viewport-serve [--json] --socket <path> [--allowlist <hosts>] [--min-tier <measured|tee>] [--max-requests <N>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json] | swtpm-check [--json] | dm-live-check [--json] | prng-reseed-check [--json] | mesh-live-check [--json]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -4371,6 +4487,25 @@ mod tests {
         assert_eq!(tl_c, 0);
         assert!(tl_o.contains("\"all_passed\":true"));
         assert!(tl_o.contains("\"host_tpm_untouched\":true"));
+
+        let (sw_c, sw_o) = run_cli(&args(&["swtpm-check", "--json"]));
+        assert_eq!(sw_c, 0);
+        assert!(sw_o.contains("\"all_passed\":true"));
+        assert!(sw_o.contains("\"host_tpm_untouched\":true"));
+
+        let (dm_c, dm_o) = run_cli(&args(&["dm-live-check", "--json"]));
+        assert_eq!(dm_c, 0);
+        assert!(dm_o.contains("\"all_passed\":true"));
+
+        let (pr_c, pr_o) = run_cli(&args(&["prng-reseed-check", "--json"]));
+        assert_eq!(pr_c, 0);
+        assert!(pr_o.contains("\"all_passed\":true"));
+        assert!(pr_o.contains("\"branches_diverge_after_reseed\":true"));
+
+        let (ml_c, ml_o) = run_cli(&args(&["mesh-live-check", "--json"]));
+        assert_eq!(ml_c, 0);
+        assert!(ml_o.contains("\"all_passed\":true"));
+        assert!(ml_o.contains("\"mn2_hw_ready\":false"));
     }
 
     #[test]

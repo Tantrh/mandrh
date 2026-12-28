@@ -10,14 +10,14 @@ symbols:
 diagnostics:
   - "MN-3"
 ---
-# Cookbook: Boot the Substrate-K K0 UART Stub
+# Cookbook: Boot the Substrate-K K0–K7 QEMU Paths
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
 * **Status:** Active
 * **Standard:** ASD-STE100 Issue 9
 
-Use this cookbook to build the `Substrate-K` `K0` stub and read the QEMU UART banner.
+Use this cookbook to build `Substrate-K` and read the QEMU UART lines.
 Install stable Rust `1.92.0+` and `qemu-system-aarch64` first.
 
 ## Step 1: Run the K0 Gate
@@ -31,14 +31,15 @@ OK: k0 passed
 ```
 
 The command builds `crates/mn-k` for `aarch64-unknown-none`.
-It then boots the ELF on QEMU `virt`.
+It boots the ELF on QEMU `virt`, then boots it again on `virt,virtualization=on`.
 
-## Step 2: Confirm the Banner
+## Step 2: Confirm the UART Lines
 
-QEMU serial output must contain this line:
+QEMU serial output must contain these lines:
 
 ```text
 Mandrh Substrate-K K0
+Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok
 ```
 
-Primary gate `MN-3` stays `planned` after `K0` passes.
+Primary gate `MN-3` stays `planned` after `K7` passes.

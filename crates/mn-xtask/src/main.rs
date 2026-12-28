@@ -284,6 +284,20 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
             "\"software_lock_on_error\":true",
         ],
     )?;
+    run_mn_json_check(
+        repo_root,
+        "swtpm-check",
+        &["\"all_passed\":true", "\"host_tpm_untouched\":true"],
+    )?;
+    run_mn_json_check(repo_root, "dm-live-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "prng-reseed-check",
+        &[
+            "\"all_passed\":true",
+            "\"branches_diverge_after_reseed\":true",
+        ],
+    )?;
     run_mn_json_check(repo_root, "hw-probe", &["\"mn3_hw_ready\":false"])?;
     run_mn_json_check(
         repo_root,
@@ -398,6 +412,11 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
             "\"all_passed\":true",
             "\"vfio_non_forkable_placement_enforced\":true",
         ],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "mesh-live-check",
+        &["\"all_passed\":true", "\"mn2_hw_ready\":false"],
     )?;
     run_mn_json_check(
         repo_root,

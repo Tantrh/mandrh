@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K6 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K7 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -12,19 +12,21 @@ mod bare {
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
     use mn_k::{
         DomainMapSpec, FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR,
-        GICD_BASE, GICD_CTLR, GICD_IPRIORITYR7, GICD_ISENABLER0, K0_BANNER, K1BootSummary,
-        K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC,
-        K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL,
-        K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary,
-        K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC, K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND,
-        K6BootSummary, K6IpcState, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE, PL011_DR,
-        PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator,
+        GICD_BASE, GICD_CTLR, GICD_IPRIORITYR7, GICD_ISENABLER0, HCR_EL2_K7, K0_BANNER,
+        K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC,
+        K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A,
+        K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY,
+        K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC, K6_IPC_OK,
+        K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT, K7_HVC_PING,
+        K7_UNMAPPED_IPA, K7BootSummary, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PL011_BASE,
+        PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_SYSTEM_OFF, PageTable, PhysFrameAllocator,
         RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SPSR_EL0T_DAIF_MASKED,
-        SPSR_EL0T_IRQ_ENABLED, TCR_EL1_VALUE, TIMER_PPI_INTID, build_domain_tables,
-        build_stage1_tables, decode_current_el, format_k1_line, format_k2_line, format_k3_line,
-        format_k4_line, format_k5_line, format_k6_line, is_expected_k1_svc,
-        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
-        is_k4_el0_svc, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, run_k1_abi_selftest,
+        SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, TCR_EL1_VALUE, TIMER_PPI_INTID, VTCR_EL2_K7,
+        build_domain_tables, build_stage1_tables, build_stage2_identity, decode_current_el,
+        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
+        format_k6_line, format_k7_line, is_expected_k1_svc, is_expected_k3_ro_write_fault,
+        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
+        is_k7_s2_data_abort, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, run_k1_abi_selftest,
         run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit, timer_countdown_ticks,
         ttbr0_with_asid, write_banner,
     };
@@ -44,6 +46,7 @@ mod bare {
     static L1_DOM_B: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
     static L2_DOM_B: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
     static L3_DOM_B: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
+    static L1_STAGE2: PageTableCell = PageTableCell(UnsafeCell::new(PageTable::EMPTY));
 
     #[repr(transparent)]
     struct K6IpcCell(UnsafeCell<Option<K6IpcState>>);
@@ -74,9 +77,14 @@ mod bare {
     static K5_XDOM_ISO_SEEN: AtomicBool = AtomicBool::new(false);
     static K6_EXPECTED_UXN_FAR: AtomicU64 = AtomicU64::new(0);
     static K6_UXN_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
+    static K7_HVC_SEEN: AtomicBool = AtomicBool::new(false);
+    static K7_S2_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
+    static K7_GUEST_DONE: AtomicBool = AtomicBool::new(false);
 
     unsafe extern "C" {
         static __k1_vectors: u8;
+        static __k7_vectors: u8;
+        static __k7_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -95,6 +103,7 @@ mod bare {
         static __k6_dom_b_payload_end: u8;
         fn k4_enter_el0(code_va: u64, stack_top: u64, arg0: u64, probe_addr: u64, spsr: u64)
         -> u64;
+        fn k7_enter_el1(code_ipa: u64, stack_top: u64, fault_ipa: u64, spsr: u64) -> u64;
     }
 
     global_asm!(
@@ -106,10 +115,20 @@ mod bare {
             add x0, x0, :lo12:__stack_top
             mov sp, x0
 
+            mrs x3, CurrentEL
+            lsr x3, x3, #2
+            cmp x3, #2
+            b.eq 20f
+
             // Enable EL1 FP/SIMD access (CPACR_EL1.FPEN = 0b11).
             mov x0, #(3 << 20)
             msr cpacr_el1, x0
             isb
+            b 21f
+        20:
+            msr cptr_el2, xzr
+            isb
+        21:
 
             adrp x1, __bss_start
             add x1, x1, :lo12:__bss_start
@@ -175,6 +194,131 @@ mod bare {
             .balign 128
             wfe
             b .
+
+        .section .text.vectors.el2, "ax"
+        .balign 2048
+        .global __k7_vectors
+        __k7_vectors:
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_sync_spx
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_sync_el1
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+
+        .text
+        __k7_hang:
+            wfe
+            b __k7_hang
+
+        __k7_sync_spx:
+            b __k7_hang
+
+        __k7_sync_el1:
+            sub sp, sp, #176
+            stp x0, x1, [sp, #0]
+            stp x2, x3, [sp, #16]
+            stp x4, x5, [sp, #32]
+            stp x6, x7, [sp, #48]
+            stp x8, x9, [sp, #64]
+            stp x10, x11, [sp, #80]
+            stp x12, x13, [sp, #96]
+            stp x14, x15, [sp, #112]
+            stp x16, x17, [sp, #128]
+            stp x18, x19, [sp, #144]
+            stp x29, x30, [sp, #160]
+            mrs x0, esr_el2
+            mrs x1, far_el2
+            bl k7_el2_sync_handler
+            cmp x0, #2
+            b.eq __k7_el1_return
+            cbz x0, 22f
+            mrs x2, elr_el2
+            add x2, x2, #4
+            msr elr_el2, x2
+        22:
+            ldp x29, x30, [sp, #160]
+            ldp x18, x19, [sp, #144]
+            ldp x16, x17, [sp, #128]
+            ldp x14, x15, [sp, #112]
+            ldp x12, x13, [sp, #96]
+            ldp x10, x11, [sp, #80]
+            ldp x8, x9, [sp, #64]
+            ldp x6, x7, [sp, #48]
+            ldp x4, x5, [sp, #32]
+            ldp x2, x3, [sp, #16]
+            ldp x0, x1, [sp, #0]
+            add sp, sp, #176
+            eret
+
+        __k7_el1_return:
+            adrp x9, __k7_saved_el2_sp
+            add x9, x9, :lo12:__k7_saved_el2_sp
+            ldr x10, [x9]
+            mov sp, x10
+            ldp x29, x30, [sp, #80]
+            ldp x27, x28, [sp, #64]
+            ldp x25, x26, [sp, #48]
+            ldp x23, x24, [sp, #32]
+            ldp x21, x22, [sp, #16]
+            ldp x19, x20, [sp, #0]
+            add sp, sp, #96
+            mov x0, #0
+            ret
+
+        .global k7_enter_el1
+        k7_enter_el1:
+            sub sp, sp, #96
+            stp x19, x20, [sp, #0]
+            stp x21, x22, [sp, #16]
+            stp x23, x24, [sp, #32]
+            stp x25, x26, [sp, #48]
+            stp x27, x28, [sp, #64]
+            stp x29, x30, [sp, #80]
+            adrp x9, __k7_saved_el2_sp
+            add x9, x9, :lo12:__k7_saved_el2_sp
+            mov x10, sp
+            str x10, [x9]
+            msr elr_el2, x0
+            msr sp_el1, x1
+            msr spsr_el2, x3
+            mov x1, x2
+            mov x0, xzr
+            isb
+            eret
+
+        .global __k7_guest_el1
+        __k7_guest_el1:
+            hvc #7
+            ldr x0, [x1]
+            hvc #8
+            wfe
+            b __k7_guest_el1
 
         .text
         __k1_sync_spx:
@@ -243,6 +387,9 @@ mod bare {
         .section .bss
         .balign 8
         __k4_saved_el1_sp:
+            .quad 0
+        .balign 8
+        __k7_saved_el2_sp:
             .quad 0
 
         .section .rodata
@@ -1307,6 +1454,98 @@ mod bare {
         (ipc_xdom_ok, cap_deny_ok, uxn_fault_ok, revoke_ok)
     }
 
+    /// Handles K7 `EL1` `HVC` and Stage-2 faults at `EL2`.
+    ///
+    /// Returns `0` to `ERET`, `1` to skip the faulting instruction, and `2` to restore `EL2`.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k7_el2_sync_handler(esr: u64, far: u64) -> u64 {
+        if is_k7_hvc(esr, K7_HVC_PING) {
+            K7_HVC_SEEN.store(true, Ordering::SeqCst);
+            return 0;
+        }
+        if is_k7_hvc(esr, K7_HVC_EXIT) {
+            K7_GUEST_DONE.store(true, Ordering::SeqCst);
+            return 2;
+        }
+        if is_k7_s2_data_abort(esr) && far == K7_UNMAPPED_IPA {
+            K7_S2_FAULT_SEEN.store(true, Ordering::SeqCst);
+            return 1;
+        }
+        loop {
+            // SAFETY: `wfe` parks the core on an unexpected `EL2` synchronous exception.
+            unsafe {
+                core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
+            }
+        }
+    }
+
+    fn run_k7_el2_stage2_test() -> (bool, bool, bool) {
+        let vbar = (&raw const __k7_vectors) as u64;
+        let readback: u64;
+        // SAFETY: `__k7_vectors` is 2048-byte aligned and lives in `.text.vectors.el2`.
+        unsafe {
+            core::arch::asm!(
+                "msr vbar_el2, {base}",
+                "isb",
+                "mrs {out}, vbar_el2",
+                base = in(reg) vbar,
+                out = out(reg) readback,
+                options(nomem, nostack),
+            );
+        }
+        if readback != vbar {
+            return (false, false, false);
+        }
+
+        // SAFETY: Single-core `EL2` owns `L1_STAGE2` before enabling `HCR_EL2.VM`.
+        let built = unsafe {
+            let l1 = &mut *L1_STAGE2.0.get();
+            build_stage2_identity(l1)
+        };
+        if !built {
+            return (false, false, false);
+        }
+        let vttbr = L1_STAGE2.0.get() as u64;
+        let hcr: u64;
+        // SAFETY: Stage-2 tables identity-map Device MMIO and RAM; IPA `0x8000_0000` stays unmapped.
+        unsafe {
+            core::arch::asm!(
+                "msr vtcr_el2, {vtcr}",
+                "msr vttbr_el2, {vttbr}",
+                "dsb ish",
+                "tlbi vmalls12e1",
+                "dsb ish",
+                "isb",
+                "mrs {hcr}, hcr_el2",
+                "orr {hcr}, {hcr}, {flags}",
+                "msr hcr_el2, {hcr}",
+                "isb",
+                "mrs {hcr}, hcr_el2",
+                vtcr = in(reg) VTCR_EL2_K7,
+                vttbr = in(reg) vttbr,
+                flags = in(reg) HCR_EL2_K7,
+                hcr = out(reg) hcr,
+            );
+        }
+        let stage2_on = (hcr & 1) != 0;
+        if !stage2_on {
+            return (false, false, false);
+        }
+
+        K7_HVC_SEEN.store(false, Ordering::SeqCst);
+        K7_S2_FAULT_SEEN.store(false, Ordering::SeqCst);
+        K7_GUEST_DONE.store(false, Ordering::SeqCst);
+        let guest = (&raw const __k7_guest_el1) as u64;
+        let stack_top = (&raw const __heap_frames_end) as u64;
+        // SAFETY: Guest stub lives in identity-mapped RAM; `k7_enter_el1` returns after `HVC #8`.
+        let _ = unsafe { k7_enter_el1(guest, stack_top, K7_UNMAPPED_IPA, SPSR_EL2_EL1H_DAIF) };
+        (
+            stage2_on,
+            K7_HVC_SEEN.load(Ordering::SeqCst),
+            K7_S2_FAULT_SEEN.load(Ordering::SeqCst) && K7_GUEST_DONE.load(Ordering::SeqCst),
+        )
+    }
+
     fn psci_system_off() {
         // SAFETY: QEMU `virt` implements PSCI 0.2 `SYSTEM_OFF` via `hvc #0`.
         unsafe {
@@ -1323,6 +1562,27 @@ mod bare {
     pub extern "C" fn kmain() -> ! {
         write_banner(K0_BANNER, pl011_tx_full, pl011_write);
         let el = read_current_el();
+        if el == 2 {
+            let (stage2_on, hvc_ok, s2_fault_ok) = run_k7_el2_stage2_test();
+            let mut line = [0u8; 96];
+            let len = format_k7_line(
+                K7BootSummary {
+                    el,
+                    stage2_on,
+                    hvc_ok,
+                    s2_fault_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..len], pl011_tx_full, pl011_write);
+            psci_system_off();
+            loop {
+                // SAFETY: `wfe` is a wait-for-event hint with no memory operands.
+                unsafe {
+                    core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
+                }
+            }
+        }
         let (vbar_ok, svc_ok) = if el == 1 {
             let vbar = install_vectors_and_verify();
             let svc = if vbar { trigger_k1_svc() } else { false };

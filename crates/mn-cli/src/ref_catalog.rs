@@ -42,7 +42,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "xtask k0",
         "cargo-xtask-k0",
         "",
-        "Build the Substrate-K K0 boot stub and verify the QEMU UART banner.",
+        "Build Substrate-K and verify K0-K6 EL1 plus K7 EL2 Stage-2 QEMU UART lines.",
     ),
     (
         "cargo",
@@ -70,7 +70,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "xtask mn1-live",
         "cargo-xtask-mn1-live",
         "--json",
-        "Run MN-1 live vacuum, Firecracker probe, and TPM lock harness.",
+        "Run MN-1 live vacuum, Firecracker, TPM, swtpm, dm-integrity, and PRNG harness.",
     ),
     (
         "cargo",
@@ -263,6 +263,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "dm-live-check",
+        "mn-dm-live-check",
+        "--json",
+        "Run live dm-integrity loop checks on Linux root or record fail-closed host readiness.",
+    ),
+    (
+        "mn",
         "dmar-check",
         "mn-dmar-check",
         "--json",
@@ -410,6 +417,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "mesh-live-check",
+        "mn-mesh-live-check",
+        "--json",
+        "Probe iroh, VFIO, and swtpm readiness without claiming a hardware quote.",
+    ),
+    (
+        "mn",
         "migration-check",
         "mn-migration-check",
         "--json",
@@ -470,6 +484,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-policy-check",
         "--json",
         "Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.",
+    ),
+    (
+        "mn",
+        "prng-reseed-check",
+        "mn-prng-reseed-check",
+        "--json",
+        "Run live VMGenID userspace PRNG reseed barrier and fork-branch divergence checks.",
     ),
     (
         "mn",
@@ -610,6 +631,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-status",
         "--json",
         "Print Mandrh version, substrate, ABI op count, and GUI RAM cap.",
+    ),
+    (
+        "mn",
+        "swtpm-check",
+        "mn-swtpm-check",
+        "--json",
+        "Start swtpm and extend PCR 11 without mutating the host firmware TPM.",
     ),
     (
         "mn",

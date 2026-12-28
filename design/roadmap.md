@@ -13,6 +13,6 @@
 | **`MN-1`** | `0.1.0` | Live `Firecracker >= 1.19.0` `userfaultfd` + `VMGenID`/`PRNG` reseed, `PCR 11` error-path lock, `dm-integrity` + `TPM` NV counter, Slot-B `VACUUM INTO` rollback. |
 | **`MN-2`** | `0.2.0` | Channel-bound `MN-ATTEST-V1` over `iroh`, Homogeneous Warm vs Heterogeneous Semantic migration, pinned `VFIO` GPU lane. |
 | **`MN-3`** | Track B | `#![no_std]` stable-Rust `Substrate-K` hypervisor running Linux/FreeBSD as unprivileged IOMMU-isolated `VFIO` driver VMs. |
-| **`K0`** | Track B | `crates/mn-k` boots on QEMU `virt` and prints the `Mandrh Substrate-K K0` UART banner. `MN-3` stays `planned`. |
+| **`K0`–`K7`** | Track B | `crates/mn-k` boots on QEMU `virt` through `K6`, then boots `K7` Stage-2 on `virt,virtualization=on`. `MN-3` stays `planned`. |
 
 FreeBSD `amd64` `ZFS clone` + `Capsicum` + `bhyve` stays deferred behind a measured gate.

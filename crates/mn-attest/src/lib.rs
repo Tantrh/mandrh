@@ -10,6 +10,7 @@ pub mod eat_claims;
 pub mod keywrap;
 pub mod kv_pool;
 pub mod mesh;
+pub mod mesh_live;
 pub mod migration;
 pub mod policy;
 pub mod quote_cache;

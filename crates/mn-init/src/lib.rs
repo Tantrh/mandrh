@@ -3,6 +3,7 @@
 pub mod boot_entries;
 pub mod breakglass;
 pub mod cmdline_policy;
+pub mod dm_live;
 pub mod erofs;
 pub mod gpt_layout;
 pub mod initrd_cpio;
@@ -15,7 +16,9 @@ pub mod secureboot_db;
 pub mod sha256;
 pub mod sshsig;
 pub mod state_aead;
+pub mod swtpm_live;
 pub mod sysctl_policy;
+pub mod tpm2_wire;
 pub mod tpm_eventlog;
 pub mod tpm_live;
 pub mod uki;

@@ -16,3 +16,5 @@
 * Started `Substrate-K` with `crates/mn-k` `K0` boot stub. `cargo xtask k0` checks the QEMU UART banner. `MN-3` stays `planned`.
 * Recorded the 28 Dec 2026 industry critique in `CRITIQUE.md` against `origin/main` `22edaad`.
 * Added MN-1 live host paths: `mn vacuum-check`, `mn fc-launch`, `mn tpm-live-check`, `cargo xtask uki-assemble`, and `cargo xtask mn1-live`. Primary gate `MN-1` stays `scaffold` until a Linux KVM boot measures. `VERSION` stays `0.0.1`.
+* Added remaining live host paths: `mn swtpm-check`, `mn dm-live-check`, `mn prng-reseed-check`, and `mn mesh-live-check`. `swtpm` extends software `PCR 11` and leaves the host firmware TPM untouched. `dm-live-check` stays fail-closed without Linux root. Host `PRNG` reseed diverges fork branches. `MN-2` stays `scaffold` without a hardware quote.
+* Booted `Substrate-K` `K7` on QEMU `virt,virtualization=on`. The `EL2` path enables Stage-2, traps `HVC`, and faults unmapped IPA `0x80000000`. Primary gate `MN-3` stays `planned`.
