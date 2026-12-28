@@ -59,6 +59,7 @@ cmd: mn|pe-uki-check|mn-pe-uki-check|shipped|--json|Verify pure-Rust PE32+ UKI a
 cmd: mn|policy-check|mn-policy-check|shipped|--json|Verify fail-closed Cedar forbid-overrides-permit hardware trust policy engine.
 cmd: mn|proxy-check|mn-proxy-check|shipped|--json|Verify virtio-vsock credential proxy airlock, SSRF guard, and secret redaction.
 cmd: mn|qcache-check|mn-qcache-check|shipped|--json|Verify bounded peer attestation quote cache, TTL caps, CRL epoch invalidation, and tier ratchets.
+cmd: mn|quota-check|mn-quota-check|shipped|--json|Verify #![no_std] zero-alloc MNQL per-domain quota ledger, epoch resets, and quarantine.
 cmd: mn|quote-check|mn-quote-check|shipped|--json|Verify SEV-SNP v2, TDX v4, and ARM CCA quote codecs, policy bits, and CRL integration.
 cmd: mn|ratchet-check|mn-ratchet-check|shipped|--json|Verify symmetric BLAKE3 ratchet sessions, anti-reflection, replay window, and epoch rekey.
 cmd: mn|ring-check|mn-ring-check|shipped|--json|Verify #![no_std] zero-alloc MNRG SPSC capability ring buffer, rights, and backpressure.
@@ -67,6 +68,7 @@ cmd: mn|rng-check|mn-rng-check|shipped|--json|Verify VirtIO 1.2 virtio-rng VMGen
 cmd: mn|rpc-call|mn-rpc-call|shipped|--depth,--dirty-disk,--dirty-ram,--healthy,--json,--op,--promote,--schema-ok,--seq,--socket,--tier|Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.
 cmd: mn|rpc-serve|mn-rpc-serve|shipped|--json,--max-requests,--socket|Serve framed ADR-0033 Host RPC (0x0D90..=0x0D96) on an owner-only AF_UNIX socket.
 cmd: mn|rpc-sim|mn-rpc-sim|shipped|--json|Simulate ADR-0033 Host RPC opcodes 0x0D90..=0x0D96 and 1<<37 capability gating.
+cmd: mn|sb-check|mn-sb-check|shipped|--json|Verify UEFI 2.10 EFI_SIGNATURE_LIST PK/KEK/db/dbx parser, revocation override, and dbx monotonicity.
 cmd: mn|scene-check|mn-scene-check|shipped|--json|Verify zero-pixel intent scene graph bounds, bidi filter, and ARIA guards.
 cmd: mn|sched-check|mn-sched-check|shipped|--json|Verify #![no_std] Substrate-K IRQ remapping and quantum scheduler fairness.
 cmd: mn|seccomp-check|mn-seccomp-check|shipped|--json|Verify classic seccomp-bpf allowlist compilation, arch checks, and kill defaults.

@@ -10,6 +10,7 @@ pub mod lockfile;
 pub mod nv_counter;
 pub mod pairing;
 pub mod pe_uki;
+pub mod secureboot_db;
 pub mod sha256;
 pub mod sshsig;
 pub mod state_aead;

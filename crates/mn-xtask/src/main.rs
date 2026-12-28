@@ -185,6 +185,14 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "sb-check",
+        &[
+            "\"all_passed\":true",
+            "\"dbx_overrides_db_for_image_and_signer\":true",
+        ],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "cpio-check",
         &[
             "\"all_passed\":true",
@@ -527,6 +535,11 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(
         repo_root,
         "cap-check",
+        &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
+        "quota-check",
         &["\"all_passed\":true", "\"no_std_zero_alloc_verified\":true"],
     )?;
     run_mn_json_check(

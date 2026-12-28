@@ -6,6 +6,7 @@ pub mod cap_audit;
 pub mod cap_ring;
 pub mod cap_table;
 pub mod codec;
+pub mod quota_ledger;
 pub mod rpc;
 pub mod trace;
 

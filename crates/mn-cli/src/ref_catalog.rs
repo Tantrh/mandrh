@@ -410,6 +410,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "quota-check",
+        "mn-quota-check",
+        "--json",
+        "Verify #![no_std] zero-alloc MNQL per-domain quota ledger, epoch resets, and quarantine.",
+    ),
+    (
+        "mn",
         "quote-check",
         "mn-quote-check",
         "--json",
@@ -463,6 +470,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-rpc-sim",
         "--json",
         "Simulate ADR-0033 Host RPC opcodes 0x0D90..=0x0D96 and 1<<37 capability gating.",
+    ),
+    (
+        "mn",
+        "sb-check",
+        "mn-sb-check",
+        "--json",
+        "Verify UEFI 2.10 EFI_SIGNATURE_LIST PK/KEK/db/dbx parser, revocation override, and dbx monotonicity.",
     ),
     (
         "mn",
