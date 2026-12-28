@@ -14,6 +14,7 @@ pub mod mesh;
 pub mod protocol;
 pub mod ridge;
 pub mod rink;
+pub mod roll;
 pub mod sentinel;
 pub mod shaders;
 pub mod stack;
@@ -33,13 +34,15 @@ use mesh::all_meshes;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_GREEN, GAME_ID_LATCH,
-    GAME_ID_MAZE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_SENTINEL, GAME_ID_STACK, GAME_ID_SUMMIT,
-    GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
-    HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
-    MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_MAZE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL, GAME_ID_STACK,
+    GAME_ID_SUMMIT, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE,
+    HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY,
+    INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART,
+    RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use ridge::RidgeGame;
 use rink::RinkGame;
+use roll::RollGame;
 use sentinel::SentinelGame;
 use shaders::{FRAG_SRC, VERT_SRC};
 use stack::StackGame;
@@ -64,7 +67,7 @@ pub struct FlagshipMeta {
 }
 
 /// Canonical catalog of all 14 Mandrh 3D WebGL2 Flagship games (Vyuha 14-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 14] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 15] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -393,6 +396,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 14] = [
         ],
         drill_idx: 0,
     },
+    FlagshipMeta {
+        id: GAME_ID_ROLL,
+        slug: "roll",
+        title: "Summit Roll",
+        genre: "Marble Sky-Run (3D)",
+        eyebrow: "VYUHA SKY-RUN QUARTET · MARBLE SKY-RUN (3D)",
+        card_desc: "3D neon marble sky-run with moving bridges, bumpers, boost pads, data-gems, Alpine Hop, and Fork-Undo.",
+        lead: "Roll across three escalating alpine sky-courses collecting data-gems with Alpine Hop, Brake/Grip, and Fork-Undo recovery.",
+        controls_hint: "Keys: A/D steer, 1 Roll Forward, 2 Brake, Space Alpine Hop, U/3 Fork-Undo, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: ["Gems", "Lives", "Score", "Stage", "Hop", "Undo", "State"],
+        hud_defaults: ["0", "3", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[1] Roll", 4),
+            ("[2] Brake", 8),
+            ("[3] Undo", 16),
+            ("[U] Fork-Undo", 32),
+            ("[Space] Hop", 64),
+        ],
+        drill_idx: 1,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -533,6 +558,7 @@ enum GameState {
     Stack(Box<StackGame>),
     Maze(Box<MazeGame>),
     Cycle(Box<CycleGame>),
+    Roll(Box<RollGame>),
 }
 
 impl GameState {
@@ -552,6 +578,7 @@ impl GameState {
             GAME_ID_STACK => Ok(Self::Stack(Box::new(StackGame::new(utc_day)))),
             GAME_ID_MAZE => Ok(Self::Maze(Box::new(MazeGame::new(utc_day)))),
             GAME_ID_CYCLE => Ok(Self::Cycle(Box::new(CycleGame::new(utc_day)))),
+            GAME_ID_ROLL => Ok(Self::Roll(Box::new(RollGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -685,6 +712,7 @@ impl FlagshipEngine {
             GameState::Stack(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Maze(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Cycle(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Roll(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -770,6 +798,7 @@ impl FlagshipEngine {
             GameState::Stack(g) => g.render(&mut ctx),
             GameState::Maze(g) => g.render(&mut ctx),
             GameState::Cycle(g) => g.render(&mut ctx),
+            GameState::Roll(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -850,7 +879,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(15, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(16, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

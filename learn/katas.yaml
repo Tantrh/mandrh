@@ -26,3 +26,7 @@ kata: 12-tpm-log-replay|architect|intermediate|rustc_test|main.rs|verifies_tpm_e
 hint: 12-tpm-log-replay|Fold events with wrapping_mul/xor starting from 0 and compare final value against expected_pcr.
 kata: 13-vsock-cid-guard|developer|beginner|rustc_test|main.rs|blocks_reserved_vsock_cids_and_allows_guest_cid|Guard Guest vsock CID Bounds|Block reserved vsock CIDs (0, 1, 2, u32::MAX) and allow valid guest CIDs fail-closed.
 hint: 13-vsock-cid-guard|Return (3..u32::MAX).contains(&cid).
+kata: 14-cap-dag-depth|developer|beginner|rustc_test|main.rs|rejects_cyclic_or_excessive_delegation_depth|Guard Cap Delegation DAG Depth|Reject self-delegation cycles and delegation depth at or above max_depth.
+hint: 14-cap-dag-depth|Return parent_id != child_id && depth < max_depth.
+kata: 15-fork-rollback-quota|architect|intermediate|rustc_test|main.rs|enforces_single_fork_undo_and_monotonic_epoch|Enforce Fork-Undo Quota and Epoch|Reject mismatched snapshot epochs and decrement remaining Fork-Undo quota fail-closed.
+hint: 15-fork-rollback-quota|Return None when snapshot_epoch != stage_epoch, else return remaining.checked_sub(1).
