@@ -651,7 +651,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-vmm",
         anchor_rel: "crates/mn-vmm/src/lib.rs",
         gate: "MN-0.2..MN-0.3",
-        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, virtio-vsock credential-proxy airlock and flow control (93f0255f7), VirtIO 1.2 vring guard (7a7d136e8), cgroup v2 limits (c29ddd88f), Ethernet/IPv4 net_tap filter (c4b856441), virtio_blk guard (77b083484), virtio_rng reseed guard (2e11922), virtio_balloon controller (8ff810277), native QOI 2D tile codec, zero-pixel intent scene graph with ARIA guard, quiesced CoW snapshot codec (67d61645e), seccomp-bpf compiler (01e33b955), uffd CoW pager (41185f3a1), uffd watchdog, VirtIO 1.2 virtio_fs jail (4febe0991), Tier B virtio-vsock dirty-rect viewport server ADR-0037 (7610d73aa), AirgapLocal",
+        scope: "Tier A/B fork_world(), BranchBudget, Firecracker 1.19 + Cloud Hypervisor VFIO plan, XWayland/VFIO policy, four-lane membrane, virtio-vsock credential-proxy airlock and flow control (93f0255f7), VirtIO 1.2 vring guard (7a7d136e8), cgroup v2 limits (c29ddd88f), Ethernet/IPv4 net_tap filter (c4b856441), virtio_blk guard (77b083484), virtio_rng reseed guard (2e11922), virtio_balloon controller (8ff810277), native QOI 2D tile codec, zero-pixel intent scene graph with ARIA guard, quiesced CoW snapshot codec (67d61645e), seccomp-bpf compiler (01e33b955), uffd CoW pager (41185f3a1), uffd watchdog, VirtIO 1.2 virtio_fs jail (4febe0991), Tier B virtio-vsock dirty-rect viewport server ADR-0037 (7610d73aa) with real QOI dirty-rect tiles over AF_UNIX FramePull (dec4c6ff4), AirgapLocal",
         local_cmd: "cargo test -p mn-vmm",
     },
     CrateProofAnchor {
@@ -672,7 +672,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-cli",
         anchor_rel: "crates/mn-cli/src/main.rs",
         gate: "MN-0..MN-3.1",
-        scope: "Native operator CLI, mn --version and native release pipeline (d8eac2a), gate runner, UKI planner, mn rpc-sim, 7-op AF_UNIX rpc-call (67d61645e), stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, 18 practice katas (55da3d645), first-PR cookbook (79c15a8db), Summit Maze (75bb23b7f), Summit Cycle 56-game suite (c8d145522), Summit Roll 60-game suite (89f23b289), Summit Cross 64-game suite (e3546c36d), Summit Tank 68-game suite (81599c352), Summit Hop 72-game, 72-kata quartet parity (55da3d645), trunk worktree workflow (455a50f7b), and mn viewport-serve and viewport-call (4145c36fa)",
+        scope: "Native operator CLI, mn --version and native release pipeline (d8eac2a), gate runner, UKI planner, mn rpc-sim, 7-op AF_UNIX rpc-call (67d61645e), stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, 19 practice katas (afdf05b96), first-PR cookbook (79c15a8db), Summit Maze (75bb23b7f), Summit Cycle 56-game suite (c8d145522), Summit Roll 60-game suite (89f23b289), Summit Cross 64-game suite (e3546c36d), Summit Tank 68-game suite (81599c352), Summit Hop (55da3d645), Summit Invade 76-game, 76-kata quartet parity (afdf05b96), trunk worktree workflow (455a50f7b), and mn viewport-serve/viewport-call QOI FramePull (4145c36fa, dec4c6ff4)",
         local_cmd: "cargo test -p mn-cli",
     },
 ];
