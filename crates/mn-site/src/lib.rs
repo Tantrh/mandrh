@@ -345,7 +345,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-abi",
         anchor_rel: "crates/mn-abi/src/lib.rs",
         gate: "MN-0",
-        scope: "12-op capability ABI, #![no_std] ABI wire codecs (c5992a787), #![no_std] SPSC cap_ring (947c1a176), #![no_std] cap_table (eaa967491), #![no_std] cap_audit ring (70e225b40), and ADR-0033 framed Host RPC 0x0D90..=0x0D96",
+        scope: "12-op capability ABI, #![no_std] ABI wire codecs (c5992a787), #![no_std] SPSC cap_ring (947c1a176), #![no_std] cap_table (eaa967491), #![no_std] cap_audit ring (70e225b40), #![no_std] quota_ledger (98a971461), and ADR-0033 framed Host RPC 0x0D90..=0x0D96",
         local_cmd: "cargo test -p mn-abi",
     },
     CrateProofAnchor {
@@ -373,14 +373,14 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-init",
         anchor_rel: "crates/mn-init/src/lib.rs",
         gate: "MN-1.1..MN-1.2",
-        scope: "Zero-SSH PID-1 boot, native UKI planner, initrd_cpio verifier (6165ba8), cmdline_policy guard (70e225b40), sysctl_policy guard (8ff810277), systemd-boot A/B assessment (c29ddd88f), UEFI GPT A/B verifier (0c678e3c9), OpenSSH SSHSIG verifier (eaa967491), PE32+ UKI Authenticode verifier (7a7d136e8), PCR 11 lock, TPM 2.0 event-log replay (93f0255f7), dm-integrity, dm-verity verifier (1d63d8f), STATE AEAD vault (e64de97), EROFS validator (5729e8796), lockfile, allowed_signers, flash seed",
+        scope: "Zero-SSH PID-1 boot, native UKI planner, initrd_cpio verifier (6165ba8), cmdline_policy guard (70e225b40), sysctl_policy guard (8ff810277), UEFI secureboot_db verifier (98a971461), systemd-boot A/B assessment (c29ddd88f), UEFI GPT A/B verifier (0c678e3c9), OpenSSH SSHSIG verifier (eaa967491), PE32+ UKI Authenticode verifier (7a7d136e8), PCR 11 lock, TPM 2.0 event-log replay (93f0255f7), dm-integrity, dm-verity verifier (1d63d8f), STATE AEAD vault (e64de97), EROFS validator (5729e8796), lockfile, allowed_signers, flash seed",
         local_cmd: "cargo test -p mn-init",
     },
     CrateProofAnchor {
         crate_name: "mn-cli",
         anchor_rel: "crates/mn-cli/src/main.rs",
         gate: "MN-0..MN-3.1",
-        scope: "Native operator CLI, mn --version and native release pipeline (d8eac2a), gate runner, UKI planner, mn rpc-sim, 7-op AF_UNIX rpc-call (67d61645e), stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, 16 practice katas (e3546c36d), first-PR cookbook (79c15a8db), Summit Maze (75bb23b7f), Summit Cycle 56-game suite (c8d145522), Summit Roll 60-game suite (89f23b289), and Summit Cross 64-game suite (e3546c36d)",
+        scope: "Native operator CLI, mn --version and native release pipeline (d8eac2a), gate runner, UKI planner, mn rpc-sim, 7-op AF_UNIX rpc-call (67d61645e), stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, 17 practice katas (81599c352), first-PR cookbook (79c15a8db), Summit Maze (75bb23b7f), Summit Cycle 56-game suite (c8d145522), Summit Roll 60-game suite (89f23b289), Summit Cross 64-game suite (e3546c36d), and Summit Tank 68-game suite (81599c352)",
         local_cmd: "cargo test -p mn-cli",
     },
 ];
