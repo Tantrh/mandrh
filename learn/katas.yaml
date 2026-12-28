@@ -42,3 +42,5 @@ kata: 20-safe-tile-reachability|developer|beginner|rustc_test|main.rs|counts_unb
 hint: 20-safe-tile-reachability|Zip blocked and danger slices and count pairs where both values are false.
 kata: 21-saucer-lead-cap|developer|beginner|rustc_test|main.rs|caps_saucer_lead_offset_fail_closed|Cap Saucer Lead Offset|Clamp hostile saucer lead velocity to [-max_lead, max_lead] and fail closed when max_lead <= 0.
 hint: 21-saucer-lead-cap|Return delta if max_lead <= 0, else delta.saturating_add(vel.clamp(-max_lead, max_lead)).
+kata: 22-city-dome-priority|developer|beginner|rustc_test|main.rs|picks_weakest_nonzero_city_with_low_index_tiebreak|Prioritize Weakest Live City Dome|Return the index of the lowest nonzero HP city, breaking ties to the lowest index.
+hint: 22-city-dome-priority|Skip val == 0 entries and update best only when val < bv.

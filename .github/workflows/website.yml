@@ -130,6 +130,7 @@ jobs:
           test -f dist/website/play/invade/index.html
           test -f dist/website/play/bomber/index.html
           test -f dist/website/play/meteor/index.html
+          test -f dist/website/play/missile/index.html
           test -f dist/website/build-manifest.json
           ls dist/website/assets/fonts/*.woff >/dev/null
           grep -q "script-src 'self'" dist/website/_headers
@@ -158,6 +159,7 @@ jobs:
           grep -q "/play/invade/\*" dist/website/_headers
           grep -q "/play/bomber/\*" dist/website/_headers
           grep -q "/play/meteor/\*" dist/website/_headers
+          grep -q "/play/missile/\*" dist/website/_headers
           grep -q "! Content-Security-Policy" dist/website/_headers
           grep -q "Strict-Transport-Security: max-age=31536000" dist/website/_headers
           test ! -e dist/website/investors/index.html

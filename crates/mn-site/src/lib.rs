@@ -672,7 +672,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-cli",
         anchor_rel: "crates/mn-cli/src/main.rs",
         gate: "MN-0..MN-3.1",
-        scope: "Native operator CLI, mn --version and native release pipeline (d8eac2a), gate runner, UKI planner, mn rpc-sim, 7-op AF_UNIX rpc-call (67d61645e), stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, 21 practice katas, first-PR cookbook (79c15a8db), Summit Maze (75bb23b7f), Summit Cycle 56-game suite (c8d145522), Summit Roll 60-game suite (89f23b289), Summit Cross 64-game suite (e3546c36d), Summit Tank 68-game suite (81599c352), Summit Hop (55da3d645), Summit Invade (afdf05b96), Summit Bomber (9c21ca24a), Summit Meteor 84-game, 84-kata quartet parity, trunk worktree workflow (455a50f7b), and mn viewport-serve/viewport-call QOI FramePull (4145c36fa, dec4c6ff4)",
+        scope: "Native operator CLI, mn --version and native release pipeline (d8eac2a), gate runner, UKI planner, mn rpc-sim, 7-op AF_UNIX rpc-call (67d61645e), stateful RPC fork/abort, mn proxy-check, mn tile-check, mn hw-probe, 22 practice katas, first-PR cookbook (79c15a8db), Summit Maze (75bb23b7f), Summit Cycle 56-game suite (c8d145522), Summit Roll 60-game suite (89f23b289), Summit Cross 64-game suite (e3546c36d), Summit Tank 68-game suite (81599c352), Summit Hop (55da3d645), Summit Invade (afdf05b96), Summit Bomber (9c21ca24a), Summit Meteor (844fa7ec8), Summit Missile 88-game, 88-kata quartet parity, trunk worktree workflow (455a50f7b), and mn viewport-serve/viewport-call QOI FramePull (4145c36fa, dec4c6ff4)",
         local_cmd: "cargo test -p mn-cli",
     },
 ];
@@ -2080,7 +2080,8 @@ fn render_vyuha_flagship_directory(base: &str) -> String {
 <p class=\"muted\"><strong>Iso-Pyramid:</strong> <a href=\"https://sharbh.dev/learn/play/hop/\" rel=\"noopener noreferrer\">Cyber Hop (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaghop/\" rel=\"noopener noreferrer\">Forge Hop (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismhop/\" rel=\"noopener noreferrer\">Prism Hop (Prangri)</a> &middot; <a href=\"{base}play/hop/\">Summit Hop (Mandrh)</a></p>\n\
 <p class=\"muted\"><strong>Formation Invaders:</strong> <a href=\"https://sharbh.dev/learn/play/invade/\" rel=\"noopener noreferrer\">Cyber Invade (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slaginvade/\" rel=\"noopener noreferrer\">Forge Invade (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prisminvade/\" rel=\"noopener noreferrer\">Prism Invade (Prangri)</a> &middot; <a href=\"{base}play/invade/\">Summit Invade (Mandrh)</a></p>\n\
 <p class=\"muted\"><strong>Grid Bomber:</strong> <a href=\"https://sharbh.dev/learn/play/bomber/\" rel=\"noopener noreferrer\">Cyber Bomber (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagbomber/\" rel=\"noopener noreferrer\">Forge Bomber (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismbomber/\" rel=\"noopener noreferrer\">Prism Bomber (Prangri)</a> &middot; <a href=\"{base}play/bomber/\">Summit Bomber (Mandrh)</a></p>\n\
-<p class=\"muted\"><strong>Vector Meteor Field:</strong> <a href=\"https://sharbh.dev/learn/play/meteor/\" rel=\"noopener noreferrer\">Cyber Meteor (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmeteor/\" rel=\"noopener noreferrer\">Forge Meteor (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismmeteor/\" rel=\"noopener noreferrer\">Prism Meteor (Prangri)</a> &middot; <a href=\"{base}play/meteor/\">Summit Meteor (Mandrh)</a></p>"
+<p class=\"muted\"><strong>Vector Meteor Field:</strong> <a href=\"https://sharbh.dev/learn/play/meteor/\" rel=\"noopener noreferrer\">Cyber Meteor (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmeteor/\" rel=\"noopener noreferrer\">Forge Meteor (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismmeteor/\" rel=\"noopener noreferrer\">Prism Meteor (Prangri)</a> &middot; <a href=\"{base}play/meteor/\">Summit Meteor (Mandrh)</a></p>\n\
+<p class=\"muted\"><strong>Missile Defense:</strong> <a href=\"https://sharbh.dev/learn/play/missile/\" rel=\"noopener noreferrer\">Cyber Missile (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/slagmissile/\" rel=\"noopener noreferrer\">Forge Missile (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prismmissile/\" rel=\"noopener noreferrer\">Prism Missile (Prangri)</a> &middot; <a href=\"{base}play/missile/\">Summit Missile (Mandrh)</a></p>"
     )
 }
 
@@ -2139,7 +2140,8 @@ fn render_flagship_page(
             "kata-20-safe-tile-reachability",
             "Kata 20: Safe Tile Reachability",
         ),
-        _ => ("kata-21-saucer-lead-cap", "Kata 21: Saucer Lead Cap"),
+        21 => ("kata-21-saucer-lead-cap", "Kata 21: Saucer Lead Cap"),
+        _ => ("kata-22-city-dome-priority", "Kata 22: City Dome Priority"),
     };
     let mut btn_html = String::new();
     for (idx, (label, bit)) in game.buttons.iter().enumerate() {
@@ -2179,9 +2181,9 @@ fn render_flagship_page(
 <button type=\"button\" id=\"fs-copy\" class=\"btn\">Copy Summary</button>\
 </div>\n\
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
-<p class=\"muted\">Under the hood: <strong><a href=\"{base}learn/katas/#{kata_anchor}\">{kata_label}</a></strong> &middot; <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}learn/katas/#kata-08-breakglass-ttl\">Kata 08</a> &middot; <a href=\"{base}learn/katas/#kata-09-qoi-tile-caps\">Kata 09</a> &middot; <a href=\"{base}learn/katas/#kata-10-scene-aria-guard\">Kata 10</a> &middot; <a href=\"{base}learn/katas/#kata-11-crl-epoch-monotone\">Kata 11</a> &middot; <a href=\"{base}learn/katas/#kata-12-tpm-log-replay\">Kata 12</a> &middot; <a href=\"{base}learn/katas/#kata-13-vsock-cid-guard\">Kata 13</a> &middot; <a href=\"{base}learn/katas/#kata-14-cap-dag-depth\">Kata 14</a> &middot; <a href=\"{base}learn/katas/#kata-15-fork-rollback-quota\">Kata 15</a> &middot; <a href=\"{base}learn/katas/#kata-16-crossing-raft-lease\">Kata 16</a> &middot; <a href=\"{base}learn/katas/#kata-17-turret-heat-quota\">Kata 17</a> &middot; <a href=\"{base}learn/katas/#kata-18-pyramid-index-guard\">Kata 18</a> &middot; <a href=\"{base}learn/katas/#kata-19-interceptor-quota-guard\">Kata 19</a> &middot; <a href=\"{base}learn/katas/#kata-20-safe-tile-reachability\">Kata 20</a> &middot; <a href=\"{base}learn/katas/#kata-21-saucer-lead-cap\">Kata 21</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
+<p class=\"muted\">Under the hood: <strong><a href=\"{base}learn/katas/#{kata_anchor}\">{kata_label}</a></strong> &middot; <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}learn/katas/#kata-08-breakglass-ttl\">Kata 08</a> &middot; <a href=\"{base}learn/katas/#kata-09-qoi-tile-caps\">Kata 09</a> &middot; <a href=\"{base}learn/katas/#kata-10-scene-aria-guard\">Kata 10</a> &middot; <a href=\"{base}learn/katas/#kata-11-crl-epoch-monotone\">Kata 11</a> &middot; <a href=\"{base}learn/katas/#kata-12-tpm-log-replay\">Kata 12</a> &middot; <a href=\"{base}learn/katas/#kata-13-vsock-cid-guard\">Kata 13</a> &middot; <a href=\"{base}learn/katas/#kata-14-cap-dag-depth\">Kata 14</a> &middot; <a href=\"{base}learn/katas/#kata-15-fork-rollback-quota\">Kata 15</a> &middot; <a href=\"{base}learn/katas/#kata-16-crossing-raft-lease\">Kata 16</a> &middot; <a href=\"{base}learn/katas/#kata-17-turret-heat-quota\">Kata 17</a> &middot; <a href=\"{base}learn/katas/#kata-18-pyramid-index-guard\">Kata 18</a> &middot; <a href=\"{base}learn/katas/#kata-19-interceptor-quota-guard\">Kata 19</a> &middot; <a href=\"{base}learn/katas/#kata-20-safe-tile-reachability\">Kata 20</a> &middot; <a href=\"{base}learn/katas/#kata-21-saucer-lead-cap\">Kata 21</a> &middot; <a href=\"{base}learn/katas/#kata-22-city-dome-priority\">Kata 22</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
-<section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Directory (84 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
+<section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Directory (88 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
         html_escape(game.title),
         html_escape(game.eyebrow),
         html_escape(game.title),
@@ -4299,8 +4301,8 @@ mod tests {
         assert!(home.contains("Live Studio"));
         assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
         let learn_html = fs::read_to_string(out_a.join("learn/index.html"))?;
-        assert!(learn_html.contains("21 local <code>rustc_test</code> katas"));
-        assert!(learn_html.contains("Complete 21 rustc_test katas"));
+        assert!(learn_html.contains("22 local <code>rustc_test</code> katas"));
+        assert!(learn_html.contains("Complete 22 rustc_test katas"));
         let llms = fs::read_to_string(out_a.join("llms.txt"))?;
         for url in [
             "https://tantrh.com/llms.txt",

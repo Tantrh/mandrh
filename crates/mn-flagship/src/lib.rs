@@ -16,6 +16,7 @@ pub mod math;
 pub mod maze;
 pub mod mesh;
 pub mod meteor;
+pub mod missile;
 pub mod protocol;
 pub mod ridge;
 pub mod rink;
@@ -42,15 +43,16 @@ use math::Mat4;
 use maze::MazeGame;
 use mesh::all_meshes;
 use meteor::MeteorGame;
+use missile::MissileGame;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BOMBER, GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE,
     GAME_ID_GREEN, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_LATCH, GAME_ID_MAZE, GAME_ID_METEOR,
-    GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL, GAME_ID_STACK, GAME_ID_SUMMIT,
-    GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE,
-    HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY,
-    INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART,
-    RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_MISSILE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL, GAME_ID_STACK,
+    GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER,
+    HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
+    IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
+    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use ridge::RidgeGame;
 use rink::RinkGame;
@@ -79,8 +81,8 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 21 Mandrh 3D WebGL2 Flagship games (Vyuha 21-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 21] = [
+/// Canonical catalog of all 22 Mandrh 3D WebGL2 Flagship games (Vyuha 22-Genre Suite).
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 22] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -569,6 +571,30 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 21] = [
         ],
         drill_idx: 3,
     },
+    FlagshipMeta {
+        id: GAME_ID_MISSILE,
+        slug: "missile",
+        title: "Summit Missile",
+        genre: "Sky Shield (3D)",
+        eyebrow: "VYUHA SKY SHIELD QUARTET · NEON SKY SHIELD (3D)",
+        card_desc: "3D missile defense with 6 geodesic cities, MIRV splitters, Aegis Dome, and Fork-Undo.",
+        lead: "Protect six geodesic cities across three missile defense sectors with Aegis City Dome and Fork-Undo.",
+        controls_hint: "Keys: WASD aim reticle, Space fire interceptor, 3 Aegis City Dome, U Fork-Undo, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: [
+            "Cities", "Ammo", "Score", "Sector", "Aegis", "Undo", "State",
+        ],
+        hud_defaults: ["6", "30", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Aim L [A]", 1),
+            ("Aim R [D]", 2),
+            ("[Space] Fire", 64),
+            ("[3] Aegis", 16),
+            ("[U] Fork-Undo", 32),
+            ("X-Ray [X]", 128),
+            ("Pause", 0),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -716,6 +742,7 @@ enum GameState {
     Invade(Box<InvadeGame>),
     Bomber(Box<BomberGame>),
     Meteor(Box<MeteorGame>),
+    Missile(Box<MissileGame>),
 }
 
 impl GameState {
@@ -742,6 +769,7 @@ impl GameState {
             GAME_ID_INVADE => Ok(Self::Invade(Box::new(InvadeGame::new(utc_day)))),
             GAME_ID_BOMBER => Ok(Self::Bomber(Box::new(BomberGame::new(utc_day)))),
             GAME_ID_METEOR => Ok(Self::Meteor(Box::new(MeteorGame::new(utc_day)))),
+            GAME_ID_MISSILE => Ok(Self::Missile(Box::new(MissileGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -882,6 +910,7 @@ impl FlagshipEngine {
             GameState::Invade(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Bomber(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Meteor(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Missile(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -974,6 +1003,7 @@ impl FlagshipEngine {
             GameState::Invade(g) => g.render(&mut ctx),
             GameState::Bomber(g) => g.render(&mut ctx),
             GameState::Meteor(g) => g.render(&mut ctx),
+            GameState::Missile(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1054,7 +1084,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(22, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(23, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

@@ -16,7 +16,7 @@ Mandrh (`MAHN-dr`, `/ˈmɑːndr/`) is a capability-isolated Agentic Operating Sy
 | :--- | :--- | :--- |
 | **1. First Run** | Run `mn doctor --json` and `mn sim --json` offline in under 5 minutes. | [learn/quickstart.md](./learn/quickstart.md) |
 | **2. Practice Katas** | Run 12 `rustc_test` katas (`Kata 01..12`) in `.srx/learn-scratch/` covering stateful RPC fork/abort, QOI 2D tile codec, and zero-pixel intent scene graph (not an OS sandbox). | [learn/katas.yaml](./learn/katas.yaml) · `cargo xtask learn list` |
-| **3. Interactive Labs** | Play 21 Flagship 3D games (Ridge, Vault, Breaker, Bastion, Latch, Vector, Sentinel, Green, Cue, Bowl, Rink, Stack, Maze, Cycle, Roll, Cross, Tank, Hop, Invade, Bomber, Meteor), 6 OS arcade games, 6 drills, and WASM studio. | [mandrh.dev/play/](https://mandrh.dev/play/) |
+| **3. Interactive Labs** | Play 22 Flagship 3D games (Ridge, Vault, Breaker, Bastion, Latch, Vector, Sentinel, Green, Cue, Bowl, Rink, Stack, Maze, Cycle, Roll, Cross, Tank, Hop, Invade, Bomber, Meteor, Missile), 6 OS arcade games, 6 drills, and WASM studio. | [mandrh.dev/play/](https://mandrh.dev/play/) |
 | **4. First Change** | Create a detached worktree, install hooks, and commit as `sarvex` with DCO 1.1. | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | **5. AI Tour** | Open a read-only onboarding tour in Grok CLI or Grok Build. | [.agents/doors/onboard.md](./.agents/doors/onboard.md) · [mandrh.dev/learn/](https://mandrh.dev/learn/) |
 
