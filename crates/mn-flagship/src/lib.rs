@@ -5,6 +5,7 @@ pub mod boot;
 pub mod bowl;
 pub mod breaker;
 pub mod cue;
+pub mod cycle;
 pub mod green;
 pub mod latch;
 pub mod math;
@@ -23,6 +24,7 @@ pub mod vector;
 use bowl::BowlGame;
 use breaker::BreakerGame;
 use cue::CueGame;
+use cycle::CycleGame;
 use green::GreenGame;
 use latch::LatchGame;
 use math::Mat4;
@@ -30,9 +32,9 @@ use maze::MazeGame;
 use mesh::all_meshes;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
-    GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CUE, GAME_ID_GREEN, GAME_ID_LATCH, GAME_ID_MAZE,
-    GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_SENTINEL, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_VAULT,
-    GAME_ID_VECTOR, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_GREEN, GAME_ID_LATCH,
+    GAME_ID_MAZE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_SENTINEL, GAME_ID_STACK, GAME_ID_SUMMIT,
+    GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
     HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
     MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
@@ -61,8 +63,8 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 13 Mandrh 3D WebGL2 Flagship games (Vyuha 13-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 13] = [
+/// Canonical catalog of all 14 Mandrh 3D WebGL2 Flagship games (Vyuha 14-Genre Suite).
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 14] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -367,6 +369,30 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 13] = [
         ],
         drill_idx: 5,
     },
+    FlagshipMeta {
+        id: GAME_ID_CYCLE,
+        slug: "cycle",
+        title: "Summit Cycle",
+        genre: "Light-Cycles (3D)",
+        eyebrow: "VYUHA CYCLES QUARTET · NEON LIGHT-CYCLES (3D)",
+        card_desc: "3D neon light-cycles arena with solid light-ribbons, 3 AI rivals, Ribbon Jump, Turbo, and Fork-Undo.",
+        lead: "Outlast three AI Light-Cycles across a 32x32 alpine grid with Ribbon Jump, Turbo overdrive, and Fork-Undo.",
+        controls_hint: "Keys: A/D steer 90 deg, Space Ribbon Jump, 1/2 Turbo, U/3 Fork-Undo, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: [
+            "Rivals", "Lives", "Score", "Sector", "Jump", "Undo", "State",
+        ],
+        hud_defaults: ["3", "3", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Turn L [A]", 1),
+            ("Turn R [D]", 2),
+            ("[1] Turbo", 4),
+            ("[2] Boost", 8),
+            ("[3] Undo", 16),
+            ("[U] Fork-Undo", 32),
+            ("[Space] Jump", 64),
+        ],
+        drill_idx: 0,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -506,6 +532,7 @@ enum GameState {
     Rink(Box<RinkGame>),
     Stack(Box<StackGame>),
     Maze(Box<MazeGame>),
+    Cycle(Box<CycleGame>),
 }
 
 impl GameState {
@@ -524,6 +551,7 @@ impl GameState {
             GAME_ID_RINK => Ok(Self::Rink(Box::new(RinkGame::new(utc_day)))),
             GAME_ID_STACK => Ok(Self::Stack(Box::new(StackGame::new(utc_day)))),
             GAME_ID_MAZE => Ok(Self::Maze(Box::new(MazeGame::new(utc_day)))),
+            GAME_ID_CYCLE => Ok(Self::Cycle(Box::new(CycleGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -656,6 +684,7 @@ impl FlagshipEngine {
             GameState::Rink(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Stack(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Maze(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Cycle(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -740,6 +769,7 @@ impl FlagshipEngine {
             GameState::Rink(g) => g.render(&mut ctx),
             GameState::Stack(g) => g.render(&mut ctx),
             GameState::Maze(g) => g.render(&mut ctx),
+            GameState::Cycle(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -820,7 +850,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(14, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(15, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
