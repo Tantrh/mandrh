@@ -3,6 +3,7 @@ ENTRY(_start)
 SECTIONS
 {
     . = 0x40080000;
+    __text_start = .;
 
     .text : {
         KEEP(*(.text.boot))
@@ -11,9 +12,15 @@ SECTIONS
         *(.text .text.*)
     }
 
+    . = ALIGN(4096);
+    __text_end = .;
+
     .rodata : {
         *(.rodata .rodata.*)
     }
+
+    . = ALIGN(4096);
+    __rodata_end = .;
 
     .data : {
         *(.data .data.*)
@@ -31,6 +38,9 @@ SECTIONS
     . = ALIGN(16);
     . += 65536;
     __stack_top = .;
+
+    . = ALIGN(4096);
+    __ram_end = .;
 
     /DISCARD/ : {
         *(.comment)

@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0/K1 contracts: PL011 UART, EL1/ESR decoders, and `mn-abi` check.
+//! Host-testable `Substrate-K` K0/K1/K2 contracts: PL011 UART, EL1/ESR, `mn-abi`, MMU, and `GICv2`.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -16,6 +16,9 @@ pub const K0_BANNER: &[u8] = b"Mandrh Substrate-K K0\n";
 /// Exact K1 verification line expected on QEMU `virt` PL011 serial output.
 pub const K1_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K1 el=1 vbar=ok svc=ok abi_ops=12 tlv=ok\n";
+
+/// Exact K2 verification line expected on QEMU `virt` PL011 serial output.
+pub const K2_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K2 mmu=on wxn=on gic=v2 timer_irq=30\n";
 
 /// QEMU `virt` PL011 UART base address.
 pub const PL011_BASE: usize = 0x0900_0000;
@@ -37,6 +40,192 @@ pub const K1_SVC_IMM: u16 = 0x0001;
 
 /// PSCI 0.2 `SYSTEM_OFF` function identifier (32-bit calling convention over `HVC #0`).
 pub const PSCI_0_2_FN_SYSTEM_OFF: u64 = 0x8400_0008;
+
+/// Base translation granule size (`4 KiB`).
+pub const PAGE_SIZE: usize = 4_096;
+
+/// Base physical address of the `2 MiB` RAM window mapped via L3 pages.
+pub const RAM_L2_BASE: usize = 0x4000_0000;
+
+/// Span of the `2 MiB` RAM L2 window.
+pub const RAM_L2_SIZE: usize = 2 * 1024 * 1024;
+
+/// QEMU `virt` `GICv2` Distributor (`GICD`) MMIO base address.
+pub const GICD_BASE: usize = 0x0800_0000;
+/// `GICD_CTLR` offset.
+pub const GICD_CTLR: usize = 0x000;
+/// `GICD_ISENABLER0` offset (SGIs and PPIs `0..=31`).
+pub const GICD_ISENABLER0: usize = 0x100;
+/// `GICD_IPRIORITYR7` offset (IRQs `28..=31`, including PPI `30`).
+pub const GICD_IPRIORITYR7: usize = 0x41C;
+
+/// QEMU `virt` `GICv2` CPU Interface (`GICC`) MMIO base address.
+pub const GICC_BASE: usize = 0x0801_0000;
+/// `GICC_CTLR` offset.
+pub const GICC_CTLR: usize = 0x000;
+/// `GICC_PMR` offset (priority mask register).
+pub const GICC_PMR: usize = 0x004;
+/// `GICC_IAR` offset (interrupt acknowledge register).
+pub const GICC_IAR: usize = 0x00C;
+/// `GICC_EOIR` offset (end of interrupt register).
+pub const GICC_EOIR: usize = 0x010;
+
+/// Non-secure EL1 physical timer PPI interrupt ID on ARMv8 `GICv2`.
+pub const TIMER_PPI_INTID: u32 = 30;
+
+/// Lowest spurious interrupt ID returned by `GICC_IAR`.
+pub const GIC_SPURIOUS_MIN: u32 = 1_020;
+
+/// `MAIR_EL1`: Attr0 = `0x00` (Device-nGnRnE), Attr1 = `0xFF` (Normal WB-RA-WA).
+pub const MAIR_EL1_VALUE: u64 = 0x0000_0000_0000_FF00;
+
+/// `TCR_EL1`: `T0SZ=25` (39-bit VA), 4 KiB granule, Inner Shareable WB, `EPD1=1`, 40-bit PA.
+pub const TCR_EL1_VALUE: u64 =
+    25 | (0b01 << 8) | (0b01 << 10) | (0b11 << 12) | (1 << 23) | (0b010u64 << 32);
+
+/// `SCTLR_EL1.M`: Stage-1 MMU enable.
+pub const SCTLR_M: u64 = 1 << 0;
+/// `SCTLR_EL1.C`: data cache enable.
+pub const SCTLR_C: u64 = 1 << 2;
+/// `SCTLR_EL1.I`: instruction cache enable.
+pub const SCTLR_I: u64 = 1 << 12;
+/// `SCTLR_EL1.WXN`: write permission implies execute-never.
+pub const SCTLR_WXN: u64 = 1 << 19;
+
+/// Stage-1 descriptor bits.
+pub const DESC_VALID: u64 = 1;
+pub const DESC_TABLE_OR_PAGE: u64 = 0b11;
+pub const DESC_ATTR_DEVICE: u64 = 0 << 2;
+pub const DESC_ATTR_NORMAL: u64 = 1 << 2;
+pub const DESC_AP_EL1_RW: u64 = 0;
+pub const DESC_AP_EL1_RO: u64 = 0b10 << 6;
+pub const DESC_SH_INNER: u64 = 0b11 << 8;
+pub const DESC_AF: u64 = 1 << 10;
+pub const DESC_PXN: u64 = 1 << 53;
+pub const DESC_UXN: u64 = 1 << 54;
+
+/// A `4 KiB`-aligned AArch64 Stage-1 translation table with `512` descriptors.
+#[repr(C, align(4096))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageTable(pub [u64; 512]);
+
+impl PageTable {
+    /// Zero-initialized translation table (all entries invalid/fault).
+    pub const EMPTY: Self = Self([0; 512]);
+}
+
+/// Page-aligned linker boundaries defining `W^X` kernel sections inside RAM L2 window `0`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KernelLayout {
+    pub text_start: usize,
+    pub text_end: usize,
+    pub rodata_end: usize,
+    pub ram_end: usize,
+}
+
+impl KernelLayout {
+    /// Returns `true` when every boundary is `4 KiB`-aligned, ordered, and inside the `2 MiB` window.
+    pub const fn is_valid(&self) -> bool {
+        let end = RAM_L2_BASE + RAM_L2_SIZE;
+        self.text_start.is_multiple_of(PAGE_SIZE)
+            && self.text_end.is_multiple_of(PAGE_SIZE)
+            && self.rodata_end.is_multiple_of(PAGE_SIZE)
+            && self.ram_end.is_multiple_of(PAGE_SIZE)
+            && self.text_start >= RAM_L2_BASE
+            && self.text_start < self.text_end
+            && self.text_end <= self.rodata_end
+            && self.rodata_end < self.ram_end
+            && self.ram_end <= end
+    }
+}
+
+/// Builds a `1 GiB` L1 Device-nGnRnE block descriptor (`PXN` and `UXN` set).
+pub const fn device_l1_block(pa: u64) -> u64 {
+    (pa & 0x0000_FFFF_C000_0000) | DESC_VALID | DESC_AF | DESC_ATTR_DEVICE | DESC_PXN | DESC_UXN
+}
+
+/// Builds an L1 or L2 table descriptor pointing to a `4 KiB`-aligned next-level table.
+pub const fn table_desc(next_pa: u64) -> u64 {
+    (next_pa & 0x0000_FFFF_FFFF_F000) | DESC_TABLE_OR_PAGE
+}
+
+/// Builds an L3 `4 KiB` Normal page descriptor while rejecting `W+X` mappings (`0` fault entry).
+pub const fn l3_page_desc(pa: u64, writable: bool, executable: bool) -> u64 {
+    if writable && executable {
+        return 0;
+    }
+    let ap = if writable {
+        DESC_AP_EL1_RW
+    } else {
+        DESC_AP_EL1_RO
+    };
+    let pxn = if executable { 0 } else { DESC_PXN };
+    (pa & 0x0000_FFFF_FFFF_F000)
+        | DESC_TABLE_OR_PAGE
+        | DESC_AF
+        | DESC_SH_INNER
+        | DESC_ATTR_NORMAL
+        | ap
+        | pxn
+        | DESC_UXN
+}
+
+/// Populates identity-mapped Stage-1 L1/L2/L3 tables enforcing `W^X` and unmapped guard pages.
+pub fn build_stage1_tables(
+    layout: KernelLayout,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+    l2_pa: u64,
+    l3_pa: u64,
+) -> bool {
+    if !layout.is_valid()
+        || !l2_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !l3_pa.is_multiple_of(PAGE_SIZE as u64)
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+
+    // L1[0]: 0x0000_0000..0x3FFF_FFFF Device MMIO (GICv2, PL011 UART).
+    l1.0[0] = device_l1_block(0);
+    // L1[1]: 0x4000_0000..0x7FFF_FFFF -> L2 table.
+    l1.0[1] = table_desc(l2_pa);
+    // L2[0]: 0x4000_0000..0x401F_FFFF -> L3 table (4 KiB pages).
+    l2.0[0] = table_desc(l3_pa);
+
+    let mut addr = layout.text_start;
+    while addr < layout.ram_end {
+        let idx = (addr - RAM_L2_BASE) / PAGE_SIZE;
+        let desc = if addr < layout.text_end {
+            l3_page_desc(addr as u64, false, true)
+        } else if addr < layout.rodata_end {
+            l3_page_desc(addr as u64, false, false)
+        } else {
+            l3_page_desc(addr as u64, true, false)
+        };
+        if desc == 0 {
+            return false;
+        }
+        l3.0[idx] = desc;
+        addr += PAGE_SIZE;
+    }
+    true
+}
+
+/// Computes a `~5 ms` ARM Generic Timer countdown clamped into `[1_000 ..= 10_000_000]` ticks.
+pub const fn timer_countdown_ticks(cntfrq: u64) -> u32 {
+    let raw = cntfrq / 200;
+    if raw < 1_000 {
+        1_000
+    } else if raw > 10_000_000 {
+        10_000_000
+    } else {
+        raw as u32
+    }
+}
 
 /// Extracts exception level (`0..=3`) from a raw `CurrentEL` system register value.
 pub const fn decode_current_el(raw: u64) -> u8 {
@@ -136,6 +325,15 @@ pub struct K1BootSummary {
     pub tlv_ok: bool,
 }
 
+/// Measured facts printed on the K2 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K2BootSummary {
+    pub mmu_on: bool,
+    pub wxn_on: bool,
+    pub gic_v2: bool,
+    pub timer_irq: u32,
+}
+
 fn push_bytes(buf: &mut [u8; 96], pos: &mut usize, src: &[u8]) {
     for &b in src {
         if *pos < buf.len() {
@@ -184,6 +382,21 @@ pub fn format_k1_line(summary: K1BootSummary, buf: &mut [u8; 96]) -> usize {
     pos
 }
 
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k2_line(summary: K2BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K2 mmu=");
+    push_bytes(buf, &mut pos, if summary.mmu_on { b"on" } else { b"off" });
+    push_bytes(buf, &mut pos, b" wxn=");
+    push_bytes(buf, &mut pos, if summary.wxn_on { b"on" } else { b"off" });
+    push_bytes(buf, &mut pos, b" gic=");
+    push_bytes(buf, &mut pos, if summary.gic_v2 { b"v2" } else { b"err" });
+    push_bytes(buf, &mut pos, b" timer_irq=");
+    push_decimal(buf, &mut pos, summary.timer_irq as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
 /// Writes `bytes` through a PL011-style data register.
 ///
 /// `write_dr` stores one byte. `tx_full` reports whether the transmit FIFO is full.
@@ -210,6 +423,13 @@ pub fn contains_k1_line(haystack: &[u8]) -> bool {
     haystack
         .windows(K1_EXPECTED_LINE.len())
         .any(|window| window == K1_EXPECTED_LINE)
+}
+
+/// Returns `true` when `haystack` contains the expected K2 verification line.
+pub fn contains_k2_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K2_EXPECTED_LINE.len())
+        .any(|window| window == K2_EXPECTED_LINE)
 }
 
 #[cfg(test)]
@@ -295,5 +515,69 @@ mod tests {
             &buf[..err_len],
             b"Mandrh Substrate-K K1 el=2 vbar=err svc=err abi_ops=0 tlv=err\n"
         );
+    }
+
+    #[test]
+    fn l3_page_desc_enforces_wx_invariant() {
+        assert_eq!(l3_page_desc(0x4008_0000, true, true), 0);
+        let rx = l3_page_desc(0x4008_0000, false, true);
+        assert_ne!(rx & DESC_AP_EL1_RO, 0);
+        assert_eq!(rx & DESC_PXN, 0);
+        assert_ne!(rx & DESC_UXN, 0);
+        let ro = l3_page_desc(0x4008_1000, false, false);
+        assert_ne!(ro & DESC_AP_EL1_RO, 0);
+        assert_ne!(ro & DESC_PXN, 0);
+        let rw = l3_page_desc(0x4008_2000, true, false);
+        assert_eq!(rw & DESC_AP_EL1_RO, 0);
+        assert_ne!(rw & DESC_PXN, 0);
+    }
+
+    #[test]
+    fn build_stage1_tables_maps_wx_sections_and_guard_pages() {
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let layout = KernelLayout {
+            text_start: 0x4008_0000,
+            text_end: 0x4008_2000,
+            rodata_end: 0x4008_3000,
+            ram_end: 0x4008_5000,
+        };
+        assert!(build_stage1_tables(
+            layout,
+            &mut l1,
+            &mut l2,
+            &mut l3,
+            0x4009_0000,
+            0x4009_1000
+        ));
+        assert_eq!(l1.0[0], device_l1_block(0));
+        assert_eq!(l1.0[1], table_desc(0x4009_0000));
+        assert_eq!(l2.0[0], table_desc(0x4009_1000));
+        assert_eq!(l3.0[0x7F], 0); // Unmapped guard page below text_start
+        assert_eq!(l3.0[0x80], l3_page_desc(0x4008_0000, false, true)); // RX
+        assert_eq!(l3.0[0x82], l3_page_desc(0x4008_2000, false, false)); // RO+XN
+        assert_eq!(l3.0[0x83], l3_page_desc(0x4008_3000, true, false)); // RW+XN
+        assert_eq!(l3.0[0x85], 0); // Unmapped guard page above ram_end
+    }
+
+    #[test]
+    fn timer_ticks_clamp_and_format_k2_line() {
+        assert_eq!(timer_countdown_ticks(62_500_000), 312_500);
+        assert_eq!(timer_countdown_ticks(1_000), 1_000);
+        assert_eq!(timer_countdown_ticks(10_000_000_000), 10_000_000);
+
+        let mut buf = [0u8; 96];
+        let len = format_k2_line(
+            K2BootSummary {
+                mmu_on: true,
+                wxn_on: true,
+                gic_v2: true,
+                timer_irq: 30,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K2_EXPECTED_LINE);
+        assert!(contains_k2_line(&buf[..len]));
     }
 }

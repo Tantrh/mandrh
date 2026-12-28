@@ -14,6 +14,7 @@ This receipt records the `K0` boot-stub result. Primary gate `MN-3` stays `plann
 | :--- | :--- | :--- | :--- |
 | `K0` | `#![no_std]` `mn-k` ELF prints a UART banner on QEMU `virt` | **Booted** | `cargo xtask k0` |
 | `K1` | EL1 `VBAR_EL1` vector table, `SVC #1` trap, and `#![no_std]` `mn-abi` self-test on QEMU `virt` | **Booted** | `cargo xtask k0` |
+| `K2` | Stage-1 `4 KiB` `W^X` `MMU` (`WXN`) and `GICv2` timer PPI `30` IRQ on QEMU `virt` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -22,6 +23,7 @@ This receipt records the `K0` boot-stub result. Primary gate `MN-3` stays `plann
 * `cargo build --release --target aarch64-unknown-none` produces `mn-k`.
 * QEMU serial contains `Mandrh Substrate-K K0`.
 * QEMU serial contains `Mandrh Substrate-K K1 el=1 vbar=ok svc=ok abi_ops=12 tlv=ok`.
+* QEMU serial contains `Mandrh Substrate-K K2 mmu=on wxn=on gic=v2 timer_irq=30`.
 
 ## Reproduce Locally
 
