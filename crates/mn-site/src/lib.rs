@@ -1618,9 +1618,16 @@ fn render_brand(base: &str, data: &RepoData) -> String {
 <div class=\"press-item\"><span class=\"press-lbl\">Core License</span><span class=\"press-val\">Apache-2.0 (DCO-only)</span></div>\n\
 </div>\n\
 <section class=\"section\" id=\"social-preview\"><h2>Social Preview Card (Register A)</h2>\n\
-<p class=\"muted\">Canonical 1200&times;630 Open Graph preview emitted deterministically from <code>mn-site</code> with zero text baked into wallpapers.</p>\n\
-<figure class=\"gallery-card\"><div class=\"social-preview-stage\"><img src=\"{base}assets/social-preview.png\" alt=\"Mandrh canonical 1200x630 Open Graph social preview card\" width=\"1200\" height=\"630\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>social-preview.png (1200&times;630)</span><a class=\"btn-link\" href=\"{base}assets/social-preview.png\" download=\"mandrh-social-preview.png\">{dl_icon} Download PNG</a></figcaption></figure>\n\
+<p class=\"muted\">Locked 3D Foundry 1280&times;640 GitHub and Open Graph social preview registered in <code>brand/manifest.yaml</code> with zero text baked into wallpapers.</p>\n\
+<figure class=\"gallery-card\"><div class=\"social-preview-stage\"><img src=\"{base}assets/social-preview.png\" alt=\"Mandrh 3D Foundry 1280x640 social preview card\" width=\"1280\" height=\"640\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>social-preview.png (1280&times;640)</span><a class=\"btn-link\" href=\"{base}assets/social-preview.png\" download=\"mandrh-social-preview.png\">{dl_icon} Download PNG</a></figcaption></figure>\n\
 </section>\n\
+<section class=\"section\" id=\"foundry-kit\"><h2>3D Foundry Masters &amp; App Icons</h2>\n\
+<p class=\"muted\">Mount Mandara obsidian and frosted snow-crystal sculpture with rose crystal core, upright crescent moon, and coiled serpent on <code>#181021</code>. Icons derive directly from <code>brand/assets/foundry-hero.jpg</code> via <code>srx-brand</code>.</p>\n\
+<div class=\"grid-3\">\n\
+<figure class=\"gallery-card\"><div class=\"social-preview-stage\"><img src=\"{base}assets/brand/foundry-hero.jpg\" alt=\"Mandrh 3D Foundry hero sculpture\" width=\"1344\" height=\"756\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Foundry Hero (1344&times;756)</span><a class=\"btn-link\" href=\"{base}assets/brand/foundry-hero.jpg\" download=\"mandrh-foundry-hero.jpg\">{dl_icon} Download JPG</a></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"lockup-stage lockup-stage--dark\"><img src=\"{base}assets/brand/icon.jpg\" alt=\"Mandrh 3D Foundry square app icon\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>App Icon (512&times;512)</span><a class=\"btn-link\" href=\"{base}assets/brand/icon.jpg\" download=\"mandrh-icon.jpg\">{dl_icon} Download JPG</a></figcaption></figure>\n\
+<figure class=\"gallery-card\"><div class=\"lockup-stage lockup-stage--dark\"><img src=\"{base}assets/brand/avatar-mark-512.png\" alt=\"Mandrh 3D Foundry squircle social avatar\" width=\"256\" height=\"256\" loading=\"lazy\"></div><figcaption class=\"gallery-label\"><span>Social Avatar (512&times;512)</span><a class=\"btn-link\" href=\"{base}assets/brand/avatar-mark-512.png\" download=\"mandrh-avatar-512.png\">{dl_icon} Download PNG</a></figcaption></figure>\n\
+</div></section>\n\
 <section class=\"section\"><h2>Geometric Marks &amp; Lockups</h2>\n\
 <div class=\"grid-2\">\n\
 <div class=\"card\"><div class=\"lockup-stage lockup-stage--dark\"><img src=\"{base}assets/mark.svg\" alt=\"Mandrh color mark\" width=\"112\" height=\"112\"></div><div class=\"card-foot\"><span>mark.svg</span> &middot; <a href=\"{base}assets/mark.svg\" download=\"mandrh-mark.svg\">Download SVG</a></div></div>\n\
@@ -2471,12 +2478,21 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::create_dir_all(&brand_dst)?;
     for bfile in [
         "foundry-hero.jpg",
+        "icon.jpg",
         "hero-grid-dark.svg",
         "hero-grid-light.svg",
     ] {
         let src = opts.repo.join("brand/assets").join(bfile);
-        let bytes = fs::read(&src)?;
-        fs::write(brand_dst.join(bfile), bytes)?;
+        if bfile != "icon.jpg" || src.is_file() {
+            let bytes = fs::read(&src)?;
+            fs::write(brand_dst.join(bfile), bytes)?;
+        }
+    }
+    for sfile in ["avatar-mark-512.png", "og-foundry-1200x630.jpg"] {
+        let src = opts.repo.join("brand/social").join(sfile);
+        if src.is_file() {
+            fs::write(brand_dst.join(sfile), fs::read(src)?)?;
+        }
     }
 
     let data = load_repo_data(&opts.repo)?;
@@ -3872,6 +3888,9 @@ pub fn verify_output_with_bundles(
         "assets/prefs.js",
         "assets/mark.svg",
         "assets/brand/foundry-hero.jpg",
+        "assets/brand/icon.jpg",
+        "assets/brand/avatar-mark-512.png",
+        "assets/brand/og-foundry-1200x630.jpg",
         "assets/brand/hero-grid-dark.svg",
         "assets/brand/hero-grid-light.svg",
         "rss.xml",
@@ -4283,6 +4302,9 @@ mod tests {
         assert!(brand.contains("id=\"print-pack\""));
         assert!(brand.contains("id=\"wallpapers\""));
         assert!(brand.contains("id=\"social-preview\""));
+        assert!(brand.contains("id=\"foundry-kit\""));
+        assert!(brand.contains("assets/brand/icon.jpg"));
+        assert!(brand.contains("assets/brand/avatar-mark-512.png"));
         assert!(brand.contains("sticker-diecut.svg"));
         assert!(brand.contains("class=\"icon\""));
         assert!(brand.contains("desktop-mandrh-alpenglow-2560x1440.jpg"));
