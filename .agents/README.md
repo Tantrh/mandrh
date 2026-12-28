@@ -7,11 +7,15 @@
 
 Canonical agent instructions reside in `.agents/rules/mandrh.md` and `.agents/doors/`.
 
+Work only in a dedicated detached worktree from `origin/main`.
+Do not create or push a branch.
+Land every finished change on `origin/main`.
+
 ## Front-Doors
 
 * `.agents/doors/onboard.md` (`/onboard`) — Read-only onboarding tour and kata list.
 * `.agents/doors/start.md` (`/start`) — Detached worktree setup from `origin/main` and baseline checks.
-* `.agents/doors/land.md` (`/land`) — Verification, DCO commit as `sarvex`, fast-forward `main`, and push.
+* `.agents/doors/land.md` (`/land`) — Verification, DCO commit as `sarvex`, and fast-forward of `origin/main`.
 
 ## Grok Surfaces
 

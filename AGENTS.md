@@ -48,12 +48,18 @@
 
 * Keep `VERSION` at `0.0.1` during pre-GA work.
 * Follow trunk-based development on `main`.
-* Do not create feature branches.
-* Create a dedicated detached worktree under `~/Knowledge/worktrees/mandrh-<slug>` for each task.
+* Work only in a dedicated detached worktree under `~/Knowledge/worktrees/mandrh-<slug>`.
+* Create each worktree from `origin/main`.
+* Keep `HEAD` detached for the whole task.
+* Do not create, check out, or push a branch.
+* Land every finished change on `origin/main`.
+* Rebase the detached worktree onto `origin/main` before you land.
+* Push `HEAD` to `origin/main` with a fast-forward.
+* Do not force-push.
+* Do not land through a branch or a pull request.
 * Verify `git config user.name` equals `sarvex` and `git config user.email` equals `sarvex@tantrh.com`.
 * Keep SSH commit and tag signing enabled (`gpg.format=ssh`, `commit.gpgsign=true`).
 * Use `git commit -s` for the required DCO 1.1 trailer `Signed-off-by: sarvex <sarvex@tantrh.com>`.
 * Do not add agent trailers to commit messages.
 * Do not pass `--no-gpg-sign` or `--no-verify`.
 * Make atomic signed commits after checks pass.
-* Fast-forward `origin/main` and push without force-push.

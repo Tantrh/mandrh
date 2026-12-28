@@ -21,5 +21,6 @@ This command is read-only. Do NOT edit files, create worktrees, or run `git comm
    - `cargo xtask learn start <id>` to copy starter files into `.srx/learn-scratch/<id>/`.
    - `cargo xtask learn check <id>` to verify edits with `rustc --test`.
    - `/start <slug>` when ready to create a detached worktree and edit repository files.
+   - `/land` to rebase onto `origin/main` and fast-forward `origin/main`. Do not create a branch.
 
 <!-- mn:door:generated -->

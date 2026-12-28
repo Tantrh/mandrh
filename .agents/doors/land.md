@@ -1,9 +1,10 @@
 ---
-description: Verify changes, commit on trunk with DCO 1.1, and push Mandrh work.
+description: Verify changes, commit on a detached worktree, and land on origin/main.
 manual: true
 ---
 
-1. Run verification checks:
+1. Keep this worktree detached. Do not create a branch.
+2. Run verification checks:
    ```sh
    cargo test --workspace
    cargo test --manifest-path crates/mn-xtask/Cargo.toml
@@ -16,9 +17,10 @@ manual: true
    cargo xtask uki-check
    cargo xtask k0
    ```
-2. Stage only owned files. Never run `git add -A`.
-3. Commit as `sarvex <sarvex@tantrh.com>` with `git commit -s -m "<type>(<scope>): <summary>"`.
-4. Do not add agent trailers to the commit message.
-5. Fetch `origin/main` and rebase the worktree commits onto `origin/main`.
-6. Push `HEAD` to `origin/main` without force-push.
-7. Remove the finished worktree.
+3. Stage only owned files. Never run `git add -A`.
+4. Commit as `sarvex <sarvex@tantrh.com>` with `git commit -s -m "<type>(<scope>): <summary>"`.
+5. Do not add agent trailers to the commit message.
+6. Fetch `origin/main` and rebase the detached worktree onto `origin/main`.
+7. Push `HEAD` to `origin/main` without force-push.
+8. Do not push any other ref. Do not open a pull request to land.
+9. Remove the finished worktree.
