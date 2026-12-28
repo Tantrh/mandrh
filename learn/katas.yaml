@@ -38,3 +38,5 @@ kata: 18-pyramid-index-guard|developer|beginner|rustc_test|main.rs|computes_pyra
 hint: 18-pyramid-index-guard|Return None if row >= rows || col > row, else checked row * (row + 1) / 2 + col.
 kata: 19-interceptor-quota-guard|developer|beginner|rustc_test|main.rs|enforces_interceptor_cap_and_cooldown|Enforce Interceptor Quota and Cooldown|Allow firing only when cooldown_ms is zero and active bolts remain below cap.
 hint: 19-interceptor-quota-guard|Return cooldown_ms == 0 && active < cap.
+kata: 20-safe-tile-reachability|developer|beginner|rustc_test|main.rs|counts_unblocked_tiles_outside_blast_danger|Count Safe Tiles Outside Blast Danger|Count tiles that are neither blocked nor inside any active blast danger mask.
+hint: 20-safe-tile-reachability|Zip blocked and danger slices and count pairs where both values are false.
