@@ -1514,6 +1514,21 @@ pub fn serve_unix_socket(socket_path: &Path, max_requests: usize) -> Result<usiz
     result
 }
 
+/// Binds and serves `socket_path` with an optional peer identity, unlinking on bounded runs.
+#[cfg(unix)]
+pub fn serve_unix_socket_with_peer(
+    socket_path: &Path,
+    max_requests: usize,
+    peer_id: Option<[u8; 32]>,
+) -> Result<usize, HostRpcError> {
+    let listener = bind_unix_socket(socket_path)?;
+    let res = serve_unix_listener_with_peer(listener, max_requests, peer_id);
+    if max_requests > 0 {
+        let _ = std::fs::remove_file(socket_path);
+    }
+    res
+}
+
 /// Sends one framed `ADR-0033` Host RPC request over a local `AF_UNIX` socket.
 #[cfg(unix)]
 pub fn call_unix_socket(
@@ -1566,6 +1581,16 @@ pub fn call_unix_socket(
 /// Non-Unix stub returning `HostRpcError::IoError`.
 #[cfg(not(unix))]
 pub fn serve_unix_socket(_socket_path: &Path, _max_requests: usize) -> Result<usize, HostRpcError> {
+    Err(HostRpcError::IoError)
+}
+
+/// Non-Unix stub returning `HostRpcError::IoError`.
+#[cfg(not(unix))]
+pub fn serve_unix_socket_with_peer(
+    _socket_path: &Path,
+    _max_requests: usize,
+    _peer_id: Option<[u8; 32]>,
+) -> Result<usize, HostRpcError> {
     Err(HostRpcError::IoError)
 }
 

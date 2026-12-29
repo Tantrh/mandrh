@@ -21,7 +21,7 @@ use mn_attest::{
 use mn_cli::rpc_router::{
     HostRpcReply, HostRpcRequest, ViewportRpcReply, ViewportRpcRequest, call_unix_socket,
     call_viewport_unix_socket, run_rpc_conformance, run_viewport_rpc_conformance,
-    serve_unix_socket, serve_viewport_unix_socket,
+    serve_viewport_unix_socket,
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, RollbackOutcome, UkSlot,
@@ -2486,21 +2486,11 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 },
                 None => None,
             };
-            let serve_res = if let Some(id) = peer_id {
-                mn_cli::rpc_router::bind_unix_socket(Path::new(socket)).and_then(|listener| {
-                    let res = mn_cli::rpc_router::serve_unix_listener_with_peer(
-                        listener,
-                        max_requests,
-                        Some(id),
-                    );
-                    if max_requests > 0 {
-                        let _ = std::fs::remove_file(socket);
-                    }
-                    res
-                })
-            } else {
-                serve_unix_socket(Path::new(socket), max_requests)
-            };
+            let serve_res = mn_cli::rpc_router::serve_unix_socket_with_peer(
+                Path::new(socket),
+                max_requests,
+                peer_id,
+            );
             match serve_res {
                 Ok(served) => {
                     let out = if json {
