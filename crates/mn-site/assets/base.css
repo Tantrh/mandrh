@@ -1155,6 +1155,13 @@ a:focus-visible, summary:focus-visible {
   pointer-events: none;
   opacity: 0.5;
 }
+:root:has(#mn-theme-light:checked) .forge-beam::before { opacity: 0; }
+@media (prefers-color-scheme: light) {
+  :root:has(#mn-theme-auto:checked) .forge-beam::before,
+  :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .forge-beam::before {
+    opacity: 0;
+  }
+}
 .stage-shell {
   background: var(--mn-panel);
   border: 1px solid var(--mn-border);

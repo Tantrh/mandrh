@@ -213,7 +213,7 @@ fn render_card(spec: &CardSpec, version: &str) -> Result<Vec<u8>, SiteError> {
         .draw_text_checked(
             56,
             586,
-            "Sharbh Vyuha | Zero-SSH Hardened UKI | Apache-2.0",
+            "Tantrh | Zero-SSH Hardened UKI | Apache-2.0",
             2,
             900,
             MUTED,

@@ -1473,7 +1473,7 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <a href=\"{base}adr/0002-fork-world-membrane/\">/adr/0002/ &rarr;</a>\n\
 </div></div></details>\n\
 </div></div>\n\
-<div><div class=\"section-head\"><div class=\"eyebrow\">ONE-WAY FLOW</div><h3>Sharbh Vyuha Isolation Pipeline</h3></div>{flow}</div>\n\
+<div><div class=\"section-head\"><div class=\"eyebrow\">ONE-WAY FLOW</div><h3>Tantrh Isolation Pipeline</h3></div>{flow}</div>\n\
 </div></section>\n\
 <section id=\"story-boundaries\" class=\"home-band section chapter-reveal\" data-band=\"3\" aria-label=\"Architecture Pillars\">\n\
 <div class=\"story-grid story-grid--rev\">\n\
@@ -1521,7 +1521,7 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <span class=\"cli-note\">Run inside repository root.</span>\n\
 </div>\n\
 </div>\n\
-<div class=\"section-head\"><div class=\"eyebrow\">SHARBH VYUHA ECOSYSTEM</div><h2>Independent Repositories, One Boundary</h2></div>\n\
+<div class=\"section-head\"><div class=\"eyebrow\">TANTRH ECOSYSTEM</div><h2>Independent Repositories, One Boundary</h2></div>\n\
 <div class=\"grid-4\">\n\
 <a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-1 &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Five monotonic native layers with CoW worktrees, secret-injecting srx-proxy, Cedar policies, and instant /undo rollback.</p></div><span class=\"card-foot\">sharbh.dev &rarr;</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Explicit effects, lexical arenas, Stage 2 self-host, opaque secrets, and contracts compiling to ISO C11 and WASI 0.3.</p></div><span class=\"card-foot\">shulni.dev &rarr;</span></a>\n\
@@ -1810,9 +1810,9 @@ fn write_route(
     Ok(())
 }
 
-fn render_vyuha_cross_links() -> &'static str {
-    "<section id=\"vyuha-portals\" class=\"section\">\n\
-<h2>Vyuha Reference and Search Portals</h2>\n\
+fn render_tantrh_cross_links() -> &'static str {
+    "<section id=\"tantrh-portals\" class=\"section\">\n\
+<h2>Tantrh Reference and Search Portals</h2>\n\
 <ul>\n\
 <li><a href=\"https://sharbh.dev/reference/\" rel=\"noopener noreferrer\">Sharbh Reference</a> &middot; <a href=\"https://sharbh.dev/docs/search/\" rel=\"noopener noreferrer\">Sharbh Search</a></li>\n\
 <li><a href=\"https://shulni.dev/reference/\" rel=\"noopener noreferrer\">Shulni Reference</a> &middot; <a href=\"https://shulni.dev/docs/search/\" rel=\"noopener noreferrer\">Shulni Search</a></li>\n\
@@ -1833,7 +1833,7 @@ fn render_learn_hub(base: &str, data: &RepoData) -> String {
         ));
     }
     format!(
-        "<div class=\"section-head\"><div class=\"eyebrow\">FIVE-MINUTE ONBOARDING &middot; VYUHA</div><h1>Learn Mandrh</h1><p class=\"lead\">Run <code>mn doctor --json</code> and <code>mn sim --json</code> offline, practice {kata_count} local <code>rustc_test</code> katas, or open a DCO pull request.</p></div>\n\
+        "<div class=\"section-head\"><div class=\"eyebrow\">FIVE-MINUTE ONBOARDING &middot; TANTRH</div><h1>Learn Mandrh</h1><p class=\"lead\">Run <code>mn doctor --json</code> and <code>mn sim --json</code> offline, practice {kata_count} local <code>rustc_test</code> katas, or open a DCO pull request.</p></div>\n\
 <section class=\"section\"><h2>Three Entry Doors</h2>\n\
 <div class=\"grid-2\">\n\
 <a class=\"card\" href=\"{base}learn/quickstart/\"><div class=\"eyebrow\">DOOR 1 &middot; FIRST RUN</div><h3>Five-Minute Quickstart</h3><p class=\"muted\">Run offline MN-0 smoke checks locally with zero Docker or SSH setup.</p></a>\n\
@@ -1844,7 +1844,7 @@ fn render_learn_hub(base: &str, data: &RepoData) -> String {
 </div></section>\n\
 <section class=\"section\"><h2>Handbooks, Cookbooks &amp; Recovery</h2>\n\
 <div class=\"grid-2\">\n{role_cards}</div></section>\n\
-<section class=\"section\"><h2>Vyuha Learning Portals</h2>\n\
+<section class=\"section\"><h2>Tantrh Learning Portals</h2>\n\
 <p class=\"muted\"><a href=\"https://sharbh.dev/learn/\" rel=\"noopener noreferrer\">Sharbh Learn</a> &middot; <a href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\">Shulni Learn</a> &middot; <a href=\"https://prangri.dev/learn/\" rel=\"noopener noreferrer\">Prangri Learn</a></p></section>\n"
     )
 }
@@ -2173,7 +2173,7 @@ fn render_arcade_game_page(
     )
 }
 
-fn render_vyuha_flagship_directory(base: &str) -> String {
+fn render_tantrh_flagship_directory(base: &str) -> String {
     format!(
         "<p class=\"muted\"><strong>Runner:</strong> <a href=\"https://sharbh.dev/learn/play/metro/\" rel=\"noopener noreferrer\">Metro Rail (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/forge/\" rel=\"noopener noreferrer\">Forge Runner (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/skyrail/\" rel=\"noopener noreferrer\">Skyrail (Prangri)</a> &middot; <a href=\"{base}play/ridge/\">Summit Ridge (Mandrh)</a></p>\n\
 <p class=\"muted\"><strong>Match-3:</strong> <a href=\"https://sharbh.dev/learn/play/vault/\" rel=\"noopener noreferrer\">Obsidian Vault (Sharbh)</a> &middot; <a href=\"https://shulni.dev/learn/crucible/\" rel=\"noopener noreferrer\">Crucible Match (Shulni)</a> &middot; <a href=\"https://prangri.dev/play/prism/\" rel=\"noopener noreferrer\">Prism Match (Prangri)</a> &middot; <a href=\"{base}play/vault/\">Summit Vault (Mandrh)</a></p>\n\
@@ -2326,7 +2326,7 @@ fn render_flagship_page(
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
 <p class=\"muted\">Under the hood: <strong><a href=\"{base}learn/katas/#{kata_anchor}\">{kata_label}</a></strong> &middot; <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}learn/katas/#kata-08-breakglass-ttl\">Kata 08</a> &middot; <a href=\"{base}learn/katas/#kata-09-qoi-tile-caps\">Kata 09</a> &middot; <a href=\"{base}learn/katas/#kata-10-scene-aria-guard\">Kata 10</a> &middot; <a href=\"{base}learn/katas/#kata-11-crl-epoch-monotone\">Kata 11</a> &middot; <a href=\"{base}learn/katas/#kata-12-tpm-log-replay\">Kata 12</a> &middot; <a href=\"{base}learn/katas/#kata-13-vsock-cid-guard\">Kata 13</a> &middot; <a href=\"{base}learn/katas/#kata-14-cap-dag-depth\">Kata 14</a> &middot; <a href=\"{base}learn/katas/#kata-15-fork-rollback-quota\">Kata 15</a> &middot; <a href=\"{base}learn/katas/#kata-16-crossing-raft-lease\">Kata 16</a> &middot; <a href=\"{base}learn/katas/#kata-17-turret-heat-quota\">Kata 17</a> &middot; <a href=\"{base}learn/katas/#kata-18-pyramid-index-guard\">Kata 18</a> &middot; <a href=\"{base}learn/katas/#kata-19-interceptor-quota-guard\">Kata 19</a> &middot; <a href=\"{base}learn/katas/#kata-20-safe-tile-reachability\">Kata 20</a> &middot; <a href=\"{base}learn/katas/#kata-21-saucer-lead-cap\">Kata 21</a> &middot; <a href=\"{base}learn/katas/#kata-22-city-dome-priority\">Kata 22</a> &middot; <a href=\"{base}learn/katas/#kata-23-crosswind-impulse-clamp\">Kata 23</a> &middot; <a href=\"{base}learn/katas/#kata-24-spider-bonus-tier\">Kata 24</a> &middot; <a href=\"{base}learn/katas/#kata-25-web-depth-clamp\">Kata 25</a> &middot; <a href=\"{base}learn/katas/#kata-26-tunnel-carve-bounds\">Kata 26</a> &middot; <a href=\"{base}learn/katas/#kata-27-smart-bomb-radius\">Kata 27</a> &middot; <a href=\"{base}learn/katas/#kata-28-egg-hatch-timer\">Kata 28</a> &middot; <a href=\"{base}learn/katas/#kata-29-hammer-charge-decay\">Kata 29</a> &middot; <a href=\"{base}learn/katas/#kata-30-electrode-safe-spawn\">Kata 30</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
-<section class=\"section\"><h2>Sharbh Vyuha 3D Flagship Directory (104 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
+<section class=\"section\"><h2>Tantrh 3D Flagship Directory (104 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
         html_escape(game.title),
         html_escape(game.eyebrow),
         html_escape(game.title),
@@ -2339,7 +2339,7 @@ fn render_flagship_page(
         html_escape(drill.prompt),
         html_escape(drill.explain),
         html_escape(drill.explain),
-        render_vyuha_flagship_directory(base),
+        render_tantrh_flagship_directory(base),
     )
 }
 
@@ -2394,17 +2394,17 @@ fn render_play_hub(base: &str) -> String {
     }
     format!(
         "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS DRILLS &middot; 0 B WASM HUB</div><h1>Mandrh OS Labs &amp; Invariant Drills</h1><p class=\"lead\">Test capability isolation, unconditional PCR 11 locking, attestation binding, and Ring-0 IOMMU rules with zero JavaScript. Launch the airlocked WASM studio when ready.</p></div>\n\
-<section class=\"section\"><h2>Twelve Flagship 3D Games (Vyuha 12-Genre Suite)</h2>\n<div class=\"grid-2\">\n{flagship_cards}</div></section>\n\
-<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">VYUHA 3D FLAGSHIP SUITE &middot; 48 GAMES ACROSS 4 REPOS</div><h2>Cross-Repository Flagship Directory</h2>\n{}</div></section>\n\
+<section class=\"section\"><h2>Twelve Flagship 3D Games (Tantrh 12-Genre Suite)</h2>\n<div class=\"grid-2\">\n{flagship_cards}</div></section>\n\
+<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">TANTRH 3D FLAGSHIP SUITE &middot; 48 GAMES ACROSS 4 REPOS</div><h2>Cross-Repository Flagship Directory</h2>\n{}</div></section>\n\
 <section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">NATIVE COMPARTMENT CORE &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h2>Mandrh Live Compartment Studio</h2><p class=\"muted\">Run real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> conformance checks in your browser. Zero ambient timers, zero network calls, static fallback when JS is disabled.</p><p><a class=\"btn btn-primary\" href=\"{base}play/studio/\">Open Compartment Studio</a></p></div></section>\n\
 <section class=\"section\"><h2>Six Playable 3D Mandrh OS Games</h2>\n<div class=\"grid-2\">\n{game_cards}</div></section>\n\
 <section class=\"section\"><h2>Six Zero-JS OS Invariant Drills</h2>\n<div class=\"grid-2\">\n{drills}</div></section>\n\
-<section class=\"section\"><h2>Sharbh Vyuha Arcades &amp; Studios</h2>\n<div class=\"grid-2\">\n\
+<section class=\"section\"><h2>Tantrh Arcades &amp; Studios</h2>\n<div class=\"grid-2\">\n\
 <a class=\"card\" href=\"https://sharbh.dev/learn/play/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>Sharbh Arcade &amp; Proof Studio</h3><p class=\"muted\">Play ADE defense games and inspect Cedar/Undo proofs at sharbh.dev/learn/studio/.</p></a>\n\
 <a class=\"card\" href=\"https://shulni.dev/learn/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">SHULNI LANGUAGE &middot; sn / .sn</div><h3>Shulni Arcade &amp; Compiler Studio</h3><p class=\"muted\">Run effect-checker drills and live C11 emission at shulni.dev/learn/studio/.</p></a>\n\
 <a class=\"card\" href=\"https://prangri.dev/play/\" rel=\"noopener noreferrer\"><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pn</div><h3>Prangri Arcade &amp; SBC Studio</h3><p class=\"muted\">Explore capsule occlusion games and software framebuffer studio at prangri.dev/play/studio/.</p></a>\n\
 </div></section>\n<!--/email_off-->\n",
-        render_vyuha_flagship_directory(base),
+        render_tantrh_flagship_directory(base),
     )
 }
 
@@ -2507,7 +2507,7 @@ fn render_reference_page(base: &str, data: &RepoData) -> String {
         );
     }
     s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
-    s.push_str(render_vyuha_cross_links());
+    s.push_str(render_tantrh_cross_links());
     s
 }
 
@@ -2579,7 +2579,7 @@ fn render_search_directory(base: &str, data: &RepoData) -> String {
         );
     }
     s.push_str("</tbody></table></div>\n<!--/email_off-->\n");
-    s.push_str(render_vyuha_cross_links());
+    s.push_str(render_tantrh_cross_links());
     s
 }
 
@@ -2775,7 +2775,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             route: "/adr/",
             section: "adr",
             title: "Mandrh ADRs",
-            desc: "Accepted Architecture Decision Records governing Mandrh ABI, branching, UKI, attestation, and Vyuha governance.",
+            desc: "Accepted Architecture Decision Records governing Mandrh ABI, branching, UKI, attestation, and Tantrh governance.",
             body_html: &render_group_index(
                 &base,
                 "adr",
@@ -2848,7 +2848,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             route: "/learn/",
             section: "learn",
             title: "Learn Mandrh",
-            desc: "Five-minute quickstart, local rustc_test katas, role handbooks, troubleshooting, and Vyuha portals.",
+            desc: "Five-minute quickstart, local rustc_test katas, role handbooks, troubleshooting, and Tantrh portals.",
             body_html: &render_learn_hub(&base, &data),
         },
     )?;
@@ -4577,7 +4577,9 @@ mod tests {
         assert!(home.contains("nx-bento"));
         assert!(home.contains("nx-compare"));
         assert!(home.contains("nx-flow"));
-        assert!(home.contains("SHARBH VYUHA ECOSYSTEM"));
+        assert!(home.contains("TANTRH ECOSYSTEM"));
+        assert!(!home.to_ascii_lowercase().contains("sharbh vyuha"));
+        assert!(!home.to_ascii_lowercase().contains("trika"));
         assert!(home.contains("5-Min Quickstart"));
         assert!(home.contains("Live Studio"));
         assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
@@ -4697,9 +4699,9 @@ mod tests {
     }
 
     #[test]
-    fn base_css_and_shell_enforce_trika_density_concentric_radii_and_mobile_44px()
+    fn base_css_and_shell_enforce_tantrh_density_concentric_radii_and_mobile_44px()
     -> Result<(), SiteError> {
-        let out = tmp_dir("trika-parity");
+        let out = tmp_dir("tantrh-parity");
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         build(&BuildOptions {
             target: SiteTarget::Website,
@@ -4785,6 +4787,14 @@ mod tests {
         assert!(css.contains("grid-template-columns:repeat(2,minmax(0,1fr))"));
         assert!(css.contains(".cli-strip"));
         assert!(css.contains(".proof-receipt"));
+        assert!(
+            css.contains(":root:has(#mn-theme-light:checked) .forge-beam::before{opacity:0}"),
+            "light mode must hide .forge-beam::before sliver"
+        );
+        assert!(
+            css.contains("@media (prefers-color-scheme:light){:root:has(#mn-theme-auto:checked) .forge-beam::before,:root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .forge-beam::before{opacity:0}\n}"),
+            "prefers-color-scheme light auto mode must hide .forge-beam::before sliver"
+        );
         let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
         assert!(
             brand_html.contains("preserveAspectRatio=\"none\""),
