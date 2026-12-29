@@ -66,6 +66,8 @@ pub const GAME_ID_VIPER: u32 = 24;
 pub const GAME_ID_VORTEX: u32 = 25;
 /// Supported game ID for `Summit Dig` (3D Neon Subterranean Dig / Tunneler).
 pub const GAME_ID_DIG: u32 = 26;
+/// Supported game ID for `Summit Defend` (3D Neon Horizon Defender).
+pub const GAME_ID_DEFEND: u32 = 27;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

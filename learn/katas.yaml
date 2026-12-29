@@ -52,3 +52,5 @@ kata: 25-web-depth-clamp|developer|beginner|rustc_test|main.rs|clamps_web_depth_
 hint: 25-web-depth-clamp|Check all 3 floats with is_finite(), plus speed < 0.0 || dt < 0.0, then return Some((next, next == 0.0)).
 kata: 26-tunnel-carve-bounds|developer|beginner|rustc_test|main.rs|indexes_carved_tunnel_cell_fail_closed|Index Carved Tunnel Cell|Return None if col or row is negative or out of bounds, else return row * cols + col.
 hint: 26-tunnel-carve-bounds|Guard col < 0 || row < 0 || col as usize >= cols || row as usize >= rows before computing row as usize * cols + col as usize.
+kata: 27-smart-bomb-radius|developer|beginner|rustc_test|main.rs|checks_smart_bomb_radius_without_overflow|Check Smart Bomb Radius|Return true only when half_view_m > 0 and dx_m.unsigned_abs() <= half_view_m as u32.
+hint: 27-smart-bomb-radius|Use unsigned_abs() so i32::MIN never overflows when checking the smart bomb blast radius.
