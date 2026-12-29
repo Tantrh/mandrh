@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K25` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K26` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -36,8 +36,9 @@
 * **K23 PCIe DMA and SMMUv3 fault test:** `EL2` arms `SMMUv3` before enabling `BME` on `virtio-rng-pci,disable-legacy=on,iommu_platform=on` (`StreamID 8`). A `32`-byte DMA completes through Stage-2. A rogue DMA to unmapped `0x4100_0000` records `F_TRANSLATION` (`16`) in `EVENTQ`.
 * **K24 driver VM PCIe passthrough and INTx test:** An `EL1` driver VM drives `virtio-rng-pci` directly behind shared `SMMUv3` Stage-2 tables. `EL2` forwards hardware `SPI 36` through `GICH`/`GICV`, masks the line, and confirms `F_TRANSLATION` for rogue DMA to `0x4100_0000`.
 * **K25 driver VM crash recovery and SMMUv3 rebind test:** Driver VM Generation 1 relays a hardware entropy digest over `CapRing` and crashes on `0x8700_0000`. `EL2` rebinds `SMMUv3` `STE[8]` from `VMID 1` to `Abort` to `VMID 2`. Generation 2 reads the digest and runs fresh `32`-byte DMA with `SPI 36`.
+* **K26 least-privilege 4 KiB L3 SMMUv3 DMA isolation test:** `EL2` maps only `ring_pa` (RW), `buf_pa` (RW), and `ro_pa` (RO) in a `4 KiB` Stage-2 L3 table with zero MMIO. `virtio-rng-pci` runs `32`-byte DMA, faults `F_PERMISSION` (`19`) on `ro_pa`, faults `F_TRANSLATION` (`16`) on `.text`, and drains `EVENTQ` with zero `GERROR`.
 
-## K0–K25 Exit Criteria
+## K0–K26 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -68,4 +69,5 @@
 27. Read `Mandrh Substrate-K K23 pci_dma=32 smmu_fault=16 smmu_sid=8 evq=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 28. Read `Mandrh Substrate-K K24 drv_vm=ok pci_dma=32 pci_irq=36 smmu_iso=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 29. Read `Mandrh Substrate-K K25 drv_crash=ok smmu_rebind=2 restart_dma=32 ipc_relay=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-30. Keep primary gate `MN-3` at `planned`.
+30. Read `Mandrh Substrate-K K26 dma_l3=32 f_perm=19 f_kern=16 evq_drain=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+31. Keep primary gate `MN-3` at `planned`.

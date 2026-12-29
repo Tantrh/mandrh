@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K25 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K26 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -38,7 +38,8 @@ mod bare {
         K22BootSummary, K23_RNG_DMA_LEN, K23_VIRTQ_SIZE, K23BootSummary, K24_GUEST_CFG_OFFSET,
         K24_PCIE_INTX_BIT, K24_PCIE_INTX_SPI, K24BootSummary, K24GuestCfg, K25_CRASH_EXIT_CODE,
         K25_CRASH_IPA, K25_GUEST_CFG_OFFSET, K25_HVC_IPC_RECV, K25_HVC_IPC_SEND, K25BootSummary,
-        K25GuestCfg, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET,
+        K25GuestCfg, K26_FAULT_DMA_LEN, K26_RO_SENTINEL, K26BootSummary, K26SmmuL3Spec,
+        KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET,
         PCI_CMD_BME_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST,
         PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PL011_BASE, PL011_DR,
         PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
@@ -46,12 +47,13 @@ mod bare {
         PSCI_VERSION_0_2, PageTable, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C,
         SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS,
         SMMU_CMDQ_PROD, SMMU_CR0, SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB,
-        SMMU_EVENTQ_BASE, SMMU_EVENTQ_CONS, SMMU_EVENTQ_PROD, SMMU_EVT_F_TRANSLATION, SMMU_GBPA,
-        SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_IDR0, SMMU_IDR5, SMMU_IIDR, SMMU_QUEUE_LOG2SIZE,
-        SMMU_STE_ABORT_W0, SMMU_STE_COUNT, SMMU_STRTAB_BASE, SMMU_STRTAB_BASE_CFG,
-        SMMU_STRTAB_LOG2SIZE, SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF,
-        SmmuCmd, SmmuEvent, SmmuSte, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock,
-        VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN, VIRTIO_BLK_T_OUT, VIRTIO_F_ACCESS_PLATFORM_WORD1_BIT,
+        SMMU_EVENTQ_BASE, SMMU_EVENTQ_CONS, SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION,
+        SMMU_EVT_F_TRANSLATION, SMMU_GBPA, SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR,
+        SMMU_GERRORN, SMMU_IDR0, SMMU_IDR5, SMMU_IIDR, SMMU_QUEUE_LOG2SIZE, SMMU_STE_ABORT_W0,
+        SMMU_STE_COUNT, SMMU_STRTAB_BASE, SMMU_STRTAB_BASE_CFG, SMMU_STRTAB_LOG2SIZE,
+        SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, SmmuCmd, SmmuEvent,
+        SmmuSte, TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VIRTIO_BLK_S_OK,
+        VIRTIO_BLK_T_IN, VIRTIO_BLK_T_OUT, VIRTIO_F_ACCESS_PLATFORM_WORD1_BIT,
         VIRTIO_F_VERSION_1_WORD1_BIT, VIRTIO_PCI_CAP_NOTIFY_CFG, VIRTIO_PCI_COMMON_DF,
         VIRTIO_PCI_COMMON_DFSELECT, VIRTIO_PCI_COMMON_GF, VIRTIO_PCI_COMMON_GFSELECT,
         VIRTIO_PCI_COMMON_Q_AVAILHI, VIRTIO_PCI_COMMON_Q_AVAILLO, VIRTIO_PCI_COMMON_Q_DESCHI,
@@ -63,23 +65,24 @@ mod bare {
         VirtqDesc, VirtqUsedElem, build_domain_tables, build_k14_guest_s1_tables,
         build_k15_guest_s1_tables, build_k18_guest_dtb, build_stage1_el2_tables,
         build_stage1_tables, build_stage2_identity, build_stage2_k11, build_stage2_k14,
-        build_stage2_k20_ro, build_stage2_vmid, decode_current_el, decode_hpfar_ipa,
-        decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block,
-        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
-        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
-        format_k11_line, format_k12_line, format_k13_line, format_k14_line, format_k15_line,
-        format_k16_line, format_k17_line, format_k18_line, format_k19_line, format_k20_line,
-        format_k21_line, format_k22_line, format_k23_line, format_k24_line, format_k25_line,
-        gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
-        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
-        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault, is_virtio_rng_pci,
-        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, l3_el0_code_desc,
-        l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr,
-        pcie_intx_gic_irq, pcie_requester_id, run_k1_abi_selftest, run_k3_ring0_selftest,
-        run_k4_ring0_selftest, run_k5_live_svc_audit, sanitize_k19_id_aa64pfr0, smmu_caps_valid,
-        smmu_cmdq_cerror, smmu_cmdq_cons_index, smmu_iidr_is_arm, smmu_queue_base,
-        smmu_strtab_base, timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
+        build_stage2_k20_ro, build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el,
+        decode_hpfar_ipa, decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap,
+        device_l1_block, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
+        format_k5_line, format_k6_line, format_k7_line, format_k8_line, format_k9_line,
+        format_k10_line, format_k11_line, format_k12_line, format_k13_line, format_k14_line,
+        format_k15_line, format_k16_line, format_k17_line, format_k18_line, format_k19_line,
+        format_k20_line, format_k21_line, format_k22_line, format_k23_line, format_k24_line,
+        format_k25_line, format_k26_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state,
+        gich_vtr_list_regs, is_expected_k1_svc, is_expected_k3_ro_write_fault,
+        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
+        is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
+        is_virtio_rng_pci, k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch,
+        l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset,
+        pcie_ecam_addr, pcie_intx_gic_irq, pcie_requester_id, run_k1_abi_selftest,
+        run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
+        sanitize_k19_id_aa64pfr0, smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index,
+        smmu_gerror_active, smmu_iidr_is_arm, smmu_queue_base, smmu_queue_slot, smmu_strtab_base,
+        timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
         verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
@@ -7548,6 +7551,487 @@ mod bare {
         (drv_crash_ok, smmu_rebind, restart_dma, ipc_relay_ok)
     }
 
+    fn k26_init_virtio_rng(common_base: usize, ring_pa: usize) -> Option<u16> {
+        // SAFETY: `common_base` is mapped Device-nGnRnE inside `BAR4` (`0x1000_0000`).
+        unsafe {
+            write_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8, 0);
+            let st0 = read_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *const u8);
+            let st_drv = VIRTIO_STATUS_ACKNOWLEDGE | VIRTIO_STATUS_DRIVER;
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8,
+                VIRTIO_STATUS_ACKNOWLEDGE,
+            );
+            write_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8, st_drv);
+            write_volatile((common_base + VIRTIO_PCI_COMMON_DFSELECT) as *mut u32, 1);
+            let df1 = read_volatile((common_base + VIRTIO_PCI_COMMON_DF) as *const u32);
+            let req_f1 = VIRTIO_F_VERSION_1_WORD1_BIT | VIRTIO_F_ACCESS_PLATFORM_WORD1_BIT;
+            write_volatile((common_base + VIRTIO_PCI_COMMON_GFSELECT) as *mut u32, 0);
+            write_volatile((common_base + VIRTIO_PCI_COMMON_GF) as *mut u32, 0);
+            write_volatile((common_base + VIRTIO_PCI_COMMON_GFSELECT) as *mut u32, 1);
+            write_volatile((common_base + VIRTIO_PCI_COMMON_GF) as *mut u32, req_f1);
+            let st_feat = st_drv | VIRTIO_STATUS_FEATURES_OK;
+            write_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8, st_feat);
+            let feat_rb = read_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *const u8);
+            write_volatile((common_base + VIRTIO_PCI_COMMON_Q_SELECT) as *mut u16, 0);
+            let max_q = read_volatile((common_base + VIRTIO_PCI_COMMON_Q_SIZE) as *const u16);
+            if st0 != 0
+                || (df1 & req_f1) != req_f1
+                || (feat_rb & VIRTIO_STATUS_FEATURES_OK) == 0
+                || max_q < K23_VIRTQ_SIZE
+            {
+                return None;
+            }
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_Q_SIZE) as *mut u16,
+                K23_VIRTQ_SIZE,
+            );
+            let q_notify_off =
+                read_volatile((common_base + VIRTIO_PCI_COMMON_Q_NOTIFY_OFF) as *const u16);
+            let desc_pa = ring_pa as u64;
+            let avail_pa = (ring_pa + 0x100) as u64;
+            let used_pa = (ring_pa + 0x200) as u64;
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_Q_DESCLO) as *mut u32,
+                desc_pa as u32,
+            );
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_Q_DESCHI) as *mut u32,
+                (desc_pa >> 32) as u32,
+            );
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_Q_AVAILLO) as *mut u32,
+                avail_pa as u32,
+            );
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_Q_AVAILHI) as *mut u32,
+                (avail_pa >> 32) as u32,
+            );
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_Q_USEDLO) as *mut u32,
+                used_pa as u32,
+            );
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_Q_USEDHI) as *mut u32,
+                (used_pa >> 32) as u32,
+            );
+            write_volatile((common_base + VIRTIO_PCI_COMMON_Q_ENABLE) as *mut u16, 1);
+            write_volatile(
+                (common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8,
+                st_feat | VIRTIO_STATUS_DRIVER_OK,
+            );
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            Some(q_notify_off)
+        }
+    }
+
+    fn run_k26_smmu_l3_strict_test() -> (u32, u8, u8, bool) {
+        let mut rng_dev: Option<(u8, u32)> = None;
+        for dev in 0u8..32u8 {
+            let Some(vd) = pcie_read32(0, dev, 0, 0) else {
+                continue;
+            };
+            let vendor = (vd & 0xFFFF) as u16;
+            let device = (vd >> 16) as u16;
+            if vendor == 0xFFFF {
+                continue;
+            }
+            if is_virtio_rng_pci(vendor, device) {
+                rng_dev = Some((dev, pcie_requester_id(0, dev, 0)));
+                break;
+            }
+        }
+        let Some((dev, sid)) = rng_dev else {
+            return (0, 0, 0, false);
+        };
+        if (sid as usize) >= SMMU_STE_COUNT {
+            return (0, 0, 0, false);
+        }
+        let Some(caps) = discover_virtio_pci_caps(dev) else {
+            return (0, 0, 0, false);
+        };
+        let (Some(common_loc), Some(_notify_loc)) = (caps.common, caps.notify) else {
+            return (0, 0, 0, false);
+        };
+        let Some(bar_off) = pci_bar_offset(common_loc.bar) else {
+            return (0, 0, 0, false);
+        };
+        let Some(orig_bar) = pcie_read32(0, dev, 0, bar_off) else {
+            return (0, 0, 0, false);
+        };
+        if (orig_bar & 0x01) != 0 {
+            return (0, 0, 0, false);
+        }
+        let is_64bit = (orig_bar & 0b110) == 0b100;
+        if !pcie_write32(0, dev, 0, bar_off, PCIE_MMIO_BAR_BASE) {
+            return (0, 0, 0, false);
+        }
+        if is_64bit && !pcie_write32(0, dev, 0, bar_off + 4, 0) {
+            return (0, 0, 0, false);
+        }
+        let bar_rb = pcie_read32(0, dev, 0, bar_off).unwrap_or(0);
+        if (bar_rb & !0x0F) != PCIE_MMIO_BAR_BASE {
+            return (0, 0, 0, false);
+        }
+
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, 0, 0, false);
+        };
+        let (Some(strtab_pa), Some(queues_pa), Some(ring_pa), Some(buf_pa), Some(ro_pa)) = (
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+        ) else {
+            return (0, 0, 0, false);
+        };
+        zero_scrub_frame(strtab_pa);
+        zero_scrub_frame(queues_pa);
+        zero_scrub_frame(ring_pa);
+        zero_scrub_frame(buf_pa);
+        zero_scrub_frame(ro_pa);
+
+        // SAFETY: `ro_pa` is a valid allocated `4 KiB` frame; write sentinel before arming `SMMUv3`.
+        unsafe {
+            write_volatile(ro_pa as *mut u64, K26_RO_SENTINEL);
+            core::arch::asm!("dsb ish", options(nomem, nostack));
+        }
+
+        let spec = K26SmmuL3Spec {
+            l2_pa: L2_STAGE2_B.0.get() as u64,
+            l3_pa: L3_DOM_B.0.get() as u64,
+            ring_pa: ring_pa as u64,
+            buf_pa: buf_pa as u64,
+            ro_pa: ro_pa as u64,
+        };
+        // SAFETY: Single-core `EL2` exclusively owns `L1_STAGE2_B`, `L2_STAGE2_B`, and `L3_DOM_B`.
+        let s2_ok = unsafe {
+            build_stage2_smmu_l3_strict(
+                spec,
+                &mut *L1_STAGE2_B.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+                &mut *L3_DOM_B.0.get(),
+            )
+        };
+        let s2_ste = SmmuSte::stage2(K8_VMID_B as u16, L1_STAGE2_B.0.get() as u64);
+        let strtab_base = smmu_strtab_base(strtab_pa as u64);
+        let cmdq_base = smmu_queue_base(queues_pa as u64, SMMU_QUEUE_LOG2SIZE);
+        let eventq_base = smmu_queue_base((queues_pa + 0x400) as u64, SMMU_QUEUE_LOG2SIZE);
+        let (Some(s2_ste), Some(strtab_base), Some(cmdq_base), Some(eventq_base)) =
+            (s2_ste, strtab_base, cmdq_base, eventq_base)
+        else {
+            zero_scrub_frame(ro_pa);
+            zero_scrub_frame(buf_pa);
+            zero_scrub_frame(ring_pa);
+            zero_scrub_frame(queues_pa);
+            zero_scrub_frame(strtab_pa);
+            let _ = alloc.free_frame(ro_pa);
+            let _ = alloc.free_frame(buf_pa);
+            let _ = alloc.free_frame(ring_pa);
+            let _ = alloc.free_frame(queues_pa);
+            let _ = alloc.free_frame(strtab_pa);
+            return (0, 0, 0, false);
+        };
+        if !s2_ok {
+            zero_scrub_frame(ro_pa);
+            zero_scrub_frame(buf_pa);
+            zero_scrub_frame(ring_pa);
+            zero_scrub_frame(queues_pa);
+            zero_scrub_frame(strtab_pa);
+            let _ = alloc.free_frame(ro_pa);
+            let _ = alloc.free_frame(buf_pa);
+            let _ = alloc.free_frame(ring_pa);
+            let _ = alloc.free_frame(queues_pa);
+            let _ = alloc.free_frame(strtab_pa);
+            return (0, 0, 0, false);
+        }
+
+        for idx in 0..SMMU_STE_COUNT {
+            let entry = if idx == sid as usize {
+                s2_ste
+            } else {
+                SmmuSte::abort()
+            };
+            // SAFETY: `strtab_pa` holds `64` `64`-byte `SmmuSte` entries.
+            unsafe {
+                write_volatile((strtab_pa + idx * 64) as *mut SmmuSte, entry);
+            }
+        }
+        // SAFETY: Arm `SMMUv3` fail-closed with strict `4 KiB` L3 Stage-2 `STE` before `PCI_CMD.BME`.
+        let smmu_en = unsafe {
+            core::arch::asm!("dsb ish", options(nomem, nostack));
+            write_volatile((SMMU_BASE + SMMU_CR0) as *mut u32, 0);
+            let mut spins = 0u32;
+            while (read_volatile((SMMU_BASE + SMMU_CR0ACK) as *const u32) & SMMU_CR0_ENABLE_MASK)
+                != 0
+                && spins < 1_000_000
+            {
+                core::hint::spin_loop();
+                spins += 1;
+            }
+            write_volatile(
+                (SMMU_BASE + SMMU_GBPA) as *mut u32,
+                SMMU_GBPA_UPDATE | SMMU_GBPA_ABORT,
+            );
+            spins = 0;
+            let mut gbpa = read_volatile((SMMU_BASE + SMMU_GBPA) as *const u32);
+            while (gbpa & SMMU_GBPA_UPDATE) != 0 && spins < 1_000_000 {
+                core::hint::spin_loop();
+                gbpa = read_volatile((SMMU_BASE + SMMU_GBPA) as *const u32);
+                spins += 1;
+            }
+            let gbpa_ok = (gbpa & SMMU_GBPA_UPDATE) == 0 && (gbpa & SMMU_GBPA_ABORT) != 0;
+
+            write_volatile((SMMU_BASE + SMMU_CR1) as *mut u32, SMMU_CR1_ISH_WB);
+            write_volatile((SMMU_BASE + SMMU_STRTAB_BASE) as *mut u64, strtab_base);
+            write_volatile(
+                (SMMU_BASE + SMMU_STRTAB_BASE_CFG) as *mut u32,
+                SMMU_STRTAB_LOG2SIZE,
+            );
+            write_volatile((SMMU_BASE + SMMU_CMDQ_BASE) as *mut u64, cmdq_base);
+            write_volatile((SMMU_BASE + SMMU_CMDQ_PROD) as *mut u32, 0);
+            write_volatile((SMMU_BASE + SMMU_CMDQ_CONS) as *mut u32, 0);
+            write_volatile((SMMU_BASE + SMMU_EVENTQ_BASE) as *mut u64, eventq_base);
+            write_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *mut u32, 0);
+            write_volatile((SMMU_BASE + SMMU_EVENTQ_CONS) as *mut u32, 0);
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+
+            write_volatile((SMMU_BASE + SMMU_CR0) as *mut u32, SMMU_CR0_ENABLE_MASK);
+            spins = 0;
+            let mut ack = read_volatile((SMMU_BASE + SMMU_CR0ACK) as *const u32);
+            while (ack & SMMU_CR0_ENABLE_MASK) != SMMU_CR0_ENABLE_MASK && spins < 1_000_000 {
+                core::hint::spin_loop();
+                ack = read_volatile((SMMU_BASE + SMMU_CR0ACK) as *const u32);
+                spins += 1;
+            }
+            gbpa_ok && (ack & SMMU_CR0_ENABLE_MASK) == SMMU_CR0_ENABLE_MASK
+        };
+
+        let mut cmdq_prod = 0u32;
+        let bind_ok = smmu_en
+            && smmu_submit_cmds(
+                queues_pa,
+                &mut cmdq_prod,
+                &[
+                    SmmuCmd::cfgi_ste(sid),
+                    SmmuCmd::tlbi_s12_vmall(K8_VMID_B as u16),
+                    SmmuCmd::sync_none(),
+                ],
+            );
+
+        let mut dma_l3 = 0u32;
+        let mut f_perm = 0u8;
+        let mut f_kern = 0u8;
+        let mut evq_drain_ok = false;
+
+        if bind_ok
+            && pcie_write32(
+                0,
+                dev,
+                0,
+                PCI_CMD_OFFSET,
+                (PCI_CMD_MEM_BIT | PCI_CMD_BME_BIT) as u32,
+            )
+        {
+            let common_base = (PCIE_MMIO_BAR_BASE as usize) + (common_loc.offset as usize);
+            if let Some(q_notify_off) = k26_init_virtio_rng(common_base, ring_pa)
+                && let Some(notify_off) = caps.notify_offset(q_notify_off)
+            {
+                let notify_addr = (PCIE_MMIO_BAR_BASE as usize) + (notify_off as usize);
+                // Proof A: authorized 32-byte DMA over `4 KiB` L3 Stage-2 mapping.
+                // SAFETY: `ring_pa` and `buf_pa` are mapped RW in `L3_DOM_B`.
+                let proof_a_ok = unsafe {
+                    write_volatile(
+                        ring_pa as *mut VirtqDesc,
+                        VirtqDesc {
+                            addr: buf_pa as u64,
+                            len: K23_RNG_DMA_LEN,
+                            flags: VIRTQ_DESC_F_WRITE,
+                            next: 0,
+                        },
+                    );
+                    write_volatile((ring_pa + 0x104) as *mut u16, 0);
+                    core::arch::asm!("dsb sy", options(nomem, nostack));
+                    write_volatile((ring_pa + 0x102) as *mut u16, 1);
+                    core::arch::asm!("dsb sy", options(nomem, nostack));
+                    write_volatile(notify_addr as *mut u16, 0);
+
+                    let mut spins = 0u32;
+                    let mut used_idx = read_volatile((ring_pa + 0x202) as *const u16);
+                    while used_idx < 1 && spins < 2_000_000 {
+                        core::arch::asm!("dsb ish", options(nomem, nostack));
+                        core::hint::spin_loop();
+                        used_idx = read_volatile((ring_pa + 0x202) as *const u16);
+                        spins += 1;
+                    }
+                    let used = read_volatile((ring_pa + 0x204) as *const VirtqUsedElem);
+                    let mut nonzero = false;
+                    for idx in 0..(K23_RNG_DMA_LEN as usize) {
+                        if read_volatile((buf_pa + idx) as *const u8) != 0 {
+                            nonzero = true;
+                        }
+                    }
+                    let ev_before = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                    used_idx >= 1
+                        && used.id == 0
+                        && used.len == K23_RNG_DMA_LEN
+                        && nonzero
+                        && ev_before == 0
+                };
+                if proof_a_ok {
+                    dma_l3 = K23_RNG_DMA_LEN;
+                }
+
+                // Proof B: DMA write targeting `S2AP=RO` `4 KiB` frame `ro_pa` -> `F_PERMISSION`.
+                // SAFETY: `ro_pa` is mapped read-only in `L3_DOM_B`, so `SMMUv3` must abort writes
+                // and preserve `K26_RO_SENTINEL`.
+                let (ev_prod1, ev_perm, ro_after) = unsafe {
+                    write_volatile(
+                        (ring_pa + 16) as *mut VirtqDesc,
+                        VirtqDesc {
+                            addr: ro_pa as u64,
+                            len: K26_FAULT_DMA_LEN,
+                            flags: VIRTQ_DESC_F_WRITE,
+                            next: 0,
+                        },
+                    );
+                    write_volatile((ring_pa + 0x106) as *mut u16, 1);
+                    core::arch::asm!("dsb sy", options(nomem, nostack));
+                    write_volatile((ring_pa + 0x102) as *mut u16, 2);
+                    core::arch::asm!("dsb sy", options(nomem, nostack));
+                    write_volatile(notify_addr as *mut u16, 0);
+
+                    let mut spins = 0u32;
+                    let mut evp = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                    while smmu_cmdq_cons_index(evp, SMMU_QUEUE_LOG2SIZE) == 0 && spins < 2_000_000 {
+                        core::arch::asm!("dsb ish", options(nomem, nostack));
+                        core::hint::spin_loop();
+                        evp = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                        spins += 1;
+                    }
+                    for _ in 0..4096 {
+                        core::hint::spin_loop();
+                    }
+                    core::arch::asm!("dsb ish", options(nomem, nostack));
+                    evp = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                    let slot0 = smmu_queue_slot(0, SMMU_QUEUE_LOG2SIZE);
+                    let ev = read_volatile((queues_pa + 0x400 + slot0 * 32) as *const SmmuEvent);
+                    let ro_val = read_volatile(ro_pa as *const u64);
+                    write_volatile((SMMU_BASE + SMMU_EVENTQ_CONS) as *mut u32, evp);
+                    core::arch::asm!("dsb sy", options(nomem, nostack));
+                    (evp, ev, ro_val)
+                };
+                if smmu_cmdq_cons_index(ev_prod1, SMMU_QUEUE_LOG2SIZE) != 0
+                    && ev_perm.code() == SMMU_EVT_F_PERMISSION
+                    && ev_perm.stream_id() == sid
+                    && ev_perm.is_stage2()
+                    && ev_perm.input_addr() == ro_pa as u64
+                    && ro_after == K26_RO_SENTINEL
+                {
+                    f_perm = ev_perm.code();
+                }
+
+                // Proof C: re-init device and attempt DMA write to unmapped hypervisor `.text`.
+                zero_scrub_frame(ring_pa);
+                if k26_init_virtio_rng(common_base, ring_pa).is_some() {
+                    let kern_text_pa = (&raw const __text_start) as u64;
+                    let idx1 = smmu_cmdq_cons_index(ev_prod1, SMMU_QUEUE_LOG2SIZE);
+                    // SAFETY: `__text_start` is unmapped in `L3_DOM_B`, so `SMMUv3` must abort
+                    // with `F_TRANSLATION` (`16`) and leave `SMMU_GERROR ^ SMMU_GERRORN == 0`.
+                    let (ev_prod2, ev_kern, ev_prod_final, ev_cons_final, gerror, gerrorn) = unsafe {
+                        write_volatile(
+                            ring_pa as *mut VirtqDesc,
+                            VirtqDesc {
+                                addr: kern_text_pa,
+                                len: K26_FAULT_DMA_LEN,
+                                flags: VIRTQ_DESC_F_WRITE,
+                                next: 0,
+                            },
+                        );
+                        write_volatile((ring_pa + 0x104) as *mut u16, 0);
+                        core::arch::asm!("dsb sy", options(nomem, nostack));
+                        write_volatile((ring_pa + 0x102) as *mut u16, 1);
+                        core::arch::asm!("dsb sy", options(nomem, nostack));
+                        write_volatile(notify_addr as *mut u16, 0);
+
+                        let mut spins = 0u32;
+                        let mut evp = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                        while smmu_cmdq_cons_index(evp, SMMU_QUEUE_LOG2SIZE) == idx1
+                            && spins < 2_000_000
+                        {
+                            core::arch::asm!("dsb ish", options(nomem, nostack));
+                            core::hint::spin_loop();
+                            evp = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                            spins += 1;
+                        }
+                        for _ in 0..4096 {
+                            core::hint::spin_loop();
+                        }
+                        core::arch::asm!("dsb ish", options(nomem, nostack));
+                        evp = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                        let slot_k = smmu_queue_slot(ev_prod1, SMMU_QUEUE_LOG2SIZE);
+                        let ev =
+                            read_volatile((queues_pa + 0x400 + slot_k * 32) as *const SmmuEvent);
+                        write_volatile((SMMU_BASE + SMMU_EVENTQ_CONS) as *mut u32, evp);
+                        core::arch::asm!("dsb sy", options(nomem, nostack));
+                        let pf = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                        let cf = read_volatile((SMMU_BASE + SMMU_EVENTQ_CONS) as *const u32);
+                        let ge = read_volatile((SMMU_BASE + SMMU_GERROR) as *const u32);
+                        let gn = read_volatile((SMMU_BASE + SMMU_GERRORN) as *const u32);
+                        (evp, ev, pf, cf, ge, gn)
+                    };
+                    if smmu_cmdq_cons_index(ev_prod2, SMMU_QUEUE_LOG2SIZE) != idx1
+                        && ev_kern.code() == SMMU_EVT_F_TRANSLATION
+                        && ev_kern.stream_id() == sid
+                        && ev_kern.is_stage2()
+                        && ev_kern.input_addr() == kern_text_pa
+                    {
+                        f_kern = ev_kern.code();
+                    }
+                    evq_drain_ok =
+                        ev_prod_final == ev_cons_final && smmu_gerror_active(gerror, gerrorn) == 0;
+                }
+
+                // SAFETY: Reset `virtio-rng-pci` before disabling `PCI_CMD` and `SMMUv3`.
+                unsafe {
+                    write_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8, 0);
+                    core::arch::asm!("dsb sy", options(nomem, nostack));
+                }
+            }
+            let _ = pcie_write32(0, dev, 0, PCI_CMD_OFFSET, 0);
+        }
+
+        // SAFETY: Disable `SMMUv3` and wait for `CR0ACK` before freeing frames.
+        unsafe {
+            write_volatile((SMMU_BASE + SMMU_CR0) as *mut u32, 0);
+            let mut spins = 0u32;
+            while (read_volatile((SMMU_BASE + SMMU_CR0ACK) as *const u32) & SMMU_CR0_ENABLE_MASK)
+                != 0
+                && spins < 1_000_000
+            {
+                core::hint::spin_loop();
+                spins += 1;
+            }
+        }
+
+        zero_scrub_frame(ro_pa);
+        zero_scrub_frame(buf_pa);
+        zero_scrub_frame(ring_pa);
+        zero_scrub_frame(queues_pa);
+        zero_scrub_frame(strtab_pa);
+        let freed_ok = alloc.free_frame(ro_pa)
+            && alloc.free_frame(buf_pa)
+            && alloc.free_frame(ring_pa)
+            && alloc.free_frame(queues_pa)
+            && alloc.free_frame(strtab_pa);
+        if !freed_ok {
+            return (0, 0, 0, false);
+        }
+        (dma_l3, f_perm, f_kern, evq_drain_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -7832,6 +8316,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k25_len], pl011_tx_full, pl011_write);
+            let (dma_l3, f_perm, f_kern, evq_drain_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k26_smmu_l3_strict_test()
+                } else {
+                    (0, 0, 0, false)
+                };
+            let k26_len = format_k26_line(
+                K26BootSummary {
+                    dma_l3,
+                    f_perm,
+                    f_kern,
+                    evq_drain_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k26_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

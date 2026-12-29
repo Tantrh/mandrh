@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K25 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K26 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -112,6 +112,133 @@ pub const K24_EXPECTED_LINE: &[u8] =
 /// Exact K25 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
 pub const K25_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K25 drv_crash=ok smmu_rebind=2 restart_dma=32 ipc_relay=ok\n";
+
+/// Exact K26 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
+pub const K26_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K26 dma_l3=32 f_perm=19 f_kern=16 evq_drain=ok\n";
+
+/// `SMMU_GERROR` global error status register offset.
+pub const SMMU_GERROR: usize = 0x0060;
+/// `SMMU_GERRORN` global error acknowledge register offset.
+pub const SMMU_GERRORN: usize = 0x0064;
+/// ARM `SMMUv3` `F_PERMISSION` event code (`0x13`, decimal `19`).
+pub const SMMU_EVT_F_PERMISSION: u8 = 0x13;
+/// Sentinel written into the Stage-2 `S2AP=RO` `4 KiB` DMA test frame.
+pub const K26_RO_SENTINEL: u64 = 0x524F_494F_4D4D_5526;
+/// Byte length used for fault-injection DMA writes in K26.
+pub const K26_FAULT_DMA_LEN: u32 = 8;
+
+/// Builds an ARMv8 Stage-2 Level-3 `4 KiB` Normal page descriptor.
+pub const fn s2_l3_page(pa: u64, writable: bool, executable: bool) -> u64 {
+    let ap = if writable { 0b11u64 << 6 } else { 0b01u64 << 6 };
+    let xn = if executable { 0 } else { 0b10u64 << 53 };
+    (pa & 0x0000_FFFF_FFFF_F000)
+        | DESC_TABLE_OR_PAGE
+        | DESC_AF
+        | (0b1111 << 2)
+        | ap
+        | DESC_SH_INNER
+        | xn
+}
+
+/// Computes the ring-buffer slot index for a wrapped `SMMUv3` queue pointer.
+pub const fn smmu_queue_slot(index: u32, log2size: u32) -> usize {
+    (index & ((1u32 << log2size) - 1)) as usize
+}
+
+/// Returns the bitmask of unacknowledged `SMMUv3` global errors (`GERROR ^ GERRORN`).
+pub const fn smmu_gerror_active(gerror: u32, gerrorn: u32) -> u32 {
+    gerror ^ gerrorn
+}
+
+/// Frame addresses defining the strict three-page `SMMUv3` Stage-2 map in K26.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K26SmmuL3Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub ring_pa: u64,
+    pub buf_pa: u64,
+    pub ro_pa: u64,
+}
+
+/// Populates a strict least-privilege `4 KiB` Stage-2 table mapping only `ring_pa` (RW),
+/// `buf_pa` (RW), and `ro_pa` (RO) with zero MMIO and all other pages unmapped.
+pub fn build_stage2_smmu_l3_strict(
+    spec: K26SmmuL3Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    if !spec.l2_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.l3_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.ring_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.buf_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.ro_pa.is_multiple_of(PAGE_SIZE as u64)
+    {
+        return false;
+    }
+    if spec.ring_pa < win_start
+        || spec.ring_pa >= win_end
+        || spec.buf_pa < win_start
+        || spec.buf_pa >= win_end
+        || spec.ro_pa < win_start
+        || spec.ro_pa >= win_end
+    {
+        return false;
+    }
+    if spec.ring_pa == spec.buf_pa || spec.ring_pa == spec.ro_pa || spec.buf_pa == spec.ro_pa {
+        return false;
+    }
+    let ring_idx = ((spec.ring_pa - win_start) / PAGE_SIZE as u64) as usize;
+    let buf_idx = ((spec.buf_pa - win_start) / PAGE_SIZE as u64) as usize;
+    let ro_idx = ((spec.ro_pa - win_start) / PAGE_SIZE as u64) as usize;
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = table_desc(spec.l3_pa);
+    l3.0[ring_idx] = s2_l3_page(spec.ring_pa, true, false);
+    l3.0[buf_idx] = s2_l3_page(spec.buf_pa, true, false);
+    l3.0[ro_idx] = s2_l3_page(spec.ro_pa, false, false);
+    true
+}
+
+/// Measured facts printed on the K26 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K26BootSummary {
+    pub dma_l3: u32,
+    pub f_perm: u8,
+    pub f_kern: u8,
+    pub evq_drain_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k26_line(summary: K26BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K26 dma_l3=");
+    push_decimal(buf, &mut pos, summary.dma_l3 as usize);
+    push_bytes(buf, &mut pos, b" f_perm=");
+    push_decimal(buf, &mut pos, summary.f_perm as usize);
+    push_bytes(buf, &mut pos, b" f_kern=");
+    push_decimal(buf, &mut pos, summary.f_kern as usize);
+    push_bytes(buf, &mut pos, b" evq_drain=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.evq_drain_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K26 verification line.
+pub fn contains_k26_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K26_EXPECTED_LINE.len())
+        .any(|window| window == K26_EXPECTED_LINE)
+}
 
 /// Unmapped Stage-2 IPA mapped in Guest Stage-1 to simulate a Driver VM crash fault in K25.
 pub const K25_CRASH_IPA: u64 = 0x0000_0000_8700_0000;
@@ -6057,6 +6184,98 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K25 drv_crash=err smmu_rebind=0 restart_dma=0 ipc_relay=err\n"
+        );
+    }
+
+    #[test]
+    fn k26_smmu_l3_strict_f_perm_and_format_line() {
+        let rw = s2_l3_page(0x400A_0000, true, false);
+        assert_eq!(rw & 0b11, DESC_TABLE_OR_PAGE);
+        assert_eq!(rw & (0b11 << 6), 0b11 << 6);
+        assert_eq!(rw & (0b11 << 53), 0b10 << 53);
+        let ro_x = s2_l3_page(0x400A_1000, false, true);
+        assert_eq!(ro_x & (0b11 << 6), 0b01 << 6);
+        assert_eq!(ro_x & (0b11 << 53), 0);
+
+        assert_eq!(smmu_queue_slot(0, SMMU_QUEUE_LOG2SIZE), 0);
+        assert_eq!(smmu_queue_slot(16, SMMU_QUEUE_LOG2SIZE), 0);
+        assert_eq!(smmu_queue_slot(19, SMMU_QUEUE_LOG2SIZE), 3);
+        assert_eq!(smmu_gerror_active(0x05, 0x05), 0);
+        assert_eq!(smmu_gerror_active(0x05, 0x04), 1);
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let spec = K26SmmuL3Spec {
+            l2_pa: 0x4009_0000,
+            l3_pa: 0x4009_1000,
+            ring_pa: 0x400A_0000,
+            buf_pa: 0x400A_1000,
+            ro_pa: 0x400A_2000,
+        };
+        assert!(build_stage2_smmu_l3_strict(spec, &mut l1, &mut l2, &mut l3));
+        assert_eq!(l1.0[0], 0);
+        assert_eq!(l1.0[1], table_desc(spec.l2_pa));
+        assert_eq!(l2.0[0], table_desc(spec.l3_pa));
+        let mapped = l3.0.iter().filter(|&&e| e != 0).count();
+        assert_eq!(mapped, 3);
+        assert_eq!(l3.0[0xA0], s2_l3_page(spec.ring_pa, true, false));
+        assert_eq!(l3.0[0xA1], s2_l3_page(spec.buf_pa, true, false));
+        assert_eq!(l3.0[0xA2], s2_l3_page(spec.ro_pa, false, false));
+
+        assert!(!build_stage2_smmu_l3_strict(
+            K26SmmuL3Spec {
+                buf_pa: spec.ring_pa,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_smmu_l3_strict(
+            K26SmmuL3Spec {
+                ro_pa: spec.ro_pa + 16,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_smmu_l3_strict(
+            K26SmmuL3Spec {
+                ro_pa: K8_PRIVATE_IPA,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let mut buf = [0u8; 96];
+        let len = format_k26_line(
+            K26BootSummary {
+                dma_l3: K23_RNG_DMA_LEN,
+                f_perm: SMMU_EVT_F_PERMISSION,
+                f_kern: SMMU_EVT_F_TRANSLATION,
+                evq_drain_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K26_EXPECTED_LINE);
+        assert!(contains_k26_line(&buf[..len]));
+
+        let err_len = format_k26_line(
+            K26BootSummary {
+                dma_l3: 0,
+                f_perm: 0,
+                f_kern: 0,
+                evq_drain_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K26 dma_l3=0 f_perm=0 f_kern=0 evq_drain=err\n"
         );
     }
 }

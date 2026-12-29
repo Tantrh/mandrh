@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K25` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K26` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -38,6 +38,7 @@ This receipt records the `K0`–`K25` boot results. Primary gate `MN-3` stays `p
 | `K23` | Real `virtio-rng-pci` DMA (`32` bytes) through `SMMUv3` Stage-2 and hardware `F_TRANSLATION` (`16`) `EVENTQ` fault on unmapped IPA `0x4100_0000` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K24` | Unprivileged `EL1` driver VM drives `virtio-rng-pci` directly behind `SMMUv3` Stage-2 with `INTx` `SPI 36` forwarding via `GICH`/`GICV` and `F_TRANSLATION` isolation on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K25` | Driver VM crash quarantine on `0x8700_0000`, live `SMMUv3` `VMID 1 -> Abort -> VMID 2` rebind, hot restart `virtio-rng-pci` DMA (`32` bytes, `SPI 36`), and `CapRing` entropy relay on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K26` | Strict `4 KiB` L3 `SMMUv3` Stage-2 map (`ring`/`buf` RW, `ro` RO, zero MMIO), `32`-byte DMA, hardware `F_PERMISSION` (`19`) RO write fault, `F_TRANSLATION` (`16`) kernel `.text` guard, and `EVENTQ` drain with zero `GERROR` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -70,6 +71,7 @@ This receipt records the `K0`–`K25` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K23 pci_dma=32 smmu_fault=16 smmu_sid=8 evq=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K24 drv_vm=ok pci_dma=32 pci_irq=36 smmu_iso=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K25 drv_crash=ok smmu_rebind=2 restart_dma=32 ipc_relay=ok`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K26 dma_l3=32 f_perm=19 f_kern=16 evq_drain=ok`.
 
 ## Reproduce Locally
 
