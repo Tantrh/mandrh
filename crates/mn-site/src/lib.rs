@@ -686,12 +686,6 @@ pub const CF_HEADERS_ISLAND: &str = "\
 /play/studio/*
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'
-  Cross-Origin-Opener-Policy: same-origin
-  Strict-Transport-Security: max-age=31536000
-  X-Content-Type-Options: nosniff
-  X-Frame-Options: DENY
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()
 ";
 
 /// Normalized `_redirects` backup rules (edge Single Redirect Rules remain primary).
@@ -3187,7 +3181,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                 for game in &mn_flagship::FLAGSHIP_GAMES {
                     let _ = write!(
                         headers,
-                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
+                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'\n",
                         game.slug
                     );
                 }
@@ -3196,7 +3190,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                 for game in ARCADE_GAMES {
                     let _ = write!(
                         headers,
-                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
+                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'\n",
                         game.slug
                     );
                 }
@@ -4998,6 +4992,7 @@ mod tests {
         let headers = fs::read_to_string(out.join("_headers"))?;
         assert!(headers.contains("/play/studio/*\n  ! Content-Security-Policy\n"));
         assert!(headers.contains("'wasm-unsafe-eval'"));
+        assert_play_headers_no_inherited_duplicates(&headers, "/play/studio/*");
         let play_html = fs::read_to_string(out.join("play/index.html"))?;
         assert!(play_html.contains("PCR-11: RATCHET"));
         assert!(!play_html.contains("assets/island/boot.js"));
@@ -5046,6 +5041,10 @@ mod tests {
                 "/play/{}/*\n  ! Content-Security-Policy\n",
                 game.slug
             )));
+            assert_play_headers_no_inherited_duplicates(
+                &headers,
+                &format!("/play/{}/*", game.slug),
+            );
             let html = fs::read_to_string(out.join("play").join(game.slug).join("index.html"))?;
             assert!(html.contains("data-arcade=\"mandrh\""));
             assert!(html.contains(&format!("data-game-id=\"{}\"", game.id)));
@@ -5099,6 +5098,10 @@ mod tests {
                 "/play/{}/*\n  ! Content-Security-Policy\n",
                 game.slug
             )));
+            assert_play_headers_no_inherited_duplicates(
+                &headers,
+                &format!("/play/{}/*", game.slug),
+            );
             let html = fs::read_to_string(out.join("play").join(game.slug).join("index.html"))?;
             assert!(html.contains(game.title));
             assert!(html.contains("data-flagship=\"mandrh\""));
@@ -5113,6 +5116,48 @@ mod tests {
         let _ = fs::remove_dir_all(&flagship_dir);
         let _ = fs::remove_dir_all(&out);
         Ok(())
+    }
+
+    fn assert_play_headers_no_inherited_duplicates(headers: &str, route: &str) {
+        let block = headers
+            .split("\n\n")
+            .find(|section| section.lines().next() == Some(route))
+            .unwrap_or_else(|| panic!("missing _headers block for {route}"));
+        assert!(
+            block.contains("  ! Content-Security-Policy\n"),
+            "{route} missing ! Content-Security-Policy detach"
+        );
+        for inherited in [
+            "X-Frame-Options:",
+            "Cross-Origin-Opener-Policy:",
+            "Referrer-Policy:",
+            "Strict-Transport-Security:",
+            "X-Content-Type-Options:",
+            "Permissions-Policy:",
+        ] {
+            assert!(
+                !block.contains(inherited),
+                "{route} must not duplicate inherited header {inherited}"
+            );
+        }
+    }
+
+    #[test]
+    fn play_headers_island_omits_inherited_non_csp_headers() {
+        assert_play_headers_no_inherited_duplicates(CF_HEADERS_ISLAND, "/play/studio/*");
+        for inherited in [
+            "X-Frame-Options:",
+            "Cross-Origin-Opener-Policy:",
+            "Referrer-Policy:",
+            "Strict-Transport-Security:",
+            "X-Content-Type-Options:",
+            "Permissions-Policy:",
+        ] {
+            assert!(
+                !CF_HEADERS_ISLAND.contains(inherited),
+                "CF_HEADERS_ISLAND must not repeat {inherited}"
+            );
+        }
     }
 
     #[test]
