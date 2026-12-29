@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K24 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K25 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -108,6 +108,72 @@ pub const K23_EXPECTED_LINE: &[u8] =
 /// Exact K24 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
 pub const K24_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K24 drv_vm=ok pci_dma=32 pci_irq=36 smmu_iso=ok\n";
+
+/// Exact K25 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
+pub const K25_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K25 drv_crash=ok smmu_rebind=2 restart_dma=32 ipc_relay=ok\n";
+
+/// Unmapped Stage-2 IPA mapped in Guest Stage-1 to simulate a Driver VM crash fault in K25.
+pub const K25_CRASH_IPA: u64 = 0x0000_0000_8700_0000;
+/// Exit token returned to `EL2` when Driver VM Generation 1 crashes on [`K25_CRASH_IPA`].
+pub const K25_CRASH_EXIT_CODE: u64 = 0xDEAD_0025;
+/// `HVC` immediate used by Driver VM Generation 1 to send an entropy digest over `CapRing`.
+pub const K25_HVC_IPC_SEND: u16 = 0x0025;
+/// `HVC` immediate used by Driver VM Generation 2 to receive the relayed entropy digest.
+pub const K25_HVC_IPC_RECV: u16 = 0x0026;
+/// Byte offset inside `ring_pa` storing [`K25GuestCfg`].
+pub const K25_GUEST_CFG_OFFSET: usize = 0x300;
+
+/// Shared hypervisor-to-driver-VM configuration block written at `ring_pa + K25_GUEST_CFG_OFFSET`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K25GuestCfg {
+    pub common_base: u64,
+    pub notify_addr: u64,
+    pub crash_ipa: u64,
+    pub expected_irq: u64,
+    pub cap_weak: u64,
+    pub cap_primary: u64,
+}
+
+/// Measured facts printed on the K25 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K25BootSummary {
+    pub drv_crash_ok: bool,
+    pub smmu_rebind: u32,
+    pub restart_dma: u32,
+    pub ipc_relay_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k25_line(summary: K25BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K25 drv_crash=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.drv_crash_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" smmu_rebind=");
+    push_decimal(buf, &mut pos, summary.smmu_rebind as usize);
+    push_bytes(buf, &mut pos, b" restart_dma=");
+    push_decimal(buf, &mut pos, summary.restart_dma as usize);
+    push_bytes(buf, &mut pos, b" ipc_relay=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.ipc_relay_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K25 verification line.
+pub fn contains_k25_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K25_EXPECTED_LINE.len())
+        .any(|window| window == K25_EXPECTED_LINE)
+}
 
 /// `GICD_ISENABLER1` offset (SPIs `32..=63`).
 pub const GICD_ISENABLER1: usize = 0x104;
@@ -5949,6 +6015,48 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K24 drv_vm=err pci_dma=0 pci_irq=0 smmu_iso=err\n"
+        );
+    }
+
+    #[test]
+    fn k25_driver_crash_rebind_and_format_line() {
+        let cfg = K25GuestCfg {
+            common_base: PCIE_MMIO_BAR_BASE as u64,
+            notify_addr: (PCIE_MMIO_BAR_BASE + 0x3000) as u64,
+            crash_ipa: K25_CRASH_IPA,
+            expected_irq: u64::from(K24_PCIE_INTX_SPI),
+            cap_weak: 1,
+            cap_primary: 2,
+        };
+        assert_eq!(core::mem::size_of_val(&cfg), 48);
+        assert_eq!(K25_CRASH_IPA, 0x0000_0000_8700_0000);
+        assert_eq!(K25_CRASH_EXIT_CODE, 0xDEAD_0025);
+
+        let mut buf = [0u8; 96];
+        let len = format_k25_line(
+            K25BootSummary {
+                drv_crash_ok: true,
+                smmu_rebind: 2,
+                restart_dma: K23_RNG_DMA_LEN,
+                ipc_relay_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K25_EXPECTED_LINE);
+        assert!(contains_k25_line(&buf[..len]));
+
+        let err_len = format_k25_line(
+            K25BootSummary {
+                drv_crash_ok: false,
+                smmu_rebind: 0,
+                restart_dma: 0,
+                ipc_relay_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K25 drv_crash=err smmu_rebind=0 restart_dma=0 ipc_relay=err\n"
         );
     }
 }
