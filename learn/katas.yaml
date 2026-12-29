@@ -50,3 +50,5 @@ kata: 24-spider-bonus-tier|developer|beginner|rustc_test|main.rs|tiers_spider_bo
 hint: 24-spider-bonus-tier|Check dist_dm < 0 first and return None, then branch on <= 20 and <= 50.
 kata: 25-web-depth-clamp|developer|beginner|rustc_test|main.rs|clamps_web_depth_and_flags_rim_arrival|Clamp Web Depth And Arrival|Return None on non-finite or negative speed/dt, else clamp depth - speed * dt to [0.0, 1.0] and flag arrival at 0.0.
 hint: 25-web-depth-clamp|Check all 3 floats with is_finite(), plus speed < 0.0 || dt < 0.0, then return Some((next, next == 0.0)).
+kata: 26-tunnel-carve-bounds|developer|beginner|rustc_test|main.rs|indexes_carved_tunnel_cell_fail_closed|Index Carved Tunnel Cell|Return None if col or row is negative or out of bounds, else return row * cols + col.
+hint: 26-tunnel-carve-bounds|Guard col < 0 || row < 0 || col as usize >= cols || row as usize >= rows before computing row as usize * cols + col as usize.

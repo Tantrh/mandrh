@@ -8,6 +8,7 @@ pub mod breaker;
 pub mod cross;
 pub mod cue;
 pub mod cycle;
+pub mod dig;
 pub mod green;
 pub mod hop;
 pub mod invade;
@@ -38,6 +39,7 @@ use breaker::BreakerGame;
 use cross::CrossGame;
 use cue::CueGame;
 use cycle::CycleGame;
+use dig::DigGame;
 use green::GreenGame;
 use hop::HopGame;
 use invade::InvadeGame;
@@ -51,10 +53,10 @@ use missile::MissileGame;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BOMBER, GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE,
-    GAME_ID_GREEN, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_MAZE,
-    GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL,
-    GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIPER,
-    GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    GAME_ID_DIG, GAME_ID_GREEN, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_LANDER, GAME_ID_LATCH,
+    GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL,
+    GAME_ID_SENTINEL, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR,
+    GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
     HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
     MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
@@ -87,8 +89,8 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 25 Mandrh 3D WebGL2 Flagship games (Vyuha 25-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 25] = [
+/// Canonical catalog of all 26 Mandrh 3D WebGL2 Flagship games (Vyuha 26-Genre Suite).
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 26] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -667,6 +669,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 25] = [
         ],
         drill_idx: 1,
     },
+    FlagshipMeta {
+        id: GAME_ID_DIG,
+        slug: "dig",
+        title: "Summit Dig",
+        genre: "Subterranean Dig (3D)",
+        eyebrow: "VYUHA SUBTERRANEAN DIG QUARTET · NEON SUBTERRANEAN DIG (3D)",
+        card_desc: "3D subterranean tunneler with mineral strata, inflation harpoon, falling boulders, Aegis Seismic, and Fork-Undo.",
+        lead: "Carve through three mineral strata using Aegis Seismic Pulse and Fork-Undo recovery.",
+        controls_hint: "Keys: WASD/Arrows tunnel, Space pumps, 3 Aegis Seismic, U Fork-Undo, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: ["Foes", "Lives", "Score", "Sector", "Aegis", "Undo", "State"],
+        hud_defaults: ["3", "3", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Pump", 64),
+            ("[3] Seismic", 16),
+            ("[U] Fork-Undo", 32),
+            ("X-Ray [X]", 128),
+            ("Pause", 0),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -818,6 +842,7 @@ enum GameState {
     Lander(Box<LanderGame>),
     Viper(Box<ViperGame>),
     Vortex(Box<VortexGame>),
+    Dig(Box<DigGame>),
 }
 
 impl GameState {
@@ -848,6 +873,7 @@ impl GameState {
             GAME_ID_LANDER => Ok(Self::Lander(Box::new(LanderGame::new(utc_day)))),
             GAME_ID_VIPER => Ok(Self::Viper(Box::new(ViperGame::new(utc_day)))),
             GAME_ID_VORTEX => Ok(Self::Vortex(Box::new(VortexGame::new(utc_day)))),
+            GAME_ID_DIG => Ok(Self::Dig(Box::new(DigGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -992,6 +1018,7 @@ impl FlagshipEngine {
             GameState::Lander(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Viper(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Vortex(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Dig(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1088,6 +1115,7 @@ impl FlagshipEngine {
             GameState::Lander(g) => g.render(&mut ctx),
             GameState::Viper(g) => g.render(&mut ctx),
             GameState::Vortex(g) => g.render(&mut ctx),
+            GameState::Dig(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1168,7 +1196,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(26, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(27, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
