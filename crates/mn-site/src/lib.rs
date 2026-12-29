@@ -35,7 +35,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const BASE_CSS: &str = include_str!("../assets/base.css");
-const NX_CSS: &str = include_str!("../assets/nx.css");
+const NX_CSS: &str = pn_web::NX_COMPONENTS_CSS;
 
 /// Byte cap for the SRI-pinned preference persistence script (`assets/prefs.js`).
 pub const PREFS_JS_CAP_BYTES: usize = 1_024;
