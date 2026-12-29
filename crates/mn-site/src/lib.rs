@@ -230,14 +230,12 @@ fn community_theme_options_html() -> String {
     out
 }
 
-fn community_theme_popover() -> String {
+fn community_theme_picker_block() -> String {
     let opts = community_theme_options_html();
     format!(
-        "<div id=\"pal-popover\" class=\"pal-popover\" popover=\"auto\" aria-label=\"Color theme\">\n\
-<div class=\"pop-head\"><strong>Themes</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"pal-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+        "<div class=\"pop-section-lbl\">Color Theme</div>\n\
 <div class=\"pal-default-row\"><label class=\"pal-default-pill\" for=\"pal-default\">Default</label><span class=\"pal-meta\">Active: <strong class=\"pal-val\"></strong></span></div>\n\
-<div class=\"pal-grid\" role=\"group\" aria-label=\"Community themes\">{opts}</div>\n\
-</div>\n"
+<div class=\"pal-grid\" role=\"group\" aria-label=\"Community themes\">{opts}</div>\n"
     )
 }
 
@@ -252,22 +250,9 @@ fn community_theme_mobile_block() -> String {
 
 pub fn emit_community_themes_css() -> String {
     let mut out = String::from(
-        ".mobile-nav{max-height:calc(100dvh - 88px);overflow-y:auto;}\n\
-.mobile-nav :is(.pal-opt,.pal-default-pill){min-height:44px;}\n\
-.pal-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border-radius:var(--mn-r-ctrl);border:1px solid var(--mn-border);background:var(--mn-panel);color:var(--mn-ink);cursor:pointer;flex-shrink:0;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease;}\n\
-.pal-trigger:hover{color:var(--mn-ink);border-color:var(--mn-border-strong);background:var(--mn-elevated);transform:none;}\n\
-.pal-trigger svg{width:16px;height:16px;display:block;}\n\
-.pal-trigger-dot{position:absolute;top:5px;right:5px;width:5px;height:5px;border-radius:50%;background:var(--mn-accent);pointer-events:none;}\n\
-@media (max-width:640px){.nav-actions .pal-trigger{display:none;}}\n\
-@media (pointer:coarse) and (max-width:760px){.nav-actions .pal-trigger{display:none;}}\n\
-@media (pointer:coarse){.pal-trigger{min-width:44px;min-height:44px;width:44px;height:44px;}.pal-opt,.pal-default-pill{min-height:44px;}}\n\
-:root:has(#morph-f2:checked) .pal-trigger{border-radius:var(--mn-r-sm);transform:none;}\n\
-:root:has(:is(#morph-f4,#morph-f5):checked) .pal-trigger{border-color:var(--mn-border-strong);color:var(--mn-ink);}\n\
-:root:has(#morph-f0:checked) .pal-trigger-dot{border-radius:0;background:var(--mn-muted);}\n\
-:root:has(#morph-f5:checked) .pal-trigger-dot{box-shadow:0 0 8px var(--mn-accent);}\n\
-.pal-popover{position:fixed;inset:0;margin:auto;width:min(360px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 32px);overflow-y:auto;border-radius:var(--mn-r-md);border:1px solid var(--mn-border-strong);background:var(--mn-panel);color:var(--mn-ink);box-shadow:var(--mn-shadow-lg);}\n\
-.pal-popover::backdrop{background:rgba(7,10,15,0.45);}\n\
-:root:has(:is(#morph-f4,#morph-f5):checked) .pal-popover{background:var(--mn-elevated);}\n\
+        ".mobile-nav,.appearance-popover{max-height:calc(100dvh - 88px);overflow-y:auto;}\n\
+.mobile-nav :is(.pal-opt,.pal-default-pill),.appearance-popover :is(.pal-opt,.pal-default-pill){min-height:44px;}\n\
+@media (pointer:coarse){.pal-opt,.pal-default-pill{min-height:44px;}}\n\
 .pal-default-row{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.55rem;}\n\
 .pal-default-pill{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 0.75rem;border-radius:var(--mn-r-pill);border:1px solid var(--mn-border);background:var(--mn-band);font-family:var(--mn-font-mono);font-size:0.72rem;font-weight:700;color:var(--mn-muted);cursor:pointer;}\n\
 .pal-default-pill:hover{color:var(--mn-ink);border-color:var(--mn-border-strong);}\n\
@@ -923,6 +908,23 @@ fn is_detail_route(route: &str, active_section: &str) -> bool {
         && trimmed != "learn/katas"
 }
 
+fn is_dense_route(route: &str, active_section: &str) -> bool {
+    matches!(
+        active_section,
+        "docs" | "tools" | "crates" | "waves" | "gates" | "reference" | "matrix"
+    ) || [
+        "/docs/",
+        "/tools/",
+        "/crates/",
+        "/waves/",
+        "/gates/",
+        "/reference/",
+        "/matrix/",
+    ]
+    .iter()
+    .any(|prefix| route.starts_with(prefix))
+}
+
 fn render_page(
     opts: &BuildOptions,
     data: &RepoData,
@@ -942,15 +944,24 @@ fn render_page(
     let og_slug = og::og_slug_for_section(active_section);
     let og_image = format!("{canonical_origin}/assets/og/{og_slug}.png");
     let is_detail = is_detail_route(route, active_section);
+    let is_dense = is_dense_route(route, active_section);
+    let body_tag = if is_dense {
+        "<body class=\"page-dense\">"
+    } else {
+        "<body>"
+    };
+    let backdrop_html = if is_dense {
+        ""
+    } else {
+        "<div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n"
+    };
     let og_type = if is_detail { "article" } else { "website" };
     let title_esc = html_escape(title);
     let desc_esc = html_escape(description);
     let og_alt_esc = html_escape(&format!("{title} — Mandrh Open Graph preview card"));
     let short_sha: String = opts.git_sha.chars().take(7).collect();
     let arrow_icon = icon("arrow-right");
-    let layers_icon = icon("layers");
-    let rows_icon = icon("rows");
-    let palette_icon = icon("palette");
+    let sliders_icon = icon("sliders");
     let sun_icon = icon("sun");
     let sun_moon_icon = icon("sun-moon");
     let moon_icon = icon("moon");
@@ -960,7 +971,7 @@ fn render_page(
     let themes_hash = themes_css_version_hash();
     let nx_hash = nx_css_version_hash();
     let pal_radios = community_theme_radios();
-    let pal_popover = community_theme_popover();
+    let pal_picker = community_theme_picker_block();
     let pal_mobile = community_theme_mobile_block();
     let nav_docs = nav_attr(active_section, "docs");
     let nav_specs = nav_attr(active_section, "specs");
@@ -981,7 +992,7 @@ fn render_page(
     );
     let hero_preload = if route == "/" {
         format!(
-            "\n<link rel=\"preload\" as=\"image\" href=\"{base}assets/brand/foundry-hero.jpg\">"
+            "\n<link rel=\"preload\" as=\"image\" href=\"{base}assets/brand/foundry-hero.jpg\" media=\"(prefers-color-scheme: dark)\">"
         )
     } else {
         String::new()
@@ -1026,7 +1037,7 @@ fn render_page(
 <link rel=\"stylesheet\" href=\"{base}assets/themes.{themes_hash}.css\">\n\
 <link rel=\"stylesheet\" href=\"{base}assets/nx.{nx_hash}.css\">\n\
 {json_ld}\n\
-</head>\n<body>\n\
+</head>\n{body_tag}\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-auto\" checked>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-light\">\n\
@@ -1042,8 +1053,8 @@ fn render_page(
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
 <input class=\"sr-only\" type=\"checkbox\" id=\"mn-cvd\">\n\
 {pal_radios}\
-<div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
-<a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
+{backdrop_html}\
+<a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
 <a class=\"brand-link\" href=\"{base}\"><img class=\"brand-mark\" src=\"{base}assets/brand/icon.jpg\" alt=\"\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">\n\
@@ -1054,56 +1065,53 @@ fn render_page(
 <a href=\"{base}play/\"{nav_play}>Play</a>\n\
 </nav>\n\
 <div class=\"nav-actions\">\n\
-<button type=\"button\" class=\"morph-trigger\" popovertarget=\"morph-popover\" title=\"Visual effects fidelity\" aria-label=\"Visual effects fidelity\">{layers_icon}<span class=\"morph-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">FX</span><span class=\"sr-only morph-trigger-val\"></span></button>\n\
-<button type=\"button\" class=\"density-trigger\" popovertarget=\"density-popover\" title=\"Spacing density\" aria-label=\"Spacing density\">{rows_icon}<span class=\"sr-only\">Spacing</span></button>\n\
-<button type=\"button\" class=\"pal-trigger\" popovertarget=\"pal-popover\" title=\"Color theme\" aria-label=\"Color theme\">{palette_icon}<span class=\"pal-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">Themes</span></button>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\n\
 <label class=\"mode-opt\" for=\"mn-theme-light\" title=\"Light mode\">{sun_icon}<span class=\"sr-only\">Light</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-auto\" title=\"Follow system theme\">{sun_moon_icon}<span class=\"sr-only\">System</span></label>\n\
 <label class=\"mode-opt\" for=\"mn-theme-dark\" title=\"Dark mode\">{moon_icon}<span class=\"sr-only\">Dark</span></label>\n\
 </div>\n\
-<label class=\"cvd-toggle\" for=\"mn-cvd\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{eye_icon}<span class=\"sr-only\">Vision</span></label>\n\
+<button type=\"button\" class=\"appearance-trigger\" popovertarget=\"appearance-popover\" title=\"Appearance\" aria-label=\"Appearance\">{sliders_icon}<span class=\"appearance-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">Appearance</span></button>\n\
 <a class=\"nav-icon-btn\" href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{github_icon}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" title=\"Menu\" aria-label=\"Open menu\"><svg class=\"icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span class=\"sr-only\">Menu</span></button>\n\
 </div>\n\
 </div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
-<div id=\"morph-popover\" class=\"morph-popover\" popover=\"auto\" aria-label=\"Morph fidelity level\">\n\
-<div class=\"pop-head\"><strong>Effects</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"morph-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div id=\"appearance-popover\" class=\"appearance-popover\" popover=\"auto\" aria-label=\"Appearance\">\n\
+<div class=\"pop-head\"><strong>Appearance</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"appearance-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"pop-section-lbl\">Visual Style</div>\n\
 <div class=\"morph-auto-row\">\n\
-<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
+<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Automatic visual style\">Auto</label>\n\
 <span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
 </div>\n\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Morph fidelity level\">\n\
+<div class=\"morph-slider\" role=\"group\" aria-label=\"Visual style\">\n\
 <span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Plain\">F0</label>\n\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Solid\">F1</label>\n\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\n\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\n\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Layered\">F4</label>\n\
-<label class=\"morph-opt\" for=\"morph-f5\" title=\"F5 Optical\">F5</label>\n\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"Plain wireframe\">Wire</label>\n\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"Solid panels\">Solid</label>\n\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"Flat surfaces\">Flat</label>\n\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"Balanced depth\">Bal</label>\n\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"Layered glass\">Layer</label>\n\
+<label class=\"morph-opt\" for=\"morph-f5\" title=\"Optical finish\">Opt</label>\n\
 </div>\n\
 <p class=\"morph-caption\">\n\
-<span class=\"morph-cap morph-cap--auto\">Auto (default) adapts to system motion, contrast, color gamut, and display capabilities.</span>\n\
-<span class=\"morph-cap morph-cap--f0\">F0 Plain uses monospace wireframe with 0 px corners, dashed borders, and zero motion.</span>\n\
-<span class=\"morph-cap morph-cap--f1\">F1 Solid uses static flat recessed panels with zero backdrop blur.</span>\n\
-<span class=\"morph-cap morph-cap--f2\">F2 Flat uses calm solid surfaces, 1 px hairlines, zero blur, and zero shadows.</span>\n\
-<span class=\"morph-cap morph-cap--f3\">F3 Balanced adds subtle depth and light header frosting with static borders.</span>\n\
-<span class=\"morph-cap morph-cap--f4\">F4 Layered enables Display-P3 border tint, frosted glass cards, and layered elevation.</span>\n\
-<span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks deep frosted glass, specular rim highlights, radiant auras, and a finite 280 ms settle pass.</span>\n\
+<span class=\"morph-cap morph-cap--auto\">Auto adapts to system motion, contrast, and display capabilities.</span>\n\
+<span class=\"morph-cap morph-cap--f0\">Wireframe uses monospace text, sharp corners, dashed borders, and zero motion.</span>\n\
+<span class=\"morph-cap morph-cap--f1\">Solid uses static recessed panels with zero backdrop blur.</span>\n\
+<span class=\"morph-cap morph-cap--f2\">Flat uses calm solid surfaces, hairline borders, zero blur, and zero shadows.</span>\n\
+<span class=\"morph-cap morph-cap--f3\">Balanced adds subtle depth and light header frosting with static borders.</span>\n\
+<span class=\"morph-cap morph-cap--f4\">Layered adds border tint, frosted glass cards, and layered elevation.</span>\n\
+<span class=\"morph-cap morph-cap--f5\">Optical enables deep frosted glass, specular rim highlights, and soft glow.</span>\n\
 </p>\n\
-<p class=\"pop-note\">Pure CSS <code>:has()</code> controls. 0 B JS. Zero WASM. This page only.</p>\n\
-<a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
-</div>\n\
-<div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\n\
-<div class=\"pop-head\"><strong>Spacing</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"density-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
+<div class=\"pop-section-lbl\">Spacing Density</div>\n\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
 <label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
-<p class=\"pop-note\">Adjusts card padding, grid gaps, and vertical section rhythm. This page only.</p>\n\\
+<div class=\"pop-section-lbl\">Color Vision</div>\n\
+<label class=\"mobile-cvd-opt\" for=\"mn-cvd\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{eye_icon}<span>Color Vision Palette</span><span class=\"sr-only\">Vision</span></label>\n\
+{pal_picker}\
+<p class=\"pop-note\">Pure CSS <code>:has()</code> controls. 0 B JS. Zero WASM. This page only.</p>\n\
+<a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
 </div>\n\
-{pal_popover}\
 <nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile navigation\">\n\
 <div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
 <div class=\"mobile-nav-list\">\n\
@@ -1124,19 +1132,19 @@ fn render_page(
 <label class=\"mode-opt\" for=\"mn-theme-dark\">{moon_icon}<span>Dark</span></label>\n\
 </div>\n\
 <label class=\"mobile-cvd-opt\" for=\"mn-cvd\">{eye_icon}<span>Color Vision Palette</span></label>\n\
-<div class=\"mobile-section-lbl\">Effects Fidelity (FX)</div>\n\
+<div class=\"mobile-section-lbl\">Visual Style</div>\n\
 <div class=\"morph-auto-row\">\n\
-<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Auto adaptive fidelity\">Auto</label>\n\
+<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Automatic visual style\">Auto</label>\n\
 <span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
 </div>\n\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Mobile effects fidelity\">\n\
+<div class=\"morph-slider\" role=\"group\" aria-label=\"Mobile visual style\">\n\
 <span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"F0 Plain\">F0</label>\n\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"F1 Solid\">F1</label>\n\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"F2 Flat\">F2</label>\n\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"F3 Balanced\">F3</label>\n\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"F4 Layered\">F4</label>\n\
-<label class=\"morph-opt\" for=\"morph-f5\" title=\"F5 Optical\">F5</label>\n\
+<label class=\"morph-opt\" for=\"morph-f0\" title=\"Plain wireframe\">Wire</label>\n\
+<label class=\"morph-opt\" for=\"morph-f1\" title=\"Solid panels\">Solid</label>\n\
+<label class=\"morph-opt\" for=\"morph-f2\" title=\"Flat surfaces\">Flat</label>\n\
+<label class=\"morph-opt\" for=\"morph-f3\" title=\"Balanced depth\">Bal</label>\n\
+<label class=\"morph-opt\" for=\"morph-f4\" title=\"Layered glass\">Layer</label>\n\
+<label class=\"morph-opt\" for=\"morph-f5\" title=\"Optical finish\">Opt</label>\n\
 </div>\n\
 <div class=\"mobile-section-lbl\">Spacing Density</div>\n\
 <div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
@@ -1146,7 +1154,7 @@ fn render_page(
 </div>\n\
 {pal_mobile}\
 </nav>\n\
-<main id=\"main\" class=\"container\">\n{body_html}\n</main>\n\
+<main id=\"content\" class=\"container\">\n{body_html}\n</main>\n\
 <footer class=\"site-footer\">\n<div class=\"footer-inner-wrap\">\n\
 <div class=\"footer-cols\">\n\
 <div class=\"footer-col\"><h4>Platform</h4><ul>\
@@ -1182,7 +1190,7 @@ fn render_page(
 </div>\n\
 <div class=\"footer-bottom\">\n\
 <span><strong>MANDRH</strong> (MAHN-dr) &middot; Apache-2.0 &middot; Built by <a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Tantrh</a></span>\n\
-<span>0 B JS / 0 B WASM &middot; v{} &middot; Commit <code>{}</code></span>\n\
+<span>0 B JS &middot; 0 B telemetry &middot; 0 B third-party JS &middot; v{} &middot; Commit <code>{}</code></span>\n\
 </div>\n\
 </div></footer>\n</body>\n</html>\n",
         html_escape(&data.version),
@@ -1394,40 +1402,33 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
     let arrow_icon = icon("arrow-right");
     let book_icon = icon("book-open");
     let terminal_icon = icon("terminal");
-    let play_icon = icon("play");
     let ver = html_escape(&data.version);
     format!(
         "<section id=\"overview\" class=\"home-band hero-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
 <div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
 <div class=\"hero-center\">\n\
-<img class=\"hero-mark\" src=\"{base}assets/brand/icon.jpg\" alt=\"Mandrh 3D Foundry emblem\" width=\"72\" height=\"72\">\n\
+<img class=\"hero-mark\" src=\"{base}assets/brand/icon.jpg\" alt=\"Mandrh 3D Foundry emblem\" width=\"56\" height=\"56\">\n\
 <div class=\"hero-badge\"><span>MANDRH</span><span class=\"hero-sep\">&middot;</span><span>AGENTIC OS SUBSTRATE</span><span class=\"hero-sep\">&middot;</span><span>v{ver}</span></div>\n\
 <h1 class=\"gradient-text\">Isolate agents in hardware-verified compartments.</h1>\n\
-<p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic native tooling.</p>\n\
+<p class=\"lead\">Mandrh (<code>MAHN-dr</code>) isolates agents in capability-verified compartments with zero ambient SSH, sealed speculative forks, and deterministic tooling.</p>\n\
 <div class=\"btn-row\">\n\
-<a class=\"btn btn--primary\" href=\"{base}docs/mandrh/\">{book_icon} Read Master Design {arrow_icon}</a>\n\
+<a class=\"btn btn-primary\" href=\"{base}docs/mandrh/\">{book_icon} Read Master Design {arrow_icon}</a>\n\
 <a class=\"btn\" href=\"{base}learn/\">{terminal_icon} 5-Min Quickstart</a>\n\
-<a class=\"btn\" href=\"{base}play/studio/\">{play_icon} Live Studio</a>\n\
 </div>\n\
-<div class=\"cli-strip\" aria-label=\"Source build verification command\">\n\
-<span class=\"cli-label\">Select command</span>\n\
-<pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre>\n\
-<span class=\"cli-note\">Source build: run inside repository root.</span>\n\
-</div>\n\
-<p class=\"hero-lanes\"><strong>Inspect:</strong> <a href=\"{base}specs/abi/\">12-Op ABI</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}play/\">3D Flagship Arcade</a> &middot; <a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></p>\n\
-<div class=\"forge-beam\"><div class=\"stage-card\">\n\
+<div class=\"forge-beam\"><div class=\"stage-shell\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-1\" checked>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-2\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-3\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-4\">\n\
-<div class=\"stage-bar\">\n\
-<div class=\"stage-meta\"><div class=\"stage-dots\"><span class=\"stage-dot stage-dot--a\"></span><span class=\"stage-dot stage-dot--b\"></span><span class=\"stage-dot stage-dot--c\"></span></div><span class=\"status-pill status-pill--accent\">Spec + Build-Verified &middot; v{ver} Pre-GA</span></div>\n\
+<div class=\"stage-topbar\">\n\
+<div class=\"stage-cli\" aria-label=\"Source build verification command\"><span class=\"cli-strip-label\">Verify</span><pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre></div>\n\
 <div class=\"stage-tabs\" role=\"group\" aria-label=\"Mandrh substrate preview\">\n\
 <label class=\"stage-tab\" for=\"hs-1\">12-Op ABI</label>\n\
 <label class=\"stage-tab\" for=\"hs-2\">fork_world()</label>\n\
 <label class=\"stage-tab\" for=\"hs-3\">Zero-SSH UKI</label>\n\
 <label class=\"stage-tab\" for=\"hs-4\">Attestation</label>\n\
 </div></div>\n\
+<div class=\"stage-panes\">\n\
 <div class=\"stage-pane stage-pane-1\"><pre><code>// mandrh:abi@0.1.0-preview — Two-ring transport-free micro-core\n\
 op 0x01  attest_host(challenge_nonce)   -&gt; AttestQuote\n\
 op 0x04  fork_world(base_oid, cap_mask) -&gt; BranchHandle\n\
@@ -1446,9 +1447,11 @@ slot_b.rollback_sqlite_vacuum_into()?;   // zero ambient SSH surface</code></pre
 suite:   ML-DSA-65 + Ed25519 hybrid signature\n\
 binding: TLS exporter nonce + guest measurement digest\n\
 verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></div>\n\
-<p class=\"stage-note\">Zero-JS build-verified specification snapshot. Hardware-attested compartments with zero ambient SSH.</p>\n\
+</div>\n\
+<p class=\"stage-note\">Spec + Build-Verified &middot; v{ver} Pre-GA &middot; Zero-JS snapshot from repository root.</p>\n\
 </div></div>\n\
 </div>\n\
+<p class=\"hero-lanes\"><strong>Inspect:</strong> <a href=\"{base}specs/abi/\">12-Op ABI</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}play/studio/\">Live Studio</a> &middot; <a href=\"{base}play/\">3D Flagship Arcade</a> &middot; <a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></p>\n\
 <div class=\"telemetry-rail\"><div class=\"rail-grid\">\n\
 <div class=\"rail-cell\"><span class=\"rail-num\">12 Ops</span><span class=\"rail-lbl\">Two-Ring ABI</span></div>\n\
 <div class=\"rail-cell\"><span class=\"rail-num\">0 SSH</span><span class=\"rail-lbl\">Ambient Surface</span></div>\n\
@@ -1519,7 +1522,7 @@ verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></
 <p class=\"muted\">Run offline checks inside the repository root with zero Docker or SSH setup.</p>\n\
 </div>\n\
 <div class=\"cli-strip\" aria-label=\"Quickstart verification command\">\n\
-<span class=\"cli-label\">Select command</span>\n\
+<span class=\"cli-strip-label\">Select command</span>\n\
 <pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre>\n\
 <span class=\"cli-note\">Run inside repository root.</span>\n\
 </div>\n\
@@ -1695,7 +1698,7 @@ fn render_showcase(base: &str) -> String {
 <tr><td><strong>540 Hz</strong></td><td><code>1.85 ms</code></td><td>Ultra-high-refresh TN / OLED</td><td>F5 Optical</td></tr>\
 </tbody></table></div>\n\
 <div class=\"btn-row\">\n\
-<a class=\"btn btn--primary\" href=\"{base}docs/\">Read Design Docs {arrow_icon}</a>\n\
+<a class=\"btn btn-primary\" href=\"{base}docs/\">Read Design Docs {arrow_icon}</a>\n\
 <a class=\"btn\" href=\"{base}gates/\">Inspect Stop-Loss Gates</a>\n\
 </div>\n</section>\n"
     )
@@ -4716,6 +4719,7 @@ mod tests {
         let nx_css = fs::read_to_string(out.join(format!("assets/nx.{nx_hash}.css")))?;
         assert_eq!(nx_css, NX_CSS);
         assert_eq!(sha256_hex(nx_css.as_bytes()), EXPECTED_NX_CSS_SHA256);
+        assert!(nx_css.contains(".stage-panes"));
         let css = fs::read_to_string(out.join(format!("assets/site.{css_hash}.css")))?;
         assert!(
             !css.contains("nx-step-enter"),
@@ -4733,10 +4737,13 @@ mod tests {
             "(max-width:760px) and (pointer:coarse)",
             ".site-header::before",
             ".nav-primary",
-            ".morph-trigger-dot",
-            ".density-trigger",
+            ".appearance-trigger-dot",
+            ".appearance-trigger",
             ".hero-band",
             ".hero-bg",
+            ".stage-shell",
+            ".stage-topbar",
+            ".cli-strip-label",
             "min-height:44px",
             "@media (max-width:640px)",
             ".showcase-stage",
@@ -4759,6 +4766,15 @@ mod tests {
         assert!(css.contains("content:\"Auto\";"));
         assert!(!css.contains(".top-nav"));
         assert!(!css.contains(".morph-dot "));
+        assert!(!css.contains(".btn--primary"));
+        assert!(!css.contains(".ade-stage"));
+        assert!(!css.contains(".ade-topbar"));
+        assert!(!css.contains(".ade-tab"));
+        assert!(!css.contains(".stage-frame"));
+        assert!(!css.contains(".cli-label"));
+        assert!(!css.contains(".cli-strip-lbl"));
+        assert!(!css.contains(".container .nx-"));
+        assert!(css.contains("body.page-dense .page-backdrop"));
         assert!(BASE_CSS.contains("clip-path: inset(50%);"));
         assert!(!BASE_CSS.contains("clip: rect(0, 0, 0, 0);"));
         assert!(css.contains("user-select:all"));
@@ -4814,16 +4830,14 @@ mod tests {
         for needle in [
             "mobile-menu-btn",
             "mode-switch",
-            "cvd-toggle",
             "nav-primary",
-            "morph-trigger-dot",
-            "density-trigger",
-            "density-popover",
+            "appearance-trigger",
+            "appearance-trigger-dot",
+            "appearance-popover",
             "Color vision palette",
             "Vision",
             "nav-icon-btn",
             "read-progress",
-            "morph-popover",
             "morph-pop-link",
             "morph-slider",
             "morph-thumb",
@@ -4834,7 +4848,11 @@ mod tests {
             "hero-center",
             "hero-mark",
             "hero-badge",
-            "stage-card",
+            "stage-shell",
+            "stage-topbar",
+            "stage-panes",
+            "stage-cli",
+            "cli-strip-label",
             "telemetry-rail",
             "mobile-nav",
             "density-compact",
@@ -4842,25 +4860,70 @@ mod tests {
             "morph-f0",
             "morph-f5",
             "This page only.",
+            "0 B JS &middot; 0 B telemetry &middot; 0 B third-party JS",
             "favicon.ico",
             "assets/brand/icon.jpg",
             "assets/favicon-32x32.png",
             "assets/apple-touch-icon.png",
             "showcase/",
             "cli-strip",
-            "Select command",
             "cargo xtask mn0",
             "Spec + Build-Verified",
             "proof-receipt",
+            "id=\"content\"",
+            "href=\"#content\"",
             "<meta name=\"color-scheme\" content=\"light dark\">",
             "title=\"Follow system theme\"",
-            "<span class=\"sr-only\">FX</span>",
-            "<span class=\"sr-only\">Spacing</span>",
+            "<span class=\"sr-only\">Appearance</span>",
             "<span class=\"sr-only\">System</span>",
             "<span class=\"sr-only\">Vision</span>",
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
+        assert!(!html.contains("id=\"main\""));
+        assert!(!html.contains("btn--primary"));
+        assert!(!html.contains("stage-card"));
+        assert!(!html.contains("stage-bar"));
+        assert!(!html.contains("cli-label"));
+        let ap_start = html.find("<div id=\"appearance-popover\"").unwrap_or(0);
+        let ap_end = html[ap_start..]
+            .find("</div>\n<nav id=\"mobile-nav\"")
+            .unwrap_or(0);
+        let ap_slice = &html[ap_start..ap_start + ap_end];
+        for forbidden in ["F0", "F1", "F2", "F3", "F4", "F5", "SEAM-04"] {
+            assert!(
+                !ap_slice.contains(forbidden),
+                "appearance popover leaks internal ID {forbidden}"
+            );
+        }
+        let na_start = html.find("<div class=\"nav-actions\">").unwrap_or(0);
+        let na_end = html[na_start..].find("</div>\n</div>").unwrap_or(0);
+        let na_slice = &html[na_start..na_start + na_end];
+        assert!(na_slice.contains("class=\"mode-switch\""));
+        assert!(na_slice.contains("class=\"appearance-trigger\""));
+        assert!(na_slice.contains("class=\"nav-icon-btn\""));
+        assert!(!na_slice.contains("morph-trigger"));
+        assert!(!na_slice.contains("density-trigger"));
+        assert!(!na_slice.contains("pal-trigger"));
+        assert!(!na_slice.contains("cvd-toggle"));
+        let lanes_pos = html.find("class=\"hero-lanes\"").unwrap_or(0);
+        let stage_pos = html.find("class=\"stage-shell\"").unwrap_or(0);
+        let rail_pos = html.find("class=\"telemetry-rail\"").unwrap_or(0);
+        assert!(stage_pos > 0 && lanes_pos > stage_pos && rail_pos > lanes_pos);
+        let br_start = html.find("<div class=\"btn-row\">").unwrap_or(0);
+        let br_end = html[br_start..].find("</div>").unwrap_or(0);
+        let br_slice = &html[br_start..br_start + br_end];
+        assert_eq!(
+            br_slice.matches("<a ").count(),
+            2,
+            "hero must have at most 2 CTAs"
+        );
+        let docs_html = fs::read_to_string(out.join("docs/index.html"))?;
+        assert!(docs_html.contains("class=\"page-dense\""));
+        assert!(!docs_html.contains("class=\"page-backdrop\""));
+        let gates_html = fs::read_to_string(out.join("gates/index.html"))?;
+        assert!(gates_html.contains("class=\"page-dense\""));
+        assert!(!gates_html.contains("class=\"page-backdrop\""));
         let nav_start = html.find("<nav class=\"nav-primary\"").unwrap_or(0);
         let nav_end = html[nav_start..].find("</nav>").unwrap_or(0);
         let nav_slice = &html[nav_start..nav_start + nav_end];
