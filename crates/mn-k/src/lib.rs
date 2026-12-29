@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K30 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K31 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -132,6 +132,140 @@ pub const K29_EXPECTED_LINE: &[u8] =
 /// Exact K30 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K30_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K30 s1_dma=32 s1_fault=16 gerr_irq=109 cmdq_rec=ok\n";
+
+/// Exact K31 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K31_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K31 strtab=2lvl tlbi_va=16 asid_sw=9 s1_dma2=32\n";
+
+/// `SMMU_IDR0.ST_LEVEL` field shift (`bits[28:27]`).
+pub const SMMU_IDR0_ST_LEVEL_SHIFT: u32 = 27;
+/// `SMMU_IDR0.ST_LEVEL` value indicating 2-level Stream Table support (`0b01`).
+pub const SMMU_IDR0_ST_LEVEL_2LVL: u32 = 0b01;
+/// `SMMU_STRTAB_BASE_CFG.FMT` bit selecting the 2-level Stream Table (`0b01` at bit `16`).
+pub const SMMU_STRTAB_FMT_2LEVEL: u32 = 1 << 16;
+/// `SMMU_STRTAB_BASE_CFG.SPLIT` exponent (`2^6 = 64` STEs per `4 KiB` L2 table).
+pub const SMMU_STRTAB_SPLIT_6: u32 = 6;
+/// K31 2-level Stream Table size exponent (`2^8 = 256` StreamIDs = `4` L1STDs).
+pub const K31_STRTAB_LOG2SIZE: u32 = 8;
+/// `L1STD.Span` encoding covering a full `64`-STE L2 table (`2^(7 - 1) = 64`).
+pub const K31_L1STD_SPAN_64: u32 = 7;
+/// `CMD_TLBI_NH_VA` opcode invalidating one Stage-1 `4 KiB` IOVA page.
+pub const SMMU_CMD_OP_TLBI_NH_VA: u64 = 0x12;
+/// Second non-zero `ASID` installed during the K31 live Stage-1 context switch.
+pub const K31_SMMU_ASID_B: u16 = 9;
+/// Non-identity Stage-1 DMA `IOVA` mapped to `buf2_pa` in `ASID 9` (`L3[259]`).
+pub const K31_S1_BUF2_IOVA: u64 = 0x0000_0000_0010_3000;
+
+/// Returns `true` when `SMMU_IDR0` advertises 2-level Stream Table support.
+pub const fn smmu_supports_2level_strtab(idr0: u32) -> bool {
+    ((idr0 >> SMMU_IDR0_ST_LEVEL_SHIFT) & 0x3) == SMMU_IDR0_ST_LEVEL_2LVL
+}
+
+/// Formats `SMMU_STRTAB_BASE_CFG` for a 2-level Stream Table (`FMT = 0b01`).
+pub const fn smmu_strtab_cfg_2level(log2size: u32, split: u32) -> Option<u32> {
+    if (split != 6 && split != 8 && split != 10) || log2size <= split || log2size > 32 {
+        return None;
+    }
+    Some(SMMU_STRTAB_FMT_2LEVEL | (split << 6) | log2size)
+}
+
+/// Formats a valid `8`-byte `L1STD` descriptor pointing to `l2_pa` with `2^(span - 1)` STEs.
+pub const fn smmu_l1std_valid(l2_pa: u64, span: u32) -> Option<u64> {
+    if span == 0
+        || span > 11
+        || l2_pa == 0
+        || !l2_pa.is_multiple_of(64)
+        || (l2_pa & !0x000F_FFFF_FFFF_FFC0) != 0
+    {
+        return None;
+    }
+    Some(l2_pa | (span as u64))
+}
+
+/// Frame addresses defining a Stage-1 `SMMUv3` two-page DMA IOVA map in K31.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K31SmmuS1Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub ring_iova: u64,
+    pub ring_pa: u64,
+    pub buf_iova: u64,
+    pub buf_pa: u64,
+}
+
+/// Populates a non-identity `4 KiB` Stage-1 table mapping `spec.ring_iova -> spec.ring_pa`
+/// and `spec.buf_iova -> spec.buf_pa` (unprivileged RW, `PXN`, `UXN`, `nG`).
+pub fn build_stage1_smmu_dma_iova_pair(
+    spec: K31SmmuS1Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let page = PAGE_SIZE as u64;
+    let max_iova = RAM_L2_SIZE as u64;
+    if !spec.l2_pa.is_multiple_of(page)
+        || !spec.l3_pa.is_multiple_of(page)
+        || !spec.ring_iova.is_multiple_of(page)
+        || !spec.ring_pa.is_multiple_of(page)
+        || !spec.buf_iova.is_multiple_of(page)
+        || !spec.buf_pa.is_multiple_of(page)
+        || spec.ring_iova >= max_iova
+        || spec.buf_iova >= max_iova
+        || spec.ring_iova == spec.buf_iova
+        || spec.ring_pa == spec.buf_pa
+    {
+        return false;
+    }
+    let ring_idx = (spec.ring_iova / page) as usize;
+    let buf_idx = (spec.buf_iova / page) as usize;
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[0] = table_desc(spec.l2_pa);
+    l2.0[0] = table_desc(spec.l3_pa);
+    l3.0[ring_idx] = l3_el0_data_desc(spec.ring_pa);
+    l3.0[buf_idx] = l3_el0_data_desc(spec.buf_pa);
+    true
+}
+
+/// Measured facts printed on the K31 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K31BootSummary {
+    pub strtab_2lvl_ok: bool,
+    pub tlbi_va_fault: u8,
+    pub asid_sw: u16,
+    pub s1_dma2: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k31_line(summary: K31BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K31 strtab=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.strtab_2lvl_ok {
+            b"2lvl"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b" tlbi_va=");
+    push_decimal(buf, &mut pos, summary.tlbi_va_fault as usize);
+    push_bytes(buf, &mut pos, b" asid_sw=");
+    push_decimal(buf, &mut pos, summary.asid_sw as usize);
+    push_bytes(buf, &mut pos, b" s1_dma2=");
+    push_decimal(buf, &mut pos, summary.s1_dma2 as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K31 verification line.
+pub fn contains_k31_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K31_EXPECTED_LINE.len())
+        .any(|window| window == K31_EXPECTED_LINE)
+}
 
 /// `SMMUv3` `STE` word 0 encoding with `V = 1` and `Config = 0b101` (Stage-1 translate, Stage-2 bypass).
 pub const SMMU_STE_S1_CONFIG_W0: u64 = 1 | (0b101 << 1);
@@ -1385,6 +1519,13 @@ impl SmmuCmd {
     /// Builds `CMD_TLBI_NH_ASID` invalidating Stage-1 entries for `asid`.
     pub const fn tlbi_nh_asid(asid: u16) -> Self {
         Self([SMMU_CMD_OP_TLBI_NH_ASID | ((asid as u64) << 48), 0])
+    }
+
+    /// Builds `CMD_TLBI_NH_VA` invalidating one Stage-1 `4 KiB` IOVA page for `asid`.
+    pub const fn tlbi_nh_va(asid: u16, iova: u64, leaf: bool) -> Self {
+        let w0 = SMMU_CMD_OP_TLBI_NH_VA | ((asid as u64) << 48);
+        let w1 = (iova & !0xFFF) | if leaf { 1 } else { 0 };
+        Self([w0, w1])
     }
 
     /// Builds `CMD_CFGI_STE` targeting `sid` (`Leaf = 1`).
@@ -7107,6 +7248,133 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K30 s1_dma=0 s1_fault=0 gerr_irq=0 cmdq_rec=err\n"
+        );
+    }
+
+    #[test]
+    fn k31_smmu_2lvl_tlbi_va_and_asid_switch_contracts_work() {
+        assert!(smmu_supports_2level_strtab(
+            SMMU_IDR0_ST_LEVEL_2LVL << SMMU_IDR0_ST_LEVEL_SHIFT
+        ));
+        assert!(!smmu_supports_2level_strtab(0));
+        assert!(!smmu_supports_2level_strtab(
+            0b10 << SMMU_IDR0_ST_LEVEL_SHIFT
+        ));
+
+        assert_eq!(
+            smmu_strtab_cfg_2level(K31_STRTAB_LOG2SIZE, SMMU_STRTAB_SPLIT_6),
+            Some(0x0001_0188)
+        );
+        assert_eq!(smmu_strtab_cfg_2level(6, 6), None);
+        assert_eq!(smmu_strtab_cfg_2level(8, 7), None);
+        assert_eq!(smmu_strtab_cfg_2level(33, 6), None);
+
+        assert_eq!(
+            smmu_l1std_valid(0x400E_0000, K31_L1STD_SPAN_64),
+            Some(0x400E_0007)
+        );
+        assert_eq!(smmu_l1std_valid(0, K31_L1STD_SPAN_64), None);
+        assert_eq!(smmu_l1std_valid(0x400E_0000, 0), None);
+        assert_eq!(smmu_l1std_valid(0x400E_0000, 12), None);
+        assert_eq!(smmu_l1std_valid(0x400E_0010, K31_L1STD_SPAN_64), None);
+
+        assert_eq!(
+            SmmuCmd::tlbi_nh_va(K30_SMMU_ASID, K30_S1_BUF_IOVA | 0x20, true),
+            SmmuCmd([
+                SMMU_CMD_OP_TLBI_NH_VA | ((K30_SMMU_ASID as u64) << 48),
+                K30_S1_BUF_IOVA | 1,
+            ])
+        );
+        assert_eq!(
+            SmmuCmd::tlbi_nh_va(K31_SMMU_ASID_B, K31_S1_BUF2_IOVA, false),
+            SmmuCmd([
+                SMMU_CMD_OP_TLBI_NH_VA | ((K31_SMMU_ASID_B as u64) << 48),
+                K31_S1_BUF2_IOVA,
+            ])
+        );
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let spec = K31SmmuS1Spec {
+            l2_pa: 0x400E_1000,
+            l3_pa: 0x400E_2000,
+            ring_iova: K30_S1_RING_IOVA,
+            ring_pa: 0x400E_3000,
+            buf_iova: K31_S1_BUF2_IOVA,
+            buf_pa: 0x400E_4000,
+        };
+        assert!(build_stage1_smmu_dma_iova_pair(
+            spec, &mut l1, &mut l2, &mut l3
+        ));
+        assert_eq!(l1.0[0], table_desc(spec.l2_pa));
+        assert_eq!(l1.0[1], 0);
+        assert_eq!(l2.0[0], table_desc(spec.l3_pa));
+        assert_eq!(l3.0[256], l3_el0_data_desc(spec.ring_pa));
+        assert_eq!(l3.0[257], 0);
+        assert_eq!(l3.0[259], l3_el0_data_desc(spec.buf_pa));
+        assert!(!build_stage1_smmu_dma_iova_pair(
+            K31SmmuS1Spec {
+                buf_iova: spec.ring_iova,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage1_smmu_dma_iova_pair(
+            K31SmmuS1Spec {
+                buf_pa: spec.ring_pa,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage1_smmu_dma_iova_pair(
+            K31SmmuS1Spec {
+                buf_iova: RAM_L2_SIZE as u64,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage1_smmu_dma_iova_pair(
+            K31SmmuS1Spec {
+                ring_pa: spec.ring_pa + 8,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let mut buf = [0u8; 96];
+        let len = format_k31_line(
+            K31BootSummary {
+                strtab_2lvl_ok: true,
+                tlbi_va_fault: SMMU_EVT_F_TRANSLATION,
+                asid_sw: K31_SMMU_ASID_B,
+                s1_dma2: K23_RNG_DMA_LEN,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K31_EXPECTED_LINE);
+        assert!(contains_k31_line(&buf[..len]));
+
+        let err_len = format_k31_line(
+            K31BootSummary {
+                strtab_2lvl_ok: false,
+                tlbi_va_fault: 0,
+                asid_sw: 0,
+                s1_dma2: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K31 strtab=err tlbi_va=0 asid_sw=0 s1_dma2=0\n"
         );
     }
 }

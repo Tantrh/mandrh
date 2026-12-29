@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K30` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K31` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -41,8 +41,9 @@
 * **K28 PCIe MSI-X, GICv2M remap, and CMD_SYNC IRQ test:** `EL2` maps `GICv2M` at `IOVA 0x401F_F000` in a strict `4 KiB` Stage-2 L3 table and verifies `CMD_SYNC` raises `SPI 108`. With `INTx` disabled, `virtio-rng-pci` runs `32`-byte DMA and delivers `MSI-X` `SPI 80` to an `EL1` driver VM.
 * **K29 concurrent SMP EL2 driver VM and app VM test:** `pCPU 0` runs a driver VM (`VMID 1`) driving `virtio-rng-pci` (`MSI-X` `SPI 80`) behind `SMMUv3` `VMID 3`. `pCPU 1` runs an app VM (`VMID 2`) concurrently, wakes on `GICv2` `SGI #2` via `GICH_LR0`, traps `BAR4`, and reads the digest via `TtasLock`-protected `CapRing`.
 * **K30 SMMUv3 Stage-1 CD and GERROR recovery test:** `EL2` configures a Stage-1 Context Descriptor (`ASID 7`) mapping non-identity `4 KiB` IOVAs for `virtio-rng-pci` `32`-byte DMA and traps Stage-1 `F_TRANSLATION` (`16`). `EL2` injects an illegal `CMDQ` opcode, handles wired `SPI 109`, repairs the slot, acknowledges `SMMU_GERRORN`, and resumes `CMDQ`.
+* **K31 SMMUv3 2-level STRTAB, TLBI_NH_VA, and ASID switch test:** `EL2` configures a 2-level Stream Table (`FMT = 0b01`, `SPLIT = 6`) for `virtio-rng-pci` `32`-byte DMA under `ASID 7`. `EL2` unmaps the buffer page, runs `CMD_TLBI_NH_VA`, verifies Stage-1 `F_TRANSLATION` (`16`), switches to `ASID 9`, and completes fresh `32`-byte DMA.
 
-## K0–K30 Exit Criteria
+## K0–K31 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -78,4 +79,5 @@
 32. Read `Mandrh Substrate-K K28 msix_spi=80 msi_remap=ok pci_dma=32 sync_irq=108` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 33. Read `Mandrh Substrate-K K29 drv_app_smp=2 ipi_wake=2 xvm_dma=32 bar_iso=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 34. Read `Mandrh Substrate-K K30 s1_dma=32 s1_fault=16 gerr_irq=109 cmdq_rec=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-35. Keep primary gate `MN-3` at `planned`.
+35. Read `Mandrh Substrate-K K31 strtab=2lvl tlbi_va=16 asid_sw=9 s1_dma2=32` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+36. Keep primary gate `MN-3` at `planned`.
