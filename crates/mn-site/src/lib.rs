@@ -847,9 +847,6 @@ fn nav_attr(active_section: &str, candidate: &str) -> &'static str {
     }
 }
 
-/// Maximum allowed byte size for local architectural hero SVG backdrops (`3 KiB`).
-pub const MAX_HERO_SVG_BYTES: usize = 3_072;
-
 fn json_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
@@ -2642,12 +2639,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
 
     let brand_dst = assets_dir.join("brand");
     fs::create_dir_all(&brand_dst)?;
-    for bfile in [
-        "foundry-hero.jpg",
-        "icon.jpg",
-        "hero-grid-dark.svg",
-        "hero-grid-light.svg",
-    ] {
+    for bfile in ["foundry-hero.jpg", "icon.jpg"] {
         let src = opts.repo.join("brand/assets").join(bfile);
         if bfile != "icon.jpg" || src.is_file() {
             let bytes = fs::read(&src)?;
@@ -3704,29 +3696,16 @@ fn verify_no_legacy_org_refs(path: &Path, text: &str) -> Result<(), SiteError> {
 
 fn verify_hero_brand_assets_and_css_urls(out: &Path, css: &str) -> Result<(), SiteError> {
     let brand_dir = out.join("assets/brand");
-    for svg_name in ["hero-grid-dark.svg", "hero-grid-light.svg"] {
-        let svg_path = brand_dir.join(svg_name);
-        let bytes = fs::read(&svg_path).map_err(|_| {
-            SiteError::SecurityViolation(format!("Required hero SVG missing: {svg_name}"))
-        })?;
-        if bytes.is_empty() || bytes.len() > MAX_HERO_SVG_BYTES {
-            return Err(SiteError::BudgetExceeded(format!(
-                "Hero SVG '{svg_name}' size {} B out of range (1..={MAX_HERO_SVG_BYTES} B).",
-                bytes.len()
+    for legacy in ["hero-grid-dark.svg", "hero-grid-light.svg"] {
+        if css.contains(legacy) {
+            return Err(SiteError::SecurityViolation(format!(
+                "CSS must not reference legacy hero SVG '{legacy}'."
             )));
         }
-        let text = std::str::from_utf8(&bytes).map_err(|_| {
-            SiteError::SecurityViolation(format!("Hero SVG '{svg_name}' is not valid UTF-8."))
-        })?;
-        let lower = text
-            .to_ascii_lowercase()
-            .replace("xmlns=\"http://www.w3.org/2000/svg\"", "");
-        for bad in ["<script", "data:", "http://", "https://"] {
-            if lower.contains(bad) {
-                return Err(SiteError::SecurityViolation(format!(
-                    "Forbidden token '{bad}' in hero SVG '{svg_name}'."
-                )));
-            }
+        if brand_dir.join(legacy).exists() {
+            return Err(SiteError::SecurityViolation(format!(
+                "Unexpected legacy hero SVG emitted: 'assets/brand/{legacy}'."
+            )));
         }
     }
     let hero_jpg = brand_dir.join("foundry-hero.jpg");
@@ -4173,8 +4152,6 @@ pub fn verify_output_with_bundles(
         "assets/brand/icon.jpg",
         "assets/brand/avatar-mark-512.png",
         "assets/brand/og-foundry-1200x630.jpg",
-        "assets/brand/hero-grid-dark.svg",
-        "assets/brand/hero-grid-light.svg",
         "rss.xml",
         "sitemap.xml",
         "robots.txt",
