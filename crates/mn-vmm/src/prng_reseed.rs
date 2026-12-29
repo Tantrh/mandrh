@@ -33,7 +33,7 @@ fn read_host_entropy() -> Option<[u8; 32]> {
     use std::collections::hash_map::RandomState;
     use std::hash::{BuildHasher, Hasher};
     let mut buf = [0u8; 32];
-    for (idx, chunk) in buf.chunks_exact_mut(8).enumerate() {
+    for (idx, chunk) in buf.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         let mut hasher = RandomState::new().build_hasher();
         hasher.write_usize(idx);
         chunk.copy_from_slice(&hasher.finish().to_le_bytes());
