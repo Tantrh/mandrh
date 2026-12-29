@@ -56,3 +56,5 @@ kata: 27-smart-bomb-radius|developer|beginner|rustc_test|main.rs|checks_smart_bo
 hint: 27-smart-bomb-radius|Use unsigned_abs() so i32::MIN never overflows when checking the smart bomb blast radius.
 kata: 28-egg-hatch-timer|developer|beginner|rustc_test|main.rs|steps_egg_hatch_timer_safely|Step Egg Hatch Timer|Return (0, true) if remaining_ms == 0 or dt_ms >= remaining_ms, else (remaining_ms - dt_ms, false).
 hint: 28-egg-hatch-timer|Check remaining_ms == 0 || dt_ms >= remaining_ms before subtracting to prevent underflow.
+kata: 29-hammer-charge-decay|developer|beginner|rustc_test|main.rs|steps_hammer_charge_ticks|Step Hammer Charge Decay|Return (0, true) if rem_ticks == 0 or dt_ticks >= rem_ticks, else (rem_ticks - dt_ticks, false).
+hint: 29-hammer-charge-decay|Guard rem_ticks == 0 || dt_ticks >= rem_ticks before subtracting to avoid underflow.
