@@ -269,58 +269,43 @@ body {
   z-index: -1;
   pointer-events: none;
   background-color: var(--mn-bg);
-  background-image:
-    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 36%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
-    linear-gradient(90deg, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, transparent 14%, transparent 86%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 100%),
-    url("brand/hero-grid-dark.svg");
   background-repeat: no-repeat;
-  background-position: center center;
+  background-position: center 24%;
   background-size: cover;
+  background-image:
+    radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 18%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
+    url("brand/foundry-hero.jpg");
 }
 @media (prefers-color-scheme: light) {
   :root:has(#mn-theme-auto:checked) .page-backdrop,
   :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .page-backdrop {
     background-image:
-      linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 28%, transparent) 100%),
-      url("brand/hero-grid-light.svg");
-  }
-}
-:root:has(#mn-theme-light:checked) .page-backdrop {
-  background-image:
-    linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--mn-bg) 28%, transparent) 100%),
-    url("brand/hero-grid-light.svg");
-}
-@media (min-width: 720px) {
-  @media (prefers-color-scheme: dark) {
-    :root:has(#mn-theme-auto:checked) .page-backdrop,
-    :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .page-backdrop {
-      background-image:
-        radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
-        linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 18%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
-        url("brand/foundry-hero.jpg");
-    }
-  }
-  @media (prefers-color-scheme: light) {
-    :root:has(#mn-theme-auto:checked) .page-backdrop,
-    :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .page-backdrop {
-      background-image:
-        radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 58%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
-        linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 42%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 78%, transparent) 100%),
-        url("brand/foundry-hero.jpg");
-    }
-  }
-  :root:has(#mn-theme-dark:checked) .page-backdrop {
-    background-image:
-      radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
-      linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 18%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
-      url("brand/foundry-hero.jpg");
-  }
-  :root:has(#mn-theme-light:checked) .page-backdrop {
-    background-image:
       radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 58%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
       linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 42%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 78%, transparent) 100%),
       url("brand/foundry-hero.jpg");
   }
+}
+:root:has(#mn-theme-dark:checked) .page-backdrop {
+  background-image:
+    radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 18%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
+    url("brand/foundry-hero.jpg");
+}
+:root:has(#mn-theme-light:checked) .page-backdrop {
+  background-image:
+    radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 58%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 42%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 78%, transparent) 100%),
+    url("brand/foundry-hero.jpg");
+}
+:root:has(:is(#pal-nord, #pal-dracula):checked) .page-backdrop {
+  background-image:
+    radial-gradient(ellipse 76% 68% at 50% 34%, color-mix(in srgb, var(--mn-bg) 52%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 72%, transparent) 68%, color-mix(in srgb, var(--mn-bg) 88%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--mn-bg) 18%, transparent) 0%, color-mix(in srgb, var(--mn-bg) 68%, transparent) 100%),
+    url("brand/foundry-hero.jpg");
+}
+@media (max-width: 719px) {
+  .page-backdrop { background-position: center 18%; background-size: cover; }
 }
 
 .skip-link {
@@ -377,8 +362,17 @@ body {
   height: 30px;
   border-radius: var(--mn-r-sm);
   border: 0;
+  object-fit: cover;
   box-shadow: 0 0 0 1px var(--mn-border-strong);
   flex-shrink: 0;
+}
+:root:has(#mn-theme-light:checked) .brand-link img {
+  box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.25), 0 0 0 1px color-mix(in srgb, var(--mn-ink) 14%, transparent);
+}
+@media (prefers-color-scheme: light) {
+  :root:not(:has(#mn-theme-dark:checked)) .brand-link img {
+    box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.25), 0 0 0 1px color-mix(in srgb, var(--mn-ink) 14%, transparent);
+  }
 }
 
 .nav-primary {
@@ -1097,32 +1091,22 @@ a:focus-visible, summary:focus-visible {
 }
 .hero-sep { color: var(--mn-muted); }
 .hero-mark {
-  width: 64px;
-  height: 64px;
-  border-radius: 14px;
+  width: 72px;
+  height: 72px;
+  display: block;
+  border-radius: 16px;
+  object-fit: cover;
   margin-bottom: 0.55rem;
-  box-shadow: var(--mn-shadow-glow);
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--mn-border-strong);
 }
 @media (prefers-color-scheme: light) {
-  :root:has(#mn-theme-auto:checked) .hero-mark,
-  :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .hero-mark {
-    box-shadow: 0 10px 26px -12px rgba(30, 19, 32, 0.22), 0 0 0 1px color-mix(in srgb, var(--mn-ink) 12%, transparent);
+  :root:not(:has(#mn-theme-dark:checked)) .hero-mark {
+    box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.30), 0 0 0 1px color-mix(in srgb, var(--mn-ink) 14%, transparent);
   }
 }
 :root:has(#mn-theme-light:checked) .hero-mark {
-  box-shadow: 0 10px 26px -12px rgba(30, 19, 32, 0.22), 0 0 0 1px color-mix(in srgb, var(--mn-ink) 12%, transparent);
+  box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.30), 0 0 0 1px color-mix(in srgb, var(--mn-ink) 14%, transparent);
 }
-:is(.hero-mark--light, .brand-mark--light) { display: none; }
-@media (prefers-color-scheme: light) {
-  :root:has(#mn-theme-auto:checked) :is(.hero-mark--dark, .brand-mark--dark),
-  :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) :is(.hero-mark--dark, .brand-mark--dark) { display: none; }
-  :root:has(#mn-theme-auto:checked) :is(.hero-mark--light, .brand-mark--light),
-  :root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) :is(.hero-mark--light, .brand-mark--light) { display: block; }
-}
-:root:has(#mn-theme-light:checked) :is(.hero-mark--dark, .brand-mark--dark) { display: none; }
-:root:has(#mn-theme-light:checked) :is(.hero-mark--light, .brand-mark--light) { display: block; }
-:root:has(:is(#pal-nord, #pal-dracula):checked) :is(.hero-mark--dark, .brand-mark--dark) { display: block; }
-:root:has(:is(#pal-nord, #pal-dracula):checked) :is(.hero-mark--light, .brand-mark--light) { display: none; }
 .hero-lanes {
   max-width: min(68ch, 100%);
   overflow-wrap: anywhere;
@@ -1395,7 +1379,7 @@ a:focus-visible, summary:focus-visible {
 @media (max-width: 720px) {
   .container { padding-top: 0.9rem; }
   .hero-center { padding: 0.75rem 0 0.75rem; }
-  .hero-mark { width: 52px; height: 52px; margin-bottom: 0.3rem; }
+  .hero-mark { width: 52px; height: 52px; border-radius: 12px; margin-bottom: 0.35rem; }
   .hero-center h1 { font-size: clamp(1.5rem, 6.4vw, 2.05rem); margin: 0.35rem auto 0.4rem; }
   .hero-center .lead { font-size: 0.9rem; line-height: 1.44; margin: 0 auto 0.6rem; }
   .hero-center .btn-row { gap: 0.4rem; margin: 0.15rem 0 0.6rem; }

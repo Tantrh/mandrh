@@ -860,7 +860,7 @@ fn render_page(
     );
     let hero_preload = if route == "/" {
         format!(
-            "\n<link rel=\"preload\" as=\"image\" href=\"{base}assets/brand/foundry-hero.jpg\" media=\"(min-width: 720px)\">"
+            "\n<link rel=\"preload\" as=\"image\" href=\"{base}assets/brand/foundry-hero.jpg\">"
         )
     } else {
         String::new()
@@ -899,7 +899,6 @@ fn render_page(
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#181021\">\n\
 <meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FAF7F9\">\n\
 <link rel=\"icon\" href=\"{base}favicon.ico\" sizes=\"32x32\">\n\
-<link rel=\"icon\" type=\"image/svg+xml\" href=\"{base}assets/mark.svg\">\n\
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{base}assets/favicon-32x32.png\">\n\
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{base}assets/apple-touch-icon.png\">\n\
 <link rel=\"stylesheet\" href=\"{base}assets/site.css?v={css_hash}\">\n\
@@ -925,7 +924,7 @@ fn render_page(
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
-<a class=\"brand-link\" href=\"{base}\"><img class=\"brand-mark--dark\" src=\"{base}assets/mark.svg\" alt=\"\" width=\"30\" height=\"30\"><img class=\"brand-mark--light\" src=\"{base}assets/mark-light.svg\" alt=\"\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
+<a class=\"brand-link\" href=\"{base}\"><img class=\"brand-mark\" src=\"{base}assets/brand/icon.jpg\" alt=\"\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
 <nav class=\"nav-primary\" aria-label=\"Primary\">\n\
 <a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
 <a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
@@ -1282,7 +1281,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
         "<section id=\"overview\" class=\"home-band hero-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
 <div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
 <div class=\"hero-center\">\n\
-<img class=\"hero-mark hero-mark--dark\" src=\"{base}assets/mark.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"64\" height=\"64\"><img class=\"hero-mark hero-mark--light\" src=\"{base}assets/mark-light.svg\" alt=\"Mandrh Alpenglow Rose geometric peak mark\" width=\"64\" height=\"64\">\n\
+<img class=\"hero-mark\" src=\"{base}assets/brand/icon.jpg\" alt=\"Mandrh 3D Foundry emblem\" width=\"72\" height=\"72\">\n\
 <div class=\"hero-badge\"><span>MANDRH</span><span class=\"hero-sep\">&middot;</span><span>AGENTIC OS SUBSTRATE</span><span class=\"hero-sep\">&middot;</span><span>v{ver}</span></div>\n\
 <h1 class=\"gradient-text\">Isolate agents in hardware-verified compartments.</h1>\n\
 <p class=\"lead\">Mandrh (<code>MAHN-dr</code>) is the capability-isolated Agentic Operating System substrate beneath Sharbh, Shulni, and Prangri. Zero ambient SSH, sealed speculative forks, and deterministic native tooling.</p>\n\
@@ -2531,7 +2530,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         }
     }
     og::write_route_og_cards(&opts.out, &data.version)?;
-    og::write_favicons(&opts.out)?;
+    og::write_favicons_from_repo(&opts.repo, &opts.out)?;
     let base = norm_base(&opts.base_path);
     let crate_proofs_table = render_crate_proofs_table(&opts.repo)?;
     let crate_proofs = render_crate_proofs_section(&opts.repo)?;
@@ -4544,8 +4543,7 @@ mod tests {
             "morph-f5",
             "assets/prefs.js",
             "favicon.ico",
-            "assets/mark.svg",
-            "assets/mark-light.svg",
+            "assets/brand/icon.jpg",
             "assets/favicon-32x32.png",
             "assets/apple-touch-icon.png",
             "showcase/",
