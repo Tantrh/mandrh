@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K22 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K23 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -100,6 +100,240 @@ pub const K21_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K21 smmu=v3 gbpa=abort
 /// Exact K22 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
 pub const K22_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K22 pcie=2 sid=8 bme=off s2_ste=ok cmdq=4\n";
+
+/// Exact K23 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
+pub const K23_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K23 pci_dma=32 smmu_fault=16 smmu_sid=8 evq=ok\n";
+
+/// GPEX 32-bit PCIe MMIO BAR base address (mapped Device-nGnRnE in `EL2` `L1[0]`).
+pub const PCIE_MMIO_BAR_BASE: u32 = 0x1000_0000;
+/// PCI Command Memory Space Enable bit (`bit 1`).
+pub const PCI_CMD_MEM_BIT: u16 = 1 << 1;
+/// PCI Status Capabilities List bit (`bit 4`).
+pub const PCI_STATUS_CAP_LIST_BIT: u16 = 1 << 4;
+/// PCI BAR0 header register offset (`0x10`).
+pub const PCI_BAR0_OFFSET: usize = 0x10;
+/// PCI Capabilities Pointer header offset (`0x34`).
+pub const PCI_CAP_PTR_OFFSET: usize = 0x34;
+/// PCI Vendor-Specific capability ID (`0x09`) used by modern VirtIO PCI caps.
+pub const PCI_CAP_ID_VNDR: u8 = 0x09;
+/// VirtIO PCI capability type: common configuration.
+pub const VIRTIO_PCI_CAP_COMMON_CFG: u8 = 1;
+/// VirtIO PCI capability type: notifications.
+pub const VIRTIO_PCI_CAP_NOTIFY_CFG: u8 = 2;
+/// VirtIO PCI capability type: ISR status.
+pub const VIRTIO_PCI_CAP_ISR_CFG: u8 = 3;
+/// VirtIO PCI common config offset: `device_feature_select`.
+pub const VIRTIO_PCI_COMMON_DFSELECT: usize = 0x00;
+/// VirtIO PCI common config offset: `device_feature`.
+pub const VIRTIO_PCI_COMMON_DF: usize = 0x04;
+/// VirtIO PCI common config offset: `driver_feature_select`.
+pub const VIRTIO_PCI_COMMON_GFSELECT: usize = 0x08;
+/// VirtIO PCI common config offset: `driver_feature`.
+pub const VIRTIO_PCI_COMMON_GF: usize = 0x0C;
+/// VirtIO PCI common config offset: `device_status`.
+pub const VIRTIO_PCI_COMMON_STATUS: usize = 0x14;
+/// VirtIO PCI common config offset: `queue_select`.
+pub const VIRTIO_PCI_COMMON_Q_SELECT: usize = 0x16;
+/// VirtIO PCI common config offset: `queue_size`.
+pub const VIRTIO_PCI_COMMON_Q_SIZE: usize = 0x18;
+/// VirtIO PCI common config offset: `queue_enable`.
+pub const VIRTIO_PCI_COMMON_Q_ENABLE: usize = 0x1C;
+/// VirtIO PCI common config offset: `queue_notify_off`.
+pub const VIRTIO_PCI_COMMON_Q_NOTIFY_OFF: usize = 0x1E;
+/// VirtIO PCI common config offset: `queue_desc` low 32 bits.
+pub const VIRTIO_PCI_COMMON_Q_DESCLO: usize = 0x20;
+/// VirtIO PCI common config offset: `queue_desc` high 32 bits.
+pub const VIRTIO_PCI_COMMON_Q_DESCHI: usize = 0x24;
+/// VirtIO PCI common config offset: `queue_driver` (avail) low 32 bits.
+pub const VIRTIO_PCI_COMMON_Q_AVAILLO: usize = 0x28;
+/// VirtIO PCI common config offset: `queue_driver` (avail) high 32 bits.
+pub const VIRTIO_PCI_COMMON_Q_AVAILHI: usize = 0x2C;
+/// VirtIO PCI common config offset: `queue_device` (used) low 32 bits.
+pub const VIRTIO_PCI_COMMON_Q_USEDLO: usize = 0x30;
+/// VirtIO PCI common config offset: `queue_device` (used) high 32 bits.
+pub const VIRTIO_PCI_COMMON_Q_USEDHI: usize = 0x34;
+/// VirtIO device status bit: `ACKNOWLEDGE`.
+pub const VIRTIO_STATUS_ACKNOWLEDGE: u8 = 1;
+/// VirtIO device status bit: `DRIVER`.
+pub const VIRTIO_STATUS_DRIVER: u8 = 2;
+/// VirtIO device status bit: `DRIVER_OK`.
+pub const VIRTIO_STATUS_DRIVER_OK: u8 = 4;
+/// VirtIO device status bit: `FEATURES_OK`.
+pub const VIRTIO_STATUS_FEATURES_OK: u8 = 8;
+/// `VIRTIO_F_VERSION_1` (`bit 32`) expressed in feature word 1.
+pub const VIRTIO_F_VERSION_1_WORD1_BIT: u32 = 1;
+/// `VIRTIO_F_ACCESS_PLATFORM` (`bit 33`, `IOMMU_PLATFORM`) expressed in feature word 1.
+pub const VIRTIO_F_ACCESS_PLATFORM_WORD1_BIT: u32 = 1 << 1;
+/// ARM `SMMUv3` `F_TRANSLATION` event code (`0x10`, decimal `16`).
+pub const SMMU_EVT_F_TRANSLATION: u8 = 0x10;
+/// ARM `SMMUv3` event word 1 `S2` bit (`bit 103` overall, `word[1]` bit `39`).
+pub const SMMU_EVT_W1_S2_BIT: u64 = 1u64 << 39;
+/// Number of entropy bytes requested via `virtio-rng-pci` DMA in K23.
+pub const K23_RNG_DMA_LEN: u32 = 32;
+/// Queue depth programmed for QEMU's `virtio-rng-pci` (`max_q = 8`).
+pub const K23_VIRTQ_SIZE: u16 = 8;
+
+/// Returns the PCI header offset for `bar` (`0..6`).
+pub const fn pci_bar_offset(bar: u8) -> Option<usize> {
+    if bar < 6 {
+        Some(PCI_BAR0_OFFSET + (bar as usize) * 4)
+    } else {
+        None
+    }
+}
+
+/// BAR-relative slice described by a `VIRTIO_PCI_CAP_*` capability entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtioPciCapLoc {
+    pub bar: u8,
+    pub offset: u32,
+    pub length: u32,
+}
+
+/// Discovered modern VirtIO 1.2 PCI transport capabilities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtioPciCaps {
+    pub common: Option<VirtioPciCapLoc>,
+    pub notify: Option<VirtioPciCapLoc>,
+    pub notify_mult: u32,
+    pub isr: Option<VirtioPciCapLoc>,
+}
+
+impl Default for VirtioPciCaps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl VirtioPciCaps {
+    /// Creates an empty capability descriptor set.
+    pub const fn new() -> Self {
+        Self {
+            common: None,
+            notify: None,
+            notify_mult: 0,
+            isr: None,
+        }
+    }
+
+    /// Records a VirtIO PCI capability entry, rejecting invalid BAR indices or zero lengths.
+    pub fn record_cap(
+        &mut self,
+        cfg_type: u8,
+        bar: u8,
+        offset: u32,
+        length: u32,
+        notify_mult: u32,
+    ) -> bool {
+        if bar >= 6 || length == 0 {
+            return false;
+        }
+        let loc = VirtioPciCapLoc {
+            bar,
+            offset,
+            length,
+        };
+        match cfg_type {
+            VIRTIO_PCI_CAP_COMMON_CFG => {
+                self.common = Some(loc);
+                true
+            }
+            VIRTIO_PCI_CAP_NOTIFY_CFG => {
+                self.notify = Some(loc);
+                self.notify_mult = notify_mult;
+                true
+            }
+            VIRTIO_PCI_CAP_ISR_CFG => {
+                self.isr = Some(loc);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Returns `true` when common, notify, and ISR capabilities reside on the same valid BAR.
+    pub const fn is_complete(&self) -> bool {
+        match (self.common, self.notify, self.isr) {
+            (Some(c), Some(n), Some(i)) => {
+                c.bar < 6 && c.bar == n.bar && c.bar == i.bar && c.length >= 0x38
+            }
+            _ => false,
+        }
+    }
+
+    /// Computes the BAR-relative queue notification register offset for `queue_notify_off`.
+    pub const fn notify_offset(&self, queue_notify_off: u16) -> Option<u32> {
+        let Some(notify) = self.notify else {
+            return None;
+        };
+        let Some(delta) = (queue_notify_off as u32).checked_mul(self.notify_mult) else {
+            return None;
+        };
+        if delta.checked_add(2).is_none() || delta + 2 > notify.length {
+            return None;
+        }
+        notify.offset.checked_add(delta)
+    }
+}
+
+/// `32`-byte ARM `SMMUv3` Event Queue record (`ARM IHI 0070G`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SmmuEvent(pub [u64; 4]);
+
+impl SmmuEvent {
+    /// Returns the 8-bit event code (`word[0][7:0]`).
+    pub const fn code(&self) -> u8 {
+        (self.0[0] & 0xFF) as u8
+    }
+
+    /// Returns the 32-bit `StreamID` (`word[0][63:32]`).
+    pub const fn stream_id(&self) -> u32 {
+        (self.0[0] >> 32) as u32
+    }
+
+    /// Returns `true` when the fault occurred during Stage-2 translation (`word[1]` bit `39`).
+    pub const fn is_stage2(&self) -> bool {
+        (self.0[1] & SMMU_EVT_W1_S2_BIT) != 0
+    }
+
+    /// Returns the faulting input address (`word[2]`).
+    pub const fn input_addr(&self) -> u64 {
+        self.0[2]
+    }
+}
+
+/// Measured facts printed on the K23 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K23BootSummary {
+    pub pci_dma: u32,
+    pub smmu_fault: u8,
+    pub smmu_sid: u32,
+    pub evq_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k23_line(summary: K23BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K23 pci_dma=");
+    push_decimal(buf, &mut pos, summary.pci_dma as usize);
+    push_bytes(buf, &mut pos, b" smmu_fault=");
+    push_decimal(buf, &mut pos, summary.smmu_fault as usize);
+    push_bytes(buf, &mut pos, b" smmu_sid=");
+    push_decimal(buf, &mut pos, summary.smmu_sid as usize);
+    push_bytes(buf, &mut pos, b" evq=");
+    push_bytes(buf, &mut pos, if summary.evq_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K23 verification line.
+pub fn contains_k23_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K23_EXPECTED_LINE.len())
+        .any(|window| window == K23_EXPECTED_LINE)
+}
 
 /// `1 GiB` L1 base address covering QEMU `virt` `PCIe ECAM` (`0x40_1000_0000`).
 pub const PCIE_ECAM_L1_BASE: u64 = 0x0000_0040_0000_0000;
@@ -5520,6 +5754,75 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K22 pcie=0 sid=0 bme=on s2_ste=err cmdq=0\n"
+        );
+    }
+
+    #[test]
+    fn k23_virtio_pci_caps_smmu_event_and_format_line() {
+        assert_eq!(pci_bar_offset(0), Some(0x10));
+        assert_eq!(pci_bar_offset(4), Some(0x20));
+        assert_eq!(pci_bar_offset(5), Some(0x24));
+        assert_eq!(pci_bar_offset(6), None);
+
+        let mut caps = VirtioPciCaps::new();
+        assert!(!caps.is_complete());
+        assert!(!caps.record_cap(VIRTIO_PCI_CAP_COMMON_CFG, 6, 0, 0x1000, 0));
+        assert!(!caps.record_cap(VIRTIO_PCI_CAP_COMMON_CFG, 4, 0, 0, 0));
+        assert!(!caps.record_cap(99, 4, 0, 0x1000, 0));
+        assert!(caps.record_cap(VIRTIO_PCI_CAP_COMMON_CFG, 4, 0x0000, 0x1000, 0));
+        assert!(caps.record_cap(VIRTIO_PCI_CAP_ISR_CFG, 4, 0x1000, 0x1000, 0));
+        assert!(!caps.is_complete());
+        assert!(caps.record_cap(VIRTIO_PCI_CAP_NOTIFY_CFG, 4, 0x3000, 0x1000, 4));
+        assert!(caps.is_complete());
+        assert_eq!(caps.notify_offset(0), Some(0x3000));
+        assert_eq!(caps.notify_offset(2), Some(0x3008));
+        assert_eq!(caps.notify_offset(2000), None);
+
+        let mut other_bar = VirtioPciCaps::default();
+        assert!(other_bar.record_cap(VIRTIO_PCI_CAP_COMMON_CFG, 4, 0, 0x1000, 0));
+        assert!(other_bar.record_cap(VIRTIO_PCI_CAP_ISR_CFG, 2, 0, 0x1000, 0));
+        assert!(other_bar.record_cap(VIRTIO_PCI_CAP_NOTIFY_CFG, 4, 0x3000, 0x1000, 4));
+        assert!(!other_bar.is_complete());
+
+        let ev = SmmuEvent([
+            u64::from(SMMU_EVT_F_TRANSLATION) | (8u64 << 32),
+            SMMU_EVT_W1_S2_BIT,
+            K8_PRIVATE_IPA,
+            0,
+        ]);
+        assert_eq!(ev.code(), SMMU_EVT_F_TRANSLATION);
+        assert_eq!(ev.stream_id(), 8);
+        assert!(ev.is_stage2());
+        assert_eq!(ev.input_addr(), K8_PRIVATE_IPA);
+
+        let non_s2 = SmmuEvent([u64::from(SMMU_EVT_F_TRANSLATION), 0, 0, 0]);
+        assert!(!non_s2.is_stage2());
+
+        let mut buf = [0u8; 96];
+        let len = format_k23_line(
+            K23BootSummary {
+                pci_dma: K23_RNG_DMA_LEN,
+                smmu_fault: SMMU_EVT_F_TRANSLATION,
+                smmu_sid: 8,
+                evq_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K23_EXPECTED_LINE);
+        assert!(contains_k23_line(&buf[..len]));
+
+        let err_len = format_k23_line(
+            K23BootSummary {
+                pci_dma: 0,
+                smmu_fault: 0,
+                smmu_sid: 0,
+                evq_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K23 pci_dma=0 smmu_fault=0 smmu_sid=0 evq=err\n"
         );
     }
 }
