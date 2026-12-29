@@ -10,7 +10,7 @@ symbols:
 diagnostics:
   - "MN-3"
 ---
-# Cookbook: Boot the Substrate-K K0–K30 QEMU Paths
+# Cookbook: Boot the Substrate-K K0–K31 QEMU Paths
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
@@ -42,6 +42,7 @@ Mandrh Substrate-K K0
 Mandrh Substrate-K K7 el=2 stage2=on hvc=ok s2_fault=ok
 Mandrh Substrate-K K8 vmid=2 iso_fault=ok hvc=ok
 Mandrh Substrate-K K30 s1_dma=32 s1_fault=16 gerr_irq=109 cmdq_rec=ok
+Mandrh Substrate-K K31 strtab=2lvl tlbi_va=16 asid_sw=9 s1_dma2=32
 ```
 
-Primary gate `MN-3` stays `planned` after `K30` passes.
+Primary gate `MN-3` stays `planned` after `K31` passes.
