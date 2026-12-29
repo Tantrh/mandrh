@@ -20,6 +20,29 @@ Mandrh (`MAHN-dr`, `/ˈmɑːndr/`) is a capability-isolated Agentic Operating Sy
 | **4. First Change** | Create a detached worktree, install hooks, and commit as `sarvex` with DCO 1.1. | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | **5. AI Tour** | Open a read-only onboarding tour in Grok CLI or Grok Build. | [.agents/doors/onboard.md](./.agents/doors/onboard.md) · [mandrh.dev/learn/](https://mandrh.dev/learn/) |
 
+## Install (`0.0.1`)
+
+Pre-GA `0.0.1` binaries, manifests, and multi-arch OCI images ship on every supported channel.
+
+| Channel | Command |
+| :--- | :--- |
+| **Homebrew** | `brew tap Tantrh/tap && brew install Tantrh/tap/mandrh` |
+| **Scoop (Windows)** | `scoop bucket add sharbh https://github.com/Tantrh/scoop-bucket && scoop install sharbh/mandrh` |
+| **Verified POSIX Installer** | `curl -fsSL https://sharbh.dev/install.sh \| sh -s -- --tool mandrh` |
+| **Verified PowerShell Installer** | `iwr -useb https://sharbh.dev/install.ps1 \| iex` (pass `-Tool mandrh`) |
+| **Nix Flake** | `nix run github:Tantrh/mandrh -- --version` (or `github:Tantrh/packages#mandrh`) |
+| **WinGet, AUR, Chocolatey** | Manifests live at [Tantrh/packages](https://github.com/Tantrh/packages) |
+| **`cargo-binstall`** | `[package.metadata.binstall]` in `crates/mn-cli/Cargo.toml` |
+| **OCI Container (`linux/amd64`, `arm64`)** | `docker run --rm ghcr.io/tantrh/mandrh:0.0.1 --version` |
+
+Verify `SHA256SUMS.sig` with OpenSSH and `.srx/allowed_signers` (principal `sarvex@mandrh`), or verify SLSA v1 provenance:
+
+```sh
+ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@mandrh -n file -s SHA256SUMS.sig < SHA256SUMS
+gh attestation verify <archive-file> --repo Tantrh/mandrh
+gh attestation verify oci://ghcr.io/tantrh/mandrh:0.0.1 --owner Tantrh
+```
+
 ## What Mandrh Delivers
 
 * **Two-Ring Capability ABI:** Freezes a `12`-operation transport-free micro-core (`mn-abi-v1`) verified on `#![no_std]` `mn-sim`, with higher services versioned via `mandrh:abi@0.1.0-preview`.
