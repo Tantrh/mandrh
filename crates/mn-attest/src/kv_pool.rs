@@ -70,6 +70,39 @@ pub enum KvPoolError {
         current_epoch: u64,
     },
     DuplicateBlock,
+    ZeroLineageKey,
+}
+
+/// Trust classification controlling `PagedKvPool` timing-channel exposure (`MN-ASSURE-03`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestTrustClass {
+    TrustedHost,
+    UntrustedGuest,
+}
+
+/// Telemetry returned to callers after a `PagedKvPool` lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KvGuestTelemetry {
+    pub cache_hit: Option<bool>,
+    pub prefill_ms: Option<u64>,
+}
+
+/// Suppresses `cache_hit` and `prefill_ms` for untrusted guests (`MN-ASSURE-03`).
+pub const fn sanitize_kv_telemetry(
+    trust: GuestTrustClass,
+    cache_hit: bool,
+    prefill_ms: u64,
+) -> KvGuestTelemetry {
+    match trust {
+        GuestTrustClass::TrustedHost => KvGuestTelemetry {
+            cache_hit: Some(cache_hit),
+            prefill_ms: Some(prefill_ms),
+        },
+        GuestTrustClass::UntrustedGuest => KvGuestTelemetry {
+            cache_hit: None,
+            prefill_ms: None,
+        },
+    }
 }
 
 /// Read-only KV slab hit returned without exposing `prefill_ms` timing side channels.
@@ -78,6 +111,17 @@ pub struct KvLookupHit {
     pub block_key: [u8; 32],
     pub read_only: bool,
     pub prefill_ms_hidden: bool,
+}
+
+impl KvLookupHit {
+    /// Returns telemetry filtered for `trust` (`UntrustedGuest` receives `None`/`None`).
+    pub const fn telemetry_for(
+        &self,
+        trust: GuestTrustClass,
+        raw_prefill_ms: u64,
+    ) -> KvGuestTelemetry {
+        sanitize_kv_telemetry(trust, true, raw_prefill_ms)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,6 +250,40 @@ impl PagedKvPool {
             read_only: true,
             prefill_ms_hidden: true,
         })
+    }
+
+    /// Inserts one immutable parent KV block while rejecting an all-zero lineage key.
+    pub fn insert_parent_block_strict(
+        &mut self,
+        spec: &KvSlabSpec,
+        lineage_key: &[u8; 32],
+        tokens: &[u32; KV_BLOCK_TOKENS],
+    ) -> Result<[u8; 32], KvPoolError> {
+        if *lineage_key == [0u8; 32] {
+            return Err(KvPoolError::ZeroLineageKey);
+        }
+        self.insert_parent_block(spec, lineage_key, tokens)
+    }
+
+    /// Looks up a read-only parent slab and returns timing telemetry filtered by `trust`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn lookup_prefix_block_for_guest(
+        &self,
+        spec: &KvSlabSpec,
+        lineage_key: &[u8; 32],
+        tokens: &[u32; KV_BLOCK_TOKENS],
+        branch_label: IfcLabel,
+        current_epoch: u64,
+        trust: GuestTrustClass,
+        raw_prefill_ms: u64,
+    ) -> Result<(KvLookupHit, KvGuestTelemetry), KvPoolError> {
+        if *lineage_key == [0u8; 32] {
+            return Err(KvPoolError::ZeroLineageKey);
+        }
+        let hit =
+            self.lookup_prefix_block(spec, lineage_key, tokens, branch_label, current_epoch)?;
+        let telemetry = hit.telemetry_for(trust, raw_prefill_ms);
+        Ok((hit, telemetry))
     }
 
     /// Removes all slabs pinned to `epoch` and returns the evicted block count.
@@ -368,5 +446,51 @@ mod tests {
         assert!(report.ifc_lattice_enforced);
         assert!(report.epoch_pinning_enforced);
         assert!(report.read_only_and_timing_hidden);
+    }
+
+    #[test]
+    fn mn_assure_03_kv_pool_suppresses_untrusted_telemetry_and_blocks_zero_lineage()
+    -> Result<(), KvPoolError> {
+        let mut pool = PagedKvPool::new(4);
+        let spec = KvSlabSpec {
+            model_sha256: [1u8; 32],
+            quant: KvQuant::Q8_0,
+            backend: BackendAbi::Metal,
+            label: IfcLabel::Internal,
+            epoch: 3,
+        };
+        let tokens = [7u32; KV_BLOCK_TOKENS];
+        assert_eq!(
+            pool.insert_parent_block_strict(&spec, &[0u8; 32], &tokens),
+            Err(KvPoolError::ZeroLineageKey)
+        );
+        let key = [9u8; 32];
+        pool.insert_parent_block_strict(&spec, &key, &tokens)?;
+
+        let (_, untrusted_tel) = pool.lookup_prefix_block_for_guest(
+            &spec,
+            &key,
+            &tokens,
+            IfcLabel::Confidential,
+            3,
+            GuestTrustClass::UntrustedGuest,
+            42,
+        )?;
+        assert_eq!(untrusted_tel.cache_hit, None);
+        assert_eq!(untrusted_tel.prefill_ms, None);
+
+        let (hit, host_tel) = pool.lookup_prefix_block_for_guest(
+            &spec,
+            &key,
+            &tokens,
+            IfcLabel::Confidential,
+            3,
+            GuestTrustClass::TrustedHost,
+            42,
+        )?;
+        assert!(hit.read_only && hit.prefill_ms_hidden);
+        assert_eq!(host_tel.cache_hit, Some(true));
+        assert_eq!(host_tel.prefill_ms, Some(42));
+        Ok(())
     }
 }

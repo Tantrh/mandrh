@@ -120,6 +120,7 @@ pub enum VmmError {
     PrngReseedRequired,
     InvalidWatchdogTimeout,
     DuplicateBranchId,
+    ForkNetworkForbidden,
 }
 
 /// Parses a `major.minor.patch` version string (stripping any `-prerelease` suffix).

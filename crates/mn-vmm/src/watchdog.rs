@@ -175,6 +175,63 @@ impl UffdWatchdog {
     }
 }
 
+/// Network posture permitted for speculative `fork_world()` branches (`MN-ASSURE-02`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForkNetworkPosture {
+    AirgapLocal,
+    ExternalNetwork,
+}
+
+/// Fail-closed guard combining `AirgapLocal` sealing, `VMGenID`, `PRNG` reseeds, and `5 s` watchdog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpeculativeForkGuard {
+    posture: ForkNetworkPosture,
+    guard: VmGenIdGuard,
+    watchdog: UffdWatchdog,
+}
+
+impl SpeculativeForkGuard {
+    /// Creates a speculative fork guard; rejects any non-`AirgapLocal` posture.
+    pub fn new(initial_gen: u64, posture: ForkNetworkPosture) -> Result<Self, VmmError> {
+        if posture != ForkNetworkPosture::AirgapLocal {
+            return Err(VmmError::ForkNetworkForbidden);
+        }
+        Ok(Self {
+            posture,
+            guard: VmGenIdGuard::new(initial_gen, RESEED_ALL_REQUIRED),
+            watchdog: UffdWatchdog::new(DEFAULT_UFFD_STALL_TIMEOUT_MS)?,
+        })
+    }
+
+    /// Records a fork wake requiring strictly advancing `VMGenID` and full `PRNG` reseeds.
+    pub fn on_fork_wake(&mut self, next_gen: u64) -> Result<(), VmmError> {
+        self.guard.on_fork_wake(next_gen)
+    }
+
+    /// Acknowledges one or more guest `PRNG` reseed barriers.
+    pub fn ack_reseed(&mut self, mask: u8) {
+        self.guard.ack_barrier(mask);
+    }
+
+    /// Permits `IntentPatch` emission only while `AirgapLocal` and fully reseeded.
+    pub const fn can_emit_intent_patch(&self) -> Result<(), VmmError> {
+        if !matches!(self.posture, ForkNetworkPosture::AirgapLocal) {
+            return Err(VmmError::ForkNetworkForbidden);
+        }
+        self.guard.require_reseeded()
+    }
+
+    /// Borrows the underlying `UffdWatchdog` for branch stall reaping.
+    pub fn watchdog_mut(&mut self) -> &mut UffdWatchdog {
+        &mut self.watchdog
+    }
+
+    /// Borrows the underlying `VmGenIdGuard`.
+    pub const fn guard(&self) -> &VmGenIdGuard {
+        &self.guard
+    }
+}
+
 /// Measured conformance report covering `VMGenID`, `PRNG` barriers, and watchdog reaping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WatchdogConformanceReport {
@@ -277,6 +334,42 @@ mod tests {
         assert_eq!(tracker.dirty_ram_mib, 0);
         assert_eq!(tracker.dirty_disk_mib, 0);
         assert!(run_watchdog_conformance().all_passed);
+        Ok(())
+    }
+
+    #[test]
+    fn mn_assure_02_speculative_fork_guard_enforces_airgap_vmgenid_reseed_and_5s_watchdog()
+    -> Result<(), VmmError> {
+        assert_eq!(
+            SpeculativeForkGuard::new(1, ForkNetworkPosture::ExternalNetwork),
+            Err(VmmError::ForkNetworkForbidden)
+        );
+        let mut fg = SpeculativeForkGuard::new(1, ForkNetworkPosture::AirgapLocal)?;
+        assert_eq!(fg.on_fork_wake(1), Err(VmmError::VmGenIdNotAdvanced));
+        fg.on_fork_wake(2)?;
+        assert_eq!(
+            fg.can_emit_intent_patch(),
+            Err(VmmError::PrngReseedRequired)
+        );
+        fg.ack_reseed(RESEED_GLIBC | RESEED_MUSL | RESEED_THREAD_RNG);
+        assert_eq!(
+            fg.can_emit_intent_patch(),
+            Err(VmmError::PrngReseedRequired)
+        );
+        fg.ack_reseed(RESEED_OPENSSL_DRBG);
+        assert_eq!(fg.can_emit_intent_patch(), Ok(()));
+
+        let mut tracker = BranchBudgetTracker::new(BranchBudget::laptop_16gib_default());
+        tracker.admit_branch(64, 32)?;
+        fg.watchdog_mut().register_branch(42, 0, 64, 32)?;
+        assert!(
+            fg.watchdog_mut()
+                .poll_and_reap(4_999, &mut tracker)
+                .is_empty()
+        );
+        let reaped = fg.watchdog_mut().poll_and_reap(5_000, &mut tracker);
+        assert_eq!(reaped.len(), 1);
+        assert_eq!(reaped[0].branch_id, 42);
         Ok(())
     }
 }

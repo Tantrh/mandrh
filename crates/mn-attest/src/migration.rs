@@ -359,4 +359,32 @@ mod tests {
         assert!(run_migration_conformance().all_passed);
         Ok(())
     }
+
+    #[test]
+    fn mn_assure_03_semantic_frontier_enforces_10kib_exact_boundary() -> Result<(), MigrationError>
+    {
+        assert_eq!(MAX_SEMANTIC_FRONTIER_BYTES, 10 * 1024);
+        let diff = b"checkpoint-diff";
+        let expected = blake3_hash(diff);
+        let exact = vec![0x42u8; MAX_SEMANTIC_FRONTIER_BYTES];
+        let receipt = build_semantic_checkpoint(
+            HostIsa::X86_64,
+            HostIsa::Arm64,
+            true,
+            diff,
+            expected,
+            &exact,
+        )?;
+        assert_eq!(receipt.frontier_bytes, 10_240);
+
+        let over = vec![0x42u8; MAX_SEMANTIC_FRONTIER_BYTES + 1];
+        assert_eq!(
+            build_semantic_checkpoint(HostIsa::X86_64, HostIsa::Arm64, true, diff, expected, &over,),
+            Err(MigrationError::FrontierExceedsCap {
+                len: 10_241,
+                max: 10_240,
+            })
+        );
+        Ok(())
+    }
 }
