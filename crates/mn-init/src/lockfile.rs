@@ -8,6 +8,9 @@ pub const EXPECTED_SHARBH_REPO: &str = "https://github.com/Tantrh/sharbh";
 /// Headless Sharbh binaries required in every `sharbh-binaries.lock` manifest.
 pub const REQUIRED_BINARIES: &[&str] = &["srxd", "srx-proxy", "srx-llm"];
 
+/// Library-only Sharbh crates forbidden from appearing as pinned binaries (`MN-ASSURE-04`).
+pub const FORBIDDEN_LIBRARY_CRATES: &[&str] = &["srx-onnx", "srx-oracle"];
+
 const ALL_ZERO_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 /// One pinned headless binary entry in `sharbh-binaries.lock`.
@@ -45,6 +48,11 @@ pub enum LockError {
     InvalidSchemaVersion(u32),
     InvalidRepoUrl,
     MissingField(&'static str),
+    DuplicateField(&'static str),
+    UnknownField,
+    LibraryCrateForbidden,
+    InvalidAllowedSignersPath,
+    UnsafeCharacters,
     InvalidSha256Hex,
     DuplicateBinary,
     MissingRequiredBinary(&'static str),
@@ -57,6 +65,34 @@ pub enum LockError {
     PrivateKeyForbidden,
     MissingFileNamespace,
     MissingMandrhPrincipal,
+}
+
+const fn is_unsafe_lock_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0000}'..='\u{0008}'
+            | '\u{000B}'..='\u{000C}'
+            | '\u{000E}'..='\u{001F}'
+            | '\u{007F}'..='\u{009F}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0000}'..='\u{E007F}'
+            | '\u{E0100}'..='\u{E01EF}'
+    )
+}
+
+fn is_safe_allowed_signers_path(path: &str) -> bool {
+    if path.is_empty() || path.starts_with('/') || path.contains('\\') || path.contains(':') {
+        return false;
+    }
+    !path
+        .split('/')
+        .any(|seg| seg.is_empty() || seg == "." || seg == "..")
 }
 
 fn unquote(raw: &str) -> String {
@@ -98,14 +134,19 @@ const fn hex_nibble(b: u8) -> Option<u8> {
 
 /// Parses and validates `sharbh-binaries.lock` strictly without external crates.
 pub fn parse_and_validate_lockfile(raw: &str) -> Result<SharbhBinariesLock, LockError> {
+    if raw.chars().any(is_unsafe_lock_char) {
+        return Err(LockError::UnsafeCharacters);
+    }
     let mut schema_version: Option<u32> = None;
-    let mut sharbh_repo = String::new();
-    let mut sharbh_version = String::new();
-    let mut channel = String::new();
-    let mut allowed_signers = String::new();
+    let mut sharbh_repo: Option<String> = None;
+    let mut sharbh_version: Option<String> = None;
+    let mut channel: Option<String> = None;
+    let mut allowed_signers: Option<String> = None;
+    let mut saw_binaries = false;
     let mut binaries: Vec<BinaryPin> = Vec::new();
     let mut in_binaries = false;
     let mut cur: Option<BinaryPin> = None;
+    let mut cur_fields: (bool, bool, bool) = (false, false, false);
 
     let flush = |slot: &mut Option<BinaryPin>, list: &mut Vec<BinaryPin>| {
         if let Some(pin) = slot.take() {
@@ -121,12 +162,14 @@ pub fn parse_and_validate_lockfile(raw: &str) -> Result<SharbhBinariesLock, Lock
         let top_level = !line.starts_with(' ') && !line.starts_with('\t');
         if top_level {
             flush(&mut cur, &mut binaries);
+            cur_fields = (false, false, false);
             in_binaries = false;
         }
 
         if in_binaries {
             if let Some(rest) = trimmed.strip_prefix("- name:") {
                 flush(&mut cur, &mut binaries);
+                cur_fields = (false, false, false);
                 cur = Some(BinaryPin {
                     name: unquote(rest),
                     role: String::new(),
@@ -135,31 +178,68 @@ pub fn parse_and_validate_lockfile(raw: &str) -> Result<SharbhBinariesLock, Lock
                 });
             } else if let Some(pin) = cur.as_mut() {
                 if let Some(v) = trimmed.strip_prefix("role:") {
+                    if cur_fields.0 {
+                        return Err(LockError::DuplicateField("role"));
+                    }
+                    cur_fields.0 = true;
                     pin.role = unquote(v);
                 } else if let Some(v) = trimmed.strip_prefix("status:") {
+                    if cur_fields.1 {
+                        return Err(LockError::DuplicateField("status"));
+                    }
+                    cur_fields.1 = true;
                     pin.status = unquote(v);
                 } else if let Some(v) = trimmed.strip_prefix("sha256:") {
+                    if cur_fields.2 {
+                        return Err(LockError::DuplicateField("sha256"));
+                    }
+                    cur_fields.2 = true;
                     pin.sha256_hex = unquote(v);
+                } else {
+                    return Err(LockError::UnknownField);
                 }
+            } else {
+                return Err(LockError::UnknownField);
             }
             continue;
         }
 
         if trimmed == "binaries:" {
+            if saw_binaries {
+                return Err(LockError::DuplicateField("binaries"));
+            }
+            saw_binaries = true;
             in_binaries = true;
         } else if let Some(v) = trimmed.strip_prefix("schema_version:") {
+            if schema_version.is_some() {
+                return Err(LockError::DuplicateField("schema_version"));
+            }
             let parsed = unquote(v)
                 .parse::<u32>()
                 .map_err(|_| LockError::InvalidSchemaVersion(0))?;
             schema_version = Some(parsed);
         } else if let Some(v) = trimmed.strip_prefix("sharbh_repo:") {
-            sharbh_repo = unquote(v);
+            if sharbh_repo.is_some() {
+                return Err(LockError::DuplicateField("sharbh_repo"));
+            }
+            sharbh_repo = Some(unquote(v));
         } else if let Some(v) = trimmed.strip_prefix("sharbh_version:") {
-            sharbh_version = unquote(v);
+            if sharbh_version.is_some() {
+                return Err(LockError::DuplicateField("sharbh_version"));
+            }
+            sharbh_version = Some(unquote(v));
         } else if let Some(v) = trimmed.strip_prefix("channel:") {
-            channel = unquote(v);
+            if channel.is_some() {
+                return Err(LockError::DuplicateField("channel"));
+            }
+            channel = Some(unquote(v));
         } else if let Some(v) = trimmed.strip_prefix("allowed_signers:") {
-            allowed_signers = unquote(v);
+            if allowed_signers.is_some() {
+                return Err(LockError::DuplicateField("allowed_signers"));
+            }
+            allowed_signers = Some(unquote(v));
+        } else {
+            return Err(LockError::UnknownField);
         }
     }
     flush(&mut cur, &mut binaries);
@@ -168,19 +248,29 @@ pub fn parse_and_validate_lockfile(raw: &str) -> Result<SharbhBinariesLock, Lock
     if version != 1 {
         return Err(LockError::InvalidSchemaVersion(version));
     }
+    let sharbh_repo = sharbh_repo.unwrap_or_default();
     if sharbh_repo != EXPECTED_SHARBH_REPO {
         return Err(LockError::InvalidRepoUrl);
     }
+    let sharbh_version = sharbh_version.unwrap_or_default();
     if sharbh_version.is_empty() {
         return Err(LockError::MissingField("sharbh_version"));
     }
+    let channel = channel.unwrap_or_default();
+    let allowed_signers = allowed_signers.unwrap_or_default();
     if allowed_signers.is_empty() {
         return Err(LockError::MissingField("allowed_signers"));
+    }
+    if !is_safe_allowed_signers_path(&allowed_signers) {
+        return Err(LockError::InvalidAllowedSignersPath);
     }
 
     for (idx, pin) in binaries.iter().enumerate() {
         if pin.name.is_empty() || pin.role.is_empty() || pin.status.is_empty() {
             return Err(LockError::MissingField("binary_entry"));
+        }
+        if FORBIDDEN_LIBRARY_CRATES.contains(&pin.name.as_str()) {
+            return Err(LockError::LibraryCrateForbidden);
         }
         if !is_lower_hex_64(&pin.sha256_hex) {
             return Err(LockError::InvalidSha256Hex);
@@ -441,6 +531,59 @@ binaries:
             parse_and_validate_allowed_signers("sarvex@mandrh ssh-ed25519"),
             Err(LockError::InvalidAllowedSignerLine)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn mn_assure_04_rejects_library_crates_dup_fields_traversal_and_bidi() -> Result<(), LockError>
+    {
+        let live = include_str!("../../../sharbh-binaries.lock");
+        let parsed = parse_and_validate_lockfile(live)?;
+        assert_eq!(parsed.binaries.len(), REQUIRED_BINARIES.len());
+
+        for bad_crate in FORBIDDEN_LIBRARY_CRATES {
+            let injected = format!(
+                "{SAMPLE_LOCK}  - name: \"{bad_crate}\"\n    role: \"lib\"\n    status: \"pending_x\"\n    sha256: \"{ALL_ZERO_SHA256}\"\n"
+            );
+            assert_eq!(
+                parse_and_validate_lockfile(&injected),
+                Err(LockError::LibraryCrateForbidden)
+            );
+        }
+        assert_eq!(
+            parse_and_validate_lockfile(&SAMPLE_LOCK.replace(
+                "channel: \"pre_ga_source_lock\"",
+                "channel: \"pre_ga_source_lock\"\nchannel: \"override\""
+            )),
+            Err(LockError::DuplicateField("channel"))
+        );
+        assert_eq!(
+            parse_and_validate_lockfile(&SAMPLE_LOCK.replace(
+                "role: \"headless-daemon\"",
+                "role: \"headless-daemon\"\n    role: \"override\""
+            )),
+            Err(LockError::DuplicateField("role"))
+        );
+        assert_eq!(
+            parse_and_validate_lockfile(&SAMPLE_LOCK.replace(
+                "channel: \"pre_ga_source_lock\"",
+                "channel: \"pre_ga_source_lock\"\nextra: \"unexpected\""
+            )),
+            Err(LockError::UnknownField)
+        );
+        for bad_path in ["../keys", "/etc/signers", ".srx\\allowed_signers", "a/./b"] {
+            assert_eq!(
+                parse_and_validate_lockfile(&SAMPLE_LOCK.replace(".srx/allowed_signers", bad_path)),
+                Err(LockError::InvalidAllowedSignersPath)
+            );
+        }
+        for bad_ch in ['\u{202E}', '\u{E0041}', '\u{FE00}', '\u{E0100}', '\u{0007}'] {
+            let tainted = format!("{SAMPLE_LOCK}# {bad_ch}\n");
+            assert_eq!(
+                parse_and_validate_lockfile(&tainted),
+                Err(LockError::UnsafeCharacters)
+            );
+        }
         Ok(())
     }
 }

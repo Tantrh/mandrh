@@ -494,4 +494,36 @@ mod tests {
         assert!(report.generation_reuse_ok);
         assert!(report.reseed_barrier_enforced);
     }
+
+    #[test]
+    fn mn_assure_05_microcore_op_count_tlv_and_fail_closed_rights() {
+        assert_eq!(mn_abi::MAX_RING0_OPS, 12);
+        assert_eq!(AbiOp::ALL.len(), 12);
+        assert_eq!(AbiOp::from_u8(12), Some(AbiOp::Yield));
+        assert_eq!(AbiOp::from_u8(13), None);
+        assert_eq!(AbiOp::from_u8(255), None);
+
+        let critical = ExtTlvHeader {
+            tag: 0xBEEF,
+            critical: true,
+            len: 0,
+        };
+        assert!(!critical.can_skip_if_unknown());
+        assert_eq!(
+            walk_tlv_stream(&critical.encode(), &[]),
+            Err(TlvError::UnsupportedCriticalTag(0xBEEF))
+        );
+
+        let mut sim = SimKernel::new();
+        let Ok(ro) = sim.mint_root(RIGHT_READ) else {
+            panic!("mint_root failed")
+        };
+        assert_eq!(sim.grant(ro, RIGHT_READ), Err(SimError::MissingRight));
+        assert_eq!(sim.check(ro, RIGHT_INTENT), Err(SimError::MissingRight));
+        assert!(sim.dispatch_control(AbiOp::ForkQuiesce, None).is_ok());
+        assert_eq!(
+            sim.dispatch_control(AbiOp::IntentEmit, Some(ro)),
+            Err(SimError::ReseedRequired)
+        );
+    }
 }
