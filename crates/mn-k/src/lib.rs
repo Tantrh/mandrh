@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K28 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K29 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -124,6 +124,90 @@ pub const K27_EXPECTED_LINE: &[u8] =
 /// Exact K28 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
 pub const K28_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K28 msix_spi=80 msi_remap=ok pci_dma=32 sync_irq=108\n";
+
+/// Exact K29 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K29_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K29 drv_app_smp=2 ipi_wake=2 xvm_dma=32 bar_iso=ok\n";
+
+/// Hardware `GICv2` SGI #2 waking the concurrent App VM on `pCPU 1` in K29.
+pub const K29_IPI_SGI_ID: u32 = 2;
+/// Dedicated `SMMUv3` Stage-2 `VMID` for `STE[8]`, distinct from Driver VM (`1`) and App VM (`2`).
+pub const K29_SMMU_VMID: u16 = 3;
+/// `HVC` immediate signaling that the App VM on `pCPU 1` is ready with IRQs unmasked.
+pub const K29_HVC_APP_READY: u16 = 0x0029;
+/// `HVC` immediate used by the Driver VM on `pCPU 0` to send the entropy digest and fire `SGI #2`.
+pub const K29_HVC_IPC_SEND: u16 = 0x002A;
+/// `HVC` immediate used by the App VM on `pCPU 1` to receive the entropy digest from `CapRing`.
+pub const K29_HVC_IPC_RECV: u16 = 0x002B;
+/// `HVC` immediate used by both K29 VMs to exit cleanly back to `EL2`.
+pub const K29_HVC_EXIT: u16 = 0x002C;
+
+/// Builds an ARMv8 Stage-2 Level-2 `2 MiB` Device-nGnRnE read-write execute-never block descriptor.
+pub const fn s2_l2_device_block(pa: u64) -> u64 {
+    (pa & 0x0000_FFFF_FFE0_0000)
+        | DESC_VALID
+        | DESC_AF
+        | (0b11u64 << 6)
+        | DESC_SH_INNER
+        | (0b10u64 << 53)
+}
+
+/// Populates the K29 App VM Stage-2 map exposing RAM and ONLY the `2 MiB` `GICV` device block,
+/// leaving `PCIE_MMIO_BAR_BASE` (`0x1000_0000`) and `SMMU_BASE` (`0x0905_0000`) unmapped.
+pub fn build_stage2_app_no_pcie(
+    l1: &mut PageTable,
+    l2_dev: &mut PageTable,
+    l2_dev_pa: u64,
+) -> bool {
+    if !l2_dev_pa.is_multiple_of(PAGE_SIZE as u64) {
+        return false;
+    }
+    let gicv_l2_idx = (GICV_BASE as u64 / S2_L2_BLOCK_SIZE) as usize;
+    if gicv_l2_idx >= 512 {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2_dev = PageTable::EMPTY;
+    l1.0[0] = table_desc(l2_dev_pa);
+    l1.0[1] = s2_l1_block(0x4000_0000, false, true);
+    l2_dev.0[gicv_l2_idx] = s2_l2_device_block((gicv_l2_idx as u64) * S2_L2_BLOCK_SIZE);
+    true
+}
+
+/// Measured facts printed on the K29 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K29BootSummary {
+    pub drv_app_smp: usize,
+    pub ipi_wake: u32,
+    pub xvm_dma: u32,
+    pub bar_iso_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k29_line(summary: K29BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K29 drv_app_smp=");
+    push_decimal(buf, &mut pos, summary.drv_app_smp);
+    push_bytes(buf, &mut pos, b" ipi_wake=");
+    push_decimal(buf, &mut pos, summary.ipi_wake as usize);
+    push_bytes(buf, &mut pos, b" xvm_dma=");
+    push_decimal(buf, &mut pos, summary.xvm_dma as usize);
+    push_bytes(buf, &mut pos, b" bar_iso=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.bar_iso_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K29 verification line.
+pub fn contains_k29_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K29_EXPECTED_LINE.len())
+        .any(|window| window == K29_EXPECTED_LINE)
+}
 
 /// QEMU `virt` `GICv2M` MSI frame MMIO base address (`v2m@8020000`).
 pub const GICV2M_BASE: usize = 0x0802_0000;
@@ -6720,6 +6804,46 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K28 msix_spi=0 msi_remap=err pci_dma=0 sync_irq=0\n"
+        );
+    }
+
+    #[test]
+    fn k29_smp_driver_app_stage2_and_format_line() {
+        let mut l1 = PageTable::EMPTY;
+        let mut l2_dev = PageTable::EMPTY;
+        assert!(build_stage2_app_no_pcie(&mut l1, &mut l2_dev, 0x400B_0000));
+        assert_eq!(l1.0[0], table_desc(0x400B_0000));
+        assert_eq!(l1.0[1], s2_l1_block(0x4000_0000, false, true));
+        assert_eq!(l2_dev.0[64], s2_l2_device_block(0x0800_0000));
+        assert_eq!(l2_dev.0[72], 0);
+        assert_eq!(l2_dev.0[128], 0);
+        assert!(!build_stage2_app_no_pcie(&mut l1, &mut l2_dev, 0x400B_0004));
+
+        let mut buf = [0u8; 96];
+        let len = format_k29_line(
+            K29BootSummary {
+                drv_app_smp: 2,
+                ipi_wake: K29_IPI_SGI_ID,
+                xvm_dma: K23_RNG_DMA_LEN,
+                bar_iso_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K29_EXPECTED_LINE);
+        assert!(contains_k29_line(&buf[..len]));
+
+        let err_len = format_k29_line(
+            K29BootSummary {
+                drv_app_smp: 1,
+                ipi_wake: 0,
+                xvm_dma: 0,
+                bar_iso_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K29 drv_app_smp=1 ipi_wake=0 xvm_dma=0 bar_iso=err\n"
         );
     }
 }

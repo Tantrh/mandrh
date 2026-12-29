@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K28` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K29` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -41,6 +41,7 @@ This receipt records the `K0`–`K28` boot results. Primary gate `MN-3` stays `p
 | `K26` | Strict `4 KiB` L3 `SMMUv3` Stage-2 map (`ring`/`buf` RW, `ro` RO, zero MMIO), `32`-byte DMA, hardware `F_PERMISSION` (`19`) RO write fault, `F_TRANSLATION` (`16`) kernel `.text` guard, and `EVENTQ` drain with zero `GERROR` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K27` | Wired `SMMUv3` `EVENTQ` `SPI 106` preemption of an uncooperative rogue `EL1` driver VM (`DAIF.I = 1`) after a hostile kernel `.text` DMA attempt, ISR `EVENTQ` drain, and live `StreamID 8` quarantine to `Abort` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K28` | Hardware `PCIe MSI-X` via `SMMUv3` Stage-2 remapped `GICv2M` doorbell (`SPI 80`) into an `EL1` driver VM (`INTx` disabled, `32`-byte DMA) and wired `SMMUv3` `CMD_SYNC` completion `SPI 108` at `EL2` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K29` | Concurrent dual-core `SMP EL2` hardware driver VM (`pCPU 0`, `VMID 1`, `virtio-rng-pci` `MSI-X` `SPI 80` behind `SMMUv3` `VMID 3`) and isolated app VM (`pCPU 1`, `VMID 2`) with `TtasLock`-protected `CapRing` relay, `GICv2` `SGI #2` wakeup via `GICH_LR0`, and `BAR4` Stage-2 isolation fault on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -76,6 +77,7 @@ This receipt records the `K0`–`K28` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K26 dma_l3=32 f_perm=19 f_kern=16 evq_drain=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K27 smmu_irq=106 preempt=ok fault=16 quarantine=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K28 msix_spi=80 msi_remap=ok pci_dma=32 sync_irq=108`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K29 drv_app_smp=2 ipi_wake=2 xvm_dma=32 bar_iso=ok`.
 
 ## Reproduce Locally
 

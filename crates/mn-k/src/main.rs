@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K28 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K29 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -43,15 +43,17 @@ mod bare {
         K25_CRASH_IPA, K25_GUEST_CFG_OFFSET, K25_HVC_IPC_RECV, K25_HVC_IPC_SEND, K25BootSummary,
         K25GuestCfg, K26_FAULT_DMA_LEN, K26_RO_SENTINEL, K26BootSummary, K26SmmuL3Spec,
         K27BootSummary, K28_MSI_IOVA, K28_MSIX_ICFGR_EDGE_BIT, K28_MSIX_SPI, K28_MSIX_SPI_BIT,
-        K28BootSummary, K28SmmuMsiSpec, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PCI_CAP_ID_MSIX,
-        PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT,
-        PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT,
-        PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE,
-        PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF,
-        PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO,
-        PSCI_0_2_FN64_CPU_ON, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable,
-        PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M,
-        SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
+        K28BootSummary, K28SmmuMsiSpec, K29_HVC_APP_READY, K29_HVC_EXIT, K29_HVC_IPC_RECV,
+        K29_HVC_IPC_SEND, K29_IPI_SGI_ID, K29_SMMU_VMID, K29BootSummary, KernelLayout,
+        MAIR_EL1_VALUE, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET,
+        PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET,
+        PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
+        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
+        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PciMsixCap,
+        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
+        SGI_IPI_INTID, SMMU_BASE, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
         SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
         SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
         SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
@@ -72,27 +74,28 @@ mod bare {
         VIRTQ_DESC_F_WRITE, VTCR_EL2_K7, VTIMER_PPI_INTID, VirtioBlkReqHeader, VirtioPciCaps,
         VirtqDesc, VirtqUsedElem, build_domain_tables, build_k14_guest_s1_tables,
         build_k15_guest_s1_tables, build_k18_guest_dtb, build_stage1_el2_tables,
-        build_stage1_tables, build_stage2_identity, build_stage2_k11, build_stage2_k14,
-        build_stage2_k20_ro, build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict,
-        build_stage2_vmid, decode_current_el, decode_hpfar_ipa, decode_mpidr_aff0,
-        decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block, format_k1_line, format_k2_line,
-        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
-        format_k8_line, format_k9_line, format_k10_line, format_k11_line, format_k12_line,
-        format_k13_line, format_k14_line, format_k15_line, format_k16_line, format_k17_line,
-        format_k18_line, format_k19_line, format_k20_line, format_k21_line, format_k22_line,
-        format_k23_line, format_k24_line, format_k25_line, format_k26_line, format_k27_line,
-        format_k28_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
-        gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc, is_expected_k3_ro_write_fault,
-        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
-        is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
-        is_virtio_rng_pci, k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch,
-        l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset,
-        pcie_ecam_addr, pcie_intx_gic_irq, pcie_requester_id, run_k1_abi_selftest,
-        run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
-        sanitize_k19_id_aa64pfr0, smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index,
-        smmu_gerror_active, smmu_iidr_is_arm, smmu_irq_ctrl_acked, smmu_queue_base,
-        smmu_queue_slot, smmu_strtab_base, timer_countdown_ticks, ttbr0_with_asid,
-        validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid, write_banner,
+        build_stage1_tables, build_stage2_app_no_pcie, build_stage2_identity, build_stage2_k11,
+        build_stage2_k14, build_stage2_k20_ro, build_stage2_smmu_l3_msi,
+        build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el, decode_hpfar_ipa,
+        decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block,
+        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
+        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
+        format_k11_line, format_k12_line, format_k13_line, format_k14_line, format_k15_line,
+        format_k16_line, format_k17_line, format_k18_line, format_k19_line, format_k20_line,
+        format_k21_line, format_k22_line, format_k23_line, format_k24_line, format_k25_line,
+        format_k26_line, format_k27_line, format_k28_line, format_k29_line, gicd_sgir_target_cpu,
+        gich_lr_pending, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
+        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
+        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault, is_virtio_rng_pci,
+        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, l3_el0_code_desc,
+        l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr,
+        pcie_intx_gic_irq, pcie_requester_id, run_k1_abi_selftest, run_k3_ring0_selftest,
+        run_k4_ring0_selftest, run_k5_live_svc_audit, sanitize_k19_id_aa64pfr0, smmu_caps_valid,
+        smmu_cmdq_cerror, smmu_cmdq_cons_index, smmu_gerror_active, smmu_iidr_is_arm,
+        smmu_irq_ctrl_acked, smmu_queue_base, smmu_queue_slot, smmu_strtab_base,
+        timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
+        verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
     #[repr(transparent)]
@@ -118,7 +121,8 @@ mod bare {
     #[repr(transparent)]
     struct K6IpcCell(UnsafeCell<Option<K6IpcState>>);
 
-    // SAFETY: `K6_IPC` is accessed exclusively on single-core EL1 during K6 execution.
+    // SAFETY: `K6_IPC` is accessed exclusively on single-core EL1/EL2 in K6/K12/K25, and
+    // serialized by `K9_LOCK` across dual-core `EL2` in K29.
     unsafe impl Sync for K6IpcCell {}
 
     static K6_IPC: K6IpcCell = K6IpcCell(UnsafeCell::new(None));
@@ -190,6 +194,19 @@ mod bare {
     static K28_SYNC_IRQ_SEEN: AtomicBool = AtomicBool::new(false);
     static K28_SYNC_IRQ_ID: AtomicU32 = AtomicU32::new(0);
     static K28_MSIX_FWD_SEEN: AtomicBool = AtomicBool::new(false);
+    static K29_CPU1_ONLINE: AtomicBool = AtomicBool::new(false);
+    static K29_CPU1_MMU_OK: AtomicBool = AtomicBool::new(false);
+    static K29_CPU1_EL: AtomicU32 = AtomicU32::new(0);
+    static K29_CPU1_MPIDR: AtomicU32 = AtomicU32::new(0);
+    static K29_APP_GUEST_STACK: AtomicU64 = AtomicU64::new(0);
+    static K29_APP_CAP_RX: AtomicU64 = AtomicU64::new(0);
+    static K29_APP_READY: AtomicBool = AtomicBool::new(false);
+    static K29_APP_IPI_FWD_SEEN: AtomicBool = AtomicBool::new(false);
+    static K29_APP_LR_CLEAN: AtomicBool = AtomicBool::new(false);
+    static K29_BAR_ISO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
+    static K29_IPC_DIGEST: AtomicU64 = AtomicU64::new(0);
+    static K29_CPU1_VM_RET: AtomicU64 = AtomicU64::new(0);
+    static K29_CPU1_DONE: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -283,6 +300,9 @@ mod bare {
         static __k25_drv_gen2_el1: u8;
         static __k27_rogue_drv_el1: u8;
         static __k28_msix_drv_el1: u8;
+        static __k29_el2_cpu1_entry: u8;
+        static __k29_drv_vm_el1: u8;
+        static __k29_app_vm_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -2525,6 +2545,207 @@ mod bare {
             hvc #0
             wfe
             b __k28_msix_drv_el1
+
+        .global __k29_el2_cpu1_entry
+        __k29_el2_cpu1_entry:
+            mov sp, x0
+            msr cptr_el2, xzr
+            isb
+            bl k29_el2_cpu1_main
+        1:
+            wfe
+            b 1b
+
+        .global __k29_drv_vm_el1
+        __k29_drv_vm_el1:
+            mov x19, x0
+            mov x20, x1
+            ldr x21, [x19, #0x300]
+            ldr x22, [x19, #0x308]
+            ldr x24, [x19, #0x318]
+            ldr x25, [x19, #0x320]
+            ldr x26, [x19, #0x328]
+            tlbi vmalle1
+            dsb ish
+            isb
+            mrs x2, sctlr_el1
+            mov x3, #0x1005
+            movk x3, #0x0008, lsl #16
+            orr x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            movz x14, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x14, #0x04]
+            mov w10, #1
+            str w10, [x14, #0x00]
+            dsb sy
+            isb
+            // Initialize `virtio-rng-pci` with `MSI-X` vector `0` bound to queue `0`.
+            mov x4, #1
+            strb wzr, [x21, #0x14]
+            mov w10, #1
+            strb w10, [x21, #0x14]
+            mov w10, #3
+            strb w10, [x21, #0x14]
+            str wzr, [x21, #0x08]
+            str wzr, [x21, #0x0C]
+            mov w10, #1
+            str w10, [x21, #0x08]
+            mov w10, #3
+            str w10, [x21, #0x0C]
+            mov w10, #11
+            strb w10, [x21, #0x14]
+            ldrb w10, [x21, #0x14]
+            tst w10, #8
+            csel x4, x4, xzr, ne
+            mov w10, #0xFFFF
+            strh w10, [x21, #0x10]
+            strh wzr, [x21, #0x16]
+            mov w10, #8
+            strh w10, [x21, #0x18]
+            strh wzr, [x21, #0x1A]
+            ldrh w10, [x21, #0x1A]
+            cmp w10, #0
+            csel x4, x4, xzr, eq
+            str w19, [x21, #0x20]
+            lsr x10, x19, #32
+            str w10, [x21, #0x24]
+            add x11, x19, #0x100
+            str w11, [x21, #0x28]
+            lsr x10, x11, #32
+            str w10, [x21, #0x2C]
+            add x11, x19, #0x200
+            str w11, [x21, #0x30]
+            lsr x10, x11, #32
+            str w10, [x21, #0x34]
+            mov w10, #1
+            strh w10, [x21, #0x1C]
+            mov w10, #15
+            strb w10, [x21, #0x14]
+            dsb sy
+            // Fetch 32 bytes of hardware entropy and await `GICv2M` `MSI-X` `SPI 80`.
+            mov x5, xzr
+            msr daifclr, #2
+            isb
+            str x20, [x19, #0x00]
+            mov w10, #32
+            str w10, [x19, #0x08]
+            mov w10, #2
+            strh w10, [x19, #0x0C]
+            strh wzr, [x19, #0x0E]
+            strh wzr, [x19, #0x104]
+            dsb sy
+            mov w10, #1
+            strh w10, [x19, #0x102]
+            dsb sy
+            strh wzr, [x22]
+            dsb sy
+            movz x6, #0x8000, lsl #16
+        95:
+            dsb ish
+            ldrh w10, [x19, #0x202]
+            cbz x5, 96f
+            cmp w10, #1
+            b.hs 97f
+        96:
+            yield
+            subs x6, x6, #1
+            b.ne 95b
+        97:
+            msr daifset, #2
+            isb
+            cmp x5, x24
+            csel x4, x4, xzr, eq
+            ldr w10, [x19, #0x204]
+            cmp w10, #0
+            csel x4, x4, xzr, eq
+            ldr w10, [x19, #0x208]
+            cmp w10, #32
+            csel x4, x4, xzr, eq
+            ldr x27, [x20, #0x00]
+            ldr x10, [x20, #0x08]
+            eor x27, x27, x10
+            ldr x10, [x20, #0x10]
+            eor x27, x27, x10
+            ldr x10, [x20, #0x18]
+            eor x27, x27, x10
+            cmp x27, #0
+            csel x4, x4, xzr, ne
+            // Verify attenuated capability denial, then relay digest and wake `pCPU 1` App VM.
+            mov x0, x25
+            mov x1, x27
+            hvc #0x2a
+            movz x10, #0x000E
+            cmp x0, x10
+            csel x4, x4, xzr, eq
+            mov x0, x26
+            mov x1, x27
+            hvc #0x2a
+            cmp x0, #1
+            csel x4, x4, xzr, eq
+            dsb ish
+            mrs x2, sctlr_el1
+            bic x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            orr x0, x5, x4, lsl #32
+            hvc #0x2c
+            wfe
+            b __k29_drv_vm_el1
+
+        .global __k29_app_vm_el1
+        __k29_app_vm_el1:
+            mov x19, x0
+            mov x20, x1
+            tlbi vmalle1
+            dsb ish
+            isb
+            mrs x2, sctlr_el1
+            mov x3, #0x1005
+            movk x3, #0x0008, lsl #16
+            orr x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            movz x14, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x14, #0x04]
+            mov w10, #1
+            str w10, [x14, #0x00]
+            dsb sy
+            isb
+            mov x4, #1
+            mov x5, xzr
+            msr daifclr, #2
+            isb
+            hvc #0x29
+            movz x6, #0x8000, lsl #16
+        98:
+            cbnz x5, 99f
+            yield
+            subs x6, x6, #1
+            b.ne 98b
+        99:
+            msr daifset, #2
+            isb
+            cmp x5, #2
+            csel x4, x4, xzr, eq
+            // Probe `BAR4` (`0x1000_0000`); `pCPU 1` Stage-2 must trap and skip this load.
+            ldr w10, [x20]
+            // Receive entropy digest relayed from the concurrent Driver VM on `pCPU 0`.
+            mov x0, x19
+            hvc #0x2b
+            cmp x0, #0
+            csel x4, x4, xzr, ne
+            dsb ish
+            mrs x2, sctlr_el1
+            bic x2, x2, x3
+            msr sctlr_el1, x2
+            isb
+            orr x0, x5, x4, lsl #32
+            hvc #0x2c
+            wfe
+            b __k29_app_vm_el1
         "#
     );
 
@@ -3490,6 +3711,64 @@ mod bare {
             }
             return 0;
         }
+        if is_k7_hvc(esr, K29_HVC_APP_READY) {
+            K29_APP_READY.store(true, Ordering::SeqCst);
+            // SAFETY: Publish App VM readiness to `pCPU 0` waiting on startup.
+            unsafe {
+                core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
+            }
+            return 0;
+        }
+        if is_k7_hvc(esr, K29_HVC_IPC_SEND) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0`/`x1` at `regs`.
+            let (packed_cap, msg) = unsafe { (read_volatile(regs), read_volatile(regs.add(1))) };
+            K9_LOCK.lock();
+            // SAFETY: `K9_LOCK` serializes `K6_IPC` across `pCPU 0` and `pCPU 1` during K29.
+            let res = unsafe {
+                match &mut *K6_IPC.0.get() {
+                    Some(state) => state.handle_send(packed_cap, msg),
+                    None => 0,
+                }
+            };
+            if res == K6_IPC_OK {
+                K29_IPC_DIGEST.store(msg, Ordering::SeqCst);
+            }
+            K9_LOCK.unlock();
+            // SAFETY: Return IPC status in saved `x0`; on success wake `pCPU 1` via `GICv2` `SGI #2`.
+            unsafe {
+                write_volatile(regs, res);
+                if res == K6_IPC_OK {
+                    core::arch::asm!("dsb ish", options(nomem, nostack));
+                    write_volatile(
+                        (GICD_BASE + GICD_SGIR) as *mut u32,
+                        gicd_sgir_target_cpu(1, K29_IPI_SGI_ID as u8),
+                    );
+                }
+            }
+            return 0;
+        }
+        if is_k7_hvc(esr, K29_HVC_IPC_RECV) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let packed_cap = unsafe { read_volatile(regs) };
+            let expected = K29_IPC_DIGEST.load(Ordering::SeqCst);
+            K9_LOCK.lock();
+            // SAFETY: `K9_LOCK` serializes `K6_IPC` across `pCPU 0` and `pCPU 1` during K29.
+            let res = unsafe {
+                match &mut *K6_IPC.0.get() {
+                    Some(state) => state.handle_recv(packed_cap, expected),
+                    None => 0,
+                }
+            };
+            K9_LOCK.unlock();
+            // SAFETY: Return received digest to App VM via saved `x0`.
+            unsafe {
+                write_volatile(regs, res);
+            }
+            return 0;
+        }
+        if is_k7_hvc(esr, K29_HVC_EXIT) {
+            return 2;
+        }
         if is_k7_hvc(esr, K10_HVC_VIRQ_EOI) {
             // SAFETY: Clearing `HCR_EL2.VI` acknowledges the injected virtual IRQ before `eret`.
             unsafe {
@@ -3639,6 +3918,17 @@ mod bare {
                 K14_HPFAR_FAULT_SEEN.store(true, Ordering::SeqCst);
             }
             return 1;
+        }
+        if is_k7_s2_data_abort(esr) && far == u64::from(PCIE_MMIO_BAR_BASE) {
+            let mpidr: u64;
+            // SAFETY: Reading `MPIDR_EL1` is non-faulting at `EL2`.
+            unsafe {
+                core::arch::asm!("mrs {m}, mpidr_el1", m = out(reg) mpidr, options(nomem, nostack));
+            }
+            if decode_mpidr_aff0(mpidr) == 1 {
+                K29_BAR_ISO_FAULT_SEEN.store(true, Ordering::SeqCst);
+                return 1;
+            }
         }
         if is_k7_s2_data_abort(esr) && far == K8_PRIVATE_IPA {
             if K13_ACTIVE.load(Ordering::SeqCst) {
@@ -4187,6 +4477,15 @@ mod bare {
                 );
             }
             K28_MSIX_FWD_SEEN.store(true, Ordering::SeqCst);
+        } else if intid == K29_IPI_SGI_ID {
+            // SAFETY: Forward hardware `GICv2` `SGI #2` into `pCPU 1`'s banked `GICH_LR0`.
+            unsafe {
+                write_volatile(
+                    (GICH_BASE + GICH_LR0) as *mut u32,
+                    gich_lr_pending(K29_IPI_SGI_ID, 0x10),
+                );
+            }
+            K29_APP_IPI_FWD_SEEN.store(true, Ordering::SeqCst);
         } else if intid == SMMU_EVENTQ_IRQ {
             let queues_pa = K27_QUEUES_PA.load(Ordering::Acquire) as usize;
             let target_pa = K27_TARGET_PA.load(Ordering::Acquire);
@@ -9291,6 +9590,627 @@ mod bare {
         (msix_spi, msi_remap_ok, pci_dma, sync_irq)
     }
 
+    /// Rust entry for secondary `EL2` core CPU 1 running the isolated App VM during K29.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k29_el2_cpu1_main() -> ! {
+        let el = u32::from(read_current_el());
+        let mpidr: u64;
+        let vbar = (&raw const __k7_vectors) as u64;
+        let vbar_readback: u64;
+        // SAFETY: Reading `MPIDR_EL1` and installing `VBAR_EL2` are valid at `EL2`.
+        unsafe {
+            core::arch::asm!("mrs {m}, mpidr_el1", m = out(reg) mpidr, options(nomem, nostack));
+            core::arch::asm!(
+                "msr vbar_el2, {base}",
+                "isb",
+                "mrs {out}, vbar_el2",
+                base = in(reg) vbar,
+                out = out(reg) vbar_readback,
+                options(nomem, nostack),
+            );
+        }
+        let aff0 = u32::from(decode_mpidr_aff0(mpidr));
+        let mmu_ok = vbar_readback == vbar && enable_el2_stage1_mmu_on_secondary();
+        let vttbr_app = vttbr_with_vmid(L1_DOM_B.0.get() as u64, K8_VMID_B);
+        let guest_s1_l1 = L1_DOM_A.0.get() as u64;
+        let guest_vbar = (&raw const __k14_guest_vectors) as u64;
+        let hcr_after: u64;
+        // SAFETY: CPU 0 finalized `L1_DOM_A` and `L1_DOM_B` before issuing `PSCI CPU_ON`.
+        // Configure `pCPU 1` banked `GICv2` `SGI #2`, `GICH`, Stage-2 `VMID 2`, and Guest `EL1` regs.
+        unsafe {
+            write_volatile((GICD_BASE + GICD_IPRIORITYR0) as *mut u32, 0x8080_8080);
+            write_volatile(
+                (GICD_BASE + GICD_ISENABLER0) as *mut u32,
+                1u32 << K29_IPI_SGI_ID,
+            );
+            write_volatile((GICC_BASE + GICC_PMR) as *mut u32, 0xFF);
+            write_volatile((GICC_BASE + GICC_CTLR) as *mut u32, 1);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 1);
+            core::arch::asm!(
+                "msr vtcr_el2, {vtcr}",
+                "msr vttbr_el2, {vttbr}",
+                "dsb ish",
+                "tlbi vmalls12e1",
+                "dsb ish",
+                "isb",
+                "mrs {hcr}, hcr_el2",
+                "bic {hcr}, {hcr}, {clr}",
+                "orr {hcr}, {hcr}, {set}",
+                "msr hcr_el2, {hcr}",
+                "msr mair_el1, {mair}",
+                "msr tcr_el1, {tcr}",
+                "msr ttbr0_el1, {ttbr}",
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "isb",
+                "mrs {hcr}, hcr_el2",
+                vtcr = in(reg) VTCR_EL2_K7,
+                vttbr = in(reg) vttbr_app,
+                clr = in(reg) (HCR_EL2_VI | HCR_EL2_TWI),
+                set = in(reg) (HCR_EL2_K7 | HCR_EL2_IMO),
+                mair = in(reg) MAIR_EL1_VALUE,
+                tcr = in(reg) TCR_EL1_VALUE,
+                ttbr = in(reg) guest_s1_l1,
+                vbar = in(reg) guest_vbar,
+                hcr = out(reg) hcr_after,
+            );
+        }
+        let s2_ok = (hcr_after & 1) != 0;
+        K29_CPU1_EL.store(el, Ordering::SeqCst);
+        K29_CPU1_MPIDR.store(aff0, Ordering::SeqCst);
+        K29_CPU1_MMU_OK.store(mmu_ok && s2_ok, Ordering::SeqCst);
+        K29_CPU1_ONLINE.store(true, Ordering::SeqCst);
+        // SAFETY: Publish secondary online state to `pCPU 0`.
+        unsafe {
+            core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
+        }
+
+        let app_stack = K29_APP_GUEST_STACK.load(Ordering::Acquire);
+        let cap_rx = K29_APP_CAP_RX.load(Ordering::Acquire);
+        // SAFETY: App VM runs concurrently under `VMID 2` with `BAR4` unmapped in `L1_DOM_B`.
+        let vm_ret = unsafe {
+            k12_enter_el1(
+                (&raw const __k29_app_vm_el1) as u64,
+                app_stack,
+                cap_rx,
+                u64::from(PCIE_MMIO_BAR_BASE),
+                SPSR_EL2_EL1H_DAIF,
+            )
+        };
+        // SAFETY: Disarm `HCR_EL2.IMO`, sample `GICH_LR0`, disable `GICH`, and mask `SGI #2`.
+        let lr0_after = unsafe {
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr &= !HCR_EL2_IMO;
+            core::arch::asm!("msr hcr_el2, {h}", "isb", h = in(reg) hcr, options(nomem, nostack));
+            let lr = read_volatile((GICH_BASE + GICH_LR0) as *const u32);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile(
+                (GICD_BASE + GICD_ICENABLER0) as *mut u32,
+                1u32 << K29_IPI_SGI_ID,
+            );
+            lr
+        };
+        K29_APP_LR_CLEAN.store(gich_lr_state(lr0_after) == 0, Ordering::SeqCst);
+        K29_CPU1_VM_RET.store(vm_ret, Ordering::SeqCst);
+        K29_CPU1_DONE.store(true, Ordering::SeqCst);
+        // SAFETY: Publish completion before powering off CPU 1 via PSCI.
+        unsafe {
+            core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
+        }
+        psci_el2_cpu_off()
+    }
+
+    fn run_k29_smp_driver_app_test() -> (usize, u32, u32, bool) {
+        // SAFETY: `GICV2M_BASE` (`0x0802_0000`) is mapped Device-nGnRnE in `EL2` `L1[0]`.
+        let typer = unsafe { read_volatile((GICV2M_BASE + GICV2M_MSI_TYPER) as *const u32) };
+        if !gicv2m_spi_valid(typer, K28_MSIX_SPI) || gicv2m_base_spi(typer) != K28_MSIX_SPI {
+            return (1, 0, 0, false);
+        }
+
+        let mut rng_dev: Option<(u8, u32)> = None;
+        for dev in 0u8..32u8 {
+            let Some(vd) = pcie_read32(0, dev, 0, 0) else {
+                continue;
+            };
+            let vendor = (vd & 0xFFFF) as u16;
+            let device = (vd >> 16) as u16;
+            if vendor == 0xFFFF {
+                continue;
+            }
+            if is_virtio_rng_pci(vendor, device) {
+                rng_dev = Some((dev, pcie_requester_id(0, dev, 0)));
+                break;
+            }
+        }
+        let Some((dev, sid)) = rng_dev else {
+            return (1, 0, 0, false);
+        };
+        if (sid as usize) >= SMMU_STE_COUNT {
+            return (1, 0, 0, false);
+        }
+        let (Some(caps), Some(msix)) = (discover_virtio_pci_caps(dev), discover_pci_msix_cap(dev))
+        else {
+            return (1, 0, 0, false);
+        };
+        let (Some(common_loc), Some(_notify_loc)) = (caps.common, caps.notify) else {
+            return (1, 0, 0, false);
+        };
+        let _ = pcie_write32(0, dev, 0, PCI_CMD_OFFSET, 0);
+        if !program_pci_bar32(dev, common_loc.bar, PCIE_MMIO_BAR_BASE) {
+            return (1, 0, 0, false);
+        }
+        let msix_bar_base = if msix.table_bir == common_loc.bar {
+            PCIE_MMIO_BAR_BASE
+        } else {
+            if !program_pci_bar32(dev, msix.table_bir, PCIE_MSIX_BAR_BASE) {
+                return (1, 0, 0, false);
+            }
+            PCIE_MSIX_BAR_BASE
+        };
+
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (1, 0, 0, false);
+        };
+        let (
+            Some(strtab_pa),
+            Some(queues_pa),
+            Some(ring_pa),
+            Some(buf_pa),
+            Some(cpu1_el2_stack_pa),
+            Some(drv_el1_stack_pa),
+            Some(app_el1_stack_pa),
+        ) = (
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+        )
+        else {
+            return (1, 0, 0, false);
+        };
+        zero_scrub_frame(strtab_pa);
+        zero_scrub_frame(queues_pa);
+        zero_scrub_frame(ring_pa);
+        zero_scrub_frame(buf_pa);
+        zero_scrub_frame(cpu1_el2_stack_pa);
+        zero_scrub_frame(drv_el1_stack_pa);
+        zero_scrub_frame(app_el1_stack_pa);
+
+        let Some(ipc_state) = K6IpcState::new() else {
+            return (1, 0, 0, false);
+        };
+        let cap_weak = ipc_state.cap_weak_id();
+        let cap_tx = ipc_state.cap_tx_id();
+        let cap_rx = ipc_state.cap_rx_id();
+        // SAFETY: CPU 1 is offline; CPU 0 exclusively initializes `K6_IPC`.
+        unsafe {
+            *K6_IPC.0.get() = Some(ipc_state);
+        }
+
+        let layout = KernelLayout {
+            text_start: (&raw const __text_start) as usize,
+            text_end: (&raw const __text_end) as usize,
+            rodata_end: (&raw const __rodata_end) as usize,
+            ram_end: (&raw const __ram_end) as usize,
+        };
+        let spec = K28SmmuMsiSpec {
+            l2_pa: L2_STAGE2_B.0.get() as u64,
+            l3_pa: L3_DOM_B.0.get() as u64,
+            ring_pa: ring_pa as u64,
+            buf_pa: buf_pa as u64,
+            msi_iova: K28_MSI_IOVA,
+            msi_pa: GICV2M_BASE as u64,
+        };
+        // SAFETY: CPU 1 is offline; CPU 0 exclusively builds Guest S1, Driver S2, App S2, and
+        // strict `4 KiB` L3 `SMMUv3` S2 tables.
+        let tables_ok = unsafe {
+            let ok = build_stage1_tables(
+                layout,
+                &mut *L1_DOM_A.0.get(),
+                &mut *L2_DOM_A.0.get(),
+                &mut *L3_DOM_A.0.get(),
+                L2_DOM_A.0.get() as u64,
+                L3_DOM_A.0.get() as u64,
+            ) && build_stage2_identity(&mut *L1_STAGE2.0.get())
+                && build_stage2_app_no_pcie(
+                    &mut *L1_DOM_B.0.get(),
+                    &mut *L2_DOM_B.0.get(),
+                    L2_DOM_B.0.get() as u64,
+                )
+                && build_stage2_smmu_l3_msi(
+                    spec,
+                    &mut *L1_STAGE2_B.0.get(),
+                    &mut *L2_STAGE2_B.0.get(),
+                    &mut *L3_DOM_B.0.get(),
+                );
+            core::arch::asm!("dsb ish", options(nomem, nostack));
+            ok
+        };
+        let s2_ste = SmmuSte::stage2(K29_SMMU_VMID, L1_STAGE2_B.0.get() as u64);
+        let strtab_base = smmu_strtab_base(strtab_pa as u64);
+        let cmdq_base = smmu_queue_base(queues_pa as u64, SMMU_QUEUE_LOG2SIZE);
+        let eventq_base = smmu_queue_base((queues_pa + 0x400) as u64, SMMU_QUEUE_LOG2SIZE);
+        let (Some(s2_ste), Some(strtab_base), Some(cmdq_base), Some(eventq_base)) =
+            (s2_ste, strtab_base, cmdq_base, eventq_base)
+        else {
+            return (1, 0, 0, false);
+        };
+        if !tables_ok {
+            return (1, 0, 0, false);
+        }
+
+        for idx in 0..SMMU_STE_COUNT {
+            let entry = if idx == sid as usize {
+                s2_ste
+            } else {
+                SmmuSte::abort()
+            };
+            // SAFETY: `strtab_pa` holds `64` `64`-byte `SmmuSte` entries.
+            unsafe {
+                write_volatile((strtab_pa + idx * 64) as *mut SmmuSte, entry);
+            }
+        }
+        // SAFETY: Arm `SMMUv3` fail-closed with `VMID 3` strict L3 table before `PCI_CMD.BME`.
+        let smmu_en = unsafe {
+            core::arch::asm!("dsb ish", options(nomem, nostack));
+            write_volatile((SMMU_BASE + SMMU_CR0) as *mut u32, 0);
+            let mut spins = 0u32;
+            while (read_volatile((SMMU_BASE + SMMU_CR0ACK) as *const u32) & SMMU_CR0_ENABLE_MASK)
+                != 0
+                && spins < 1_000_000
+            {
+                core::hint::spin_loop();
+                spins += 1;
+            }
+            write_volatile(
+                (SMMU_BASE + SMMU_GBPA) as *mut u32,
+                SMMU_GBPA_UPDATE | SMMU_GBPA_ABORT,
+            );
+            spins = 0;
+            let mut gbpa = read_volatile((SMMU_BASE + SMMU_GBPA) as *const u32);
+            while (gbpa & SMMU_GBPA_UPDATE) != 0 && spins < 1_000_000 {
+                core::hint::spin_loop();
+                gbpa = read_volatile((SMMU_BASE + SMMU_GBPA) as *const u32);
+                spins += 1;
+            }
+            let gbpa_ok = (gbpa & SMMU_GBPA_UPDATE) == 0 && (gbpa & SMMU_GBPA_ABORT) != 0;
+
+            write_volatile((SMMU_BASE + SMMU_CR1) as *mut u32, SMMU_CR1_ISH_WB);
+            write_volatile((SMMU_BASE + SMMU_STRTAB_BASE) as *mut u64, strtab_base);
+            write_volatile(
+                (SMMU_BASE + SMMU_STRTAB_BASE_CFG) as *mut u32,
+                SMMU_STRTAB_LOG2SIZE,
+            );
+            write_volatile((SMMU_BASE + SMMU_CMDQ_BASE) as *mut u64, cmdq_base);
+            write_volatile((SMMU_BASE + SMMU_CMDQ_PROD) as *mut u32, 0);
+            write_volatile((SMMU_BASE + SMMU_CMDQ_CONS) as *mut u32, 0);
+            write_volatile((SMMU_BASE + SMMU_EVENTQ_BASE) as *mut u64, eventq_base);
+            write_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *mut u32, 0);
+            write_volatile((SMMU_BASE + SMMU_EVENTQ_CONS) as *mut u32, 0);
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+
+            write_volatile((SMMU_BASE + SMMU_CR0) as *mut u32, SMMU_CR0_ENABLE_MASK);
+            spins = 0;
+            let mut ack = read_volatile((SMMU_BASE + SMMU_CR0ACK) as *const u32);
+            while (ack & SMMU_CR0_ENABLE_MASK) != SMMU_CR0_ENABLE_MASK && spins < 1_000_000 {
+                core::hint::spin_loop();
+                ack = read_volatile((SMMU_BASE + SMMU_CR0ACK) as *const u32);
+                spins += 1;
+            }
+            gbpa_ok && (ack & SMMU_CR0_ENABLE_MASK) == SMMU_CR0_ENABLE_MASK
+        };
+
+        let mut cmdq_prod = 0u32;
+        let bind_ok = smmu_en
+            && smmu_submit_cmds(
+                queues_pa,
+                &mut cmdq_prod,
+                &[
+                    SmmuCmd::cfgi_ste(sid),
+                    SmmuCmd::tlbi_s12_vmall(K29_SMMU_VMID),
+                    SmmuCmd::sync_none(),
+                ],
+            );
+
+        let cmd_val = (PCI_CMD_MEM_BIT | PCI_CMD_BME_BIT | PCI_CMD_INTX_DISABLE_BIT) as u32;
+        let mut drv_app_smp = 1usize;
+        let mut ipi_wake = 0u32;
+        let mut xvm_dma = 0u32;
+        let mut bar_iso_ok = false;
+
+        if bind_ok && pcie_write32(0, dev, 0, PCI_CMD_OFFSET, cmd_val) {
+            let common_base = (PCIE_MMIO_BAR_BASE as usize) + (common_loc.offset as usize);
+            let msix_tbl_addr = (msix_bar_base as usize) + (msix.table_offset as usize);
+            // SAFETY: Program MSI-X Table Entry 0 to remapped `GICv2M` doorbell `IOVA`.
+            unsafe {
+                core::arch::asm!("dsb sy", options(nomem, nostack));
+                let msi_iova_doorbell = K28_MSI_IOVA + GICV2M_MSI_SETSPI_NS as u64;
+                write_volatile(msix_tbl_addr as *mut u32, msi_iova_doorbell as u32);
+                write_volatile(
+                    (msix_tbl_addr + 4) as *mut u32,
+                    (msi_iova_doorbell >> 32) as u32,
+                );
+                write_volatile((msix_tbl_addr + 8) as *mut u32, K28_MSIX_SPI);
+                write_volatile((msix_tbl_addr + 12) as *mut u32, 0);
+                write_volatile((GICD_BASE + GICD_CTLR) as *mut u32, 1);
+                core::arch::asm!("dsb sy", options(nomem, nostack));
+            }
+            let msix_w0 = pcie_read32(0, dev, 0, msix.cap_offset).unwrap_or(0);
+            let msix_en_w0 = (msix_w0 | PCI_MSIX_CTRL_ENABLE_BIT) & !PCI_MSIX_CTRL_FMASK_BIT;
+            let msix_armed = pcie_write32(0, dev, 0, msix.cap_offset, msix_en_w0)
+                && (pcie_read32(0, dev, 0, msix.cap_offset).unwrap_or(0)
+                    & (PCI_MSIX_CTRL_ENABLE_BIT | PCI_MSIX_CTRL_FMASK_BIT))
+                    == PCI_MSIX_CTRL_ENABLE_BIT;
+            // SAFETY: Read queue 0 `notify_off` from mapped `BAR4` common config.
+            let q_notify_off = unsafe {
+                write_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8, 0);
+                write_volatile((common_base + VIRTIO_PCI_COMMON_Q_SELECT) as *mut u16, 0);
+                read_volatile((common_base + VIRTIO_PCI_COMMON_Q_NOTIFY_OFF) as *const u16)
+            };
+
+            if msix_armed && let Some(notify_off) = caps.notify_offset(q_notify_off) {
+                let notify_addr = (PCIE_MMIO_BAR_BASE as usize) + (notify_off as usize);
+                K24_PCIE_IRQ_FWD_SEEN.store(false, Ordering::SeqCst);
+                K28_MSIX_FWD_SEEN.store(false, Ordering::SeqCst);
+                K29_CPU1_ONLINE.store(false, Ordering::SeqCst);
+                K29_CPU1_MMU_OK.store(false, Ordering::SeqCst);
+                K29_CPU1_EL.store(0, Ordering::SeqCst);
+                K29_CPU1_MPIDR.store(0, Ordering::SeqCst);
+                K29_APP_READY.store(false, Ordering::SeqCst);
+                K29_APP_IPI_FWD_SEEN.store(false, Ordering::SeqCst);
+                K29_APP_LR_CLEAN.store(false, Ordering::SeqCst);
+                K29_BAR_ISO_FAULT_SEEN.store(false, Ordering::SeqCst);
+                K29_IPC_DIGEST.store(0, Ordering::SeqCst);
+                K29_CPU1_VM_RET.store(0, Ordering::SeqCst);
+                K29_CPU1_DONE.store(false, Ordering::SeqCst);
+                K29_APP_GUEST_STACK.store((app_el1_stack_pa + PAGE_SIZE) as u64, Ordering::Release);
+                K29_APP_CAP_RX.store(cap_rx, Ordering::Release);
+                // SAFETY: Write Driver VM `K25GuestCfg` and publish shared state before `CPU_ON`.
+                unsafe {
+                    write_volatile(
+                        (ring_pa + K25_GUEST_CFG_OFFSET) as *mut K25GuestCfg,
+                        K25GuestCfg {
+                            common_base: common_base as u64,
+                            notify_addr: notify_addr as u64,
+                            crash_ipa: 0,
+                            expected_irq: u64::from(K28_MSIX_SPI),
+                            cap_weak,
+                            cap_primary: cap_tx,
+                        },
+                    );
+                    core::arch::asm!("dsb ish", options(nomem, nostack));
+                }
+
+                let psci_ret = psci_el2_cpu_on(
+                    1,
+                    (&raw const __k29_el2_cpu1_entry) as u64,
+                    (cpu1_el2_stack_pa + PAGE_SIZE) as u64,
+                );
+                let mut spins = 0u32;
+                while psci_ret == 0
+                    && !(K29_CPU1_ONLINE.load(Ordering::SeqCst)
+                        && K29_APP_READY.load(Ordering::SeqCst))
+                    && spins < 20_000_000
+                {
+                    core::hint::spin_loop();
+                    spins += 1;
+                }
+                let online_ok = psci_ret == 0
+                    && K29_CPU1_ONLINE.load(Ordering::SeqCst)
+                    && K29_CPU1_MMU_OK.load(Ordering::SeqCst)
+                    && K29_CPU1_EL.load(Ordering::SeqCst) == 2
+                    && K29_CPU1_MPIDR.load(Ordering::SeqCst) == 1
+                    && K29_APP_READY.load(Ordering::SeqCst);
+
+                let mut drv_ret = 0u64;
+                let mut lr0_drv = 0u32;
+                let mut ev_prod = 0u32;
+                let mut gerr_active = 0u32;
+                let mut buf_nonzero = false;
+
+                if online_ok {
+                    install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+                    let guest_s1_l1 = L1_DOM_A.0.get() as u64;
+                    let guest_vbar = (&raw const __k14_guest_vectors) as u64;
+                    // SAFETY: Arm edge-triggered `SPI 80` on `pCPU 0`, mask `SPI 36`, enable `GICH`,
+                    // program Guest `EL1` regs, and enable `HCR_EL2.IMO`.
+                    unsafe {
+                        write_volatile(
+                            (GICD_BASE + GICD_ICENABLER1) as *mut u32,
+                            K24_PCIE_INTX_BIT,
+                        );
+                        write_volatile((GICD_BASE + GICD_ICPENDR1) as *mut u32, K24_PCIE_INTX_BIT);
+                        write_volatile((GICD_BASE + GICD_ICPENDR2) as *mut u32, K28_MSIX_SPI_BIT);
+                        write_volatile((GICD_BASE + GICD_IPRIORITYR20) as *mut u32, 0x8080_8080);
+                        write_volatile((GICD_BASE + GICD_ITARGETSR20) as *mut u32, 0x0101_0101);
+                        let cfg5 = read_volatile((GICD_BASE + GICD_ICFGR5) as *const u32);
+                        write_volatile(
+                            (GICD_BASE + GICD_ICFGR5) as *mut u32,
+                            cfg5 | K28_MSIX_ICFGR_EDGE_BIT,
+                        );
+                        write_volatile((GICD_BASE + GICD_ISENABLER2) as *mut u32, K28_MSIX_SPI_BIT);
+                        write_volatile((GICC_BASE + GICC_PMR) as *mut u32, 0xFF);
+                        write_volatile((GICC_BASE + GICC_CTLR) as *mut u32, 1);
+                        write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+                        write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 1);
+                        core::arch::asm!(
+                            "msr mair_el1, {mair}",
+                            "msr tcr_el1, {tcr}",
+                            "msr ttbr0_el1, {ttbr}",
+                            "msr vbar_el1, {vbar}",
+                            "msr sctlr_el1, xzr",
+                            "isb",
+                            mair = in(reg) MAIR_EL1_VALUE,
+                            tcr = in(reg) TCR_EL1_VALUE,
+                            ttbr = in(reg) guest_s1_l1,
+                            vbar = in(reg) guest_vbar,
+                            options(nomem, nostack),
+                        );
+                        let mut hcr: u64;
+                        core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+                        hcr = (hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_IMO;
+                        core::arch::asm!(
+                            "msr hcr_el2, {h}",
+                            "isb",
+                            h = in(reg) hcr,
+                            options(nomem, nostack),
+                        );
+                    }
+                    // SAFETY: Driver VM runs on `pCPU 0` concurrently with App VM on `pCPU 1`.
+                    drv_ret = unsafe {
+                        k12_enter_el1(
+                            (&raw const __k29_drv_vm_el1) as u64,
+                            (drv_el1_stack_pa + PAGE_SIZE) as u64,
+                            ring_pa as u64,
+                            buf_pa as u64,
+                            SPSR_EL2_EL1H_DAIF,
+                        )
+                    };
+                    // SAFETY: Disarm `HCR_EL2.IMO`, mask `SPI 80`, sample `GICH_LR0`, check
+                    // `EVENTQ`/`GERROR`, verify `buf_pa`, and reset `virtio-rng-pci`.
+                    unsafe {
+                        let mut hcr: u64;
+                        core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+                        hcr &= !HCR_EL2_IMO;
+                        core::arch::asm!(
+                            "msr hcr_el2, {h}",
+                            "isb",
+                            h = in(reg) hcr,
+                            options(nomem, nostack),
+                        );
+                        write_volatile((GICD_BASE + GICD_ICENABLER2) as *mut u32, K28_MSIX_SPI_BIT);
+                        write_volatile((GICD_BASE + GICD_ICPENDR2) as *mut u32, K28_MSIX_SPI_BIT);
+                        lr0_drv = read_volatile((GICH_BASE + GICH_LR0) as *const u32);
+                        write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+                        write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+                        ev_prod = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
+                        let ge = read_volatile((SMMU_BASE + SMMU_GERROR) as *const u32);
+                        let gn = read_volatile((SMMU_BASE + SMMU_GERRORN) as *const u32);
+                        gerr_active = smmu_gerror_active(ge, gn);
+                        for idx in 0..(K23_RNG_DMA_LEN as usize) {
+                            if read_volatile((buf_pa + idx) as *const u8) != 0 {
+                                buf_nonzero = true;
+                            }
+                        }
+                        write_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8, 0);
+                        core::arch::asm!("dsb sy", options(nomem, nostack));
+                    }
+                }
+
+                let mut done_spins = 0u32;
+                while psci_ret == 0
+                    && !K29_CPU1_DONE.load(Ordering::SeqCst)
+                    && done_spins < 20_000_000
+                {
+                    core::hint::spin_loop();
+                    done_spins += 1;
+                }
+                let mut off_polls = 0u32;
+                let mut cpu1_off = psci_ret != 0;
+                while psci_ret == 0 && off_polls < 100_000 {
+                    if psci_el2_affinity_info(1) == PSCI_AFFINITY_OFF {
+                        cpu1_off = true;
+                        break;
+                    }
+                    core::hint::spin_loop();
+                    off_polls += 1;
+                }
+
+                let app_ret = K29_CPU1_VM_RET.load(Ordering::SeqCst);
+                let drv_ok = ((drv_ret >> 32) & 0xFFFF) == 1;
+                let drv_irq = (drv_ret & 0xFFFF_FFFF) as u32;
+                let app_ok = ((app_ret >> 32) & 0xFFFF) == 1;
+                let app_irq = (app_ret & 0xFFFF_FFFF) as u32;
+                let _ = pcie_write32(
+                    0,
+                    dev,
+                    0,
+                    msix.cap_offset,
+                    msix_w0 & !PCI_MSIX_CTRL_ENABLE_BIT,
+                );
+                let _ = pcie_write32(0, dev, 0, PCI_CMD_OFFSET, 0);
+
+                // SAFETY: Disable `SMMUv3` before freeing frames.
+                unsafe {
+                    write_volatile((SMMU_BASE + SMMU_CR0) as *mut u32, 0);
+                    let mut s = 0u32;
+                    while (read_volatile((SMMU_BASE + SMMU_CR0ACK) as *const u32)
+                        & SMMU_CR0_ENABLE_MASK)
+                        != 0
+                        && s < 1_000_000
+                    {
+                        core::hint::spin_loop();
+                        s += 1;
+                    }
+                }
+
+                let revoked_ok = if cpu1_off {
+                    // SAFETY: CPU 1 is confirmed powered off via `PSCI AFFINITY_INFO`.
+                    unsafe {
+                        let slot = &mut *K6_IPC.0.get();
+                        let ok = slot.as_mut().is_some_and(K6IpcState::revoke_and_verify);
+                        *slot = None;
+                        ok
+                    }
+                } else {
+                    false
+                };
+
+                let freed_ok = if cpu1_off {
+                    zero_scrub_frame(app_el1_stack_pa);
+                    zero_scrub_frame(drv_el1_stack_pa);
+                    zero_scrub_frame(cpu1_el2_stack_pa);
+                    zero_scrub_frame(buf_pa);
+                    zero_scrub_frame(ring_pa);
+                    zero_scrub_frame(queues_pa);
+                    zero_scrub_frame(strtab_pa);
+                    alloc.free_frame(app_el1_stack_pa)
+                        && alloc.free_frame(drv_el1_stack_pa)
+                        && alloc.free_frame(cpu1_el2_stack_pa)
+                        && alloc.free_frame(buf_pa)
+                        && alloc.free_frame(ring_pa)
+                        && alloc.free_frame(queues_pa)
+                        && alloc.free_frame(strtab_pa)
+                } else {
+                    false
+                };
+
+                let all_ok = online_ok
+                    && cpu1_off
+                    && drv_ok
+                    && app_ok
+                    && drv_irq == K28_MSIX_SPI
+                    && app_irq == K29_IPI_SGI_ID
+                    && K28_MSIX_FWD_SEEN.load(Ordering::SeqCst)
+                    && !K24_PCIE_IRQ_FWD_SEEN.load(Ordering::SeqCst)
+                    && K29_APP_IPI_FWD_SEEN.load(Ordering::SeqCst)
+                    && K29_APP_LR_CLEAN.load(Ordering::SeqCst)
+                    && K29_BAR_ISO_FAULT_SEEN.load(Ordering::SeqCst)
+                    && gich_lr_state(lr0_drv) == 0
+                    && ev_prod == 0
+                    && gerr_active == 0
+                    && buf_nonzero
+                    && revoked_ok
+                    && freed_ok;
+                if all_ok {
+                    drv_app_smp = 2;
+                    ipi_wake = app_irq;
+                    xvm_dma = K23_RNG_DMA_LEN;
+                    bar_iso_ok = true;
+                }
+            }
+        }
+        (drv_app_smp, ipi_wake, xvm_dma, bar_iso_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -9623,6 +10543,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k28_len], pl011_tx_full, pl011_write);
+            let (drv_app_smp, ipi_wake, xvm_dma, bar_iso_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k29_smp_driver_app_test()
+                } else {
+                    (1, 0, 0, false)
+                };
+            let k29_len = format_k29_line(
+                K29BootSummary {
+                    drv_app_smp,
+                    ipi_wake,
+                    xvm_dma,
+                    bar_iso_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k29_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.
