@@ -167,6 +167,12 @@ fn check_manifest_deps(rel: &str, manifest: &str, errors: &mut Vec<String>) {
         let lower = dep.to_ascii_lowercase();
         for &banned in FORBIDDEN_TRACK_DEPS {
             if lower.contains(banned) {
+                if banned == "prangri"
+                    && rel == "crates/mn-site/Cargo.toml"
+                    && lower.contains("pn-web")
+                {
+                    continue;
+                }
                 errors.push(format!(
                     "Forbidden cross-repo dependency edge '{banned}' in '{rel}': {dep}"
                 ));
@@ -264,5 +270,37 @@ mod tests {
         let res = check_ring0_boundary(&root);
         let _ = fs::remove_dir_all(&root);
         res
+    }
+
+    #[test]
+    fn allows_prangri_pn_web_only_in_mn_site_manifest() {
+        let mut site_ok = Vec::new();
+        check_manifest_deps(
+            "crates/mn-site/Cargo.toml",
+            "[dependencies]\npn-web = { git = \"https://github.com/Tantrh/prangri\", rev = \"47c807a4\" }\n",
+            &mut site_ok,
+        );
+        assert!(
+            site_ok.is_empty(),
+            "expected site pn-web allowed: {site_ok:?}"
+        );
+
+        let mut site_srx = Vec::new();
+        check_manifest_deps(
+            "crates/mn-site/Cargo.toml",
+            "[dependencies]\nsrx-proto = \"0.0.1\"\n",
+            &mut site_srx,
+        );
+        assert_eq!(site_srx.len(), 1);
+        assert!(site_srx[0].contains("srx-"));
+
+        let mut vmm_bad = Vec::new();
+        check_manifest_deps(
+            "crates/mn-vmm/Cargo.toml",
+            "[dependencies]\npn-web = { git = \"https://github.com/Tantrh/prangri\", rev = \"47c807a4\" }\n",
+            &mut vmm_bad,
+        );
+        assert_eq!(vmm_bad.len(), 1);
+        assert!(vmm_bad[0].contains("prangri"));
     }
 }
