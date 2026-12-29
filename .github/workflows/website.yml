@@ -103,7 +103,7 @@ jobs:
         run: |
           test -f dist/website/_headers
           test -f dist/website/_redirects
-          test -f dist/website/assets/prefs.js
+          test ! -f dist/website/assets/prefs.js
           test -f dist/website/assets/island/mn_island.wasm
           test -f dist/website/assets/island/boot.js
           test -f dist/website/assets/arcade/mn_arcade.wasm
@@ -142,7 +142,7 @@ jobs:
           test -f dist/website/play/defend/index.html
           test -f dist/website/build-manifest.json
           ls dist/website/assets/fonts/*.woff >/dev/null
-          grep -q "script-src 'self'" dist/website/_headers
+          grep -q "script-src 'none'" dist/website/_headers
           grep -q "font-src 'self'" dist/website/_headers
           grep -q "/assets/fonts/\*" dist/website/_headers
           grep -q "/play/studio/\*" dist/website/_headers
@@ -261,7 +261,7 @@ jobs:
           done
           test "$matched" = "true"
           headers=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
-          echo "$headers" | grep -iq "script-src 'self'"
+          echo "$headers" | grep -iq "script-src 'none'"
           echo "$headers" | grep -iq "font-src 'self'"
           for wf_path in dist/website/assets/fonts/*.woff; do
             [ -f "$wf_path" ] || continue
@@ -285,8 +285,6 @@ jobs:
               exit 1
             fi
           done
-          prefs_hdrs=$(curl -fsSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/prefs.js")
-          echo "$prefs_hdrs" | head -n 1 | grep -q "200"
           html=$(curl -fsSL -A "Mozilla/5.0" -H "Accept: text/html" --retry 5 --retry-delay 2 --retry-all-errors "${base}/")
           if echo "$html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js|beacon\.min\.js|cloudflareinsights\.com|rocket-loader'; then
             echo "ERROR: Cloudflare script injection leaked into ${base}/"

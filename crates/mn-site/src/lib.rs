@@ -37,8 +37,6 @@ use std::path::{Path, PathBuf};
 const BASE_CSS: &str = include_str!("../assets/base.css");
 const NX_CSS: &str = pn_web::NX_COMPONENTS_CSS;
 
-/// Byte cap for the SRI-pinned preference persistence script (`assets/prefs.js`).
-pub const PREFS_JS_CAP_BYTES: usize = 1_024;
 /// Hard gzip byte cap for combined `assets/site.<sha12>.css`.
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
 /// Hard gzip byte cap for locked `assets/nx.<sha12>.css`.
@@ -50,9 +48,6 @@ pub const EXPECTED_NX_CSS_SHA256: &str =
 pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 /// Hard gzip byte cap for landing page `index.html` (`150 KiB`).
 pub const INDEX_HTML_GZIP_HARD_CAP: usize = 150 * 1024;
-
-/// Inline-const preference persistence script restoring `mn-morph`, `mn-theme`, `mn-density`, and `mn-cvd`.
-pub const PREFS_JS: &str = "(()=>{try{const s=localStorage,g=[[\"mn-morph\",\"mn_morph\"],[\"mn-theme\",\"mn_theme_v3\"],[\"mn-density\",\"mn_density\"],[\"mn-pal\",\"mn_pal\"]],c=document.getElementById(\"mn-cvd\");g.forEach(([n,k])=>{const v=s.getItem(k),e=v&&document.getElementById(v);if(e&&e.name===n)e.checked=true;});if(c&&s.getItem(\"mn_cvd\")===\"1\")c.checked=true;document.addEventListener(\"change\",ev=>{const t=ev.target;if(!t||!t.id)return;if(t.id===\"mn-cvd\"){s.setItem(\"mn_cvd\",t.checked?\"1\":\"0\");return;}for(const[n,k]of g){if(t.name===n&&t.checked){s.setItem(k,t.id);return;}}});}catch(_){}})();";
 
 /// Verified MIT-licensed community theme palette entry (dark + light paired).
 struct CommunityTheme {
@@ -517,24 +512,6 @@ fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
-/// Returns the `sha256-...` Subresource Integrity attribute value for `PREFS_JS`.
-pub fn prefs_js_sri() -> String {
-    format!(
-        "sha256-{}",
-        base64_encode(&sha256_digest(PREFS_JS.as_bytes()))
-    )
-}
-
-/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `prefs.js` cache-busting.
-pub fn prefs_js_version_hash() -> String {
-    let digest = sha256_digest(PREFS_JS.as_bytes());
-    let mut hex = String::with_capacity(12);
-    for byte in &digest[..6] {
-        let _ = write!(&mut hex, "{byte:02x}");
-    }
-    hex
-}
-
 fn sha256_hex(bytes: &[u8]) -> String {
     let digest = sha256_digest(bytes);
     let mut hex = String::with_capacity(64);
@@ -681,7 +658,7 @@ pub fn site_css_version_hash_for(css: &str) -> String {
     hex
 }
 
-/// Strict Tier-1 Cloudflare Pages `_headers` (SRI-pinned `prefs.js`, `0 B` WASM, zero `/cdn-cgi/`).
+/// Strict Tier-1 Cloudflare Pages `_headers` (`0 B` JS, `0 B` WASM, zero `/cdn-cgi/`).
 pub const MAX_ISLAND_WASM_BYTES: usize = 512 * 1024;
 pub const MAX_ISLAND_BOOT_JS_BYTES: usize = 4_096;
 pub const MAX_ARCADE_WASM_BYTES: usize = 512 * 1024;
@@ -691,28 +668,44 @@ pub const MAX_FLAGSHIP_BOOT_JS_BYTES: usize = 8_192;
 
 pub const CF_HEADERS: &str = "\
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'none'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'
+  Cache-Control: no-cache, must-revalidate
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
-  Referrer-Policy: no-referrer
+  Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()
 
 /assets/fonts/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+/assets/site.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/themes.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/nx.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/build-manifest.json
+  Cache-Control: no-cache, must-revalidate
 ";
 
 pub const CF_HEADERS_ISLAND: &str = "\
 /play/studio/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
-  Referrer-Policy: no-referrer
+  Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()
 ";
 
@@ -954,8 +947,6 @@ fn render_page(
     let desc_esc = html_escape(description);
     let og_alt_esc = html_escape(&format!("{title} — Mandrh Open Graph preview card"));
     let short_sha: String = opts.git_sha.chars().take(7).collect();
-    let prefs_sri = prefs_js_sri();
-    let prefs_hash = prefs_js_version_hash();
     let arrow_icon = icon("arrow-right");
     let layers_icon = icon("layers");
     let rows_icon = icon("rows");
@@ -997,7 +988,7 @@ fn render_page(
     };
     let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
         format!(
-            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'\">\n<meta name=\"robots\" content=\"noindex,follow\">\n<link rel=\"canonical\" href=\"{canonical}\">"
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'\">\n<meta name=\"robots\" content=\"noindex,follow\">\n<link rel=\"canonical\" href=\"{canonical}\">"
         )
     } else {
         format!(
@@ -1051,7 +1042,6 @@ fn render_page(
 <input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
 <input class=\"sr-only\" type=\"checkbox\" id=\"mn-cvd\">\n\
 {pal_radios}\
-<script src=\"{base}assets/prefs.js?v={prefs_hash}\" integrity=\"{prefs_sri}\" crossorigin=\"anonymous\"></script>\n\
 <div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n\
 <a class=\"skip-link\" href=\"#main\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
@@ -1101,7 +1091,7 @@ fn render_page(
 <span class=\"morph-cap morph-cap--f4\">F4 Layered enables Display-P3 border tint, frosted glass cards, and layered elevation.</span>\n\
 <span class=\"morph-cap morph-cap--f5\">F5 Optical unlocks deep frosted glass, specular rim highlights, radiant auras, and a finite 280 ms settle pass.</span>\n\
 </p>\n\
-<p class=\"pop-note\">Persists across pages with one SRI-pinned script ({} B). Zero WASM.</p>\n\
+<p class=\"pop-note\">Pure CSS <code>:has()</code> controls. 0 B JS. Zero WASM. This page only.</p>\n\
 <a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
 </div>\n\
 <div id=\"density-popover\" class=\"density-popover\" popover=\"auto\" aria-label=\"Spacing density\">\n\
@@ -1111,7 +1101,7 @@ fn render_page(
 <label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
 <label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
 </div>\n\
-<p class=\"pop-note\">Adjusts card padding, grid gaps, and vertical section rhythm.</p>\n\
+<p class=\"pop-note\">Adjusts card padding, grid gaps, and vertical section rhythm. This page only.</p>\n\\
 </div>\n\
 {pal_popover}\
 <nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile navigation\">\n\
@@ -1192,12 +1182,10 @@ fn render_page(
 </div>\n\
 <div class=\"footer-bottom\">\n\
 <span><strong>MANDRH</strong> (MAHN-dr) &middot; Apache-2.0 &middot; Built by <a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Tantrh</a></span>\n\
-<span>{} B JS / 0 B WASM &middot; v{} &middot; Commit <code>{}</code></span>\n\
+<span>0 B JS / 0 B WASM &middot; v{} &middot; Commit <code>{}</code></span>\n\
 </div>\n\
 </div></footer>\n</body>\n</html>\n",
         html_escape(&data.version),
-        PREFS_JS.len(),
-        PREFS_JS.len(),
         html_escape(&data.version),
         html_escape(&short_sha),
     )
@@ -2626,7 +2614,6 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         assets_dir.join(format!("nx.{nx_hash}.css")),
         NX_CSS.as_bytes(),
     )?;
-    fs::write(assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
     for asset in [
         "mark.svg",
@@ -3116,7 +3103,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     let site_css_gzip_bytes = gzip_len(css.as_bytes())?;
     let site_css_headroom_bytes = SITE_CSS_GZIP_HARD_CAP as isize - site_css_gzip_bytes as isize;
     let nx_css_sha256 = sha256_hex(NX_CSS.as_bytes());
-    let tier1_js_bytes = PREFS_JS.len() as u64;
+    let tier1_js_bytes = 0u64;
     let mut css_assets = [
         (
             nx_rel,
@@ -3164,8 +3151,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             routes.len(),
             data.ref_facts.cmds.len(),
             data.ref_facts.diags.len(),
-            PREFS_JS.len()
-                + island_boot_bytes.as_ref().map_or(0, Vec::len)
+            island_boot_bytes.as_ref().map_or(0, Vec::len)
                 + arcade_boot_bytes.as_ref().map_or(0, Vec::len)
                 + flagship_boot_bytes.as_ref().map_or(0, Vec::len),
             tier1_js_bytes,
@@ -3196,7 +3182,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                 for game in &mn_flagship::FLAGSHIP_GAMES {
                     let _ = write!(
                         headers,
-                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
+                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
                         game.slug
                     );
                 }
@@ -3205,7 +3191,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                 for game in ARCADE_GAMES {
                     let _ = write!(
                         headers,
-                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
+                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'\n  Cross-Origin-Opener-Policy: same-origin\n  Strict-Transport-Security: max-age=31536000\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), bluetooth=(), serial=(), hid=(), payment=()\n",
                         game.slug
                     );
                 }
@@ -3765,36 +3751,6 @@ fn verify_hero_brand_assets_and_css_urls(out: &Path, css: &str) -> Result<(), Si
     Ok(())
 }
 
-fn strip_authorized_prefs_script(html: &str, sri: &str) -> String {
-    let prefs_hash = prefs_js_version_hash();
-    let suffix = format!(
-        "assets/prefs.js?v={prefs_hash}\" integrity=\"{sri}\" crossorigin=\"anonymous\"></script>"
-    );
-    let marker = "<script src=\"/";
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    while let Some(start) = rest.find(marker) {
-        out.push_str(&rest[..start]);
-        let after_marker = &rest[start + marker.len()..];
-        if let Some(end_rel) = after_marker.find(&suffix) {
-            let prefix = &after_marker[..end_rel];
-            let prefix_ok = prefix.is_empty()
-                || (prefix.ends_with('/')
-                    && prefix
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'/')));
-            if prefix_ok {
-                rest = &after_marker[end_rel + suffix.len()..];
-                continue;
-            }
-        }
-        out.push_str(marker);
-        rest = after_marker;
-    }
-    out.push_str(rest);
-    out
-}
-
 fn strip_authorized_island_script(html: &str, boot_sri: &str, wasm_sri: &str) -> String {
     let tag = format!(
         "<script type=\"module\" src=\"/assets/island/boot.js\" integrity=\"{boot_sri}\" crossorigin=\"anonymous\" data-island=\"studio\" data-wasm-url=\"/assets/island/mn_island.wasm\" data-wasm-integrity=\"{wasm_sri}\"></script>"
@@ -3829,12 +3785,10 @@ fn strip_authorized_flagship_script(
 fn verify_tree(
     root: &Path,
     dir: &Path,
-    prefs_sri: &str,
     island_sris: Option<(&str, &str)>,
     arcade_sris: Option<(&str, &str)>,
     flagship_sris: Option<(&str, &str)>,
 ) -> Result<(), SiteError> {
-    let allowed_js = root.join("assets").join("prefs.js");
     let allowed_island_js = root.join("assets").join("island").join("boot.js");
     let allowed_island_wasm = root.join("assets").join("island").join("mn_island.wasm");
     let allowed_arcade_js = root.join("assets").join("arcade").join("boot.js");
@@ -3848,14 +3802,7 @@ fn verify_tree(
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
-            verify_tree(
-                root,
-                &path,
-                prefs_sri,
-                island_sris,
-                arcade_sris,
-                flagship_sris,
-            )?;
+            verify_tree(root, &path, island_sris, arcade_sris, flagship_sris)?;
             continue;
         }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -3878,9 +3825,6 @@ fn verify_tree(
         }
         if ext == "js" {
             let meta = fs::metadata(&path)?;
-            let is_prefs = path == allowed_js
-                && meta.len() <= PREFS_JS_CAP_BYTES as u64
-                && fs::read(&path)? == PREFS_JS.as_bytes();
             let is_island_boot = island_sris.is_some()
                 && path == allowed_island_js
                 && meta.len() <= MAX_ISLAND_BOOT_JS_BYTES as u64;
@@ -3890,7 +3834,7 @@ fn verify_tree(
             let is_flagship_boot = flagship_sris.is_some()
                 && path == allowed_flagship_js
                 && meta.len() <= MAX_FLAGSHIP_BOOT_JS_BYTES as u64;
-            if !is_prefs && !is_island_boot && !is_arcade_boot && !is_flagship_boot {
+            if !is_island_boot && !is_arcade_boot && !is_flagship_boot {
                 return Err(SiteError::SecurityViolation(format!(
                     "Unauthorized or tampered script artifact: {}",
                     path.display()
@@ -3911,8 +3855,7 @@ fn verify_tree(
             }
             let html = fs::read_to_string(&path)?;
             verify_no_legacy_org_refs(&path, &html)?;
-            let (json_ld_stripped, _cnt, _bytes) = strip_and_verify_json_ld(&html)?;
-            let mut stripped = strip_authorized_prefs_script(&json_ld_stripped, prefs_sri);
+            let (mut stripped, _cnt, _bytes) = strip_and_verify_json_ld(&html)?;
             if path == studio_html
                 && let Some((boot_sri, wasm_sri)) = island_sris
             {
@@ -3965,15 +3908,14 @@ pub fn verify_output_with_assets(
     verify_output_with_bundles(out, expect_island, expect_arcade, false)
 }
 
-/// Recursively verifies SRI-pinned `prefs.js`, optional `mn-island`, `mn-arcade`, and `mn-flagship`
-/// WASM bundles, no unauthorized `<script>`, page caps, and required routes.
+/// Recursively verifies zero Tier-1 JS, optional `mn-island`, `mn-arcade`, and `mn-flagship`
+/// WASM bundles, no unauthorized `<script>`, page caps, `_headers`, and required routes.
 pub fn verify_output_with_bundles(
     out: &Path,
     expect_island: bool,
     expect_arcade: bool,
     expect_flagship: bool,
 ) -> Result<(), SiteError> {
-    let sri = prefs_js_sri();
     let island_owned = if expect_island {
         let boot_bytes = fs::read(out.join("assets/island/boot.js"))?;
         let wasm_bytes = fs::read(out.join("assets/island/mn_island.wasm"))?;
@@ -4038,7 +3980,29 @@ pub fn verify_output_with_bundles(
     let flagship_sris = flagship_owned
         .as_ref()
         .map(|(b, w)| (b.as_str(), w.as_str()));
-    verify_tree(out, out, &sri, island_sris, arcade_sris, flagship_sris)?;
+    verify_tree(out, out, island_sris, arcade_sris, flagship_sris)?;
+    let headers_path = out.join("_headers");
+    if headers_path.is_file() {
+        let headers_text = fs::read_to_string(&headers_path)?;
+        let global_section = headers_text.split("\n/").next().unwrap_or("");
+        for req in [
+            "script-src 'none'",
+            "object-src 'none'",
+            "Referrer-Policy: strict-origin-when-cross-origin",
+            "Cache-Control: no-cache, must-revalidate",
+        ] {
+            if !global_section.contains(req) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '/*' missing required directive '{req}'."
+                )));
+            }
+        }
+        if global_section.contains("script-src 'self'") {
+            return Err(SiteError::SecurityViolation(
+                "_headers '/*' must not contain script-src 'self'.".to_owned(),
+            ));
+        }
+    }
     verify_redirects_no_shadowing(out)?;
     let index_html_bytes = fs::read(out.join("index.html"))?;
     verify_index_html_gzip_cap(&index_html_bytes)?;
@@ -4205,7 +4169,6 @@ pub fn verify_output_with_bundles(
         "docs/search/index.html",
         "showcase/index.html",
         "brand/index.html",
-        "assets/prefs.js",
         "assets/mark.svg",
         "assets/mark-light.svg",
         "assets/brand/foundry-hero.jpg",
@@ -4566,19 +4529,19 @@ mod tests {
         assert!(rss.contains("<rss version=\"2.0\">"));
         assert!(rss.contains("Mandrh v0.0.1"));
         let headers = fs::read_to_string(out_a.join("_headers"))?;
-        assert!(headers.contains("script-src 'self'"));
+        assert!(headers.contains("script-src 'none'"));
+        assert!(headers.contains("object-src 'none'"));
+        assert!(headers.contains("Referrer-Policy: strict-origin-when-cross-origin"));
+        assert!(headers.contains("Cache-Control: no-cache, must-revalidate"));
         let redirects = fs::read_to_string(out_a.join("_redirects"))?;
         assert!(redirects.contains("/investors https://tantrh.com/investors/ 301"));
         assert!(redirects.contains("/investors/* https://tantrh.com/investors/ 301"));
         assert!(!out_a.join("investors/index.html").exists());
         assert!(!out_a.join("investors.html").exists());
-        assert!(PREFS_JS.len() <= PREFS_JS_CAP_BYTES);
-        assert_eq!(
-            fs::read(out_a.join("assets/prefs.js"))?,
-            PREFS_JS.as_bytes()
-        );
+        assert!(!out_a.join("assets/prefs.js").exists());
         let manifest = fs::read_to_string(out_a.join("build-manifest.json"))?;
-        assert!(manifest.contains(&format!("\"js_bytes\":{}", PREFS_JS.len())));
+        assert!(manifest.contains("\"tier1_js_bytes\":0"));
+        assert!(manifest.contains("\"js_bytes\":0"));
         let showcase = fs::read_to_string(out_a.join("showcase/index.html"))?;
         assert!(showcase.contains("showcase-stage"));
         assert!(showcase.contains("zone-0-demo"));
@@ -4700,7 +4663,6 @@ mod tests {
             base64_encode(&sha256_digest(b"abc")),
             "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="
         );
-        assert!(prefs_js_sri().starts_with("sha256-"));
     }
 
     #[test]
@@ -4877,7 +4839,7 @@ mod tests {
             "density-comfortable",
             "morph-f0",
             "morph-f5",
-            "assets/prefs.js",
+            "This page only.",
             "favicon.ico",
             "assets/brand/icon.jpg",
             "assets/favicon-32x32.png",
@@ -4905,25 +4867,12 @@ mod tests {
             5,
             "primary nav must contain exactly 5 pure-product links"
         );
-        let expected_prefs_href = format!("assets/prefs.js?v={}", prefs_js_version_hash());
-        assert!(
-            html.contains(&expected_prefs_href),
-            "index.html missing cache-busted prefs.js href {expected_prefs_href}"
-        );
-        assert!(PREFS_JS.contains("mn-cvd"));
-        assert!(PREFS_JS.contains("mn_morph"));
-        assert!(PREFS_JS.contains("mn_theme_v3"));
-        assert!(PREFS_JS.contains("mn_density"));
-        assert!(PREFS_JS.contains("mn_pal"));
-        assert!(PREFS_JS.contains("mn_cvd"));
-        assert!(!PREFS_JS.contains("srx_"));
+        assert!(!html.contains("assets/prefs.js"));
         assert!(!html.contains("<span>CVD</span>"));
         assert!(!html.contains("alt=\"Mandrh mark\""));
-        let sri = prefs_js_sri();
         let (no_json_ld, ld_cnt, _ld_bytes) = strip_and_verify_json_ld(&html)?;
         assert_eq!(ld_cnt, 1);
-        let stripped = strip_authorized_prefs_script(&no_json_ld, &sri);
-        let lower = stripped.to_ascii_lowercase();
+        let lower = no_json_ld.to_ascii_lowercase();
         assert!(!lower.contains("<script"));
         assert!(!html.to_ascii_lowercase().contains("style=\""));
         let _ = fs::remove_dir_all(&out);
@@ -5387,8 +5336,8 @@ mod tests {
             "\"nx_css_sha256\":\"{}\"",
             sha256_hex(NX_CSS.as_bytes())
         )));
-        assert!(manifest.contains(&format!("\"tier1_js_bytes\":{}", PREFS_JS.len())));
-        assert!(manifest.contains(&format!("\"js_bytes\":{}", PREFS_JS.len())));
+        assert!(manifest.contains("\"tier1_js_bytes\":0"));
+        assert!(manifest.contains("\"js_bytes\":0"));
         assert!(manifest.contains("\"wasm_bytes\":0"));
         assert!(manifest.contains(&format!(
             "\"site_css_gzip_bytes\":{}",
