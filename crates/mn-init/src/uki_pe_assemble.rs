@@ -115,7 +115,10 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let root = env::temp_dir().join(format!("mn-uki-pe-{nanos}"));
-        let report = run_uki_pe_assemble(&root).expect("assemble");
+        let report = match run_uki_pe_assemble(&root) {
+            Ok(r) => r,
+            Err(e) => panic!("assemble failed: {e}"),
+        };
         assert!(report.unsigned_uki_ok);
         assert!(report.parse_ok);
         assert!(report.wrote_cache);
