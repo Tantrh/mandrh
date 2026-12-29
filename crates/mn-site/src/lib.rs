@@ -39,7 +39,7 @@ const NX_CSS: &str = include_str!("../assets/nx.css");
 
 /// Byte cap for the SRI-pinned preference persistence script (`assets/prefs.js`).
 pub const PREFS_JS_CAP_BYTES: usize = 1_024;
-/// Hard gzip byte cap for combined `assets/site.css`.
+/// Hard gzip byte cap for combined `assets/site.<sha12>.css`.
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
 /// Hard raw byte cap for any emitted HTML page (`128 KiB`).
 pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
@@ -530,13 +530,139 @@ pub fn prefs_js_version_hash() -> String {
     hex
 }
 
-/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `site.css` cache-busting.
-pub fn site_css_version_hash() -> String {
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = sha256_digest(bytes);
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+fn strip_css_comments_and_blank_lines(input: &str) -> String {
+    let mut stripped = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut in_comment = false;
+
+    while let Some(ch) = chars.next() {
+        if in_comment {
+            if ch == '*' && chars.peek() == Some(&'/') {
+                let _ = chars.next();
+                in_comment = false;
+            }
+            continue;
+        }
+        if let Some(q) = quote {
+            stripped.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            }
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            quote = Some(ch);
+            stripped.push(ch);
+            continue;
+        }
+        if ch == '/' && chars.peek() == Some(&'*') {
+            let _ = chars.next();
+            in_comment = true;
+            continue;
+        }
+        stripped.push(ch);
+    }
+
+    let mut out = String::with_capacity(stripped.len());
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut pending_space = false;
+    let chars: Vec<char> = stripped.chars().collect();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let ch = chars[i];
+        if let Some(q) = quote {
+            if pending_space {
+                out.push(' ');
+                pending_space = false;
+            }
+            out.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            if pending_space {
+                let prev = out.chars().last();
+                if !matches!(prev, Some('{' | '}' | ';' | ',' | ':' | '(')) {
+                    out.push(' ');
+                }
+                pending_space = false;
+            }
+            quote = Some(ch);
+            out.push(ch);
+            i += 1;
+            continue;
+        }
+        if ch.is_ascii_whitespace() {
+            if !out.is_empty() {
+                pending_space = true;
+            }
+            i += 1;
+            continue;
+        }
+        if matches!(ch, '{' | '}' | ';' | ',') {
+            // Drop trailing space before punctuation and collapse redundant ';' before '}'.
+            pending_space = false;
+            if ch == '}' && out.ends_with(';') {
+                out.pop();
+            }
+            out.push(ch);
+            if ch == '}' {
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+        if pending_space {
+            let prev = out.chars().last();
+            let drop = matches!(prev, Some('{' | '}' | ';' | ',' | ':' | '\n'));
+            if !drop {
+                out.push(' ');
+            }
+            pending_space = false;
+        }
+        out.push(ch);
+        i += 1;
+    }
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+fn combined_base_site_css() -> String {
     let mut css = String::with_capacity(BASE_CSS.len() + NX_CSS.len() + 1);
     css.push_str(BASE_CSS);
     css.push('\n');
     css.push_str(NX_CSS);
-    site_css_version_hash_for(&css)
+    strip_css_comments_and_blank_lines(&css)
+}
+
+/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `site.<sha12>.css`.
+pub fn site_css_version_hash() -> String {
+    site_css_version_hash_for(&combined_base_site_css())
 }
 
 /// Returns a deterministic 12-char lowercase hex SHA-256 prefix for arbitrary CSS content.
@@ -901,8 +1027,8 @@ fn render_page(
 <link rel=\"icon\" href=\"{base}favicon.ico\" sizes=\"32x32\">\n\
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{base}assets/favicon-32x32.png\">\n\
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{base}assets/apple-touch-icon.png\">\n\
-<link rel=\"stylesheet\" href=\"{base}assets/site.css?v={css_hash}\">\n\
-<link rel=\"stylesheet\" href=\"{base}assets/themes.css?v={themes_hash}\">\n\
+<link rel=\"stylesheet\" href=\"{base}assets/site.{css_hash}.css\">\n\
+<link rel=\"stylesheet\" href=\"{base}assets/themes.{themes_hash}.css\">\n\
 {json_ld}\n\
 </head>\n<body>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
@@ -2461,21 +2587,32 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     let assets_dir = opts.out.join("assets");
     fs::create_dir_all(&assets_dir)?;
 
-    let mut css = String::with_capacity(BASE_CSS.len() + NX_CSS.len() + 1);
-    css.push_str(BASE_CSS);
-    css.push('\n');
-    css.push_str(NX_CSS);
+    let mut css = combined_base_site_css();
     let base_css_hash = site_css_version_hash_for(&css);
+    let base_css_filename = format!("site.{base_css_hash}.css");
+    let base_css_path = assets_dir.join(&base_css_filename);
+    fs::write(&base_css_path, &css)?;
     let final_css_hash = if let Some(ref fdir) = opts.fonts_dir {
         let (_emitted, font_css) = webfont::stage_webfonts(fdir, &assets_dir)?;
-        css.push('\n');
-        css.push_str(&font_css);
-        site_css_version_hash_for(&css)
+        let font_css_min = strip_css_comments_and_blank_lines(&font_css);
+        css.push_str(&font_css_min);
+        let new_hash = site_css_version_hash_for(&css);
+        if new_hash != base_css_hash {
+            let _ = fs::remove_file(&base_css_path);
+            fs::write(assets_dir.join(format!("site.{new_hash}.css")), &css)?;
+        }
+        new_hash
     } else {
         base_css_hash.clone()
     };
-    fs::write(assets_dir.join("site.css"), &css)?;
-    fs::write(assets_dir.join("themes.css"), emit_community_themes_css())?;
+    let final_css_rel = format!("assets/site.{final_css_hash}.css");
+    let themes_css = emit_community_themes_css();
+    let themes_hash = site_css_version_hash_for(&themes_css);
+    let themes_rel = format!("assets/themes.{themes_hash}.css");
+    fs::write(
+        assets_dir.join(format!("themes.{themes_hash}.css")),
+        &themes_css,
+    )?;
     fs::write(assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
     for asset in [
@@ -2970,6 +3107,34 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::write(opts.out.join("llms.txt"), llms)?;
     let site_css_gzip_bytes = gzip_len(css.as_bytes())?;
     let site_css_headroom_bytes = SITE_CSS_GZIP_HARD_CAP as isize - site_css_gzip_bytes as isize;
+    let nx_css_sha256 = sha256_hex(NX_CSS.as_bytes());
+    let tier1_js_bytes = PREFS_JS.len() as u64;
+    let mut css_assets = [
+        (
+            final_css_rel,
+            css.len() as u64,
+            site_css_gzip_bytes as u64,
+            sha256_hex(css.as_bytes()),
+        ),
+        (
+            themes_rel,
+            themes_css.len() as u64,
+            gzip_len(themes_css.as_bytes())? as u64,
+            sha256_hex(themes_css.as_bytes()),
+        ),
+    ];
+    css_assets.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut css_assets_json = String::from("[");
+    for (idx, (path, raw_bytes, gz_bytes, sha)) in css_assets.iter().enumerate() {
+        if idx > 0 {
+            css_assets_json.push(',');
+        }
+        let _ = write!(
+            css_assets_json,
+            "{{\"path\":\"{path}\",\"raw_bytes\":{raw_bytes},\"gzip_bytes\":{gz_bytes},\"sha256\":\"{sha}\"}}"
+        );
+    }
+    css_assets_json.push(']');
     let (json_ld_block_count, json_ld_bytes_total) = count_json_ld_stats(&opts.out)?;
     let noindex_page_count = if matches!(opts.target, SiteTarget::GhPages) {
         routes.len()
@@ -2979,7 +3144,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{},\"site_css_gzip_bytes\":{},\"site_css_headroom_bytes\":{},\"json_ld_block_count\":{},\"json_ld_bytes_total\":{},\"sitemap_url_count\":{},\"lastmod_source\":\"{}\",\"noindex_page_count\":{}}}\n",
+            "{{\"schema_version\":2,\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"tier1_js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{},\"site_css_gzip_bytes\":{},\"site_css_headroom_bytes\":{},\"nx_css_sha256\":\"{}\",\"css_assets\":{},\"json_ld_block_count\":{},\"json_ld_bytes_total\":{},\"sitemap_url_count\":{},\"lastmod_source\":\"{}\",\"noindex_page_count\":{}}}\n",
             data.version,
             opts.git_sha,
             routes.len(),
@@ -2989,12 +3154,15 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                 + island_boot_bytes.as_ref().map_or(0, Vec::len)
                 + arcade_boot_bytes.as_ref().map_or(0, Vec::len)
                 + flagship_boot_bytes.as_ref().map_or(0, Vec::len),
+            tier1_js_bytes,
             island_wasm_bytes + arcade_wasm_bytes + flagship_wasm_bytes,
             island_wasm_bytes,
             arcade_wasm_bytes,
             flagship_wasm_bytes,
             site_css_gzip_bytes,
             site_css_headroom_bytes,
+            nx_css_sha256,
+            css_assets_json,
             json_ld_block_count,
             json_ld_bytes_total,
             routes.len(),
@@ -3036,8 +3204,8 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         }
     }
     if final_css_hash != base_css_hash {
-        let from = format!("assets/site.css?v={base_css_hash}");
-        let to = format!("assets/site.css?v={final_css_hash}");
+        let from = format!("assets/site.{base_css_hash}.css");
+        let to = format!("assets/site.{final_css_hash}.css");
         rewrite_css_hash_in_html(&opts.out, &from, &to)?;
     }
     Ok(())
@@ -3873,14 +4041,100 @@ pub fn verify_output_with_bundles(
     verify_redirects_no_shadowing(out)?;
     let index_html_bytes = fs::read(out.join("index.html"))?;
     verify_index_html_gzip_cap(&index_html_bytes)?;
-    let css_bytes = fs::read(out.join("assets/site.css"))?;
-    verify_site_css_gzip_cap(&css_bytes)?;
-    let css_text = std::str::from_utf8(&css_bytes).map_err(|_| {
-        SiteError::SecurityViolation("assets/site.css is not valid UTF-8.".to_owned())
-    })?;
-    verify_no_duplicate_keyframes(css_text)?;
-    verify_hero_brand_assets_and_css_urls(out, css_text)?;
-    webfont::verify_webfonts_and_css_urls(out, css_text)?;
+    let assets_dir = out.join("assets");
+    let mut css_files = Vec::new();
+    for entry in fs::read_dir(&assets_dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("css") {
+            let fname = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or_else(|| {
+                    SiteError::SecurityViolation("Non-UTF-8 CSS filename in assets/.".to_owned())
+                })?
+                .to_owned();
+            css_files.push((fname, path));
+        }
+    }
+    css_files.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut site_css_count = 0usize;
+    let mut themes_css_count = 0usize;
+    let mut combined_css = String::new();
+    for (fname, path) in &css_files {
+        if fname == "site.css" || fname == "themes.css" {
+            return Err(SiteError::SecurityViolation(format!(
+                "Unhashed CSS artifact forbidden: assets/{fname}"
+            )));
+        }
+        let meta = fs::metadata(path)?;
+        if !meta.is_file() || meta.len() == 0 {
+            return Err(SiteError::SecurityViolation(format!(
+                "CSS artifact missing or empty: assets/{fname}"
+            )));
+        }
+        let css_bytes = fs::read(path)?;
+        let css_text = std::str::from_utf8(&css_bytes).map_err(|_| {
+            SiteError::SecurityViolation(format!("assets/{fname} is not valid UTF-8."))
+        })?;
+        if let Some(hash) = fname
+            .strip_prefix("site.")
+            .and_then(|s| s.strip_suffix(".css"))
+        {
+            let is_sha12 = hash.len() == 12
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
+            if !is_sha12 {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Invalid hashed CSS filename: assets/{fname}"
+                )));
+            }
+            let actual_hash = site_css_version_hash_for(css_text);
+            if hash != actual_hash {
+                return Err(SiteError::SecurityViolation(format!(
+                    "CSS hash mismatch for assets/{fname} (actual={actual_hash})."
+                )));
+            }
+            verify_site_css_gzip_cap(&css_bytes)?;
+            site_css_count += 1;
+        } else if let Some(hash) = fname
+            .strip_prefix("themes.")
+            .and_then(|s| s.strip_suffix(".css"))
+        {
+            let is_sha12 = hash.len() == 12
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
+            if !is_sha12 {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Invalid hashed CSS filename: assets/{fname}"
+                )));
+            }
+            let actual_hash = site_css_version_hash_for(css_text);
+            if hash != actual_hash {
+                return Err(SiteError::SecurityViolation(format!(
+                    "CSS hash mismatch for assets/{fname} (actual={actual_hash})."
+                )));
+            }
+            themes_css_count += 1;
+        }
+        combined_css.push_str(css_text);
+        combined_css.push('\n');
+    }
+    if site_css_count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "Expected exactly 1 assets/site.<sha12>.css file, found {site_css_count}."
+        )));
+    }
+    if themes_css_count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "Expected exactly 1 assets/themes.<sha12>.css file, found {themes_css_count}."
+        )));
+    }
+    verify_no_duplicate_keyframes(&combined_css)?;
+    verify_hero_brand_assets_and_css_urls(out, &combined_css)?;
+    webfont::verify_webfonts_and_css_urls(out, &combined_css)?;
     for rel in [
         "index.html",
         "docs/index.html",
@@ -3912,8 +4166,6 @@ pub fn verify_output_with_bundles(
         "docs/search/index.html",
         "showcase/index.html",
         "brand/index.html",
-        "assets/site.css",
-        "assets/themes.css",
         "assets/prefs.js",
         "assets/mark.svg",
         "assets/mark-light.svg",
@@ -4085,15 +4337,22 @@ fn verify_redirects_no_shadowing(out: &Path) -> Result<(), SiteError> {
     Ok(())
 }
 
-fn gzip_len(bytes: &[u8]) -> Result<usize, SiteError> {
+fn gzip_bytes(bytes: &[u8]) -> Result<Vec<u8>, SiteError> {
     let mut out = Vec::new();
     {
         use std::io::Write as _;
-        let mut enc = flate2::write::GzEncoder::new(&mut out, flate2::Compression::default());
+        let mut enc = flate2::GzBuilder::new()
+            .mtime(0)
+            .operating_system(0)
+            .write(&mut out, flate2::Compression::best());
         enc.write_all(bytes)?;
         enc.finish()?;
     }
-    Ok(out.len())
+    Ok(out)
+}
+
+fn gzip_len(bytes: &[u8]) -> Result<usize, SiteError> {
+    Ok(gzip_bytes(bytes)?.len())
 }
 
 fn verify_index_html_gzip_cap(bytes: &[u8]) -> Result<(), SiteError> {
@@ -4110,7 +4369,7 @@ fn verify_site_css_gzip_cap(bytes: &[u8]) -> Result<(), SiteError> {
     let out_len = gzip_len(bytes)?;
     if out_len > SITE_CSS_GZIP_HARD_CAP {
         return Err(SiteError::BudgetExceeded(format!(
-            "assets/site.css gzip size {out_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
+            "assets/site.*.css gzip size {out_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
         )));
     }
     Ok(())
@@ -4128,7 +4387,7 @@ fn verify_no_duplicate_keyframes(css: &str) -> Result<(), SiteError> {
             .collect();
         if !name.is_empty() && !seen.insert(name.clone()) {
             return Err(SiteError::InvalidManifest(format!(
-                "Duplicate @keyframes declaration '{name}' in assets/site.css."
+                "Duplicate @keyframes declaration '{name}' across emitted assets/*.css."
             )));
         }
         rest = trimmed;
@@ -4368,7 +4627,12 @@ mod tests {
         let html = fs::read_to_string(out.join("index.html"))?;
         assert!(html.contains("content=\"noindex,follow\""));
         assert!(html.contains("https://mandrh.dev/"));
-        assert!(html.contains("/mandrh/assets/site.css"));
+        let css_hash = site_css_version_hash();
+        let themes_hash = themes_css_version_hash();
+        assert!(html.contains(&format!("/mandrh/assets/site.{css_hash}.css")));
+        assert!(html.contains(&format!("/mandrh/assets/themes.{themes_hash}.css")));
+        assert!(!html.contains("assets/site.css"));
+        assert!(!html.contains("assets/themes.css"));
         let _ = fs::remove_dir_all(&out);
         Ok(())
     }
@@ -4439,25 +4703,29 @@ mod tests {
             fonts_dir: None,
         })?;
         verify_output(&out)?;
-        let css = fs::read_to_string(out.join("assets/site.css"))?;
+        let css_hash = site_css_version_hash();
+        let themes_hash = themes_css_version_hash();
+        assert!(!out.join("assets/site.css").exists());
+        assert!(!out.join("assets/themes.css").exists());
+        let css = fs::read_to_string(out.join(format!("assets/site.{css_hash}.css")))?;
         for needle in [
-            "--mn-r-xs: 6px;",
-            "--mn-r-ctrl: 10px;",
-            "--mn-r-md: 12px;",
-            "--mn-r-lg: 14px;",
-            "--nx-r-ctrl: var(--mn-r-ctrl);",
-            "max-width: 1280px;",
-            "@media (min-width: 1080px)",
-            ".brand-link .nav-pill-hide, .nav-pill-hide { display: none !important; }",
-            "(max-width: 760px) and (pointer: coarse)",
+            "--mn-r-xs:6px;",
+            "--mn-r-ctrl:10px;",
+            "--mn-r-md:12px;",
+            "--mn-r-lg:14px;",
+            "--nx-r-ctrl:var(--mn-r-ctrl);",
+            "max-width:1280px;",
+            "@media (min-width:1080px)",
+            ".brand-link .nav-pill-hide,.nav-pill-hide{display:none !important}",
+            "(max-width:760px) and (pointer:coarse)",
             ".site-header::before",
             ".nav-primary",
             ".morph-trigger-dot",
             ".density-trigger",
             ".hero-band",
             ".hero-bg",
-            "min-height: 44px;",
-            "@media (max-width: 640px)",
+            "min-height:44px",
+            "@media (max-width:640px)",
             ".showcase-stage",
             ".zone-0-demo",
             "#density-compact:checked",
@@ -4470,18 +4738,18 @@ mod tests {
             "#morph-f4:checked",
             "#morph-f5:checked",
             ".swatch-chip svg",
-            "td code { white-space: nowrap; }",
-            ".nx-flow-wrap .nx-flow-svg { min-width: 0; }",
+            "td code{white-space:nowrap}",
+            ".nx-flow-wrap .nx-flow-svg{min-width:0}",
         ] {
             assert!(css.contains(needle), "missing CSS token/rule: {needle}");
         }
-        assert!(css.contains("content: \"Auto\";"));
+        assert!(css.contains("content:\"Auto\";"));
         assert!(!css.contains(".top-nav"));
         assert!(!css.contains(".morph-dot "));
         assert!(BASE_CSS.contains("clip-path: inset(50%);"));
         assert!(!BASE_CSS.contains("clip: rect(0, 0, 0, 0);"));
-        assert!(css.contains("user-select: all;"));
-        assert!(css.contains("grid-template-columns: repeat(2, minmax(0, 1fr));"));
+        assert!(css.contains("user-select:all"));
+        assert!(css.contains("grid-template-columns:repeat(2,minmax(0,1fr))"));
         assert!(css.contains(".cli-strip"));
         assert!(css.contains(".proof-receipt"));
         let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
@@ -4489,7 +4757,6 @@ mod tests {
             brand_html.contains("preserveAspectRatio=\"none\""),
             "swatch SVGs must stretch edge-to-edge"
         );
-        let css_hash = site_css_version_hash();
         assert_eq!(css_hash.len(), 12);
         assert!(
             css_hash
@@ -4511,11 +4778,18 @@ mod tests {
             }
         }
         let html = fs::read_to_string(out.join("index.html"))?;
-        let expected_css_href = format!("assets/site.css?v={css_hash}");
+        let expected_css_href = format!("assets/site.{css_hash}.css");
+        let expected_themes_href = format!("assets/themes.{themes_hash}.css");
         assert!(
             html.contains(&expected_css_href),
-            "index.html missing cache-busted stylesheet href {expected_css_href}"
+            "index.html missing immutable stylesheet href {expected_css_href}"
         );
+        assert!(
+            html.contains(&expected_themes_href),
+            "index.html missing immutable themes stylesheet href {expected_themes_href}"
+        );
+        assert!(!html.contains("assets/site.css"));
+        assert!(!html.contains("assets/themes.css"));
         for needle in [
             "mobile-menu-btn",
             "mode-switch",
@@ -4987,5 +5261,172 @@ mod tests {
             })
             .collect();
         assert!(verify_index_html_gzip_cap(&big).is_err());
+    }
+
+    #[test]
+    fn strip_css_comments_preserves_quoted_strings_and_rules() {
+        let input = "/* banner comment\n   multiline */\n\n  html { color: red; }  \n/* inline */ .a { background: url(\"data:image/svg+xml,/*keep*/\");   color:   blue ;   padding: 0; }\n--mn-header-bg: #181021;\n.carousel-viewport { scroll-behavior: auto; }\n   \n";
+        let out = strip_css_comments_and_blank_lines(input);
+        assert!(!out.contains("banner comment"));
+        assert!(!out.contains("multiline"));
+        assert!(!out.contains("inline"));
+        assert!(out.contains("url(\"data:image/svg+xml,/*keep*/\")"));
+        assert!(out.contains("html{color:red}"));
+        assert!(out.contains("--mn-header-bg:#181021;"));
+        assert!(out.contains(".carousel-viewport{scroll-behavior:auto}"));
+        assert!(!out.contains("\n\n"));
+        assert!(out.ends_with('\n'));
+    }
+
+    #[test]
+    fn gzip_bytes_is_deterministic_with_zero_mtime_and_os() -> Result<(), SiteError> {
+        let payload = b"body{color:red;background:blue;}\n".repeat(16);
+        let a = gzip_bytes(&payload)?;
+        let b = gzip_bytes(&payload)?;
+        assert_eq!(a, b);
+        assert!(a.len() >= 10);
+        assert_eq!(&a[0..2], &[0x1f, 0x8b]);
+        assert_eq!(&a[4..8], &[0, 0, 0, 0]);
+        assert_eq!(a[9], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn immutable_css_manifest_v2_and_verifier_rules() -> Result<(), SiteError> {
+        let out = tmp_dir("css-v2");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo: repo.clone(),
+            out: out.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "m1test".to_owned(),
+            island_dir: None,
+            arcade_dir: None,
+            flagship_dir: None,
+            fonts_dir: None,
+        })?;
+        verify_output(&out)?;
+
+        let css_hash = site_css_version_hash();
+        let themes_hash = themes_css_version_hash();
+        let site_rel = format!("assets/site.{css_hash}.css");
+        let themes_rel = format!("assets/themes.{themes_hash}.css");
+        let site_bytes = fs::read(out.join(&site_rel))?;
+        let themes_bytes = fs::read(out.join(&themes_rel))?;
+        assert!(!out.join("assets/site.css").exists());
+        assert!(!out.join("assets/themes.css").exists());
+
+        let manifest = fs::read_to_string(out.join("build-manifest.json"))?;
+        assert!(manifest.contains("\"schema_version\":2"));
+        assert!(manifest.contains(&format!(
+            "\"nx_css_sha256\":\"{}\"",
+            sha256_hex(NX_CSS.as_bytes())
+        )));
+        assert!(manifest.contains(&format!("\"tier1_js_bytes\":{}", PREFS_JS.len())));
+        assert!(manifest.contains(&format!("\"js_bytes\":{}", PREFS_JS.len())));
+        assert!(manifest.contains("\"wasm_bytes\":0"));
+        assert!(manifest.contains(&format!(
+            "\"site_css_gzip_bytes\":{}",
+            gzip_len(&site_bytes)?
+        )));
+        let expected_css_assets = format!(
+            "\"css_assets\":[{{\"path\":\"{site_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{themes_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}}]",
+            site_bytes.len(),
+            gzip_len(&site_bytes)?,
+            sha256_hex(&site_bytes),
+            themes_bytes.len(),
+            gzip_len(&themes_bytes)?,
+            sha256_hex(&themes_bytes),
+        );
+        assert!(
+            manifest.contains(&expected_css_assets),
+            "manifest missing expected css_assets: {manifest}"
+        );
+
+        // Unhashed site.css must fail verification.
+        fs::write(out.join("assets/site.css"), b"body{}")?;
+        assert!(verify_output(&out).is_err());
+        fs::remove_file(out.join("assets/site.css"))?;
+
+        // Duplicate @keyframes across a second CSS file in assets/ must fail verification.
+        fs::write(
+            out.join("assets/extra.css"),
+            b"@keyframes mn-progress-fill{from{opacity:0}to{opacity:1}}",
+        )?;
+        assert!(verify_output(&out).is_err());
+        fs::remove_file(out.join("assets/extra.css"))?;
+
+        // Webfont staging removes old pre-font assets/site.<old>.css and rewrites HTML refs.
+        let fonts_dir = tmp_dir("fonts-src");
+        let out_fonts = tmp_dir("css-fonts");
+        fs::create_dir_all(&fonts_dir)?;
+        let mut head = vec![0u8; 54];
+        head[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+        let mut name = b"Apache-2.0 clean-room test table padding data repeated ".repeat(8);
+        while !name.len().is_multiple_of(4) {
+            name.push(0);
+        }
+        let head_off = 12 + 2 * 16;
+        let name_off = head_off + 56;
+        let mut sfnt = Vec::new();
+        sfnt.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+        sfnt.extend_from_slice(&2u16.to_be_bytes());
+        sfnt.extend_from_slice(&32u16.to_be_bytes());
+        sfnt.extend_from_slice(&1u16.to_be_bytes());
+        sfnt.extend_from_slice(&0u16.to_be_bytes());
+        sfnt.extend_from_slice(b"head");
+        sfnt.extend_from_slice(&0x1234_5678u32.to_be_bytes());
+        sfnt.extend_from_slice(&(head_off as u32).to_be_bytes());
+        sfnt.extend_from_slice(&(head.len() as u32).to_be_bytes());
+        sfnt.extend_from_slice(b"name");
+        sfnt.extend_from_slice(&0x8765_4321u32.to_be_bytes());
+        sfnt.extend_from_slice(&(name_off as u32).to_be_bytes());
+        sfnt.extend_from_slice(&(name.len() as u32).to_be_bytes());
+        sfnt.extend_from_slice(&head);
+        sfnt.extend_from_slice(&[0u8; 2]);
+        sfnt.extend_from_slice(&name);
+        let sfnt_sha = sha256_hex(&sfnt);
+        fs::write(fonts_dir.join("mandrh-test-400.ttf"), &sfnt)?;
+        fs::write(
+            fonts_dir.join("web-manifest.toml"),
+            format!(
+                "[[subset]]\nfilename = \"mandrh-test-400.ttf\"\nfamily = \"Mandrh Test\"\nweight = 400\nstyle = \"normal\"\nunicode_range = \"U+0020-007F\"\nsha256 = \"{sfnt_sha}\"\n"
+            ),
+        )?;
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out_fonts.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "m1font".to_owned(),
+            island_dir: None,
+            arcade_dir: None,
+            flagship_dir: None,
+            fonts_dir: Some(fonts_dir.clone()),
+        })?;
+        verify_output(&out_fonts)?;
+        assert!(!out_fonts.join(&site_rel).exists());
+        let font_html = fs::read_to_string(out_fonts.join("index.html"))?;
+        assert!(!font_html.contains(&site_rel));
+        let font_manifest = fs::read_to_string(out_fonts.join("build-manifest.json"))?;
+        assert!(!font_manifest.contains(&site_rel));
+        let mut emitted_site_css = Vec::new();
+        for entry in fs::read_dir(out_fonts.join("assets"))? {
+            let fname = entry?.file_name().to_string_lossy().into_owned();
+            if fname.starts_with("site.") && fname.ends_with(".css") {
+                emitted_site_css.push(fname);
+            }
+        }
+        assert_eq!(emitted_site_css.len(), 1);
+        assert!(font_html.contains(&format!("assets/{}", emitted_site_css[0])));
+        assert!(font_manifest.contains(&format!("assets/{}", emitted_site_css[0])));
+
+        let _ = fs::remove_dir_all(&out);
+        let _ = fs::remove_dir_all(&fonts_dir);
+        let _ = fs::remove_dir_all(&out_fonts);
+        Ok(())
     }
 }
