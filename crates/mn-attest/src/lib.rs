@@ -98,6 +98,38 @@ pub fn verify_quote(
     })
 }
 
+/// Verifies CRL epoch freshness, `EXT_TAG_MANDRH_ATTEST` (`0x0007`) TLV decode, attribute parity,
+/// channel binding, and monotonic `min_hw_tier` ratchet (`MN-ASSURE-01`).
+#[allow(clippy::too_many_arguments)]
+pub fn verify_attested_tlv_handshake(
+    expected_binding: &QuoteBinding,
+    tlv_frame: &[u8],
+    attrs: HardwareTrustAttrs,
+    persisted_min_tier: AttestTier,
+    require_hw_cap: bool,
+    bundle_crl_epoch: u64,
+    min_crl_epoch: u64,
+) -> Result<(AttestTier, AttestWirePayload), AttestError> {
+    if bundle_crl_epoch < min_crl_epoch {
+        return Err(AttestError::CrlEpochRollback {
+            bundle: bundle_crl_epoch,
+            min: min_crl_epoch,
+        });
+    }
+    let payload = AttestWirePayload::decode_ext_tlv(tlv_frame)?;
+    if payload.attest_tier != attrs.attest || payload.mem_safety != attrs.mem_safety {
+        return Err(AttestError::InvalidTlvFrame);
+    }
+    let tier = verify_quote(
+        expected_binding,
+        &payload.report_data_blake3,
+        attrs,
+        persisted_min_tier,
+        require_hw_cap,
+    )?;
+    Ok((tier, payload))
+}
+
 /// Persisted trust state for one paired `iroh` peer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PairedPeerRecord {
@@ -748,6 +780,84 @@ mod tests {
         assert!(report.mte_orthogonal_to_hw_cap);
         assert!(report.ext_tlv_and_jcs_verified);
         assert!(report.migration_and_collateral_ok);
+        Ok(())
+    }
+
+    #[test]
+    fn mn_assure_01_channel_binding_tier_ratchet_crl_and_0x0007_tlv() -> Result<(), AttestError> {
+        let binding = QuoteBinding {
+            verifier_nonce: [1u8; 32],
+            peer_iroh_node_id: [2u8; 32],
+            tls_exporter_key: [3u8; 32],
+        };
+        let digest = compute_binding_digest(&binding);
+        let attrs = HardwareTrustAttrs {
+            attest: AttestTier::ConfidentialRam,
+            mem_safety: MemSafety::HardwareCap,
+        };
+        let payload = AttestWirePayload {
+            report_data_blake3: digest,
+            attest_tier: attrs.attest,
+            mem_safety: attrs.mem_safety,
+            schema_version: 1,
+        };
+        let frame = payload.encode_ext_tlv();
+        let (tier, decoded) = verify_attested_tlv_handshake(
+            &binding,
+            &frame,
+            attrs,
+            AttestTier::MeasuredBoot,
+            true,
+            10,
+            10,
+        )?;
+        assert_eq!(tier, AttestTier::ConfidentialRam);
+        assert_eq!(decoded.report_data_blake3, digest);
+
+        assert_eq!(
+            verify_attested_tlv_handshake(
+                &binding,
+                &frame,
+                attrs,
+                AttestTier::MeasuredBoot,
+                true,
+                9,
+                10
+            ),
+            Err(AttestError::CrlEpochRollback { bundle: 9, min: 10 })
+        );
+        let relay = QuoteBinding {
+            tls_exporter_key: [9u8; 32],
+            ..binding
+        };
+        assert_eq!(
+            verify_attested_tlv_handshake(
+                &relay,
+                &frame,
+                attrs,
+                AttestTier::MeasuredBoot,
+                true,
+                10,
+                10
+            ),
+            Err(AttestError::BindingMismatch)
+        );
+        let mismatch_attrs = HardwareTrustAttrs {
+            attest: AttestTier::MeasuredBoot,
+            mem_safety: MemSafety::HardwareCap,
+        };
+        assert_eq!(
+            verify_attested_tlv_handshake(
+                &binding,
+                &frame,
+                mismatch_attrs,
+                AttestTier::None,
+                false,
+                10,
+                10
+            ),
+            Err(AttestError::InvalidTlvFrame)
+        );
         Ok(())
     }
 }

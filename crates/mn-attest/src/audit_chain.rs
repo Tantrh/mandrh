@@ -8,6 +8,69 @@ pub const AUDIT_SCHEMA_USER_VERSION: u32 = 1;
 /// Domain separator prefixed to every chained `BLAKE3` audit entry digest.
 pub const AUDIT_CHAIN_DOMAIN_TAG: &[u8] = b"MN-AUDIT-CHAIN-V1";
 
+/// Canonical extension key matching Sharbh `SRX-ASSURE-08` audit envelopes (`MN-ASSURE-06`).
+pub const SRX_ASSURE_EXT_KEY: &str = "srx_assure_v1";
+
+/// Exit code emitted when an attestation liveness detector is inert (`V-INV-04`).
+pub const EXIT_DETECTOR_INERT: u8 = 1;
+
+/// Outcome vocabulary aligned with Sharbh `"srx_assure_v1"` (`MN-ASSURE-06`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssuranceOutcome {
+    Pass,
+    Hold,
+    Deny,
+    Exhausted,
+    Inert,
+}
+
+impl AssuranceOutcome {
+    /// Returns the canonical lowercase wire token for this outcome.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pass => "pass",
+            Self::Hold => "hold",
+            Self::Deny => "deny",
+            Self::Exhausted => "exhausted",
+            Self::Inert => "inert",
+        }
+    }
+}
+
+/// Structured `"srx_assure_v1"` audit record serialized inside frozen `srx-audit.db` v1.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssuranceAuditRecord {
+    pub control_id: String,
+    pub outcome: AssuranceOutcome,
+    pub liveness_digest_hex: String,
+}
+
+impl AssuranceAuditRecord {
+    /// Encodes the record into canonical key-sorted JCS JSON under `"srx_assure_v1"`.
+    pub fn to_jcs_payload(&self) -> Result<String, AuditChainError> {
+        let id_ok = !self.control_id.is_empty()
+            && self.control_id.len() <= 64
+            && self
+                .control_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let hex_ok = self.liveness_digest_hex.len() == 64
+            && self
+                .liveness_digest_hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        if !id_ok || !hex_ok {
+            return Err(AuditChainError::InvalidPayloadJson);
+        }
+        Ok(format!(
+            "{{\"{SRX_ASSURE_EXT_KEY}\":{{\"control_id\":\"{}\",\"liveness_digest\":\"{}\",\"outcome\":\"{}\"}}}}",
+            self.control_id,
+            self.liveness_digest_hex,
+            self.outcome.as_str(),
+        ))
+    }
+}
+
 /// Structured security events recorded in the frozen `srx-audit.db` chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -155,6 +218,210 @@ impl AuditHashChain {
     pub fn entries(&self) -> &[AuditEntry] {
         &self.entries
     }
+
+    /// Appends a validated `"srx_assure_v1"` record without altering frozen `user_version = 1`.
+    pub fn append_assurance_record(
+        &mut self,
+        kind: AuditEventKind,
+        recorded_at_secs: u64,
+        record: &AssuranceAuditRecord,
+    ) -> Result<[u8; 32], AuditChainError> {
+        let jcs = record.to_jcs_payload()?;
+        self.append(kind, recorded_at_secs, jcs)
+    }
+}
+
+/// Fail-closed error returned by [`run_attest_liveness_suite`] (`V-INV-04`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttestLivenessError {
+    DetectorInert {
+        fixture: &'static str,
+        reason: &'static str,
+    },
+    CleanTwinFalsePositive {
+        fixture: &'static str,
+        reason: &'static str,
+    },
+}
+
+/// Outcome for one clean-twin and planted-positive attestation liveness fixture pair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttestLivenessFixture {
+    pub fixture: &'static str,
+    pub clean_twin_passed: bool,
+    pub planted_positive_caught: bool,
+}
+
+/// Aggregate result for [`run_attest_liveness_suite`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttestLivenessReport {
+    pub fixtures: Vec<AttestLivenessFixture>,
+    pub digest_hex: String,
+    pub all_passed: bool,
+}
+
+fn eval_attest_pair(
+    fixture: &'static str,
+    clean_ok: bool,
+    planted_caught: bool,
+    clean_reason: &'static str,
+    inert_reason: &'static str,
+) -> Result<AttestLivenessFixture, AttestLivenessError> {
+    if !clean_ok {
+        return Err(AttestLivenessError::CleanTwinFalsePositive {
+            fixture,
+            reason: clean_reason,
+        });
+    }
+    if !planted_caught {
+        return Err(AttestLivenessError::DetectorInert {
+            fixture,
+            reason: inert_reason,
+        });
+    }
+    Ok(AttestLivenessFixture {
+        fixture,
+        clean_twin_passed: true,
+        planted_positive_caught: true,
+    })
+}
+
+fn hex_32(bytes: &[u8; 32]) -> String {
+    let mut out = String::with_capacity(64);
+    for &b in bytes {
+        use core::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+/// Runs four clean-twin and planted-positive attestation liveness pairs (`MN-ASSURE-06`).
+pub fn run_attest_liveness_suite() -> Result<AttestLivenessReport, AttestLivenessError> {
+    use crate::{
+        AttestError, AttestWirePayload, QuoteBinding, compute_binding_digest,
+        verify_attested_tlv_handshake, verify_quote,
+    };
+    use mn_abi::{AttestTier, HardwareTrustAttrs, MemSafety};
+
+    let binding = QuoteBinding {
+        verifier_nonce: [1u8; 32],
+        peer_iroh_node_id: [2u8; 32],
+        tls_exporter_key: [3u8; 32],
+    };
+    let digest = compute_binding_digest(&binding);
+    let attrs = HardwareTrustAttrs {
+        attest: AttestTier::ConfidentialRam,
+        mem_safety: MemSafety::HardwareCap,
+    };
+    let relay = QuoteBinding {
+        tls_exporter_key: [9u8; 32],
+        ..binding
+    };
+    let mut fixtures = Vec::new();
+    fixtures.push(eval_attest_pair(
+        "quote-channel-binding",
+        verify_quote(&binding, &digest, attrs, AttestTier::MeasuredBoot, true).is_ok(),
+        verify_quote(&relay, &digest, attrs, AttestTier::MeasuredBoot, true)
+            == Err(AttestError::BindingMismatch),
+        "valid MN-ATTEST-V1 quote rejected",
+        "Cuckoo relay binding mismatch accepted",
+    )?);
+
+    let downgraded = HardwareTrustAttrs {
+        attest: AttestTier::MeasuredBoot,
+        mem_safety: MemSafety::HardwareCap,
+    };
+    fixtures.push(eval_attest_pair(
+        "tier-downgrade-ratchet",
+        verify_quote(&binding, &digest, attrs, AttestTier::ConfidentialRam, true).is_ok(),
+        verify_quote(
+            &binding,
+            &digest,
+            downgraded,
+            AttestTier::ConfidentialRam,
+            true,
+        ) == Err(AttestError::TierDowngradeRejected),
+        "matching attestation tier rejected",
+        "downgraded attestation tier accepted",
+    )?);
+
+    let frame = AttestWirePayload {
+        report_data_blake3: digest,
+        attest_tier: attrs.attest,
+        mem_safety: attrs.mem_safety,
+        schema_version: 1,
+    }
+    .encode_ext_tlv();
+    fixtures.push(eval_attest_pair(
+        "crl-epoch-rollback",
+        verify_attested_tlv_handshake(
+            &binding,
+            &frame,
+            attrs,
+            AttestTier::MeasuredBoot,
+            true,
+            5,
+            5,
+        )
+        .is_ok(),
+        verify_attested_tlv_handshake(
+            &binding,
+            &frame,
+            attrs,
+            AttestTier::MeasuredBoot,
+            true,
+            4,
+            5,
+        ) == Err(AttestError::CrlEpochRollback { bundle: 4, min: 5 }),
+        "fresh CRL epoch rejected",
+        "rolled-back CRL epoch accepted",
+    )?);
+
+    let clean_chain = AuditHashChain::new(AUDIT_SCHEMA_USER_VERSION).and_then(|mut c| {
+        let rec = AssuranceAuditRecord {
+            control_id: "MN-ASSURE-06".to_owned(),
+            outcome: AssuranceOutcome::Pass,
+            liveness_digest_hex: "0".repeat(64),
+        };
+        c.append_assurance_record(AuditEventKind::AttestationVerified, 100, &rec)?;
+        Ok(c)
+    });
+    let (chain_ok, tamper_caught) = match clean_chain {
+        Ok(mut c) => {
+            let ok = c.verify_chain() == Ok(1);
+            if let Some(first) = c.entries.get_mut(0) {
+                first.payload_jcs = "{\"srx_assure_v1\":{\"tampered\":true}}".to_owned();
+            }
+            let caught = c.verify_chain() == Err(AuditChainError::EntryDigestMismatch { seq: 1 });
+            (ok, caught)
+        }
+        Err(_) => (false, false),
+    };
+    fixtures.push(eval_attest_pair(
+        "audit-chain-tamper",
+        chain_ok,
+        tamper_caught,
+        "clean srx_assure_v1 audit chain failed verify",
+        "mutated srx_assure_v1 audit entry bypassed verify_chain",
+    )?);
+
+    let mut preimage = String::new();
+    for f in &fixtures {
+        preimage.push_str(f.fixture);
+        preimage.push(':');
+        preimage.push(if f.clean_twin_passed { '1' } else { '0' });
+        preimage.push(if f.planted_positive_caught { '1' } else { '0' });
+        preimage.push('\n');
+    }
+    let digest_hex = hex_32(&blake3_hash(preimage.as_bytes()));
+    let all_passed = fixtures
+        .iter()
+        .all(|f| f.clean_twin_passed && f.planted_positive_caught);
+    Ok(AttestLivenessReport {
+        fixtures,
+        digest_hex,
+        all_passed,
+    })
 }
 
 /// Measured conformance report covering frozen `srx-audit.db` hash-chain invariants.
@@ -280,6 +547,43 @@ mod tests {
             Err(AuditChainError::BrokenChainLink { seq: 2 })
         );
         assert!(run_audit_chain_conformance().all_passed);
+        Ok(())
+    }
+
+    #[test]
+    fn mn_assure_06_audit_chain_srx_assure_v1_and_liveness_suite() -> Result<(), AuditChainError> {
+        assert_eq!(EXIT_DETECTOR_INERT, 1);
+        let mut chain = AuditHashChain::new(AUDIT_SCHEMA_USER_VERSION)?;
+        let rec = AssuranceAuditRecord {
+            control_id: "MN-ASSURE-01".to_owned(),
+            outcome: AssuranceOutcome::Pass,
+            liveness_digest_hex: "a".repeat(64),
+        };
+        chain.append_assurance_record(AuditEventKind::AttestationVerified, 100, &rec)?;
+        assert_eq!(chain.verify_chain()?, 1);
+        assert!(chain.entries()[0].payload_jcs.contains(SRX_ASSURE_EXT_KEY));
+
+        let bad = AssuranceAuditRecord {
+            control_id: "bad id!".to_owned(),
+            outcome: AssuranceOutcome::Inert,
+            liveness_digest_hex: "short".to_owned(),
+        };
+        assert_eq!(
+            bad.to_jcs_payload(),
+            Err(AuditChainError::InvalidPayloadJson)
+        );
+
+        let report = run_attest_liveness_suite();
+        assert!(report.is_ok());
+        if let Ok(rep) = report {
+            assert!(rep.all_passed);
+            assert_eq!(rep.fixtures.len(), 4);
+            assert_eq!(rep.digest_hex.len(), 64);
+        }
+        assert!(matches!(
+            eval_attest_pair("syn", true, false, "fp", "inert"),
+            Err(AttestLivenessError::DetectorInert { fixture: "syn", .. })
+        ));
         Ok(())
     }
 }
