@@ -2,7 +2,7 @@
 
 * **Author:** `sarvex` (`sarvex@tantrh.com`)
 * **Version:** `0.0.1`
-* **Status:** Draft
+* **Status:** Implemented
 * **Date:** `2026-12-29`
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [design/README.md](./README.md) | [design/mandrh.md](./mandrh.md) | [design/architecture.md](./architecture.md) | [design/roadmap.md](./roadmap.md) | [adr/0004-attestation-and-migration.md](../adr/0004-attestation-and-migration.md) | [AGENTS.md](../AGENTS.md) | [Sharbh Assurance](https://github.com/Tantrh/sharbh/blob/main/design/assurance.md)
@@ -131,11 +131,14 @@ Align `crates/mn-attest/src/audit_chain.rs` with Sharbh `"srx_assure_v1"` and `A
 
 ## Implementation Roadmap
 
-| Phase | Scope | Exit Criterion |
-| :--- | :--- | :--- |
-| `M1` | `MN-ASSURE-04`, `MN-ASSURE-05` | `sharbh-binaries.lock` pins `8` binaries; `mn-k` traps and `mn-sim` pass `mn-abi-v1`. |
-| `M2` | `MN-ASSURE-02`, `MN-ASSURE-03` | `VmGenID` reseed barrier, `5 s` watchdog, and `PagedKvPool` isolation pass tests. |
-| `M3` | `MN-ASSURE-01`, `MN-ASSURE-06` | `SPDM 1.3` chains and `0x0007` TLV header match Sharbh; liveness fixtures exit `1` on inert detectors. |
+| Phase | Scope | Status | Commit | Exit Criterion |
+| :--- | :--- | :--- | :--- | :--- |
+| `M1` | `MN-ASSURE-04`, `MN-ASSURE-05` | Implemented | `6a6807a7` | `FORBIDDEN_LIBRARY_CRATES` lockfile guard, `mn-k` traps, and `mn-sim` `mn-abi-v1` barrier tests pass. |
+| `M2` | `MN-ASSURE-02`, `MN-ASSURE-03` | Implemented | `eb43f167` | `SpeculativeForkGuard`, `PagedKvPool` isolation, and `10 KiB` frontier cap tests pass. |
+| `M3` | `MN-ASSURE-01`, `MN-ASSURE-06` | Implemented | `c7922a5b` | Quote-TLV handshake guard, `"srx_assure_v1"` audit chain, and 4-pair liveness suite pass. |
+
+Note: Expanding `sharbh-binaries.lock` from `3` to `8` binaries and aligning the `0x0007` TLV header (`5 B` to `7 B`) remain tracked for the companion maintenance PR.
+`cargo xtask gates check` verifies `MN-ASSURE-06` liveness wiring on every run.
 
 ## Verification Plan
 

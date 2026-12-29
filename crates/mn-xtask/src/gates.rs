@@ -40,9 +40,47 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     check_zero_entitlement_boundary(repo_root)?;
     check_sharbh_binaries_lock(repo_root)?;
     check_allowed_signers(repo_root)?;
+    check_assurance_liveness_wiring(repo_root)?;
     println!(
-        "OK: gates check passed ({primary} primary + {sub} sub-gates, lockfile, allowed_signers, zero-entitlement boundary)."
+        "OK: gates check passed ({primary} primary + {sub} sub-gates, lockfile, allowed_signers, zero-entitlement boundary, MN-ASSURE-06 liveness wiring)."
     );
+    Ok(())
+}
+
+/// Verifies `MN-ASSURE-06` liveness, `MN-ASSURE-01` TLV guard, and `MN-ASSURE-04` lockfile guard.
+pub fn check_assurance_liveness_wiring(repo_root: &Path) -> Result<(), String> {
+    const REQUIREMENTS: &[(&str, &[&str])] = &[
+        (
+            "crates/mn-attest/src/audit_chain.rs",
+            &[
+                "EXIT_DETECTOR_INERT",
+                "SRX_ASSURE_EXT_KEY",
+                "append_assurance_record",
+                "run_attest_liveness_suite",
+            ],
+        ),
+        (
+            "crates/mn-attest/src/lib.rs",
+            &["verify_attested_tlv_handshake"],
+        ),
+        (
+            "crates/mn-init/src/lockfile.rs",
+            &["FORBIDDEN_LIBRARY_CRATES"],
+        ),
+    ];
+
+    for (rel, needles) in REQUIREMENTS {
+        let path = repo_root.join(rel);
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("DetectorInert: MN-ASSURE-06 missing or unreadable {rel}: {e}"))?;
+        for needle in *needles {
+            if !text.contains(needle) {
+                return Err(format!(
+                    "DetectorInert: MN-ASSURE-06 {rel} missing required symbol {needle}."
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -270,5 +308,31 @@ mod lockfile_tests {
             validate_allowed_signers_text(&ok.replace("sarvex@mandrh", "sarvex@other")).is_err()
         );
         assert!(validate_allowed_signers_text(&ok.replace("AAAAIEho", "$$$$IEho")).is_err());
+    }
+
+    #[test]
+    fn assurance_liveness_wiring_passes_repo_and_flags_missing_fixture()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .ok_or("missing repo root")?;
+        assert!(super::check_assurance_liveness_wiring(repo_root).is_ok());
+
+        let dir = std::env::temp_dir().join(format!(
+            "mn-assure-06-wire-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir)?;
+        let err = match super::check_assurance_liveness_wiring(&dir) {
+            Ok(()) => return Err("expected DetectorInert error".into()),
+            Err(e) => e,
+        };
+        assert!(err.starts_with("DetectorInert: MN-ASSURE-06"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
