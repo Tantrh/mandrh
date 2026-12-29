@@ -1,4 +1,4 @@
-//! Shared binary protocol and layout constants for `mn-flagship` (24-game 3D Flagship Suite).
+//! Shared binary protocol and layout constants for `mn-flagship` (25-game 3D Flagship Suite).
 
 /// Magic constant (`"MNFL"`) at the start of every command buffer.
 pub const FLAGSHIP_MAGIC: u32 = 0x4D4E_464C;
@@ -62,6 +62,8 @@ pub const GAME_ID_MISSILE: u32 = 22;
 pub const GAME_ID_LANDER: u32 = 23;
 /// Supported game ID for `Summit Viper` (3D Neon Fungal Viper / Centipede Shooter).
 pub const GAME_ID_VIPER: u32 = 24;
+/// Supported game ID for `Summit Vortex` (3D Neon Web Vortex / Tube Shooter).
+pub const GAME_ID_VORTEX: u32 = 25;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

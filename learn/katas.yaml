@@ -48,3 +48,5 @@ kata: 23-crosswind-impulse-clamp|developer|beginner|rustc_test|main.rs|clamps_cr
 hint: 23-crosswind-impulse-clamp|Check gust.is_finite() && max_gust.is_finite() && max_gust > 0.0 before gust.clamp(-max_gust, max_gust).
 kata: 24-spider-bonus-tier|developer|beginner|rustc_test|main.rs|tiers_spider_bonus_by_distance_fail_closed|Tier Spider Bonus By Distance|Return None if dist_dm < 0, Some(900) for <= 20, Some(600) for <= 50, else Some(300).
 hint: 24-spider-bonus-tier|Check dist_dm < 0 first and return None, then branch on <= 20 and <= 50.
+kata: 25-web-depth-clamp|developer|beginner|rustc_test|main.rs|clamps_web_depth_and_flags_rim_arrival|Clamp Web Depth And Arrival|Return None on non-finite or negative speed/dt, else clamp depth - speed * dt to [0.0, 1.0] and flag arrival at 0.0.
+hint: 25-web-depth-clamp|Check all 3 floats with is_finite(), plus speed < 0.0 || dt < 0.0, then return Some((next, next == 0.0)).
