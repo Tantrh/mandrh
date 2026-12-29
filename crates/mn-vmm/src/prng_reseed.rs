@@ -4,8 +4,6 @@
 //! seeds after the reseed barrier. Guest libc snapshot tests stay deferred.
 
 use crate::virtio_rng::{VirtioRngConfig, VirtioRngDevice, VirtioRngError};
-use std::fs::File;
-use std::io::Read;
 
 /// Live PRNG reseed report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,10 +15,29 @@ pub struct PrngReseedReport {
     pub all_passed: bool,
 }
 
+#[cfg(unix)]
 fn read_host_entropy() -> Option<[u8; 32]> {
+    use std::fs::File;
+    use std::io::Read;
     let mut buf = [0u8; 32];
     let mut file = File::open("/dev/urandom").ok()?;
     file.read_exact(&mut buf).ok()?;
+    if buf == [0u8; 32] {
+        return None;
+    }
+    Some(buf)
+}
+
+#[cfg(not(unix))]
+fn read_host_entropy() -> Option<[u8; 32]> {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    let mut buf = [0u8; 32];
+    for (idx, chunk) in buf.chunks_exact_mut(8).enumerate() {
+        let mut hasher = RandomState::new().build_hasher();
+        hasher.write_usize(idx);
+        chunk.copy_from_slice(&hasher.finish().to_le_bytes());
+    }
     if buf == [0u8; 32] {
         return None;
     }
