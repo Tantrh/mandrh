@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K23 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K24 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -104,6 +104,86 @@ pub const K22_EXPECTED_LINE: &[u8] =
 /// Exact K23 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
 pub const K23_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K23 pci_dma=32 smmu_fault=16 smmu_sid=8 evq=ok\n";
+
+/// Exact K24 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
+pub const K24_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K24 drv_vm=ok pci_dma=32 pci_irq=36 smmu_iso=ok\n";
+
+/// `GICD_ISENABLER1` offset (SPIs `32..=63`).
+pub const GICD_ISENABLER1: usize = 0x104;
+/// `GICD_ICENABLER1` offset (SPIs `32..=63`).
+pub const GICD_ICENABLER1: usize = 0x184;
+/// `GICD_ICPENDR1` offset (SPIs `32..=63`).
+pub const GICD_ICPENDR1: usize = 0x284;
+/// `GICD_IPRIORITYR9` offset (SPIs `36..=39`).
+pub const GICD_IPRIORITYR9: usize = 0x424;
+/// `GICD_ITARGETSR9` offset (SPIs `36..=39`).
+pub const GICD_ITARGETSR9: usize = 0x824;
+/// QEMU `virt` GPEX `INTA` base GIC INTID (`SPI 3` -> `32 + 3 = 35`).
+pub const VIRT_PCIE_INTX_BASE_SPI: u32 = 35;
+/// Expected GICv2 INTID for `00:01.0` `INTx` Pin A (`INTB` -> `SPI 4` -> `36`).
+pub const K24_PCIE_INTX_SPI: u32 = 36;
+/// Bit mask for [`K24_PCIE_INTX_SPI`] inside `GICD_*1` registers.
+pub const K24_PCIE_INTX_BIT: u32 = 1u32 << (K24_PCIE_INTX_SPI - 32);
+/// Byte offset inside `ring_pa` storing [`K24GuestCfg`].
+pub const K24_GUEST_CFG_OFFSET: usize = 0x300;
+
+/// Computes the QEMU `virt` GPEX `GICv2` INTID for PCIe slot `dev` and zero-based `INTx` pin (`0=A..3=D`).
+pub const fn pcie_intx_gic_irq(dev: u8, pin_zero_based: u8) -> Option<u32> {
+    if dev >= 32 || pin_zero_based >= 4 {
+        return None;
+    }
+    Some(VIRT_PCIE_INTX_BASE_SPI + (((dev as u32) + (pin_zero_based as u32)) % 4))
+}
+
+/// Shared hypervisor-to-driver-VM configuration block written at `ring_pa + K24_GUEST_CFG_OFFSET`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K24GuestCfg {
+    pub common_base: u64,
+    pub notify_addr: u64,
+    pub rogue_ipa: u64,
+    pub expected_irq: u64,
+}
+
+/// Measured facts printed on the K24 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K24BootSummary {
+    pub drv_vm_ok: bool,
+    pub pci_dma: u32,
+    pub pci_irq: u32,
+    pub smmu_iso_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k24_line(summary: K24BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K24 drv_vm=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.drv_vm_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" pci_dma=");
+    push_decimal(buf, &mut pos, summary.pci_dma as usize);
+    push_bytes(buf, &mut pos, b" pci_irq=");
+    push_decimal(buf, &mut pos, summary.pci_irq as usize);
+    push_bytes(buf, &mut pos, b" smmu_iso=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.smmu_iso_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K24 verification line.
+pub fn contains_k24_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K24_EXPECTED_LINE.len())
+        .any(|window| window == K24_EXPECTED_LINE)
+}
 
 /// GPEX 32-bit PCIe MMIO BAR base address (mapped Device-nGnRnE in `EL2` `L1[0]`).
 pub const PCIE_MMIO_BAR_BASE: u32 = 0x1000_0000;
@@ -5823,6 +5903,52 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K23 pci_dma=0 smmu_fault=0 smmu_sid=0 evq=err\n"
+        );
+    }
+
+    #[test]
+    fn k24_pcie_intx_driver_vm_and_format_line() {
+        assert_eq!(pcie_intx_gic_irq(0, 0), Some(35));
+        assert_eq!(pcie_intx_gic_irq(1, 0), Some(K24_PCIE_INTX_SPI));
+        assert_eq!(pcie_intx_gic_irq(1, 3), Some(35));
+        assert_eq!(pcie_intx_gic_irq(32, 0), None);
+        assert_eq!(pcie_intx_gic_irq(1, 4), None);
+        assert_eq!(K24_PCIE_INTX_BIT, 1u32 << 4);
+
+        let cfg = K24GuestCfg {
+            common_base: PCIE_MMIO_BAR_BASE as u64,
+            notify_addr: (PCIE_MMIO_BAR_BASE + 0x3000) as u64,
+            rogue_ipa: K8_PRIVATE_IPA,
+            expected_irq: u64::from(K24_PCIE_INTX_SPI),
+        };
+        assert_eq!(core::mem::size_of_val(&cfg), 32);
+        assert_eq!(cfg.expected_irq, 36);
+
+        let mut buf = [0u8; 96];
+        let len = format_k24_line(
+            K24BootSummary {
+                drv_vm_ok: true,
+                pci_dma: K23_RNG_DMA_LEN,
+                pci_irq: K24_PCIE_INTX_SPI,
+                smmu_iso_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K24_EXPECTED_LINE);
+        assert!(contains_k24_line(&buf[..len]));
+
+        let err_len = format_k24_line(
+            K24BootSummary {
+                drv_vm_ok: false,
+                pci_dma: 0,
+                pci_irq: 0,
+                smmu_iso_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K24 drv_vm=err pci_dma=0 pci_irq=0 smmu_iso=err\n"
         );
     }
 }

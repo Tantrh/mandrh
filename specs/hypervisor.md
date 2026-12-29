@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K23` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K24` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -34,8 +34,9 @@
 * **K21 SMMUv3 hardware IOMMU test:** `EL2` initializes `SMMUv3` at `0x0905_0000` with `SMMU_GBPA.ABORT` and `64` abort `STE` entries. Hardware `CMDQ` runs `CFGI_ALL`, `TLBI_NSNH_ALL`, and `SYNC` with zero `CERROR`.
 * **K22 PCIe ECAM and SMMUv3 Stage-2 STE test:** `EL2` maps `PCIe ECAM` at `0x40_1000_0000` and discovers `virtio-rng-pci` (`StreamID 8`, `BME=0`). `SMMUv3` binds `StreamID 8` to `VMID 1` Stage-2 and completes four `CMDQ` commands.
 * **K23 PCIe DMA and SMMUv3 fault test:** `EL2` arms `SMMUv3` before enabling `BME` on `virtio-rng-pci,disable-legacy=on,iommu_platform=on` (`StreamID 8`). A `32`-byte DMA completes through Stage-2. A rogue DMA to unmapped `0x4100_0000` records `F_TRANSLATION` (`16`) in `EVENTQ`.
+* **K24 driver VM PCIe passthrough and INTx test:** An `EL1` driver VM drives `virtio-rng-pci` directly behind shared `SMMUv3` Stage-2 tables. `EL2` forwards hardware `SPI 36` through `GICH`/`GICV`, masks the line, and confirms `F_TRANSLATION` for rogue DMA to `0x4100_0000`.
 
-## K0–K23 Exit Criteria
+## K0–K24 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -64,4 +65,5 @@
 25. Read `Mandrh Substrate-K K21 smmu=v3 gbpa=abort ste=64 cmdq=3` on `virt,virtualization=on,iommu=smmuv3 -smp 2`.
 26. Read `Mandrh Substrate-K K22 pcie=2 sid=8 bme=off s2_ste=ok cmdq=4` with `-device virtio-rng-pci`.
 27. Read `Mandrh Substrate-K K23 pci_dma=32 smmu_fault=16 smmu_sid=8 evq=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-28. Keep primary gate `MN-3` at `planned`.
+28. Read `Mandrh Substrate-K K24 drv_vm=ok pci_dma=32 pci_irq=36 smmu_iso=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+29. Keep primary gate `MN-3` at `planned`.
