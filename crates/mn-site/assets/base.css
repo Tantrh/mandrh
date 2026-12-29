@@ -629,7 +629,6 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--mn-sp-2);
   font-family: var(--mn-font-mono);
   font-size: 0.74rem;
   font-weight: 700;
@@ -638,8 +637,6 @@ body {
   color: var(--mn-muted);
 }
 .pop-close {
-  padding: 0.24rem 0.56rem;
-  border-radius: var(--mn-r-xs);
   border: 1px solid var(--mn-border);
   background: var(--mn-panel);
   color: var(--mn-prose);
@@ -934,13 +931,6 @@ body {
 :is(.hero, .card, .card-link, .prose, .zone-card, .press-item, .doc-nav, [popover]) > :last-child { margin-bottom: 0; }
 .hero > div > :first-child { margin-top: 0; }
 .hero > div > :last-child { margin-bottom: 0; }
-.container .nx-section { margin-block: 0.5rem; }
-.container .nx-stepper, .container .nx-compare { gap: 0.45rem; }
-.container .nx-step-pane, .container .nx-cmp-row { padding-top: var(--nx-sp-2, 0.28rem); }
-.container .nx-cmp-rows { gap: 0.45rem; }
-.container .nx-acc-sum { padding: 0.4rem var(--nx-sp-3, 0.5rem); }
-.container .nx-acc-body { padding: 0 var(--nx-sp-3, 0.5rem) 0.42rem; }
-.container .nx-island-stage { padding: 0.45rem var(--nx-sp-3, 0.5rem); }
 .eyebrow {
   font-family: var(--mn-font-mono);
   font-size: 0.74rem;
@@ -1011,8 +1001,6 @@ a:focus-visible, summary:focus-visible {
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  padding: var(--mn-badge-pad);
-  border-radius: var(--mn-r-pill);
   border: 1px solid var(--mn-border);
   background: var(--mn-elevated);
   color: var(--mn-prose);
@@ -1182,8 +1170,6 @@ a:focus-visible, summary:focus-visible {
   font-size: 0.76rem;
   font-weight: 620;
   line-height: 1.25;
-  padding: var(--mn-chip-pad);
-  border-radius: var(--mn-r-pill);
   border: 1px solid var(--mn-border);
   background: var(--mn-panel);
   color: var(--mn-prose);
@@ -1303,7 +1289,6 @@ a:focus-visible, summary:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 0.4rem 0.75rem;
-  padding: 0.65rem 0.9rem;
   cursor: pointer;
   font-size: 0.86rem;
   font-weight: 700;
@@ -1471,14 +1456,12 @@ a:focus-visible, summary:focus-visible {
 .badge--warn { border-color: var(--mn-warn); color: var(--mn-warn); background: var(--mn-warn-soft); }
 .badge--info { border-color: var(--mn-info); color: var(--mn-info); background: var(--mn-info-soft); }
 
-.btn-row { display: flex; flex-wrap: wrap; gap: var(--mn-sp-2); margin-top: var(--mn-sp-4); }
+.btn-row { display: flex; flex-wrap: wrap; margin-top: var(--mn-sp-4); }
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   min-height: 34px;
-  padding: var(--mn-btn-pad);
-  border-radius: var(--mn-r-pill);
   border: 1px solid var(--mn-border-strong);
   background: var(--mn-elevated);
   color: var(--mn-ink);
@@ -1509,8 +1492,6 @@ a:focus-visible, summary:focus-visible {
   gap: 0.55rem;
   background: var(--mn-panel);
   border: 1px solid var(--mn-border);
-  border-radius: var(--mn-r-md);
-  padding: var(--mn-pad-card);
   box-shadow: inset 0 1px 0 var(--mn-specular);
   text-decoration: none;
   color: inherit;

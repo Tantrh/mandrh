@@ -41,6 +41,11 @@ const NX_CSS: &str = pn_web::NX_COMPONENTS_CSS;
 pub const PREFS_JS_CAP_BYTES: usize = 1_024;
 /// Hard gzip byte cap for combined `assets/site.<sha12>.css`.
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
+/// Hard gzip byte cap for locked `assets/nx.<sha12>.css`.
+pub const NX_CSS_GZIP_HARD_CAP: usize = 12_288;
+/// Locked SHA-256 hex digest of canonical `pn_web::NX_COMPONENTS_CSS`.
+pub const EXPECTED_NX_CSS_SHA256: &str =
+    "1104b91ba98b2af55f69ebdbb8181480f865d9683bcb1638866111870ca37b1f";
 /// Hard raw byte cap for any emitted HTML page (`128 KiB`).
 pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 /// Hard gzip byte cap for landing page `index.html` (`150 KiB`).
@@ -653,11 +658,12 @@ fn strip_css_comments_and_blank_lines(input: &str) -> String {
 }
 
 fn combined_base_site_css() -> String {
-    let mut css = String::with_capacity(BASE_CSS.len() + NX_CSS.len() + 1);
-    css.push_str(BASE_CSS);
-    css.push('\n');
-    css.push_str(NX_CSS);
-    strip_css_comments_and_blank_lines(&css)
+    strip_css_comments_and_blank_lines(BASE_CSS)
+}
+
+/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `nx.<sha12>.css`.
+pub fn nx_css_version_hash() -> String {
+    site_css_version_hash_for(NX_CSS)
 }
 
 /// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `site.<sha12>.css`.
@@ -961,6 +967,7 @@ fn render_page(
     let github_icon = icon("github");
     let css_hash = site_css_version_hash();
     let themes_hash = themes_css_version_hash();
+    let nx_hash = nx_css_version_hash();
     let pal_radios = community_theme_radios();
     let pal_popover = community_theme_popover();
     let pal_mobile = community_theme_mobile_block();
@@ -1026,6 +1033,7 @@ fn render_page(
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{base}assets/apple-touch-icon.png\">\n\
 <link rel=\"stylesheet\" href=\"{base}assets/site.{css_hash}.css\">\n\
 <link rel=\"stylesheet\" href=\"{base}assets/themes.{themes_hash}.css\">\n\
+<link rel=\"stylesheet\" href=\"{base}assets/nx.{nx_hash}.css\">\n\
 {json_ld}\n\
 </head>\n<body>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
@@ -2612,6 +2620,12 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         assets_dir.join(format!("themes.{themes_hash}.css")),
         &themes_css,
     )?;
+    let nx_hash = nx_css_version_hash();
+    let nx_rel = format!("assets/nx.{nx_hash}.css");
+    fs::write(
+        assets_dir.join(format!("nx.{nx_hash}.css")),
+        NX_CSS.as_bytes(),
+    )?;
     fs::write(assets_dir.join("prefs.js"), PREFS_JS.as_bytes())?;
 
     for asset in [
@@ -3104,6 +3118,12 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     let nx_css_sha256 = sha256_hex(NX_CSS.as_bytes());
     let tier1_js_bytes = PREFS_JS.len() as u64;
     let mut css_assets = [
+        (
+            nx_rel,
+            NX_CSS.len() as u64,
+            gzip_len(NX_CSS.as_bytes())? as u64,
+            nx_css_sha256.clone(),
+        ),
         (
             final_css_rel,
             css.len() as u64,
@@ -4041,9 +4061,10 @@ pub fn verify_output_with_bundles(
 
     let mut site_css_count = 0usize;
     let mut themes_css_count = 0usize;
+    let mut nx_css_count = 0usize;
     let mut combined_css = String::new();
     for (fname, path) in &css_files {
-        if fname == "site.css" || fname == "themes.css" {
+        if fname == "site.css" || fname == "themes.css" || fname == "nx.css" {
             return Err(SiteError::SecurityViolation(format!(
                 "Unhashed CSS artifact forbidden: assets/{fname}"
             )));
@@ -4099,6 +4120,38 @@ pub fn verify_output_with_bundles(
                 )));
             }
             themes_css_count += 1;
+        } else if let Some(hash) = fname
+            .strip_prefix("nx.")
+            .and_then(|s| s.strip_suffix(".css"))
+        {
+            let is_sha12 = hash.len() == 12
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
+            if !is_sha12 {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Invalid hashed CSS filename: assets/{fname}"
+                )));
+            }
+            let actual_hash = site_css_version_hash_for(css_text);
+            if hash != actual_hash {
+                return Err(SiteError::SecurityViolation(format!(
+                    "CSS hash mismatch for assets/{fname} (actual={actual_hash})."
+                )));
+            }
+            let full_sha = sha256_hex(&css_bytes);
+            if full_sha != EXPECTED_NX_CSS_SHA256 {
+                return Err(SiteError::SecurityViolation(format!(
+                    "assets/{fname} SHA-256 mismatch: expected '{EXPECTED_NX_CSS_SHA256}', got '{full_sha}'."
+                )));
+            }
+            let gz_len = gzip_len(&css_bytes)?;
+            if gz_len > NX_CSS_GZIP_HARD_CAP {
+                return Err(SiteError::BudgetExceeded(format!(
+                    "assets/{fname} gzip size {gz_len} B exceeds {NX_CSS_GZIP_HARD_CAP} B cap."
+                )));
+            }
+            nx_css_count += 1;
         }
         combined_css.push_str(css_text);
         combined_css.push('\n');
@@ -4111,6 +4164,11 @@ pub fn verify_output_with_bundles(
     if themes_css_count != 1 {
         return Err(SiteError::SecurityViolation(format!(
             "Expected exactly 1 assets/themes.<sha12>.css file, found {themes_css_count}."
+        )));
+    }
+    if nx_css_count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "Expected exactly 1 assets/nx.<sha12>.css file, found {nx_css_count}."
         )));
     }
     verify_no_duplicate_keyframes(&combined_css)?;
@@ -4608,10 +4666,13 @@ mod tests {
         assert!(html.contains("https://mandrh.dev/"));
         let css_hash = site_css_version_hash();
         let themes_hash = themes_css_version_hash();
+        let nx_hash = nx_css_version_hash();
         assert!(html.contains(&format!("/mandrh/assets/site.{css_hash}.css")));
         assert!(html.contains(&format!("/mandrh/assets/themes.{themes_hash}.css")));
+        assert!(html.contains(&format!("/mandrh/assets/nx.{nx_hash}.css")));
         assert!(!html.contains("assets/site.css"));
         assert!(!html.contains("assets/themes.css"));
+        assert!(!html.contains("assets/nx.css"));
         let _ = fs::remove_dir_all(&out);
         Ok(())
     }
@@ -4684,9 +4745,18 @@ mod tests {
         verify_output(&out)?;
         let css_hash = site_css_version_hash();
         let themes_hash = themes_css_version_hash();
+        let nx_hash = nx_css_version_hash();
         assert!(!out.join("assets/site.css").exists());
         assert!(!out.join("assets/themes.css").exists());
+        assert!(!out.join("assets/nx.css").exists());
+        let nx_css = fs::read_to_string(out.join(format!("assets/nx.{nx_hash}.css")))?;
+        assert_eq!(nx_css, NX_CSS);
+        assert_eq!(sha256_hex(nx_css.as_bytes()), EXPECTED_NX_CSS_SHA256);
         let css = fs::read_to_string(out.join(format!("assets/site.{css_hash}.css")))?;
+        assert!(
+            !css.contains("nx-step-enter"),
+            "site.<sha12>.css must not inline nx.css rules"
+        );
         for needle in [
             "--mn-r-xs:6px;",
             "--mn-r-ctrl:10px;",
@@ -4759,6 +4829,7 @@ mod tests {
         let html = fs::read_to_string(out.join("index.html"))?;
         let expected_css_href = format!("assets/site.{css_hash}.css");
         let expected_themes_href = format!("assets/themes.{themes_hash}.css");
+        let expected_nx_href = format!("assets/nx.{nx_hash}.css");
         assert!(
             html.contains(&expected_css_href),
             "index.html missing immutable stylesheet href {expected_css_href}"
@@ -4767,8 +4838,15 @@ mod tests {
             html.contains(&expected_themes_href),
             "index.html missing immutable themes stylesheet href {expected_themes_href}"
         );
+        assert!(
+            html.contains(&format!(
+                "<link rel=\"stylesheet\" href=\"/{expected_themes_href}\">\n<link rel=\"stylesheet\" href=\"/{expected_nx_href}\">"
+            )),
+            "index.html must link nx.<sha12>.css immediately after themes.<sha12>.css"
+        );
         assert!(!html.contains("assets/site.css"));
         assert!(!html.contains("assets/themes.css"));
+        assert!(!html.contains("assets/nx.css"));
         for needle in [
             "mobile-menu-btn",
             "mode-switch",
@@ -5290,12 +5368,18 @@ mod tests {
 
         let css_hash = site_css_version_hash();
         let themes_hash = themes_css_version_hash();
+        let nx_hash = nx_css_version_hash();
+        let nx_rel = format!("assets/nx.{nx_hash}.css");
         let site_rel = format!("assets/site.{css_hash}.css");
         let themes_rel = format!("assets/themes.{themes_hash}.css");
+        let nx_bytes = fs::read(out.join(&nx_rel))?;
         let site_bytes = fs::read(out.join(&site_rel))?;
         let themes_bytes = fs::read(out.join(&themes_rel))?;
+        assert!(!out.join("assets/nx.css").exists());
         assert!(!out.join("assets/site.css").exists());
         assert!(!out.join("assets/themes.css").exists());
+        assert_eq!(nx_bytes, NX_CSS.as_bytes());
+        assert_eq!(sha256_hex(&nx_bytes), EXPECTED_NX_CSS_SHA256);
 
         let manifest = fs::read_to_string(out.join("build-manifest.json"))?;
         assert!(manifest.contains("\"schema_version\":2"));
@@ -5311,7 +5395,10 @@ mod tests {
             gzip_len(&site_bytes)?
         )));
         let expected_css_assets = format!(
-            "\"css_assets\":[{{\"path\":\"{site_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{themes_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}}]",
+            "\"css_assets\":[{{\"path\":\"{nx_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{site_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{themes_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}}]",
+            nx_bytes.len(),
+            gzip_len(&nx_bytes)?,
+            sha256_hex(&nx_bytes),
             site_bytes.len(),
             gzip_len(&site_bytes)?,
             sha256_hex(&site_bytes),
@@ -5324,10 +5411,24 @@ mod tests {
             "manifest missing expected css_assets: {manifest}"
         );
 
-        // Unhashed site.css must fail verification.
+        // Unhashed site.css or nx.css must fail verification.
         fs::write(out.join("assets/site.css"), b"body{}")?;
         assert!(verify_output(&out).is_err());
         fs::remove_file(out.join("assets/site.css"))?;
+        fs::write(out.join("assets/nx.css"), NX_CSS.as_bytes())?;
+        assert!(verify_output(&out).is_err());
+        fs::remove_file(out.join("assets/nx.css"))?;
+
+        // Wrong-digest nx.<sha12>.css must fail verification.
+        let nx_backup = out.join(&nx_rel);
+        fs::remove_file(&nx_backup)?;
+        let bad_nx = b".nx-badge{color:red;}\n";
+        let bad_nx_hash = site_css_version_hash_for(".nx-badge{color:red;}\n");
+        let bad_nx_path = out.join(format!("assets/nx.{bad_nx_hash}.css"));
+        fs::write(&bad_nx_path, bad_nx)?;
+        assert!(verify_output(&out).is_err());
+        fs::remove_file(&bad_nx_path)?;
+        fs::write(&nx_backup, &nx_bytes)?;
 
         // Duplicate @keyframes across a second CSS file in assets/ must fail verification.
         fs::write(
