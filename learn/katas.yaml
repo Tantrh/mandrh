@@ -58,3 +58,5 @@ kata: 28-egg-hatch-timer|developer|beginner|rustc_test|main.rs|steps_egg_hatch_t
 hint: 28-egg-hatch-timer|Check remaining_ms == 0 || dt_ms >= remaining_ms before subtracting to prevent underflow.
 kata: 29-hammer-charge-decay|developer|beginner|rustc_test|main.rs|steps_hammer_charge_ticks|Step Hammer Charge Decay|Return (0, true) if rem_ticks == 0 or dt_ticks >= rem_ticks, else (rem_ticks - dt_ticks, false).
 hint: 29-hammer-charge-decay|Guard rem_ticks == 0 || dt_ticks >= rem_ticks before subtracting to avoid underflow.
+kata: 30-electrode-safe-spawn|developer|beginner|rustc_test|main.rs|checks_electrode_safe_spawn_dist|Validate Safe Electrode Spawn Distance|Return true only when min_dist_mm > 0 and squared distance >= min_dist_mm^2 using i128.
+hint: 30-electrode-safe-spawn|Cast dx, dy, and min_dist_mm to i128 before squaring to prevent overflow.

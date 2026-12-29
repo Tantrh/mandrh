@@ -72,6 +72,8 @@ pub const GAME_ID_DEFEND: u32 = 27;
 pub const GAME_ID_JOUST: u32 = 28;
 /// Supported game ID for `Summit Climb` (3D Neon Girder Climb).
 pub const GAME_ID_CLIMB: u32 = 29;
+/// Supported game ID for `Summit Blitz` (3D Neon Arena Blitz).
+pub const GAME_ID_BLITZ: u32 = 30;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
