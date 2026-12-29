@@ -260,7 +260,7 @@ jobs:
             wf="$(basename "$wf_path")"
             wf_ok=false
             for wf_try in 1 2 3 4 5 6; do
-              wf_hdrs=$(curl -sSI --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/fonts/${wf}" || true)
+              wf_hdrs=$(curl -sSI -H "Cache-Control: no-cache" --retry 5 --retry-delay 2 --retry-all-errors "${base}/assets/fonts/${wf}?t=${GITHUB_SHA}-${wf_try}" || true)
               wf_status=$(echo "$wf_hdrs" | head -n 1 | tr -d '\r')
               echo "${base}/assets/fonts/${wf} -> ${wf_status} (attempt ${wf_try})"
               if echo "$wf_status" | grep -q " 200" \
