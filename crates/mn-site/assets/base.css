@@ -353,7 +353,7 @@ body.page-dense .page-backdrop {
   gap: 0.58rem;
   color: var(--mn-ink);
   text-decoration: none;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 0.94rem;
   letter-spacing: 0.09em;
   flex-shrink: 0;
@@ -531,7 +531,7 @@ body.page-dense .page-backdrop {
   border: 1px solid var(--mn-border);
   background: var(--mn-band);
 }
-.mobile-mode-row .mode-opt { width: 100%; gap: 0.3rem; font-size: 0.76rem; font-weight: 600; }
+.mobile-mode-row .mode-opt { width: 100%; gap: 0.3rem; font-size: 0.76rem; font-weight: 500; }
 .mobile-cvd-opt {
   display: inline-flex;
   align-items: center;
@@ -545,7 +545,7 @@ body.page-dense .page-backdrop {
   background: var(--mn-band);
   color: var(--mn-prose);
   font-size: 0.8rem;
-  font-weight: 650;
+  font-weight: 500;
   cursor: pointer;
 }
 :root:has(#mn-cvd:checked) .mobile-cvd-opt {
@@ -570,7 +570,7 @@ body.page-dense .page-backdrop {
   justify-content: center;
   height: 26px;
   font-size: 0.74rem;
-  font-weight: 600;
+  font-weight: 500;
   padding: 0 0.5rem;
   border-radius: calc(var(--mn-r-ctrl) - 3px);
   cursor: pointer;
@@ -652,7 +652,7 @@ body.page-dense .page-backdrop {
   color: var(--mn-prose);
   font-family: var(--mn-font-mono);
   font-size: 0.72rem;
-  font-weight: 650;
+  font-weight: 500;
   cursor: pointer;
 }
 .pop-seg {
@@ -674,7 +674,7 @@ body.page-dense .page-backdrop {
   border-radius: var(--mn-r-pill);
   border: 1px solid transparent;
   font-size: 0.74rem;
-  font-weight: 650;
+  font-weight: 500;
   color: var(--mn-muted);
   cursor: pointer;
   text-align: center;
@@ -692,7 +692,7 @@ body.page-dense .page-backdrop {
   color: var(--mn-prose);
   font-family: var(--mn-font-mono);
   font-size: 0.74rem;
-  font-weight: 650;
+  font-weight: 500;
   cursor: pointer;
 }
 :root:has(#mn-theme-dark:checked) .density-opt[for="mn-theme-dark"],
@@ -830,7 +830,7 @@ body.page-dense .page-backdrop {
   color: var(--mn-accent);
   font-family: var(--mn-font-mono);
   font-size: 0.74rem;
-  font-weight: 650;
+  font-weight: 500;
   text-decoration: none;
 }
 .morph-pop-link:hover { border-color: var(--mn-accent); background: var(--mn-accent-soft); }
@@ -911,7 +911,7 @@ body.page-dense .page-backdrop {
   border-radius: var(--mn-r-sm);
   color: var(--mn-ink);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: 500;
 }
 .mobile-nav-list a:hover, .mobile-nav-list a[aria-current="page"] {
   background: var(--mn-accent-soft);
@@ -1199,7 +1199,7 @@ a:focus-visible, summary:focus-visible {
   justify-content: center;
   min-height: 28px;
   font-size: 0.76rem;
-  font-weight: 620;
+  font-weight: 500;
   line-height: 1.25;
   border: 1px solid var(--mn-border);
   background: var(--mn-panel);
@@ -1464,7 +1464,7 @@ a:focus-visible, summary:focus-visible {
 .rail-num {
   font-family: var(--mn-font-mono);
   font-size: 1.28rem;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--mn-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -1487,7 +1487,7 @@ a:focus-visible, summary:focus-visible {
   color: var(--mn-accent);
   font-family: var(--mn-font-mono);
   font-size: 0.76rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 .badge--ok { border-color: var(--mn-ok); color: var(--mn-ok); background: var(--mn-ok-soft); }
 .badge--warn { border-color: var(--mn-warn); color: var(--mn-warn); background: var(--mn-warn-soft); }
@@ -1504,7 +1504,7 @@ a:focus-visible, summary:focus-visible {
   color: var(--mn-ink);
   text-decoration: none;
   font-size: var(--mn-btn-fs);
-  font-weight: 600;
+  font-weight: 500;
 }
 .btn:hover { border-color: var(--mn-accent); color: var(--mn-accent); }
 .btn-primary:hover {
@@ -1549,17 +1549,17 @@ a:focus-visible, summary:focus-visible {
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; text-align: left; }
 th, td { padding: 0.68rem 0.88rem; border-bottom: 1px solid var(--mn-border); vertical-align: top; }
 tr:last-child td { border-bottom: none; }
-th { color: var(--mn-muted); font-weight: 600; background: var(--mn-band); white-space: nowrap; }
+th { color: var(--mn-muted); font-weight: 500; background: var(--mn-band); white-space: nowrap; }
 td code { white-space: nowrap; }
 
 code {
   font-family: var(--mn-font-mono);
-  font-size: 0.86em;
+  font-size: 0.84em;
   font-weight: 500;
   background: var(--mn-band);
-  border: 1px solid color-mix(in srgb, var(--mn-border) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mn-border) 80%, transparent);
   border-radius: 4px;
-  padding: 0.08rem 0.32rem;
+  padding: 0.04em 0.24em;
   color: var(--mn-ink);
 }
 pre {
@@ -1716,7 +1716,7 @@ blockquote {
   gap: 0.35rem;
   color: var(--mn-accent);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 0.84rem;
   white-space: nowrap;
 }
@@ -1838,7 +1838,7 @@ blockquote {
   letter-spacing: 0.06em;
   color: var(--mn-muted);
 }
-.press-val { font-weight: 600; color: var(--mn-ink); font-size: 0.95rem; }
+.press-val { font-weight: 500; color: var(--mn-ink); font-size: 0.95rem; }
 
 .site-footer {
   border-top: 1px solid var(--mn-border);
@@ -2225,7 +2225,7 @@ main :is(.nx-bento-card, .nx-step-pane, .nx-island-stage) {
 }
 .studio-grid { display: grid; gap: 0.9rem; }
 .studio-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
-.studio-field { display: grid; gap: 0.35rem; font-size: 0.82rem; font-weight: 600; color: var(--mn-muted); }
+.studio-field { display: grid; gap: 0.35rem; font-size: 0.82rem; font-weight: 500; color: var(--mn-muted); }
 .studio-select, .studio-textarea {
   width: 100%;
   min-height: 44px;
