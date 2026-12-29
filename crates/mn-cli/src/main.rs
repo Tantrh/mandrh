@@ -19,10 +19,9 @@ use mn_attest::{
     verify_quote, x509_chain::run_cert_chain_conformance,
 };
 use mn_cli::rpc_router::{
-    DEFAULT_LOCAL_RPC_PEER_ID, DEFAULT_SLOT_A_BACKUP, HostRpcReply, HostRpcRequest,
-    ViewportRpcReply, ViewportRpcRequest, call_unix_socket, call_viewport_unix_socket,
-    run_rpc_conformance, run_viewport_rpc_conformance, serve_unix_socket,
-    serve_viewport_unix_socket,
+    HostRpcReply, HostRpcRequest, ViewportRpcReply, ViewportRpcRequest, call_unix_socket,
+    call_viewport_unix_socket, run_rpc_conformance, run_viewport_rpc_conformance,
+    serve_unix_socket, serve_viewport_unix_socket,
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, RollbackOutcome, UkSlot,
@@ -503,6 +502,31 @@ fn run_doctor_checks() -> DoctorReport {
         viewport_rpc_ok,
         max_branches,
     }
+}
+
+fn parse_hex_32(raw: &str) -> Result<[u8; 32], String> {
+    let trimmed = raw.trim();
+    if trimmed.len() != 64 {
+        return Err("expected 64 hex characters".to_owned());
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = [0u8; 32];
+    for idx in 0..32 {
+        let hi = match bytes[idx * 2] {
+            b'0'..=b'9' => bytes[idx * 2] - b'0',
+            b'a'..=b'f' => bytes[idx * 2] - b'a' + 10,
+            b'A'..=b'F' => bytes[idx * 2] - b'A' + 10,
+            _ => return Err("non-hex character".to_owned()),
+        };
+        let lo = match bytes[idx * 2 + 1] {
+            b'0'..=b'9' => bytes[idx * 2 + 1] - b'0',
+            b'a'..=b'f' => bytes[idx * 2 + 1] - b'a' + 10,
+            b'A'..=b'F' => bytes[idx * 2 + 1] - b'A' + 10,
+            _ => return Err("non-hex character".to_owned()),
+        };
+        out[idx] = (hi << 4) | lo;
+    }
+    Ok(out)
 }
 
 fn flag_value<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
@@ -2449,7 +2473,29 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 },
                 None => 0,
             };
-            match serve_unix_socket(Path::new(socket), max_requests) {
+            let peer_id = match flag_value(args, "--peer-id") {
+                Some(raw) => match parse_hex_32(raw) {
+                    Ok(id) => Some(id),
+                    Err(msg) => return (2, format!("ERR: invalid --peer-id: {msg}")),
+                },
+                None => None,
+            };
+            let serve_res = if let Some(id) = peer_id {
+                mn_cli::rpc_router::bind_unix_socket(Path::new(socket)).and_then(|listener| {
+                    let res = mn_cli::rpc_router::serve_unix_listener_with_peer(
+                        listener,
+                        max_requests,
+                        Some(id),
+                    );
+                    if max_requests > 0 {
+                        let _ = std::fs::remove_file(socket);
+                    }
+                    res
+                })
+            } else {
+                serve_unix_socket(Path::new(socket), max_requests)
+            };
+            match serve_res {
                 Ok(served) => {
                     let out = if json {
                         format!("{{\"ok\":true,\"socket\":\"{socket}\",\"served\":{served}}}")
@@ -2468,6 +2514,50 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let op_name = flag_value(args, "--op").unwrap_or("status");
             let req = match op_name {
                 "status" => HostRpcRequest::HostStatus,
+                "status-v2" => HostRpcRequest::HostStatusV2,
+                "fork-v2" => {
+                    let fork_tier = match flag_value(args, "--fork-tier") {
+                        Some("a") | Some("tier-a") | Some("0") => 0u8,
+                        Some("b") | Some("tier-b") | Some("1") | None => 1u8,
+                        Some(other) => {
+                            return (
+                                2,
+                                format!("ERR: invalid --fork-tier value '{other}'; use a or b."),
+                            );
+                        }
+                    };
+                    let depth = match flag_value(args, "--depth") {
+                        Some(raw) => match raw.parse::<u8>() {
+                            Ok(v) => v,
+                            Err(_) => return (2, format!("ERR: invalid --depth value '{raw}'.")),
+                        },
+                        None => 1,
+                    };
+                    let dirty_ram_mib = match flag_value(args, "--dirty-ram") {
+                        Some(raw) => match raw.parse::<u32>() {
+                            Ok(v) => v,
+                            Err(_) => {
+                                return (2, format!("ERR: invalid --dirty-ram value '{raw}'."));
+                            }
+                        },
+                        None => 256,
+                    };
+                    let dirty_disk_mib = match flag_value(args, "--dirty-disk") {
+                        Some(raw) => match raw.parse::<u32>() {
+                            Ok(v) => v,
+                            Err(_) => {
+                                return (2, format!("ERR: invalid --dirty-disk value '{raw}'."));
+                            }
+                        },
+                        None => 128,
+                    };
+                    HostRpcRequest::WorldForkV2 {
+                        fork_tier,
+                        depth,
+                        dirty_ram_mib,
+                        dirty_disk_mib,
+                    }
+                }
                 "uki-status" => HostRpcRequest::UkiStatus,
                 "fork" => {
                     let depth = match flag_value(args, "--depth") {
@@ -2530,9 +2620,19 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                             );
                         }
                     };
+                    let Some(peer_hex) = flag_value(args, "--peer-id") else {
+                        return (
+                            2,
+                            "ERR: --peer-id <64-hex> is required for --op attest.".to_owned(),
+                        );
+                    };
+                    let peer_iroh_node_id = match parse_hex_32(peer_hex) {
+                        Ok(id) => id,
+                        Err(msg) => return (2, format!("ERR: invalid --peer-id: {msg}")),
+                    };
                     let binding = QuoteBinding {
                         verifier_nonce: [0x22u8; 32],
-                        peer_iroh_node_id: DEFAULT_LOCAL_RPC_PEER_ID,
+                        peer_iroh_node_id,
                         tls_exporter_key: [0x33u8; 32],
                     };
                     let reported_digest = compute_binding_digest(&binding);
@@ -2561,10 +2661,22 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                         Ok(v) => v,
                         Err(msg) => return (2, msg),
                     };
+                    let Some(backup_label) = flag_value(args, "--backup") else {
+                        return (
+                            2,
+                            "ERR: --backup <non-empty> is required for --op uki-bless.".to_owned(),
+                        );
+                    };
+                    if backup_label.is_empty() {
+                        return (
+                            2,
+                            "ERR: --backup value must not be empty for --op uki-bless.".to_owned(),
+                        );
+                    }
                     HostRpcRequest::UkiBless {
                         srxd_healthy,
                         db_schema_ok,
-                        slot_a_backup: DEFAULT_SLOT_A_BACKUP.to_vec(),
+                        slot_a_backup: backup_label.as_bytes().to_vec(),
                     }
                 }
                 "abort" => {
@@ -2725,6 +2837,40 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     };
                     (0, out)
                 }
+                Ok(HostRpcReply::HostStatusV2 {
+                    vm_boot_ms,
+                    vm_uffd_fault_p99_us,
+                    vm_oom_kills_total,
+                    prng_reseed_verified,
+                    stderr_tail,
+                }) => {
+                    let tail_len = stderr_tail.len();
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"status-v2\",\"vm_boot_ms\":{vm_boot_ms},\"vm_uffd_fault_p99_us\":{vm_uffd_fault_p99_us},\"vm_oom_kills_total\":{vm_oom_kills_total},\"prng_reseed_verified\":{prng_reseed_verified},\"stderr_tail_bytes\":{tail_len}}}"
+                        )
+                    } else {
+                        format!(
+                            "OK: mn rpc-call | op=status-v2 | vm_boot_ms={vm_boot_ms} | prng_reseed_verified={prng_reseed_verified} | stderr_tail_bytes={tail_len}"
+                        )
+                    };
+                    (0, out)
+                }
+                Ok(HostRpcReply::WorldForkedV2 {
+                    active_branches,
+                    fork_tier,
+                }) => {
+                    let out = if json {
+                        format!(
+                            "{{\"ok\":true,\"op\":\"fork-v2\",\"active_branches\":{active_branches},\"fork_tier\":{fork_tier}}}"
+                        )
+                    } else {
+                        format!(
+                            "OK: mn rpc-call | op=fork-v2 | active_branches={active_branches} | fork_tier={fork_tier}"
+                        )
+                    };
+                    (0, out)
+                }
                 Err(err) => (2, format!("ERR: mn rpc-call failed: {err:?}")),
             }
         }
@@ -2744,7 +2890,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     )
                 } else {
                     format!(
-                        "OK: mn rpc-sim | cap_gate={} | ops={}/7 | fork_flow={} | tlv={} | uki_guard={} | stream={} | all_passed={}",
+                        "OK: mn rpc-sim | cap_gate={} | ops={}/9 | fork_flow={} | tlv={} | uki_guard={} | stream={} | all_passed={}",
                         report.cap_negotiation_enforced,
                         report.ops_dispatched,
                         report.fork_commit_abort_ok,
@@ -3508,9 +3654,20 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                             );
                         }
                     };
+                    let Some(peer_hex) = flag_value(args, "--peer-id") else {
+                        return (
+                            2,
+                            "ERR: --peer-id <64-hex> is required for viewport-call --op open."
+                                .to_owned(),
+                        );
+                    };
+                    let peer_iroh_node_id = match parse_hex_32(peer_hex) {
+                        Ok(id) => id,
+                        Err(msg) => return (2, format!("ERR: invalid --peer-id: {msg}")),
+                    };
                     let binding = QuoteBinding {
                         verifier_nonce: [0x22u8; 32],
-                        peer_iroh_node_id: DEFAULT_LOCAL_RPC_PEER_ID,
+                        peer_iroh_node_id,
                         tls_exporter_key: [0x33u8; 32],
                     };
                     let report_data_blake3 = compute_binding_digest(&binding);
@@ -4930,7 +5087,7 @@ mod tests {
         let (code, out) = run_cli(&args(&["rpc-sim", "--json"]));
         assert_eq!(code, 0);
         assert!(out.contains("\"all_passed\":true"));
-        assert!(out.contains("\"ops_dispatched\":7"));
+        assert!(out.contains("\"ops_dispatched\":9"));
         assert!(out.contains("\"cap_negotiation_enforced\":true"));
         assert!(out.contains("\"attest_tlv_roundtrip_ok\":true"));
         assert!(out.contains("\"uki_bless_guard_ok\":true"));
@@ -5143,8 +5300,11 @@ mod tests {
         let Ok(listener) = mn_cli::rpc_router::bind_unix_socket(&sock) else {
             panic!("bind failed")
         };
-        let server =
-            std::thread::spawn(move || mn_cli::rpc_router::serve_unix_listener(listener, 5));
+        let test_peer_id = [0x44u8; 32];
+        let test_peer_hex = "44".repeat(32);
+        let server = std::thread::spawn(move || {
+            mn_cli::rpc_router::serve_unix_listener_with_peer(listener, 5, Some(test_peer_id))
+        });
 
         let (c1, o1) = run_cli(&args(&[
             "rpc-call", "--socket", &sock_str, "--op", "fork", "--json",
@@ -5171,7 +5331,16 @@ mod tests {
         assert!(o3.contains("\"active_branches\":0"));
 
         let (c4, o4) = run_cli(&args(&[
-            "rpc-call", "--socket", &sock_str, "--op", "attest", "--tier", "tee", "--json",
+            "rpc-call",
+            "--socket",
+            &sock_str,
+            "--op",
+            "attest",
+            "--tier",
+            "tee",
+            "--peer-id",
+            &test_peer_hex,
+            "--json",
         ]));
         assert_eq!(c4, 0);
         assert!(o4.contains("\"next_tier\":\"confidential_ram\""));
@@ -5187,6 +5356,8 @@ mod tests {
             "true",
             "--schema-ok",
             "true",
+            "--backup",
+            "slot-a-test-backup",
             "--json",
         ]));
         assert_eq!(c5, 0);
@@ -5251,6 +5422,8 @@ mod tests {
             "cli-vp-1",
             "--url",
             "https://portal.example.invalid/app",
+            "--peer-id",
+            &"55".repeat(32),
             "--json",
         ]));
         assert_eq!(c0, 0, "{o0}");

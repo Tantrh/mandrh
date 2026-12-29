@@ -24,7 +24,19 @@ pub const VIEWPORT_RPC_RANGE_END: u16 = 0x0DAF;
 /// Fixed byte width of an encoded [`HostRpcFrameHeader`].
 pub const RPC_HEADER_BYTES: usize = 12;
 
-/// Reserved `ADR-0033` Host RPC opcodes shared with `Tantrh/sharbh`.
+/// Negotiated header flag signaling an extension TLV trailer after the payload.
+pub const HOST_RPC_FLAG_EXT_TLV: u16 = 0x0001;
+
+/// Additive TLV tag mirroring `Tantrh/sharbh` `EXT_TAG_TRACE_CTX`.
+pub const EXT_TAG_TRACE_CTX: u16 = 0x0001;
+
+/// Exact byte length of `EXT_TAG_TRACE_CTX` raw payload (`TraceId(16)` + `SpanId(8)`).
+pub const TRACE_CTX_BYTES: usize = 24;
+
+/// Maximum `stderr_tail` length carried inside `HostStatusV2` (`4 KiB`).
+pub const MAX_HOST_STATUS_STDERR_TAIL_BYTES: usize = 4 * 1024;
+
+/// Reserved `ADR-0033` / `ADR-0040` Host RPC opcodes shared with `Tantrh/sharbh`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u16)]
 pub enum HostRpcOp {
@@ -35,11 +47,13 @@ pub enum HostRpcOp {
     AttestQuote = 0x0D94,
     UkiStatus = 0x0D95,
     UkiBless = 0x0D96,
+    HostStatusV2 = 0x0D97,
+    WorldForkV2 = 0x0D98,
 }
 
 impl HostRpcOp {
-    /// Complete ordered table of defined `ADR-0033` Host RPC opcodes.
-    pub const ALL: [Self; 7] = [
+    /// Complete ordered table of defined `ADR-0033` / `ADR-0040` Host RPC opcodes.
+    pub const ALL: [Self; 9] = [
         Self::HostStatus,
         Self::WorldFork,
         Self::WorldCommit,
@@ -47,6 +61,8 @@ impl HostRpcOp {
         Self::AttestQuote,
         Self::UkiStatus,
         Self::UkiBless,
+        Self::HostStatusV2,
+        Self::WorldForkV2,
     ];
 
     /// Parses a 16-bit opcode into a [`HostRpcOp`].
@@ -59,6 +75,8 @@ impl HostRpcOp {
             0x0D94 => Some(Self::AttestQuote),
             0x0D95 => Some(Self::UkiStatus),
             0x0D96 => Some(Self::UkiBless),
+            0x0D97 => Some(Self::HostStatusV2),
+            0x0D98 => Some(Self::WorldForkV2),
             _ => None,
         }
     }
@@ -100,6 +118,11 @@ impl HostRpcFrameHeader {
         ]
     }
 
+    /// Returns `true` when the header signals a post-payload `EXT_TLV` trailer.
+    pub const fn has_ext_tlv(&self) -> bool {
+        (self.flags & HOST_RPC_FLAG_EXT_TLV) != 0
+    }
+
     /// Decodes a frame header, failing closed on truncation, unknown opcode, or reserved flags.
     pub fn decode(bytes: &[u8]) -> Result<Self, RpcWireError> {
         if bytes.len() < RPC_HEADER_BYTES {
@@ -110,7 +133,7 @@ impl HostRpcFrameHeader {
             return Err(RpcWireError::UnknownOpcode(op_raw));
         };
         let flags = u16::from_le_bytes([bytes[2], bytes[3]]);
-        if flags != 0 {
+        if flags & !HOST_RPC_FLAG_EXT_TLV != 0 {
             return Err(RpcWireError::ReservedFlagsSet(flags));
         }
         let seq = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
@@ -237,7 +260,7 @@ mod tests {
     fn opcodes_are_unique_and_inside_adr0033_range() {
         assert_eq!(CAP_FLAG_MANDRH_HOST_V1, 1 << 37);
         assert_eq!(EXT_TAG_MANDRH_ATTEST, 0x0007);
-        assert_eq!(HostRpcOp::ALL.len(), 7);
+        assert_eq!(HostRpcOp::ALL.len(), 9);
         for (idx, op) in HostRpcOp::ALL.iter().enumerate() {
             let code = op.as_u16();
             assert!((MANDRH_RPC_RANGE_START..=MANDRH_RPC_RANGE_END).contains(&code));
@@ -247,7 +270,9 @@ mod tests {
             }
         }
         assert_eq!(HostRpcOp::from_u16(0x0D8F), None);
-        assert_eq!(HostRpcOp::from_u16(0x0D97), None);
+        assert_eq!(HostRpcOp::from_u16(0x0D97), Some(HostRpcOp::HostStatusV2));
+        assert_eq!(HostRpcOp::from_u16(0x0D98), Some(HostRpcOp::WorldForkV2));
+        assert_eq!(HostRpcOp::from_u16(0x0D99), None);
     }
 
     #[test]
@@ -260,15 +285,27 @@ mod tests {
         };
         let encoded = hdr.encode();
         assert_eq!(HostRpcFrameHeader::decode(&encoded), Ok(hdr));
+        assert!(!hdr.has_ext_tlv());
+
+        let ext_hdr = HostRpcFrameHeader {
+            op: HostRpcOp::HostStatusV2,
+            flags: HOST_RPC_FLAG_EXT_TLV,
+            seq: 43,
+            payload_len: 29,
+        };
+        let ext_encoded = ext_hdr.encode();
+        assert_eq!(HostRpcFrameHeader::decode(&ext_encoded), Ok(ext_hdr));
+        assert!(ext_hdr.has_ext_tlv());
+
         assert_eq!(
             HostRpcFrameHeader::decode(&encoded[..11]),
             Err(RpcWireError::TruncatedHeader)
         );
         let mut bad_flags = encoded;
-        bad_flags[2] = 0x01;
+        bad_flags[2] = 0x02;
         assert_eq!(
             HostRpcFrameHeader::decode(&bad_flags),
-            Err(RpcWireError::ReservedFlagsSet(1))
+            Err(RpcWireError::ReservedFlagsSet(2))
         );
         let mut bad_op = encoded;
         bad_op[0] = 0x9F;
