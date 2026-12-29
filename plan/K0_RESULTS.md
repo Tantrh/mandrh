@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K21` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K22` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -34,6 +34,7 @@ This receipt records the `K0`–`K21` boot results. Primary gate `MN-3` stays `p
 | `K19` | `VPIDR_EL2`/`VMPIDR_EL2` virtual identity, `HCR_EL2.TID3` ID sanitization, and trapped `vGICD` `SGI #5` injection on QEMU `virt,virtualization=on -smp 2` | **Booted** | `cargo xtask k0` |
 | `K20` | Hardware `CNTV` `PPI 27` virtual timer forwarding, Stage-2 `S2AP = RO` write-fault trap, and `PSCI_SYSTEM_RESET` on QEMU `virt,virtualization=on -smp 2` | **Booted** | `cargo xtask k0` |
 | `K21` | Live ARM `SMMUv3` `IOMMU` bring-up at `0x0905_0000`, `SMMU_GBPA.ABORT`, `64`-entry abort `STE`, and `3`-command `CMDQ` execution on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K22` | `PCIe ECAM` Bus-0 scan discovering `virtio-rng-pci` (`StreamID 8`, `BME=0`), `SMMUv3` Stage-2 `STE` binding (`VMID 1`), and `4`-command `CMDQ` sync on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -62,6 +63,7 @@ This receipt records the `K0`–`K21` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on -smp 2` serial contains `Mandrh Substrate-K K19 vpidr=ok tid3_el2=0 vgicd=ok vsgi=5`.
 * QEMU `virt,virtualization=on -smp 2` serial contains `Mandrh Substrate-K K20 vtimer_irq=27 s2_ro=ok psci_reset=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K21 smmu=v3 gbpa=abort ste=64 cmdq=3`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K22 pcie=2 sid=8 bme=off s2_ste=ok cmdq=4`.
 
 ## Reproduce Locally
 

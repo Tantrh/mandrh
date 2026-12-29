@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K21 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K22 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -96,6 +96,131 @@ pub const K20_EXPECTED_LINE: &[u8] =
 
 /// Exact K21 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial output.
 pub const K21_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K21 smmu=v3 gbpa=abort ste=64 cmdq=3\n";
+
+/// Exact K22 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
+pub const K22_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K22 pcie=2 sid=8 bme=off s2_ste=ok cmdq=4\n";
+
+/// `1 GiB` L1 base address covering QEMU `virt` `PCIe ECAM` (`0x40_1000_0000`).
+pub const PCIE_ECAM_L1_BASE: u64 = 0x0000_0040_0000_0000;
+/// `L1` table index mapping `0x40_0000_0000..0x40_3FFF_FFFF`.
+pub const PCIE_ECAM_L1_INDEX: usize = 256;
+/// QEMU `virt` `PCIe ECAM` configuration space base address.
+pub const PCIE_ECAM_BASE: usize = 0x0000_0040_1000_0000;
+/// Red Hat / QEMU PCI vendor ID for the GPEX host bridge (`1b36:0008`).
+pub const PCI_VENDOR_REDHAT: u16 = 0x1B36;
+/// GPEX PCIe host bridge device ID.
+pub const PCI_DEV_GPEX_HOST: u16 = 0x0008;
+/// VirtIO PCI vendor ID.
+pub const PCI_VENDOR_VIRTIO: u16 = 0x1AF4;
+/// Transitional `virtio-rng-pci` device ID (`0x1005`).
+pub const PCI_DEV_VIRTIO_RNG_TRANS: u16 = 0x1005;
+/// Modern `virtio-rng-pci` device ID (`0x1044`).
+pub const PCI_DEV_VIRTIO_RNG_MODERN: u16 = 0x1044;
+/// PCI Command/Status register offset (`0x04`).
+pub const PCI_CMD_OFFSET: usize = 0x04;
+/// PCI Command Bus Master Enable (`BME`) bit (`bit 2`).
+pub const PCI_CMD_BME_BIT: u16 = 1 << 2;
+/// `SMMUv3` `STE` word 0 encoding with `V = 1` and `Config = 0b110` (Stage-2 translate).
+pub const SMMU_STE_S2_CONFIG_W0: u64 = 1 | (0b110 << 1);
+/// `CMD_PREFETCH_CONFIG` opcode.
+pub const SMMU_CMD_OP_PREFETCH_CONFIG: u64 = 0x01;
+/// `CMD_CFGI_STE` opcode.
+pub const SMMU_CMD_OP_CFGI_STE: u64 = 0x03;
+/// `CMD_TLBI_S12_VMALL` opcode.
+pub const SMMU_CMD_OP_TLBI_S12_VMALL: u64 = 0x28;
+
+/// Computes the `PCIe ECAM` address for `(bus, dev, func, offset)`.
+pub const fn pcie_ecam_addr(bus: u8, dev: u8, func: u8, offset: usize) -> Option<usize> {
+    if dev >= 32 || func >= 8 || offset >= 4096 || !offset.is_multiple_of(4) {
+        return None;
+    }
+    Some(
+        PCIE_ECAM_BASE
+            + ((bus as usize) << 20)
+            + ((dev as usize) << 15)
+            + ((func as usize) << 12)
+            + offset,
+    )
+}
+
+/// Computes the `16`-bit PCIe Requester ID (`StreamID` on QEMU `virt` `SMMUv3`).
+pub const fn pcie_requester_id(bus: u8, dev: u8, func: u8) -> u32 {
+    ((bus as u32) << 8) | (((dev & 0x1F) as u32) << 3) | ((func & 0x7) as u32)
+}
+
+/// Returns `true` when `(vendor, device)` identifies a transitional or modern `virtio-rng-pci`.
+pub const fn is_virtio_rng_pci(vendor: u16, device: u16) -> bool {
+    vendor == PCI_VENDOR_VIRTIO
+        && (device == PCI_DEV_VIRTIO_RNG_TRANS || device == PCI_DEV_VIRTIO_RNG_MODERN)
+}
+
+/// `64`-byte ARM `SMMUv3` Stream Table Entry (`STE`, `ARM IHI 0070G`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SmmuSte(pub [u64; 8]);
+
+impl SmmuSte {
+    /// Builds a fail-closed abort `STE` (`V = 1, Config = 0b000`).
+    pub const fn abort() -> Self {
+        Self([SMMU_STE_ABORT_W0, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    /// Builds a Stage-2 translating `STE` (`V = 1, Config = 0b110`) bound to `vmid` and `s2ttb_pa`.
+    pub const fn stage2(vmid: u16, s2ttb_pa: u64) -> Option<Self> {
+        if !s2ttb_pa.is_multiple_of(4096) || (s2ttb_pa & !0x000F_FFFF_FFFF_F000) != 0 {
+            return None;
+        }
+        let w2 = (vmid as u64)
+            | (32u64 << 32)
+            | (1u64 << 38)
+            | (1u64 << 40)
+            | (1u64 << 42)
+            | (3u64 << 44)
+            | (2u64 << 48)
+            | (1u64 << 51)
+            | (1u64 << 58);
+        Some(Self([SMMU_STE_S2_CONFIG_W0, 0, w2, s2ttb_pa, 0, 0, 0, 0]))
+    }
+}
+
+/// Measured facts printed on the K22 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K22BootSummary {
+    pub pcie_devs: usize,
+    pub sid: u32,
+    pub bme_off: bool,
+    pub s2_ste_ok: bool,
+    pub cmdq_cmds: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k22_line(summary: K22BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K22 pcie=");
+    push_decimal(buf, &mut pos, summary.pcie_devs);
+    push_bytes(buf, &mut pos, b" sid=");
+    push_decimal(buf, &mut pos, summary.sid as usize);
+    push_bytes(buf, &mut pos, b" bme=");
+    push_bytes(buf, &mut pos, if summary.bme_off { b"off" } else { b"on" });
+    push_bytes(buf, &mut pos, b" s2_ste=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.s2_ste_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" cmdq=");
+    push_decimal(buf, &mut pos, summary.cmdq_cmds as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K22 verification line.
+pub fn contains_k22_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K22_EXPECTED_LINE.len())
+        .any(|window| window == K22_EXPECTED_LINE)
+}
 
 /// QEMU `virt,iommu=smmuv3` ARM `SMMUv3` MMIO base address (`ARM IHI 0070G`).
 pub const SMMU_BASE: usize = 0x0905_0000;
@@ -211,6 +336,21 @@ impl SmmuCmd {
     /// Builds `CMD_SYNC` with `CS = SIG_NONE` (`0`).
     pub const fn sync_none() -> Self {
         Self([SMMU_CMD_OP_SYNC, 0])
+    }
+
+    /// Builds `CMD_CFGI_STE` targeting `sid` (`Leaf = 1`).
+    pub const fn cfgi_ste(sid: u32) -> Self {
+        Self([SMMU_CMD_OP_CFGI_STE | ((sid as u64) << 32), 1])
+    }
+
+    /// Builds `CMD_TLBI_S12_VMALL` invalidating all Stage-1/2 entries for `vmid`.
+    pub const fn tlbi_s12_vmall(vmid: u16) -> Self {
+        Self([SMMU_CMD_OP_TLBI_S12_VMALL | ((vmid as u64) << 32), 0])
+    }
+
+    /// Builds `CMD_PREFETCH_CONFIG` priming the `STE` cache for `sid`.
+    pub const fn prefetch_config(sid: u32) -> Self {
+        Self([SMMU_CMD_OP_PREFETCH_CONFIG | ((sid as u64) << 32), 0])
     }
 }
 
@@ -2156,6 +2296,7 @@ pub fn build_stage1_el2_tables(
 
     l1.0[0] = el2_device_l1_block(0);
     l1.0[1] = table_desc(l2_pa);
+    l1.0[PCIE_ECAM_L1_INDEX] = el2_device_l1_block(PCIE_ECAM_L1_BASE);
     l2.0[0] = table_desc(l3_pa);
 
     let mut addr = layout.text_start;
@@ -5283,6 +5424,102 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K21 smmu=err gbpa=err ste=0 cmdq=0\n"
+        );
+    }
+
+    #[test]
+    fn k22_pcie_ecam_smmu_s2_ste_and_format_line() {
+        assert_eq!(pcie_ecam_addr(0, 1, 0, 0), Some(PCIE_ECAM_BASE + 0x8000));
+        assert_eq!(pcie_ecam_addr(0, 32, 0, 0), None);
+        assert_eq!(pcie_ecam_addr(0, 1, 8, 0), None);
+        assert_eq!(pcie_ecam_addr(0, 1, 0, 2), None);
+        assert_eq!(pcie_requester_id(0, 1, 0), 8);
+        assert!(is_virtio_rng_pci(
+            PCI_VENDOR_VIRTIO,
+            PCI_DEV_VIRTIO_RNG_TRANS
+        ));
+        assert!(is_virtio_rng_pci(
+            PCI_VENDOR_VIRTIO,
+            PCI_DEV_VIRTIO_RNG_MODERN
+        ));
+        assert!(!is_virtio_rng_pci(PCI_VENDOR_REDHAT, PCI_DEV_GPEX_HOST));
+
+        assert_eq!(SmmuSte::abort().0[0], SMMU_STE_ABORT_W0);
+        let Some(ste) = SmmuSte::stage2(1, 0x400A_0000) else {
+            panic!("SmmuSte::stage2 returned None");
+        };
+        assert_eq!(ste.0[0], SMMU_STE_S2_CONFIG_W0);
+        assert_eq!(ste.0[2] & 0xFFFF, 1);
+        assert_eq!((ste.0[2] >> 32) & 0x3F, 32);
+        assert_eq!((ste.0[2] >> 38) & 0x3, 1);
+        assert_ne!(ste.0[2] & (1u64 << 51), 0);
+        assert_ne!(ste.0[2] & (1u64 << 58), 0);
+        assert_eq!(ste.0[3], 0x400A_0000);
+        assert_eq!(SmmuSte::stage2(1, 0x400A_0800), None);
+        assert_eq!(SmmuSte::stage2(1, 1u64 << 55), None);
+
+        assert_eq!(
+            SmmuCmd::cfgi_ste(8).0,
+            [SMMU_CMD_OP_CFGI_STE | (8u64 << 32), 1]
+        );
+        assert_eq!(
+            SmmuCmd::tlbi_s12_vmall(1).0,
+            [SMMU_CMD_OP_TLBI_S12_VMALL | (1u64 << 32), 0]
+        );
+        assert_eq!(
+            SmmuCmd::prefetch_config(8).0,
+            [SMMU_CMD_OP_PREFETCH_CONFIG | (8u64 << 32), 0]
+        );
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let layout = KernelLayout {
+            text_start: 0x4008_0000,
+            text_end: 0x4008_2000,
+            rodata_end: 0x4008_3000,
+            ram_end: 0x4008_5000,
+        };
+        assert!(build_stage1_el2_tables(
+            layout,
+            &mut l1,
+            &mut l2,
+            &mut l3,
+            0x4009_0000,
+            0x4009_1000
+        ));
+        assert_eq!(
+            l1.0[PCIE_ECAM_L1_INDEX],
+            el2_device_l1_block(PCIE_ECAM_L1_BASE)
+        );
+
+        let mut buf = [0u8; 96];
+        let len = format_k22_line(
+            K22BootSummary {
+                pcie_devs: 2,
+                sid: 8,
+                bme_off: true,
+                s2_ste_ok: true,
+                cmdq_cmds: 4,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K22_EXPECTED_LINE);
+        assert!(contains_k22_line(&buf[..len]));
+
+        let err_len = format_k22_line(
+            K22BootSummary {
+                pcie_devs: 0,
+                sid: 0,
+                bme_off: false,
+                s2_ste_ok: false,
+                cmdq_cmds: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K22 pcie=0 sid=0 bme=on s2_ste=err cmdq=0\n"
         );
     }
 }
