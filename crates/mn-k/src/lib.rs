@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K27 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K28 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -120,6 +120,217 @@ pub const K26_EXPECTED_LINE: &[u8] =
 /// Exact K27 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
 pub const K27_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K27 smmu_irq=106 preempt=ok fault=16 quarantine=ok\n";
+
+/// Exact K28 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
+pub const K28_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K28 msix_spi=80 msi_remap=ok pci_dma=32 sync_irq=108\n";
+
+/// QEMU `virt` `GICv2M` MSI frame MMIO base address (`v2m@8020000`).
+pub const GICV2M_BASE: usize = 0x0802_0000;
+/// `GICv2M` `MSI_TYPER` register offset describing supported SPI range.
+pub const GICV2M_MSI_TYPER: usize = 0x008;
+/// `GICv2M` `MSI_SETSPI_NS` doorbell register offset.
+pub const GICV2M_MSI_SETSPI_NS: usize = 0x040;
+/// Expected `GICv2M` SPI allocated for `virtio-rng-pci` queue 0 MSI-X vector 0.
+pub const K28_MSIX_SPI: u32 = 80;
+/// Bit mask for [`K28_MSIX_SPI`] inside `GICD_*2` registers (`bit 16`).
+pub const K28_MSIX_SPI_BIT: u32 = 1u32 << (K28_MSIX_SPI - 64);
+/// `GICD_ISENABLER2` offset (IRQs `64..=95`).
+pub const GICD_ISENABLER2: usize = 0x108;
+/// `GICD_ICENABLER2` offset (IRQs `64..=95`).
+pub const GICD_ICENABLER2: usize = 0x188;
+/// `GICD_ICPENDR2` offset (IRQs `64..=95`).
+pub const GICD_ICPENDR2: usize = 0x288;
+/// `GICD_IPRIORITYR20` offset (IRQs `80..=83`).
+pub const GICD_IPRIORITYR20: usize = 0x450;
+/// `GICD_ITARGETSR20` offset (IRQs `80..=83`).
+pub const GICD_ITARGETSR20: usize = 0x850;
+/// `GICD_ICFGR5` offset (IRQs `80..=95`).
+pub const GICD_ICFGR5: usize = 0xC14;
+/// Edge-triggered bit for [`K28_MSIX_SPI`] inside `GICD_ICFGR5` (`bit 1`).
+pub const K28_MSIX_ICFGR_EDGE_BIT: u32 = 1u32 << (((K28_MSIX_SPI - 80) * 2) + 1);
+/// QEMU `virt` DTB `smmuv3@9050000` `cmdq-sync` `GICv2` INTID (`SPI 0x4c` = `32 + 76 = 108`).
+pub const SMMU_CMDQ_SYNC_IRQ: u32 = 108;
+/// Bit mask for [`SMMU_CMDQ_SYNC_IRQ`] inside `GICD_*3` registers (`bit 12`).
+pub const SMMU_CMDQ_SYNC_IRQ_BIT: u32 = 1u32 << (SMMU_CMDQ_SYNC_IRQ - 96);
+/// `GICD_IPRIORITYR27` offset (IRQs `108..=111`).
+pub const GICD_IPRIORITYR27: usize = 0x46C;
+/// `GICD_ITARGETSR27` offset (IRQs `108..=111`).
+pub const GICD_ITARGETSR27: usize = 0x86C;
+/// Edge-triggered bit for [`SMMU_CMDQ_SYNC_IRQ`] inside `GICD_ICFGR6` (`bit 25`).
+pub const SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT: u32 = 1u32 << (((SMMU_CMDQ_SYNC_IRQ - 96) * 2) + 1);
+/// `CMD_SYNC` `CS = SIG_IRQ` (`0b01` at bits `[13:12]`).
+pub const SMMU_CMD_SYNC_CS_SIG_IRQ: u64 = 1u64 << 12;
+/// PCI Command `INTx` Disable bit (`bit 10`).
+pub const PCI_CMD_INTX_DISABLE_BIT: u16 = 1 << 10;
+/// PCI capability ID for `MSI-X` (`0x11`).
+pub const PCI_CAP_ID_MSIX: u8 = 0x11;
+/// `MSI-X` Message Control Enable bit (bit `31` of capability word 0).
+pub const PCI_MSIX_CTRL_ENABLE_BIT: u32 = 1u32 << 31;
+/// `MSI-X` Message Control Function Mask bit (bit `30` of capability word 0).
+pub const PCI_MSIX_CTRL_FMASK_BIT: u32 = 1u32 << 30;
+/// GPEX 32-bit PCIe MMIO address assigned to the `MSI-X` table BAR when separate from common BAR.
+pub const PCIE_MSIX_BAR_BASE: u32 = 0x1010_0000;
+/// VirtIO PCI common config offset: `msix_config` vector.
+pub const VIRTIO_PCI_COMMON_MSIX_CONFIG: usize = 0x10;
+/// VirtIO PCI common config offset: `queue_msix_vector`.
+pub const VIRTIO_PCI_COMMON_Q_MSIX_VEC: usize = 0x1A;
+/// VirtIO sentinel disabling MSI-X vector routing.
+pub const VIRTIO_MSI_NO_VECTOR: u16 = 0xFFFF;
+/// Remapped `IOVA` page (`L3` slot `511`) backed by [`GICV2M_BASE`] inside `SMMUv3` Stage-2.
+pub const K28_MSI_IOVA: u64 = 0x0000_0000_401F_F000;
+
+/// Extracts the base SPI INTID from `GICv2M` `MSI_TYPER[25:16]`.
+pub const fn gicv2m_base_spi(typer: u32) -> u32 {
+    (typer >> 16) & 0x03FF
+}
+
+/// Extracts the number of implemented SPI INTIDs from `GICv2M` `MSI_TYPER[9:0]`.
+pub const fn gicv2m_num_spis(typer: u32) -> u32 {
+    typer & 0x03FF
+}
+
+/// Returns `true` when `spi` falls inside the `GICv2M` SPI window reported by `typer`.
+pub const fn gicv2m_spi_valid(typer: u32, spi: u32) -> bool {
+    let base = gicv2m_base_spi(typer);
+    let num = gicv2m_num_spis(typer);
+    num > 0 && base >= 32 && spi >= base && (spi - base) < num
+}
+
+/// Parsed PCIe `MSI-X` capability header (`CapID = 0x11`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PciMsixCap {
+    pub cap_offset: usize,
+    pub table_size: u16,
+    pub table_bir: u8,
+    pub table_offset: u32,
+}
+
+impl PciMsixCap {
+    /// Parses `MSI-X` capability words `0` and `1` at PCI config offset `cap_offset`.
+    pub const fn parse(cap_offset: usize, w0: u32, w1: u32) -> Option<Self> {
+        let cap_id = (w0 & 0xFF) as u8;
+        let bir = (w1 & 0x07) as u8;
+        if cap_id != PCI_CAP_ID_MSIX
+            || cap_offset < 0x40
+            || cap_offset > 0xF4
+            || !cap_offset.is_multiple_of(4)
+            || bir >= 6
+        {
+            return None;
+        }
+        let table_size = (((w0 >> 16) & 0x07FF) as u16) + 1;
+        let table_offset = w1 & !0x07;
+        Some(Self {
+            cap_offset,
+            table_size,
+            table_bir: bir,
+            table_offset,
+        })
+    }
+}
+
+/// Builds an ARMv8 Stage-2 Level-3 `4 KiB` Device-nGnRnE read-write execute-never page descriptor.
+pub const fn s2_l3_device_page(pa: u64) -> u64 {
+    (pa & 0x0000_FFFF_FFFF_F000)
+        | DESC_TABLE_OR_PAGE
+        | DESC_AF
+        | (0b11u64 << 6)
+        | DESC_SH_INNER
+        | (0b10u64 << 53)
+}
+
+/// Frame addresses defining the strict three-page `SMMUv3` Stage-2 map with remapped `GICv2M` doorbell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K28SmmuMsiSpec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub ring_pa: u64,
+    pub buf_pa: u64,
+    pub msi_iova: u64,
+    pub msi_pa: u64,
+}
+
+/// Populates a strict least-privilege `4 KiB` Stage-2 table mapping only `ring_pa` (RW),
+/// `buf_pa` (RW), and `msi_iova -> msi_pa` (Device RW XN) with zero direct MMIO blocks.
+pub fn build_stage2_smmu_l3_msi(
+    spec: K28SmmuMsiSpec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    if !spec.l2_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.l3_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.ring_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.buf_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.msi_iova.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.msi_pa.is_multiple_of(PAGE_SIZE as u64)
+    {
+        return false;
+    }
+    if spec.ring_pa < win_start
+        || spec.ring_pa >= win_end
+        || spec.buf_pa < win_start
+        || spec.buf_pa >= win_end
+        || spec.msi_iova < win_start
+        || spec.msi_iova >= win_end
+    {
+        return false;
+    }
+    if spec.ring_pa == spec.buf_pa || spec.ring_pa == spec.msi_iova || spec.buf_pa == spec.msi_iova
+    {
+        return false;
+    }
+    let ring_idx = ((spec.ring_pa - win_start) / PAGE_SIZE as u64) as usize;
+    let buf_idx = ((spec.buf_pa - win_start) / PAGE_SIZE as u64) as usize;
+    let msi_idx = ((spec.msi_iova - win_start) / PAGE_SIZE as u64) as usize;
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = table_desc(spec.l3_pa);
+    l3.0[ring_idx] = s2_l3_page(spec.ring_pa, true, false);
+    l3.0[buf_idx] = s2_l3_page(spec.buf_pa, true, false);
+    l3.0[msi_idx] = s2_l3_device_page(spec.msi_pa);
+    true
+}
+
+/// Measured facts printed on the K28 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K28BootSummary {
+    pub msix_spi: u32,
+    pub msi_remap_ok: bool,
+    pub pci_dma: u32,
+    pub sync_irq: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k28_line(summary: K28BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K28 msix_spi=");
+    push_decimal(buf, &mut pos, summary.msix_spi as usize);
+    push_bytes(buf, &mut pos, b" msi_remap=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.msi_remap_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" pci_dma=");
+    push_decimal(buf, &mut pos, summary.pci_dma as usize);
+    push_bytes(buf, &mut pos, b" sync_irq=");
+    push_decimal(buf, &mut pos, summary.sync_irq as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K28 verification line.
+pub fn contains_k28_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K28_EXPECTED_LINE.len())
+        .any(|window| window == K28_EXPECTED_LINE)
+}
 
 /// `SMMU_IRQ_CTRL` wired interrupt enable register offset.
 pub const SMMU_IRQ_CTRL: usize = 0x0050;
@@ -920,6 +1131,11 @@ impl SmmuCmd {
     /// Builds `CMD_SYNC` with `CS = SIG_NONE` (`0`).
     pub const fn sync_none() -> Self {
         Self([SMMU_CMD_OP_SYNC, 0])
+    }
+
+    /// Builds `CMD_SYNC` with `CS = SIG_IRQ` (`1`) raising `cmdq-sync` (`SPI 108`).
+    pub const fn sync_irq() -> Self {
+        Self([SMMU_CMD_OP_SYNC | SMMU_CMD_SYNC_CS_SIG_IRQ, 0])
     }
 
     /// Builds `CMD_CFGI_STE` targeting `sid` (`Leaf = 1`).
@@ -6390,6 +6606,120 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K27 smmu_irq=0 preempt=err fault=0 quarantine=err\n"
+        );
+    }
+
+    #[test]
+    fn k28_gicv2m_msix_and_smmu_sync_contracts_work() {
+        let typer = (80u32 << 16) | 64u32;
+        assert_eq!(gicv2m_base_spi(typer), 80);
+        assert_eq!(gicv2m_num_spis(typer), 64);
+        assert!(gicv2m_spi_valid(typer, K28_MSIX_SPI));
+        assert!(gicv2m_spi_valid(typer, 143));
+        assert!(!gicv2m_spi_valid(typer, 79));
+        assert!(!gicv2m_spi_valid(typer, 144));
+        assert!(!gicv2m_spi_valid(80u32 << 16, 80));
+
+        assert_eq!(K28_MSIX_SPI, 80);
+        assert_eq!(K28_MSIX_SPI_BIT, 1u32 << 16);
+        assert_eq!(K28_MSIX_ICFGR_EDGE_BIT, 1u32 << 1);
+        assert_eq!(SMMU_CMDQ_SYNC_IRQ, 108);
+        assert_eq!(SMMU_CMDQ_SYNC_IRQ_BIT, 1u32 << 12);
+        assert_eq!(SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, 1u32 << 25);
+        assert_eq!(
+            SmmuCmd::sync_irq(),
+            SmmuCmd([SMMU_CMD_OP_SYNC | (1u64 << 12), 0])
+        );
+
+        let cap = PciMsixCap::parse(0x98, 0x0001_0011, 0x0000_0001);
+        assert_eq!(
+            cap,
+            Some(PciMsixCap {
+                cap_offset: 0x98,
+                table_size: 2,
+                table_bir: 1,
+                table_offset: 0,
+            })
+        );
+        assert_eq!(PciMsixCap::parse(0x98, 0x0001_0009, 0x0000_0001), None);
+        assert_eq!(PciMsixCap::parse(0x99, 0x0001_0011, 0x0000_0001), None);
+        assert_eq!(PciMsixCap::parse(0x20, 0x0001_0011, 0x0000_0001), None);
+        assert_eq!(PciMsixCap::parse(0xF8, 0x0001_0011, 0x0000_0001), None);
+        assert_eq!(PciMsixCap::parse(0x98, 0x0001_0011, 0x0000_0006), None);
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let spec = K28SmmuMsiSpec {
+            l2_pa: 0x400A_0000,
+            l3_pa: 0x400A_1000,
+            ring_pa: 0x400A_2000,
+            buf_pa: 0x400A_3000,
+            msi_iova: K28_MSI_IOVA,
+            msi_pa: GICV2M_BASE as u64,
+        };
+        assert!(build_stage2_smmu_l3_msi(spec, &mut l1, &mut l2, &mut l3));
+        assert_eq!(l1.0[0], 0);
+        assert_eq!(l1.0[1], table_desc(spec.l2_pa));
+        assert_eq!(l2.0[0], table_desc(spec.l3_pa));
+        assert_eq!(l3.0[0xA2], s2_l3_page(spec.ring_pa, true, false));
+        assert_eq!(l3.0[0xA3], s2_l3_page(spec.buf_pa, true, false));
+        assert_eq!(l3.0[511], s2_l3_device_page(spec.msi_pa));
+        assert_eq!(l3.0[0x80], 0);
+
+        assert!(!build_stage2_smmu_l3_msi(
+            K28SmmuMsiSpec {
+                msi_pa: spec.msi_pa + 4,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_smmu_l3_msi(
+            K28SmmuMsiSpec {
+                msi_iova: spec.buf_pa,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_smmu_l3_msi(
+            K28SmmuMsiSpec {
+                msi_iova: K8_PRIVATE_IPA,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let mut buf = [0u8; 96];
+        let len = format_k28_line(
+            K28BootSummary {
+                msix_spi: K28_MSIX_SPI,
+                msi_remap_ok: true,
+                pci_dma: K23_RNG_DMA_LEN,
+                sync_irq: SMMU_CMDQ_SYNC_IRQ,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K28_EXPECTED_LINE);
+        assert!(contains_k28_line(&buf[..len]));
+
+        let err_len = format_k28_line(
+            K28BootSummary {
+                msix_spi: 0,
+                msi_remap_ok: false,
+                pci_dma: 0,
+                sync_irq: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K28 msix_spi=0 msi_remap=err pci_dma=0 sync_irq=0\n"
         );
     }
 }
