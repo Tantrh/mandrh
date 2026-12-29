@@ -12,4 +12,4 @@
 | `DEF-MN-03` | `TPM 2.0` NV counter QEMU firmware suite | `MN-1` | `mn swtpm-check` extends software `PCR 11` and increments a software NV counter. Lima measured live `dm-integrity`, `dm-crypt`, and stacked `STATE`. The QEMU firmware + hardware `TPM` NV suite stays deferred. |
 | `DEF-MN-04` | Segregated prebuilt Linux `UKI` release lane + GPLv2 `CCS` mirrors | Post-`MN-1` | Avoids GPLv2 §3 archival liability during `0.0.1`. |
 | `DEF-MN-05` | FreeBSD `amd64` `ZFS clone` + `Capsicum` + `bhyve` host profile | Post-gate | `bhyve` lacks `userfaultfd`, mainline `virtio-vsock`, and `virtiofs`; OpenZFS is `CDDL-1.0`. |
-| `DEF-MN-06` | Bare-metal `#![no_std]` stable-Rust `Substrate-K` hypervisor with driver VMs | `MN-3` | `K0`–`K19` boot on QEMU. Driver-VM and hardware `IOMMU` boot stay deferred per `ADR-0009` Decision #1. |
+| `DEF-MN-06` | Bare-metal `#![no_std]` stable-Rust `Substrate-K` hypervisor with driver VMs | `MN-3` | `K0`–`K24` boot on QEMU, including `SMMUv3` driver-VM DMA isolation. Bare-metal hardware `IOMMU` boot stays deferred per `ADR-0009` Decision #1. |
