@@ -46,3 +46,5 @@ kata: 22-city-dome-priority|developer|beginner|rustc_test|main.rs|picks_weakest_
 hint: 22-city-dome-priority|Skip val == 0 entries and update best only when val < bv.
 kata: 23-crosswind-impulse-clamp|developer|beginner|rustc_test|main.rs|clamps_crosswind_impulse_fail_closed|Clamp Crosswind Impulse Fail-Closed|Return 0.0 for non-finite inputs or non-positive max_gust, else clamp gust to [-max_gust, max_gust].
 hint: 23-crosswind-impulse-clamp|Check gust.is_finite() && max_gust.is_finite() && max_gust > 0.0 before gust.clamp(-max_gust, max_gust).
+kata: 24-spider-bonus-tier|developer|beginner|rustc_test|main.rs|tiers_spider_bonus_by_distance_fail_closed|Tier Spider Bonus By Distance|Return None if dist_dm < 0, Some(900) for <= 20, Some(600) for <= 50, else Some(300).
+hint: 24-spider-bonus-tier|Check dist_dm < 0 first and return None, then branch on <= 20 and <= 50.

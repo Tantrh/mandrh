@@ -29,6 +29,7 @@ pub mod summit;
 pub mod tank;
 pub mod vault;
 pub mod vector;
+pub mod viper;
 
 use bomber::BomberGame;
 use bowl::BowlGame;
@@ -51,10 +52,10 @@ use protocol::{
     GAME_ID_BOMBER, GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE,
     GAME_ID_GREEN, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_MAZE,
     GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL,
-    GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, HDR_FLAG_GAME_OVER,
-    HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
-    IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
-    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIPER,
+    HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
+    HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
+    OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use ridge::RidgeGame;
 use rink::RinkGame;
@@ -66,6 +67,7 @@ use summit::SummitGame;
 use tank::TankGame;
 use vault::VaultGame;
 use vector::VectorGame;
+use viper::ViperGame;
 
 /// Static page & catalog metadata shared between `mn-flagship` and `mn-site`.
 pub struct FlagshipMeta {
@@ -83,8 +85,8 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 23 Mandrh 3D WebGL2 Flagship games (Vyuha 23-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 23] = [
+/// Canonical catalog of all 24 Mandrh 3D WebGL2 Flagship games (Vyuha 24-Genre Suite).
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 24] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -619,6 +621,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 23] = [
         ],
         drill_idx: 1,
     },
+    FlagshipMeta {
+        id: GAME_ID_VIPER,
+        slug: "viper",
+        title: "Summit Viper",
+        genre: "Fungal Viper (3D)",
+        eyebrow: "VYUHA FUNGAL VIPER QUARTET · NEON FUNGAL VIPER (3D)",
+        card_desc: "3D centipede shooter with splitting viper chains, fungal crystals, spider bonus, Aegis Sweep, and Fork-Undo.",
+        lead: "Purge three fungal sectors with splitting viper chains, Aegis Sweep Pulse, and Fork-Undo recovery.",
+        controls_hint: "Keys: WASD/Arrows move turret, Space fires, 3 Aegis Sweep, U Fork-Undo, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: ["Segs", "Lives", "Score", "Sector", "Aegis", "Undo", "State"],
+        hud_defaults: ["10", "3", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Fire", 64),
+            ("[3] Sweep", 16),
+            ("[U] Fork-Undo", 32),
+            ("X-Ray [X]", 128),
+            ("Pause", 0),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -768,6 +792,7 @@ enum GameState {
     Meteor(Box<MeteorGame>),
     Missile(Box<MissileGame>),
     Lander(Box<LanderGame>),
+    Viper(Box<ViperGame>),
 }
 
 impl GameState {
@@ -796,6 +821,7 @@ impl GameState {
             GAME_ID_METEOR => Ok(Self::Meteor(Box::new(MeteorGame::new(utc_day)))),
             GAME_ID_MISSILE => Ok(Self::Missile(Box::new(MissileGame::new(utc_day)))),
             GAME_ID_LANDER => Ok(Self::Lander(Box::new(LanderGame::new(utc_day)))),
+            GAME_ID_VIPER => Ok(Self::Viper(Box::new(ViperGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -938,6 +964,7 @@ impl FlagshipEngine {
             GameState::Meteor(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Missile(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Lander(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Viper(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1032,6 +1059,7 @@ impl FlagshipEngine {
             GameState::Meteor(g) => g.render(&mut ctx),
             GameState::Missile(g) => g.render(&mut ctx),
             GameState::Lander(g) => g.render(&mut ctx),
+            GameState::Viper(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1112,7 +1140,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(24, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(25, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
