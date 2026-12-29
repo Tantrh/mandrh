@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K26 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K27 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -116,6 +116,83 @@ pub const K25_EXPECTED_LINE: &[u8] =
 /// Exact K26 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
 pub const K26_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K26 dma_l3=32 f_perm=19 f_kern=16 evq_drain=ok\n";
+
+/// Exact K27 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3` with `virtio-rng-pci`.
+pub const K27_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K27 smmu_irq=106 preempt=ok fault=16 quarantine=ok\n";
+
+/// `SMMU_IRQ_CTRL` wired interrupt enable register offset.
+pub const SMMU_IRQ_CTRL: usize = 0x0050;
+/// `SMMU_IRQ_CTRLACK` wired interrupt acknowledge register offset.
+pub const SMMU_IRQ_CTRLACK: usize = 0x0054;
+/// `SMMU_IRQ_CTRL.GERROR_IRQEN` bit (`bit 0`).
+pub const SMMU_IRQ_CTRL_GERROR_IRQEN: u32 = 1 << 0;
+/// `SMMU_IRQ_CTRL.EVENTQ_IRQEN` bit (`bit 2`).
+pub const SMMU_IRQ_CTRL_EVENTQ_IRQEN: u32 = 1 << 2;
+/// Combined `GERROR_IRQEN | EVENTQ_IRQEN` mask.
+pub const SMMU_IRQ_CTRL_MASK: u32 = SMMU_IRQ_CTRL_GERROR_IRQEN | SMMU_IRQ_CTRL_EVENTQ_IRQEN;
+/// QEMU `virt` DTB `smmuv3@9050000` `eventq` `GICv2` INTID (`SPI 0x4a` = `32 + 74 = 106`).
+pub const SMMU_EVENTQ_IRQ: u32 = 106;
+/// Bit mask for [`SMMU_EVENTQ_IRQ`] inside `GICD_*3` registers (`bit 10`).
+pub const SMMU_EVENTQ_IRQ_BIT: u32 = 1u32 << (SMMU_EVENTQ_IRQ - 96);
+/// `GICD_ISENABLER3` offset (IRQs `96..=127`).
+pub const GICD_ISENABLER3: usize = 0x10C;
+/// `GICD_ICENABLER3` offset (IRQs `96..=127`).
+pub const GICD_ICENABLER3: usize = 0x18C;
+/// `GICD_ICPENDR3` offset (IRQs `96..=127`).
+pub const GICD_ICPENDR3: usize = 0x28C;
+/// `GICD_IPRIORITYR26` offset (IRQs `104..=107`).
+pub const GICD_IPRIORITYR26: usize = 0x468;
+/// `GICD_ITARGETSR26` offset (IRQs `104..=107`).
+pub const GICD_ITARGETSR26: usize = 0x868;
+/// `GICD_ICFGR6` offset (IRQs `96..=111`).
+pub const GICD_ICFGR6: usize = 0xC18;
+/// Edge-triggered bit for [`SMMU_EVENTQ_IRQ`] inside `GICD_ICFGR6` (`bit 21`).
+pub const SMMU_EVENTQ_ICFGR_EDGE_BIT: u32 = 1u32 << (((SMMU_EVENTQ_IRQ - 96) * 2) + 1);
+
+/// Returns `true` when `SMMU_IRQ_CTRLACK` confirms all bits in `mask`.
+pub const fn smmu_irq_ctrl_acked(ack: u32, mask: u32) -> bool {
+    (ack & mask) == mask
+}
+
+/// Measured facts printed on the K27 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K27BootSummary {
+    pub smmu_irq: u32,
+    pub preempt_ok: bool,
+    pub fault_code: u8,
+    pub quarantine_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k27_line(summary: K27BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K27 smmu_irq=");
+    push_decimal(buf, &mut pos, summary.smmu_irq as usize);
+    push_bytes(buf, &mut pos, b" preempt=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.preempt_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" fault=");
+    push_decimal(buf, &mut pos, summary.fault_code as usize);
+    push_bytes(buf, &mut pos, b" quarantine=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.quarantine_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K27 verification line.
+pub fn contains_k27_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K27_EXPECTED_LINE.len())
+        .any(|window| window == K27_EXPECTED_LINE)
+}
 
 /// `SMMU_GERROR` global error status register offset.
 pub const SMMU_GERROR: usize = 0x0060;
@@ -6276,6 +6353,43 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K26 dma_l3=0 f_perm=0 f_kern=0 evq_drain=err\n"
+        );
+    }
+
+    #[test]
+    fn k27_smmu_irq_preempt_and_format_line() {
+        assert_eq!(SMMU_EVENTQ_IRQ, 106);
+        assert_eq!(SMMU_EVENTQ_IRQ_BIT, 1u32 << 10);
+        assert_eq!(SMMU_EVENTQ_ICFGR_EDGE_BIT, 1u32 << 21);
+        assert!(smmu_irq_ctrl_acked(0x05, SMMU_IRQ_CTRL_MASK));
+        assert!(!smmu_irq_ctrl_acked(0x01, SMMU_IRQ_CTRL_MASK));
+        assert!(!smmu_irq_ctrl_acked(0x00, SMMU_IRQ_CTRL_MASK));
+
+        let mut buf = [0u8; 96];
+        let len = format_k27_line(
+            K27BootSummary {
+                smmu_irq: SMMU_EVENTQ_IRQ,
+                preempt_ok: true,
+                fault_code: SMMU_EVT_F_TRANSLATION,
+                quarantine_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K27_EXPECTED_LINE);
+        assert!(contains_k27_line(&buf[..len]));
+
+        let err_len = format_k27_line(
+            K27BootSummary {
+                smmu_irq: 0,
+                preempt_ok: false,
+                fault_code: 0,
+                quarantine_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K27 smmu_irq=0 preempt=err fault=0 quarantine=err\n"
         );
     }
 }

@@ -37,6 +37,7 @@ const K24_LINE: &str = "Mandrh Substrate-K K24 drv_vm=ok pci_dma=32 pci_irq=36 s
 const K25_LINE: &str =
     "Mandrh Substrate-K K25 drv_crash=ok smmu_rebind=2 restart_dma=32 ipc_relay=ok";
 const K26_LINE: &str = "Mandrh Substrate-K K26 dma_l3=32 f_perm=19 f_kern=16 evq_drain=ok";
+const K27_LINE: &str = "Mandrh Substrate-K K27 smmu_irq=106 preempt=ok fault=16 quarantine=ok";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
@@ -218,9 +219,14 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
             "K26 QEMU serial did not contain '{K26_LINE}'. Captured: {serial_el2}"
         ));
     }
+    if !serial_el2.contains(K27_LINE) {
+        return Err(format!(
+            "K27 QEMU serial did not contain '{K27_LINE}'. Captured: {serial_el2}"
+        ));
+    }
 
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}', K17 verified '{K17_LINE}', K18 verified '{K18_LINE}', K19 verified '{K19_LINE}', K20 verified '{K20_LINE}', K21 verified '{K21_LINE}', K22 verified '{K22_LINE}', K23 verified '{K23_LINE}', K24 verified '{K24_LINE}', K25 verified '{K25_LINE}', K26 verified '{K26_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}', K17 verified '{K17_LINE}', K18 verified '{K18_LINE}', K19 verified '{K19_LINE}', K20 verified '{K20_LINE}', K21 verified '{K21_LINE}', K22 verified '{K22_LINE}', K23 verified '{K23_LINE}', K24 verified '{K24_LINE}', K25 verified '{K25_LINE}', K26 verified '{K26_LINE}', K27 verified '{K27_LINE}')."
     );
     Ok(())
 }
@@ -430,6 +436,10 @@ mod tests {
         assert_eq!(
             K26_LINE,
             "Mandrh Substrate-K K26 dma_l3=32 f_perm=19 f_kern=16 evq_drain=ok"
+        );
+        assert_eq!(
+            K27_LINE,
+            "Mandrh Substrate-K K27 smmu_irq=106 preempt=ok fault=16 quarantine=ok"
         );
     }
 }
