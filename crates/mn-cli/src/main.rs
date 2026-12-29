@@ -5184,7 +5184,7 @@ mod tests {
         let (code, out) = run_cli(&args(&["lock-check", "--json"]));
         assert_eq!(code, 0);
         assert!(out.contains("\"ok\":true"));
-        assert!(out.contains("\"binaries\":3"));
+        assert!(out.contains("\"binaries\":8"));
         assert!(out.contains("\"fail_closed_pending\":true"));
         assert!(out.contains("\"allowed_signers_ok\":true"));
         assert!(out.contains("\"signers\":2"));
@@ -5429,7 +5429,7 @@ mod tests {
         ]));
         assert_eq!(c4, 0);
         assert!(o4.contains("\"next_tier\":\"confidential_ram\""));
-        assert!(o4.contains("\"tlv_bytes\":45"));
+        assert!(o4.contains("\"tlv_bytes\":47"));
 
         let (c5, o5) = run_cli(&args(&[
             "rpc-call",

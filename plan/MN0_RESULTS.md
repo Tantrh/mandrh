@@ -13,7 +13,7 @@ This receipt records the `MN-0` measured gate results for `Tantrh/mandrh` with z
 | Gate | Scope | Status | Evidence |
 | :--- | :--- | :--- | :--- |
 | `MN-0` | Capability micro-core (`mn-abi-v1`) and `#![no_std]` simulator (`mn-sim`) | **Measured** | `cargo xtask mn0` (`12/12` opcodes, `32`-slot reuse, `4`-level cascade revoke) |
-| `MN-0.1` | `mn-abi-v1` `<= 12`-op transport-free TLV contract and `EXT_TAG_TRACE_CTX` | **Measured** | `crates/mn-abi/src/lib.rs` (`TLV_HEADER_BYTES = 5`), `crates/mn-abi/src/trace.rs` |
+| `MN-0.1` | `mn-abi-v1` `<= 12`-op transport-free TLV contract and `EXT_TAG_TRACE_CTX` | **Measured** | `crates/mn-abi/src/lib.rs` (`TLV_HEADER_BYTES = 7`), `crates/mn-abi/src/trace.rs` |
 | `MN-0.2` | Tier A/B `fork_world()`, `BranchBudget`, and `AirgapLocal` membrane | **Measured** | `crates/mn-vmm/src/lib.rs` (`ForkWorldSession`, `7`-dimension budget) |
 | `MN-0.3` | Pure-CPU `pixman` Wayland caps and `1`-app-per-`XWayland` isolation | **Measured** | `crates/mn-vmm/src/lib.rs` (`PixmanWaylandCaps::validate`) |
 

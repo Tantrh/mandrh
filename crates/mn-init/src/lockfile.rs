@@ -6,7 +6,16 @@ use crate::sha256::{ct_eq_32, sha256};
 pub const EXPECTED_SHARBH_REPO: &str = "https://github.com/Tantrh/sharbh";
 
 /// Headless Sharbh binaries required in every `sharbh-binaries.lock` manifest.
-pub const REQUIRED_BINARIES: &[&str] = &["srxd", "srx-proxy", "srx-llm"];
+pub const REQUIRED_BINARIES: &[&str] = &[
+    "srxd",
+    "srx-proxy",
+    "srx-jail",
+    "srx-pty",
+    "srx-llm",
+    "srx-agent",
+    "srx-lint",
+    "srx",
+];
 
 /// Library-only Sharbh crates forbidden from appearing as pinned binaries (`MN-ASSURE-04`).
 pub const FORBIDDEN_LIBRARY_CRATES: &[&str] = &["srx-onnx", "srx-oracle"];
@@ -428,16 +437,36 @@ binaries:
     role: "credential-injecting-egress-proxy"
     status: "pending_sharbh_0b"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+  - name: "srx-jail"
+    role: "os-sandbox-enforcer"
+    status: "pending_sharbh_0b"
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+  - name: "srx-pty"
+    role: "pty-session-worker"
+    status: "pending_sharbh_0b"
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
   - name: "srx-llm"
     role: "host-kv-cache-and-inference-router"
     status: "pending_sharbh_local_infer_soak"
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+  - name: "srx-agent"
+    role: "agent-loop-worker"
+    status: "pending_sharbh_0b"
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+  - name: "srx-lint"
+    role: "ste100-and-static-lint-worker"
+    status: "pending_sharbh_0b"
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+  - name: "srx"
+    role: "workspace-cli-entrypoint"
+    status: "pending_sharbh_0b"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
 "#;
 
     #[test]
     fn parses_pre_ga_lockfile_and_blocks_pending_execution() -> Result<(), LockError> {
         let lock = parse_and_validate_lockfile(SAMPLE_LOCK)?;
-        assert_eq!(lockfile_summary(&lock), (3, 3, 0));
+        assert_eq!(lockfile_summary(&lock), (8, 8, 0));
         assert_eq!(
             verify_binary_bytes(&lock, "srxd", b"abc"),
             Err(LockError::PendingBinaryBlocked)

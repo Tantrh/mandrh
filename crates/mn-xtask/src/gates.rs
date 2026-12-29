@@ -171,7 +171,23 @@ fn validate_lockfile_text(raw: &str) -> Result<(), String> {
     if !raw.contains("allowed_signers:") {
         return Err("sharbh-binaries.lock must declare allowed_signers.".to_owned());
     }
-    for req in ["srxd", "srx-proxy", "srx-llm"] {
+    for forbidden in ["srx-onnx", "srx-oracle"] {
+        if raw.contains(&format!("name: \"{forbidden}\"")) {
+            return Err(format!(
+                "sharbh-binaries.lock must not pin forbidden library crate '{forbidden}'."
+            ));
+        }
+    }
+    for req in [
+        "srxd",
+        "srx-proxy",
+        "srx-jail",
+        "srx-pty",
+        "srx-llm",
+        "srx-agent",
+        "srx-lint",
+        "srx",
+    ] {
         if !raw.contains(&format!("name: \"{req}\"")) {
             return Err(format!(
                 "sharbh-binaries.lock missing required binary '{req}'."
@@ -195,9 +211,9 @@ fn validate_lockfile_text(raw: &str) -> Result<(), String> {
             seen_hashes += 1;
         }
     }
-    if seen_hashes < 3 {
+    if seen_hashes < 8 {
         return Err(
-            "sharbh-binaries.lock must include sha256 digests for all 3 binaries.".to_owned(),
+            "sharbh-binaries.lock must include sha256 digests for all 8 binaries.".to_owned(),
         );
     }
     Ok(())
@@ -290,10 +306,26 @@ mod lockfile_tests {
 
     #[test]
     fn validates_lockfile_schema_and_rejects_bad_repo_or_hex() {
-        let ok = "schema_version: 1\nsharbh_repo: \"https://github.com/Tantrh/sharbh\"\nallowed_signers: \".srx/allowed_signers\"\n  - name: \"srxd\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n  - name: \"srx-proxy\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n  - name: \"srx-llm\"\n    sha256: \"0000000000000000000000000000000000000000000000000000000000000000\"\n";
-        assert!(validate_lockfile_text(ok).is_ok());
+        let z = "0000000000000000000000000000000000000000000000000000000000000000";
+        let ok = format!(
+            "schema_version: 1\nsharbh_repo: \"https://github.com/Tantrh/sharbh\"\nallowed_signers: \".srx/allowed_signers\"\n\
+             binaries:\n\
+               - name: \"srxd\"\n    sha256: \"{z}\"\n\
+               - name: \"srx-proxy\"\n    sha256: \"{z}\"\n\
+               - name: \"srx-jail\"\n    sha256: \"{z}\"\n\
+               - name: \"srx-pty\"\n    sha256: \"{z}\"\n\
+               - name: \"srx-llm\"\n    sha256: \"{z}\"\n\
+               - name: \"srx-agent\"\n    sha256: \"{z}\"\n\
+               - name: \"srx-lint\"\n    sha256: \"{z}\"\n\
+               - name: \"srx\"\n    sha256: \"{z}\"\n"
+        );
+        assert!(validate_lockfile_text(&ok).is_ok());
         assert!(validate_lockfile_text(&ok.replace("Tantrh/sharbh", "other/repo")).is_err());
         assert!(validate_lockfile_text(&ok.replace("00000000", "ZZZZZZZZ")).is_err());
+        for bad in ["srx-onnx", "srx-oracle"] {
+            let with_bad = format!("{ok}  - name: \"{bad}\"\n    sha256: \"{z}\"\n");
+            assert!(validate_lockfile_text(&with_bad).is_err());
+        }
     }
 
     #[test]

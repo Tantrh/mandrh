@@ -8,7 +8,7 @@ pub const EXT_TAG_TRACE_CTX: u16 = 0x0001;
 /// Fixed byte width of an encoded [`TraceContext`] payload (`16 B trace_id + 8 B span_id`).
 pub const TRACE_CTX_BYTES: usize = 24;
 
-/// Fixed byte width of an encoded `EXT_TAG_TRACE_CTX` TLV frame (`5 + 24`).
+/// Fixed byte width of an encoded `EXT_TAG_TRACE_CTX` TLV frame (`7 + 24`).
 pub const TRACE_TLV_FRAME_BYTES: usize = TLV_HEADER_BYTES + TRACE_CTX_BYTES;
 
 /// Fixed `24 B` trace and span correlation context carried across `AbiOp::TraceBind`.
@@ -68,12 +68,12 @@ impl TraceContext {
         Self { trace_id, span_id }
     }
 
-    /// Encodes a non-critical `EXT_TAG_TRACE_CTX` TLV frame (`29` bytes).
+    /// Encodes a non-critical `EXT_TAG_TRACE_CTX` TLV frame (`31` bytes).
     pub const fn encode_ext_tlv(self) -> [u8; TRACE_TLV_FRAME_BYTES] {
         let hdr = ExtTlvHeader {
             tag: EXT_TAG_TRACE_CTX,
             critical: false,
-            len: TRACE_CTX_BYTES as u16,
+            len: TRACE_CTX_BYTES as u32,
         }
         .encode();
         let payload = self.to_bytes();
@@ -103,7 +103,7 @@ impl TraceContext {
             return Err(TlvError::InvalidPayload);
         }
         let hdr = ExtTlvHeader::decode(frame)?;
-        if hdr.tag != EXT_TAG_TRACE_CTX || hdr.critical || hdr.len != TRACE_CTX_BYTES as u16 {
+        if hdr.tag != EXT_TAG_TRACE_CTX || hdr.critical || hdr.len != TRACE_CTX_BYTES as u32 {
             return Err(TlvError::InvalidPayload);
         }
         let mut payload = [0u8; TRACE_CTX_BYTES];

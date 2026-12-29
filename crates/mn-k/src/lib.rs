@@ -4580,7 +4580,7 @@ pub fn run_k1_abi_selftest() -> K1AbiSelfTest {
     let child = parent.attenuate(RIGHT_READ | RIGHT_WRITE);
     let cap_attenuate_ok = child.rights == RIGHT_READ;
 
-    let mut tlv_buf = [0u8; 16];
+    let mut tlv_buf = [0u8; 20];
     let h1 = ExtTlvHeader {
         tag: 0x0007,
         critical: false,
@@ -4593,10 +4593,10 @@ pub fn run_k1_abi_selftest() -> K1AbiSelfTest {
         len: 4,
     }
     .encode();
-    tlv_buf[0..5].copy_from_slice(&h1);
-    tlv_buf[5..7].copy_from_slice(&[0xAA, 0xBB]);
-    tlv_buf[7..12].copy_from_slice(&h2);
-    tlv_buf[12..16].copy_from_slice(&[1, 2, 3, 4]);
+    tlv_buf[0..7].copy_from_slice(&h1);
+    tlv_buf[7..9].copy_from_slice(&[0xAA, 0xBB]);
+    tlv_buf[9..16].copy_from_slice(&h2);
+    tlv_buf[16..20].copy_from_slice(&[1, 2, 3, 4]);
     let tlv_walk_ok = walk_tlv_stream(&tlv_buf, &[0x0009]) == Ok(2)
         && walk_tlv_stream(&tlv_buf, &[]) == Err(TlvError::UnsupportedCriticalTag(0x0009));
 

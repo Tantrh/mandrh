@@ -325,7 +325,7 @@ pub fn run_mn0_conformance() -> Result<Mn0SimReport, SimError> {
         && slot_sim.check(reused, RIGHT_READ).is_ok();
 
     // 5. Verify Ring-1 TLV stream compatibility (skip non-critical, fail unknown critical).
-    let mut tlv_buf = [0u8; 16];
+    let mut tlv_buf = [0u8; 20];
     let h1 = ExtTlvHeader {
         tag: 0x0007,
         critical: false,
@@ -338,10 +338,10 @@ pub fn run_mn0_conformance() -> Result<Mn0SimReport, SimError> {
         len: 4,
     }
     .encode();
-    tlv_buf[0..5].copy_from_slice(&h1);
-    tlv_buf[5..7].copy_from_slice(&[0x11, 0x22]);
-    tlv_buf[7..12].copy_from_slice(&h2);
-    tlv_buf[12..16].copy_from_slice(&[1, 2, 3, 4]);
+    tlv_buf[0..7].copy_from_slice(&h1);
+    tlv_buf[7..9].copy_from_slice(&[0x11, 0x22]);
+    tlv_buf[9..16].copy_from_slice(&h2);
+    tlv_buf[16..20].copy_from_slice(&[1, 2, 3, 4]);
     let tlv_entries_walked =
         walk_tlv_stream(&tlv_buf, &[0x0009]).map_err(|_| SimError::ConformanceFailed)?;
     let tlv_reject_ok =

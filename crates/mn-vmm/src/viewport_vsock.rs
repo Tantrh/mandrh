@@ -62,7 +62,7 @@ pub const IDLE_REAP_NS: u64 = 120_000_000_000;
 /// Fixed byte width of an `EXT_TAG_MANDRH_ATTEST` TLV payload.
 pub const ATTEST_TLV_PAYLOAD_BYTES: usize = 40;
 
-/// Fixed byte width of an `EXT_TAG_MANDRH_ATTEST` TLV frame (`5 + 40`).
+/// Fixed byte width of an `EXT_TAG_MANDRH_ATTEST` TLV frame (`7 + 40`).
 pub const ATTEST_TLV_FRAME_BYTES: usize = TLV_HEADER_BYTES + ATTEST_TLV_PAYLOAD_BYTES;
 
 /// Default scratch disposable rootfs bytes tracked per session for zeroized teardown.
@@ -353,7 +353,7 @@ pub fn validate_session_id(session_id: &str) -> Result<(), ViewportVsockError> {
     Ok(())
 }
 
-/// Validates a 45-byte `EXT_TAG_MANDRH_ATTEST` TLV frame against `min_tier`.
+/// Validates a 47-byte `EXT_TAG_MANDRH_ATTEST` TLV frame against `min_tier`.
 pub fn validate_attest_tlv(
     frame: &[u8; ATTEST_TLV_FRAME_BYTES],
     min_tier: AttestTier,
@@ -361,33 +361,37 @@ pub fn validate_attest_tlv(
     if min_tier == AttestTier::None {
         return Err(ViewportVsockError::AttestationRequired);
     }
-    let hdr = ExtTlvHeader::decode(&frame[..TLV_HEADER_BYTES])
-        .map_err(|_| ViewportVsockError::InvalidAttestationTlv)?;
+    let p = TLV_HEADER_BYTES;
+    let hdr =
+        ExtTlvHeader::decode(&frame[..p]).map_err(|_| ViewportVsockError::InvalidAttestationTlv)?;
     if hdr.tag != EXT_TAG_MANDRH_ATTEST
         || hdr.critical
-        || usize::from(hdr.len) != ATTEST_TLV_PAYLOAD_BYTES
+        || usize::try_from(hdr.len) != Ok(ATTEST_TLV_PAYLOAD_BYTES)
     {
         return Err(ViewportVsockError::InvalidAttestationTlv);
     }
-    if frame[40..45].iter().any(|&b| b != 0) {
+    if frame[p + 35..ATTEST_TLV_FRAME_BYTES]
+        .iter()
+        .any(|&b| b != 0)
+    {
         return Err(ViewportVsockError::InvalidAttestationTlv);
     }
-    if frame[5..37].iter().all(|&b| b == 0) {
+    if frame[p..p + 32].iter().all(|&b| b == 0) {
         return Err(ViewportVsockError::InvalidAttestationTlv);
     }
-    let tier = match frame[37] {
+    let tier = match frame[p + 32] {
         0 => AttestTier::None,
         1 => AttestTier::MeasuredBoot,
         2 => AttestTier::ConfidentialRam,
         _ => return Err(ViewportVsockError::InvalidAttestationTlv),
     };
-    let mem_safety = match frame[38] {
+    let mem_safety = match frame[p + 33] {
         0 => MemSafety::None,
         1 => MemSafety::ProbabilisticTag,
         2 => MemSafety::HardwareCap,
         _ => return Err(ViewportVsockError::InvalidAttestationTlv),
     };
-    if frame[39] != 1 {
+    if frame[p + 34] != 1 {
         return Err(ViewportVsockError::InvalidAttestationTlv);
     }
     if (tier as u8) < (min_tier as u8) {
@@ -963,14 +967,15 @@ fn build_test_attest_tlv(tier: AttestTier, digest_byte: u8) -> [u8; ATTEST_TLV_F
     let hdr = ExtTlvHeader {
         tag: EXT_TAG_MANDRH_ATTEST,
         critical: false,
-        len: ATTEST_TLV_PAYLOAD_BYTES as u16,
+        len: ATTEST_TLV_PAYLOAD_BYTES as u32,
     }
     .encode();
-    frame[..TLV_HEADER_BYTES].copy_from_slice(&hdr);
-    frame[5..37].fill(digest_byte);
-    frame[37] = tier as u8;
-    frame[38] = MemSafety::HardwareCap as u8;
-    frame[39] = 1;
+    let p = TLV_HEADER_BYTES;
+    frame[..p].copy_from_slice(&hdr);
+    frame[p..p + 32].fill(digest_byte);
+    frame[p + 32] = tier as u8;
+    frame[p + 33] = MemSafety::HardwareCap as u8;
+    frame[p + 34] = 1;
     frame
 }
 

@@ -198,8 +198,8 @@ pub struct IntentPatch {
     pub trace_ctx: [u8; 24],
 }
 
-/// Fixed byte width of an encoded [`ExtTlvHeader`] (`tag u16 LE`, `flags u8`, `len u16 LE`).
-pub const TLV_HEADER_BYTES: usize = 5;
+/// Fixed byte width of an encoded [`ExtTlvHeader`] (`tag u16 LE`, `flags u8`, `len u32 LE`).
+pub const TLV_HEADER_BYTES: usize = 7;
 
 /// Flag bit indicating a critical TLV entry that unknown `N-1` peers must reject.
 pub const TLV_FLAG_CRITICAL: u8 = 1 << 0;
@@ -219,7 +219,7 @@ pub enum TlvError {
 pub struct ExtTlvHeader {
     pub tag: u16,
     pub critical: bool,
-    pub len: u16,
+    pub len: u32,
 }
 
 impl ExtTlvHeader {
@@ -239,6 +239,8 @@ impl ExtTlvHeader {
             flags,
             len_bytes[0],
             len_bytes[1],
+            len_bytes[2],
+            len_bytes[3],
         ]
     }
 
@@ -252,7 +254,7 @@ impl ExtTlvHeader {
             return Err(TlvError::ReservedFlagsSet);
         }
         let tag = u16::from_le_bytes([bytes[0], bytes[1]]);
-        let len = u16::from_le_bytes([bytes[3], bytes[4]]);
+        let len = u32::from_le_bytes([bytes[3], bytes[4], bytes[5], bytes[6]]);
         Ok(Self {
             tag,
             critical: (flags & TLV_FLAG_CRITICAL) != 0,
@@ -269,7 +271,7 @@ pub fn walk_tlv_stream(buf: &[u8], known_critical_tags: &[u16]) -> Result<usize,
     while offset < buf.len() {
         let hdr = ExtTlvHeader::decode(&buf[offset..])?;
         offset = offset.saturating_add(TLV_HEADER_BYTES);
-        let payload_len = usize::from(hdr.len);
+        let payload_len = usize::try_from(hdr.len).map_err(|_| TlvError::TruncatedPayload)?;
         let Some(end) = offset.checked_add(payload_len) else {
             return Err(TlvError::TruncatedPayload);
         };
@@ -332,6 +334,7 @@ mod tests {
             len: 40,
         };
         assert!(hdr.can_skip_if_unknown());
+        assert_eq!(hdr.encode(), [0x07, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00]);
     }
 
     #[test]
@@ -342,9 +345,10 @@ mod tests {
             len: 3,
         };
         let encoded = hdr.encode();
+        assert_eq!(encoded, [0x42, 0x00, 0x01, 0x03, 0x00, 0x00, 0x00]);
         assert_eq!(ExtTlvHeader::decode(&encoded), Ok(hdr));
         assert_eq!(
-            ExtTlvHeader::decode(&encoded[..4]),
+            ExtTlvHeader::decode(&encoded[..TLV_HEADER_BYTES - 1]),
             Err(TlvError::TruncatedHeader)
         );
         let mut bad_flags = encoded;
@@ -357,7 +361,7 @@ mod tests {
 
     #[test]
     fn walk_tlv_stream_skips_non_critical_and_rejects_unknown_critical() {
-        let mut buf = [0u8; 16];
+        let mut buf = [0u8; 20];
         let h1 = ExtTlvHeader {
             tag: 0x0007,
             critical: false,
@@ -370,17 +374,17 @@ mod tests {
             len: 4,
         }
         .encode();
-        buf[0..5].copy_from_slice(&h1);
-        buf[5..7].copy_from_slice(&[0xAA, 0xBB]);
-        buf[7..12].copy_from_slice(&h2);
-        buf[12..16].copy_from_slice(&[1, 2, 3, 4]);
+        buf[0..7].copy_from_slice(&h1);
+        buf[7..9].copy_from_slice(&[0xAA, 0xBB]);
+        buf[9..16].copy_from_slice(&h2);
+        buf[16..20].copy_from_slice(&[1, 2, 3, 4]);
         assert_eq!(walk_tlv_stream(&buf, &[0x0009]), Ok(2));
         assert_eq!(
             walk_tlv_stream(&buf, &[]),
             Err(TlvError::UnsupportedCriticalTag(0x0009))
         );
         assert_eq!(
-            walk_tlv_stream(&buf[..15], &[0x0009]),
+            walk_tlv_stream(&buf[..19], &[0x0009]),
             Err(TlvError::TruncatedPayload)
         );
     }

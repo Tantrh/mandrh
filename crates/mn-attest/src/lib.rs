@@ -34,7 +34,7 @@ pub const EXT_TAG_MANDRH_ATTEST: u16 = 0x0007;
 /// Fixed payload byte width of [`AttestWirePayload`].
 pub const ATTEST_TLV_PAYLOAD_BYTES: usize = 40;
 
-/// Fixed encoded byte width of an `EXT_TAG_MANDRH_ATTEST` TLV frame (`5 + 40`).
+/// Fixed encoded byte width of an `EXT_TAG_MANDRH_ATTEST` TLV frame (`7 + 40`).
 pub const ATTEST_TLV_FRAME_BYTES: usize = TLV_HEADER_BYTES + ATTEST_TLV_PAYLOAD_BYTES;
 
 /// Maximum serialized byte size of a cross-ISA semantic token frontier (`< 10 KiB`).
@@ -248,45 +248,49 @@ fn mem_safety_label(safety: MemSafety) -> &'static str {
 }
 
 impl AttestWirePayload {
-    /// Encodes the payload as a 45-byte non-critical `EXT_TAG_MANDRH_ATTEST` TLV frame.
+    /// Encodes the payload as a 47-byte non-critical `EXT_TAG_MANDRH_ATTEST` TLV frame.
     pub fn encode_ext_tlv(&self) -> [u8; ATTEST_TLV_FRAME_BYTES] {
         let mut out = [0u8; ATTEST_TLV_FRAME_BYTES];
         let hdr = ExtTlvHeader {
             tag: EXT_TAG_MANDRH_ATTEST,
             critical: false,
-            len: ATTEST_TLV_PAYLOAD_BYTES as u16,
+            len: ATTEST_TLV_PAYLOAD_BYTES as u32,
         }
         .encode();
-        out[0..TLV_HEADER_BYTES].copy_from_slice(&hdr);
-        out[5..37].copy_from_slice(&self.report_data_blake3);
-        out[37] = self.attest_tier as u8;
-        out[38] = self.mem_safety as u8;
-        out[39] = self.schema_version;
-        // Bytes 40..45 remain zeroed reserved bytes.
+        let p = TLV_HEADER_BYTES;
+        out[0..p].copy_from_slice(&hdr);
+        out[p..p + 32].copy_from_slice(&self.report_data_blake3);
+        out[p + 32] = self.attest_tier as u8;
+        out[p + 33] = self.mem_safety as u8;
+        out[p + 34] = self.schema_version;
+        // Bytes p + 35..ATTEST_TLV_FRAME_BYTES remain zeroed reserved bytes.
         out
     }
 
-    /// Decodes and validates a 45-byte `EXT_TAG_MANDRH_ATTEST` TLV frame.
+    /// Decodes and validates a 47-byte `EXT_TAG_MANDRH_ATTEST` TLV frame.
     pub fn decode_ext_tlv(bytes: &[u8]) -> Result<Self, AttestError> {
         if bytes.len() != ATTEST_TLV_FRAME_BYTES {
             return Err(AttestError::InvalidTlvFrame);
         }
-        let hdr = ExtTlvHeader::decode(&bytes[..TLV_HEADER_BYTES])
-            .map_err(|_| AttestError::InvalidTlvFrame)?;
+        let p = TLV_HEADER_BYTES;
+        let hdr = ExtTlvHeader::decode(&bytes[..p]).map_err(|_| AttestError::InvalidTlvFrame)?;
         if hdr.tag != EXT_TAG_MANDRH_ATTEST
             || hdr.critical
-            || usize::from(hdr.len) != ATTEST_TLV_PAYLOAD_BYTES
+            || usize::try_from(hdr.len) != Ok(ATTEST_TLV_PAYLOAD_BYTES)
         {
             return Err(AttestError::InvalidTlvFrame);
         }
-        if bytes[40..45].iter().any(|&b| b != 0) {
+        if bytes[p + 35..ATTEST_TLV_FRAME_BYTES]
+            .iter()
+            .any(|&b| b != 0)
+        {
             return Err(AttestError::InvalidTlvFrame);
         }
         let mut report_data_blake3 = [0u8; 32];
-        report_data_blake3.copy_from_slice(&bytes[5..37]);
-        let attest_tier = attest_tier_from_u8(bytes[37])?;
-        let mem_safety = mem_safety_from_u8(bytes[38])?;
-        let schema_version = bytes[39];
+        report_data_blake3.copy_from_slice(&bytes[p..p + 32]);
+        let attest_tier = attest_tier_from_u8(bytes[p + 32])?;
+        let mem_safety = mem_safety_from_u8(bytes[p + 33])?;
+        let schema_version = bytes[p + 34];
         if schema_version != 1 {
             return Err(AttestError::InvalidTlvFrame);
         }
@@ -654,6 +658,8 @@ mod tests {
         };
         let frame = payload.encode_ext_tlv();
         assert_eq!(frame.len(), ATTEST_TLV_FRAME_BYTES);
+        assert_eq!(ATTEST_TLV_FRAME_BYTES, 47);
+        assert_eq!(frame[..7], [0x07, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00]);
         assert_eq!(AttestWirePayload::decode_ext_tlv(&frame)?, payload);
 
         let mut bad_tag = frame;
@@ -664,28 +670,28 @@ mod tests {
         );
 
         let mut bad_reserved = frame;
-        bad_reserved[44] = 1;
+        bad_reserved[ATTEST_TLV_FRAME_BYTES - 1] = 1;
         assert_eq!(
             AttestWirePayload::decode_ext_tlv(&bad_reserved),
             Err(AttestError::InvalidTlvFrame)
         );
 
         let mut bad_tier = frame;
-        bad_tier[37] = 9;
+        bad_tier[TLV_HEADER_BYTES + 32] = 9;
         assert_eq!(
             AttestWirePayload::decode_ext_tlv(&bad_tier),
             Err(AttestError::InvalidTlvFrame)
         );
 
         let mut bad_schema = frame;
-        bad_schema[39] = 2;
+        bad_schema[TLV_HEADER_BYTES + 34] = 2;
         assert_eq!(
             AttestWirePayload::decode_ext_tlv(&bad_schema),
             Err(AttestError::InvalidTlvFrame)
         );
 
         assert_eq!(
-            AttestWirePayload::decode_ext_tlv(&frame[..44]),
+            AttestWirePayload::decode_ext_tlv(&frame[..ATTEST_TLV_FRAME_BYTES - 1]),
             Err(AttestError::InvalidTlvFrame)
         );
         Ok(())

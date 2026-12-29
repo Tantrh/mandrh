@@ -20,7 +20,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-2
 * `crates/mn-attest/src/blake3.rs` matches official `BLAKE3` test vectors (`""`, `"abc"`, and the `2048`-byte multi-chunk vector).
 * `compute_binding_digest` binds `BLAKE3("MN-ATTEST-V1" || verifier_nonce || peer_iroh_node_id || tls_exporter_key)` and compares digests in constant time.
 * `PairedPeerLedger` rejects unregistered peers and enforces monotonic `min_hw_tier` ratchets with zero silent downgrade.
-* `AttestWirePayload` encodes and decodes the `45`-byte non-critical `EXT_TAG_MANDRH_ATTEST` (`0x0007`) TLV frame with zero reserved bytes.
+* `AttestWirePayload` encodes and decodes the `47`-byte non-critical `EXT_TAG_MANDRH_ATTEST` (`0x0007`) TLV frame with zero reserved bytes.
 * `AttestationAuditRecord` formats canonical RFC 8785 `JCS` JSON with sorted keys and computes its `BLAKE3` digest.
 * Offline `.srx-depot/` collateral parsing (`amd_kds`, `intel_pcs`, `arm_cca`) checks freshness, monotonic `crl_epoch`, and `BLAKE3` digests.
 * `mn migration-check --json` enforces destination quote before `K_comp` re-wrap, origin key zeroize, and `< 10 KiB` semantic checkpoints.

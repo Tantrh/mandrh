@@ -137,7 +137,8 @@ Align `crates/mn-attest/src/audit_chain.rs` with Sharbh `"srx_assure_v1"` and `A
 | `M2` | `MN-ASSURE-02`, `MN-ASSURE-03` | Implemented | `eb43f167` | `SpeculativeForkGuard`, `PagedKvPool` isolation, and `10 KiB` frontier cap tests pass. |
 | `M3` | `MN-ASSURE-01`, `MN-ASSURE-06` | Implemented | `c7922a5b` | Quote-TLV handshake guard, `"srx_assure_v1"` audit chain, and 4-pair liveness suite pass. |
 
-Note: Expanding `sharbh-binaries.lock` from `3` to `8` binaries and aligning the `0x0007` TLV header (`5 B` to `7 B`) remain tracked for the companion maintenance PR.
+Note: `sharbh-binaries.lock` pins all `8` executable Sharbh binaries (`srx-onnx` and `srx-oracle` excluded).
+`EXT_TAG_MANDRH_ATTEST` (`0x0007`) uses Sharbh's `7 B` TLV header (`47 B` frame).
 `cargo xtask gates check` verifies `MN-ASSURE-06` liveness wiring on every run.
 
 ## Verification Plan
@@ -154,7 +155,7 @@ Note: Expanding `sharbh-binaries.lock` from `3` to `8` binaries and aligning the
 * **Strengths:** Hardware-rooted attestation, zero-SSH boot posture, pure-Rust `mn-xtask`, and clean one-way `mandrh -> sharbh` boundary.
 * **Weaknesses:** Full `SPDM 1.3` peripheral verification depends on target host firmware support.
 * **Opportunities:** Supplies appliance and confidential-compute teams with offline verifiable boot and runtime receipts.
-* **Threats:** Mismatched `0x0007` TLV header widths break cross-repo negotiation until aligned with Sharbh.
+* **Threats:** Future wire changes can break cross-repo negotiation if `0x0007` golden vectors drift from Sharbh.
 
 ## STRIDE Threat Model
 
@@ -184,7 +185,7 @@ Host-side `PagedKvPool` isolation enables multi-tenant model sharing without per
 
 | Failure Mode | Effect | Severity | Detection | Mitigation |
 | :--- | :--- | :--- | :--- | :--- |
-| `0x0007` TLV header mismatch | Quote frame rejected by Sharbh. | High | Cross-repo golden test | Align `5 B` vs `7 B` header in maintenance PR. |
+| `0x0007` TLV header mismatch | Quote frame rejected by Sharbh. | High | Cross-repo golden test | Use Sharbh's `7 B` TLV header (`47 B` frame). |
 | Missing `PRNG` reseed on fork | Duplicate nonce generation in guest. | Critical | `VmGenIdGuard` barrier | Require `RESEED_ALL_REQUIRED` before resume. |
 | `PCR 11` unlocked on error | Late boot tampering unmeasured. | Critical | `mn-init` unit test | Extend and lock `PCR 11` on both success and error. |
 | Inert attestation detector | Forged quote accepted. | Critical | Clean-twin + planted fixture | Return `DetectorInert` and exit `1`. |
