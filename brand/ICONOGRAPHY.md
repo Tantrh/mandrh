@@ -13,9 +13,10 @@ Mandrh derives its name and visual anchor from **Mount Mandara** (*Mandar Parvat
 * **Primary stones:** **`Padmaraga`** (lotus-sunrise ruby, `345°`) paired with **`Sphatika`** (snow-clad mountain crystal).
 * **Four-pillar alignment:** `Sharbh` (`Manikya`, classical ruby), `Shulni` (`Marakata`, emerald), `Prangri` (`Indranila`, sapphire + flame gold), and `Mandrh` (`Padmaraga` + `Sphatika`).
 * **3D Foundry raster masters:**
-  * `./assets/foundry-hero.jpg` (`1344×756`) — Mount Mandara obsidian and Sphatika peak, Padmaraga rose crystal heart, upright brushed-silver crescent moon, and coiled serpent on `#181021`.
-  * `./assets/icon.jpg` (`512×512`) and `./social/avatar-mark-512.png` (`512×512`) — Icons derived directly from `foundry-hero.jpg` via `srx-brand`.
+  * `./assets/foundry-hero.jpg` (`1344×756`) — Mount Mandara obsidian and Sphatika peak, Padmaraga rose crystal heart, upright brushed-silver crescent moon, and coiled serpent on `#181021`. Serves as the unified desktop and mobile `mandrh.dev` backdrop.
+  * `./assets/icon.jpg` (`512×512`), `./social/avatar-mark-512.png` (`512×512`), `./assets/favicon.ico` (`32×32`), `./assets/favicon-32x32.png` (`32×32`), and `./assets/apple-touch-icon.png` (`180×180`) — Icons and favicons derived from `foundry-hero.jpg` via `srx-brand`. `icon.jpg` serves as the `mandrh.dev` navbar (`30×30`) and hero (`72×72` desktop, `52×52` mobile) mark.
   * `./assets/social-preview.png` (`1280×640`) — GitHub social preview card.
+  * `brand/manifest.yaml` locks all `14` Foundry assets.
 * **Social banners and wallpapers:**
   * `./social/x-header-foundry.jpg` (`1500×500`), `./social/linkedin-banner-foundry.jpg` (`1584×396`), `./social/youtube-banner-foundry.jpg` (`2560×1440`), and `./social/og-foundry-1200x630.jpg` (`1200×630`).
   * `./wallpapers/desktop-mandrh-foundry-2560x1440.jpg` (`2560×1440`), `./wallpapers/ultrawide-mandrh-foundry-3440x1440.jpg` (`3440×1440`), and `./wallpapers/mobile-mandrh-foundry-1290x2796.jpg` (`1290×2796`).
