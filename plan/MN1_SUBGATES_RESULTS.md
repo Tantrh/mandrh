@@ -47,9 +47,11 @@ This receipt records the measured verification results for Mandrh sub-gates `MN-
 * `mn fc-launch --json` probes Linux KVM, `userfaultfd`, and `Firecracker >= 1.19.0`. Execute stays fail-closed without images.
 * `mn tpm-live-check --json` locks software `PCR 11` on success, error, and fault paths. Host firmware TPM stays untouched.
 * `mn swtpm-check --json` starts userspace `swtpm`, extends software `PCR 11`, increments a software NV counter, and keeps `host_tpm_untouched=true`.
+* `mn state-nv-live-check --json` binds `STATE` superblock epochs to a live `swtpm` NV counter. Darwin measured `live_nv_ok=true`, `mount_ok=true`, `commit_ok=true`, `rollback_rejected=true`, `desync_ahead_rejected=true`, `wrong_key_rejected=true`, and `host_tpm_untouched=true`. Hosts without `swtpm` record `fail_closed=true` and `all_passed=true`.
 * `mn dm-live-check --json` runs `sha256` `dm-integrity`, `aes-xts` `dm-crypt`, and stacked `STATE` on Linux root. Lima measured `live_integrity_ok=true`, `tamper_rejected=true`, `live_crypt_ok=true`, `wrong_key_rejected=true`, `live_stack_ok=true`, `stack_tamper_rejected=true`, and `stack_wrong_key_rejected=true`. Other hosts record `fail_closed=true` and `all_passed=true`.
 * `mn prng-reseed-check --json` reads host entropy, blocks fork reads until reseed, and diverges branch output.
-* `cargo xtask uki-assemble --json` prints the zero-Python assembly plan. `--execute` writes only under gitignored `.mn-cache/`.
+* `mn uki-pe-assemble --json` writes an unsigned `PE32+` UKI under gitignored `.mn-cache/uki/`. Darwin measured `unsigned_uki_ok=true` and `sbsign_pending=true`.
+* `cargo xtask uki-assemble --json` prints the zero-Python assembly plan. `--execute` writes the unsigned UKI under gitignored `.mn-cache/` and runs `mkfs.erofs` plus `veritysetup` when those tools and `.mn-cache/rootfs` exist.
 * `cargo xtask mn1-live --json` runs the live harness and keeps `mn1_measured=false` until a KVM boot succeeds.
 * `cargo xtask uki-check` confirms zero `.py`, `.uki`, `.erofs`, `.iso`, `.img`, `.qcow2`, or `.vmlinuz` files and zero `ukify` or `mkosi` workflow commands.
 

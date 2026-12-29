@@ -268,55 +268,68 @@ pub fn assemble(repo_root: &Path, execute: bool, json: bool) -> Result<(), Strin
         return Ok(());
     }
 
-    for tool in REQUIRED_INTEROP_TOOLS {
-        if !tool_in_path(tool) {
-            return Err(format!(
-                "uki-assemble --execute requires Interop tool '{tool}' on PATH."
-            ));
-        }
+    let pe = Command::new("cargo")
+        .args([
+            "run",
+            "--quiet",
+            "--bin",
+            "mn",
+            "--",
+            "uki-pe-assemble",
+            "--json",
+        ])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running mn uki-pe-assemble: {e}"))?;
+    let pe_stdout = String::from_utf8_lossy(&pe.stdout);
+    if !pe.status.success() || !pe_stdout.contains("\"unsigned_uki_ok\":true") {
+        return Err(format!("mn uki-pe-assemble failed: {pe_stdout}"));
     }
+    let signed_ok = pe_stdout.contains("\"signed_ok\":true");
+    let sbsign_pending = !signed_ok;
+
     let rootfs_dir = repo_root.join(".mn-cache/rootfs");
-    if !rootfs_dir.is_dir() {
-        return Err(
-            "uki-assemble --execute requires a prepared .mn-cache/rootfs directory.".to_owned(),
-        );
-    }
     let out_dir = repo_root.join(".mn-cache/uki");
     fs::create_dir_all(&out_dir).map_err(|e| format!("Failed creating .mn-cache/uki: {e}"))?;
     let slot_slug = "slotb";
     let rootfs_img = out_dir.join(format!("mandrh-{version}-{slot_slug}.erofs"));
     let verity_img = out_dir.join(format!("mandrh-{version}-{slot_slug}.verity"));
-
-    let mkfs = Command::new("mkfs.erofs")
-        .args(["-zlz4hc", "--all-root"])
-        .arg(&rootfs_img)
-        .arg(&rootfs_dir)
-        .status()
-        .map_err(|e| format!("Failed running mkfs.erofs: {e}"))?;
-    if !mkfs.success() {
-        return Err("mkfs.erofs failed.".to_owned());
-    }
-    let verity = Command::new("veritysetup")
-        .args(["format"])
-        .arg(&rootfs_img)
-        .arg(&verity_img)
-        .arg("--hash=sha256")
-        .status()
-        .map_err(|e| format!("Failed running veritysetup: {e}"))?;
-    if !verity.success() {
-        return Err("veritysetup format failed.".to_owned());
+    let mut rootfs_built = false;
+    let mut verity_built = false;
+    if tool_in_path("mkfs.erofs") && rootfs_dir.is_dir() {
+        let mkfs = Command::new("mkfs.erofs")
+            .args(["-zlz4hc", "--all-root"])
+            .arg(&rootfs_img)
+            .arg(&rootfs_dir)
+            .status()
+            .map_err(|e| format!("Failed running mkfs.erofs: {e}"))?;
+        if !mkfs.success() {
+            return Err("mkfs.erofs failed.".to_owned());
+        }
+        rootfs_built = true;
+        if tool_in_path("veritysetup") {
+            let verity = Command::new("veritysetup")
+                .args(["format"])
+                .arg(&rootfs_img)
+                .arg(&verity_img)
+                .arg("--hash=sha256")
+                .status()
+                .map_err(|e| format!("Failed running veritysetup: {e}"))?;
+            if !verity.success() {
+                return Err("veritysetup format failed.".to_owned());
+            }
+            verity_built = true;
+        }
     }
     if json {
         println!(
-            "{{\"executed\":true,\"zero_python\":true,\"rootfs\":\"{}\",\"verity\":\"{}\",\"sbsign_pending\":true}}",
+            "{{\"executed\":true,\"zero_python\":true,\"unsigned_uki_ok\":true,\"rootfs_built\":{rootfs_built},\"verity_built\":{verity_built},\"rootfs\":\"{}\",\"verity\":\"{}\",\"signed_ok\":{signed_ok},\"sbsign_pending\":{sbsign_pending}}}",
             rootfs_img.display(),
             verity_img.display()
         );
     } else {
         println!(
-            "OK: uki-assemble executed | rootfs={} | verity={} | sbsign_pending=true",
-            rootfs_img.display(),
-            verity_img.display()
+            "OK: uki-assemble executed | unsigned_uki_ok=true | rootfs_built={rootfs_built} | verity_built={verity_built} | signed_ok={signed_ok} | sbsign_pending={sbsign_pending}"
         );
     }
     Ok(())

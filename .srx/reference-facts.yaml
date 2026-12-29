@@ -10,7 +10,7 @@ cmd: cargo|xtask k0|cargo-xtask-k0|shipped||Build Substrate-K and verify K0-K6 E
 cmd: cargo|xtask learn|cargo-xtask-learn|shipped|--all,--json|Run local onboarding katas in gitignored .srx/learn-scratch/.
 cmd: cargo|xtask mn0|cargo-xtask-mn0|shipped||Run workspace tests, mn sim --json, and mn doctor --json.
 cmd: cargo|xtask mn1|cargo-xtask-mn1|shipped||Run MN-1 boot ratchet, dm-integrity, and UKI assembly gate checks.
-cmd: cargo|xtask mn1-live|cargo-xtask-mn1-live|shipped|--json|Run MN-1 live vacuum, Firecracker, TPM, swtpm, dm-crypt, dm-integrity, and PRNG harness.
+cmd: cargo|xtask mn1-live|cargo-xtask-mn1-live|shipped|--json|Run MN-1 live vacuum, Firecracker, TPM, swtpm, STATE NV bind, unsigned UKI, dm-crypt, dm-integrity, and PRNG harness.
 cmd: cargo|xtask mn2|cargo-xtask-mn2|shipped||Run MN-2.1 pure-Rust BLAKE3 quote binding and peer ratchet checks.
 cmd: cargo|xtask mn3|cargo-xtask-mn3|shipped||Run MN-3.1 #![no_std] Ring-0 IOMMU model and Track-B boundary checks.
 cmd: cargo|xtask plan check|cargo-xtask-plan-check|shipped||Verify plan/README.md ASD-STE100 header.
@@ -90,6 +90,7 @@ cmd: mn|sim|mn-sim|shipped|--json|Run the 12-operation #![no_std] mn-abi-v1 conf
 cmd: mn|snap-check|mn-snap-check|shipped|--json|Verify quiesced microVM snapshot frames, VMGenID reseed barriers, and CoW deltas.
 cmd: mn|sshsig-check|mn-sshsig-check|shipped|--json|Verify OpenSSH SSHSIG v1 armor codec, SHA-256 signing pre-image, and allowed_signers matching.
 cmd: mn|state-check|mn-state-check|shipped|--json|Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.
+cmd: mn|state-nv-live-check|mn-state-nv-live-check|shipped|--json|Bind STATE superblock epochs to a live swtpm NV counter without mutating the host firmware TPM.
 cmd: mn|status|mn-status|shipped|--json|Print Mandrh version, substrate, ABI op count, and GUI RAM cap.
 cmd: mn|swtpm-check|mn-swtpm-check|shipped|--json|Start swtpm, extend PCR 11, and increment a software NV counter without mutating the host firmware TPM.
 cmd: mn|sysctl-check|mn-sysctl-check|shipped|--json|Verify immutable Linux kernel sysctl hardening profile, zero-swap, and pipe-escape guards.
@@ -101,6 +102,7 @@ cmd: mn|tpm-live-check|mn-tpm-live-check|shipped|--json|Probe host TPM tools and
 cmd: mn|tpm-log-check|mn-tpm-log-check|shipped|--json|Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.
 cmd: mn|uart-check|mn-uart-check|shipped|--json|Verify #![no_std] Substrate-K 16550A UART console sanitizer, DLAB guard, and flood throttle.
 cmd: mn|uffd-check|mn-uffd-check|shipped|--json|Verify userfaultfd lazy CoW snapshot paging, dirty RAM budget, and VMGenID reseed barrier.
+cmd: mn|uki-pe-assemble|mn-uki-pe-assemble|shipped|--json|Assemble an unsigned PE32+ UKI into gitignored .mn-cache/ and sign only when sbsign and operator keys exist.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
 cmd: mn|vacuum-check|mn-vacuum-check|shipped|--json|Run live SQLite VACUUM INTO Slot-A snapshot, restore, and tamper rejection.
 cmd: mn|vcpu-check|mn-vcpu-check|shipped|--json|Verify #![no_std] Substrate-K vCPU VM-exit dispatch and fault quarantine.

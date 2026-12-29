@@ -16,12 +16,14 @@ pub mod secureboot_db;
 pub mod sha256;
 pub mod sshsig;
 pub mod state_aead;
+pub mod state_nv_live;
 pub mod swtpm_live;
 pub mod sysctl_policy;
 pub mod tpm2_wire;
 pub mod tpm_eventlog;
 pub mod tpm_live;
 pub mod uki;
+pub mod uki_pe_assemble;
 pub mod vacuum;
 pub mod verity;
 

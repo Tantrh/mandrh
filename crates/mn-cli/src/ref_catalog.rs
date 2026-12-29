@@ -70,7 +70,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "xtask mn1-live",
         "cargo-xtask-mn1-live",
         "--json",
-        "Run MN-1 live vacuum, Firecracker, TPM, swtpm, dm-crypt, dm-integrity, and PRNG harness.",
+        "Run MN-1 live vacuum, Firecracker, TPM, swtpm, STATE NV bind, unsigned UKI, dm-crypt, dm-integrity, and PRNG harness.",
     ),
     (
         "cargo",
@@ -627,6 +627,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "state-nv-live-check",
+        "mn-state-nv-live-check",
+        "--json",
+        "Bind STATE superblock epochs to a live swtpm NV counter without mutating the host firmware TPM.",
+    ),
+    (
+        "mn",
         "status",
         "mn-status",
         "--json",
@@ -701,6 +708,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-uffd-check",
         "--json",
         "Verify userfaultfd lazy CoW snapshot paging, dirty RAM budget, and VMGenID reseed barrier.",
+    ),
+    (
+        "mn",
+        "uki-pe-assemble",
+        "mn-uki-pe-assemble",
+        "--json",
+        "Assemble an unsigned PE32+ UKI into gitignored .mn-cache/ and sign only when sbsign and operator keys exist.",
     ),
     (
         "mn",

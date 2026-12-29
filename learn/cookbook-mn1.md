@@ -7,6 +7,8 @@ paths:
   - "crates/mn-init/src/vacuum.rs"
   - "crates/mn-init/src/tpm_live.rs"
   - "crates/mn-init/src/swtpm_live.rs"
+  - "crates/mn-init/src/state_nv_live.rs"
+  - "crates/mn-init/src/uki_pe_assemble.rs"
   - "crates/mn-init/src/dm_live.rs"
   - "crates/mn-vmm/src/fc_launch.rs"
   - "crates/mn-vmm/src/prng_reseed.rs"
@@ -157,6 +159,22 @@ cargo run --bin mn -- swtpm-check --json
 
 ```sh verify=output
 "host_tpm_untouched":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- state-nv-live-check --json
+```
+
+```sh verify=output
+"host_tpm_untouched":true
+```
+
+```sh verify=cmd
+cargo run --bin mn -- uki-pe-assemble --json
+```
+
+```sh verify=output
+"unsigned_uki_ok":true
 ```
 
 ```sh verify=cmd

@@ -43,7 +43,7 @@ pub enum SwtpmLiveError {
     Codec(Tpm2Error),
 }
 
-fn tool_in_path(name: &str) -> bool {
+pub(crate) fn tool_in_path(name: &str) -> bool {
     let Some(path_var) = env::var_os("PATH") else {
         return false;
     };
@@ -61,10 +61,10 @@ fn scratch_dir() -> Result<PathBuf, SwtpmLiveError> {
     Ok(dir)
 }
 
-struct SwtpmSession {
+pub(crate) struct SwtpmSession {
     child: Child,
     dir: PathBuf,
-    server: PathBuf,
+    pub(crate) server: PathBuf,
 }
 
 impl Drop for SwtpmSession {
@@ -75,7 +75,7 @@ impl Drop for SwtpmSession {
     }
 }
 
-fn start_swtpm() -> Result<SwtpmSession, SwtpmLiveError> {
+pub(crate) fn start_swtpm() -> Result<SwtpmSession, SwtpmLiveError> {
     if !tool_in_path("swtpm") {
         return Err(SwtpmLiveError::Missing);
     }
@@ -112,7 +112,7 @@ fn start_swtpm() -> Result<SwtpmSession, SwtpmLiveError> {
 }
 
 #[cfg(unix)]
-fn tpm_transact(server: &Path, command: &[u8]) -> Result<Vec<u8>, SwtpmLiveError> {
+pub(crate) fn tpm_transact(server: &Path, command: &[u8]) -> Result<Vec<u8>, SwtpmLiveError> {
     use crate::tpm2_wire::parse_response_header;
     use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
@@ -146,7 +146,7 @@ fn tpm_transact(server: &Path, command: &[u8]) -> Result<Vec<u8>, SwtpmLiveError
 }
 
 #[cfg(not(unix))]
-fn tpm_transact(_server: &Path, _command: &[u8]) -> Result<Vec<u8>, SwtpmLiveError> {
+pub(crate) fn tpm_transact(_server: &Path, _command: &[u8]) -> Result<Vec<u8>, SwtpmLiveError> {
     Err(SwtpmLiveError::Missing)
 }
 

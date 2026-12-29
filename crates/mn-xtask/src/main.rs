@@ -166,6 +166,11 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
+        "uki-pe-assemble",
+        &["\"all_passed\":true", "\"unsigned_uki_ok\":true"],
+    )?;
+    run_mn_json_check(
+        repo_root,
         "boot-check",
         &[
             "\"all_passed\":true",
@@ -290,6 +295,11 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
         &["\"all_passed\":true", "\"host_tpm_untouched\":true"],
     )?;
     run_mn_json_check(repo_root, "dm-live-check", &["\"all_passed\":true"])?;
+    run_mn_json_check(
+        repo_root,
+        "state-nv-live-check",
+        &["\"all_passed\":true", "\"host_tpm_untouched\":true"],
+    )?;
     run_mn_json_check(
         repo_root,
         "prng-reseed-check",
@@ -873,7 +883,7 @@ fn check_file_header(repo_root: &Path, rel: &str) -> Result<(), String> {
 fn check_site(repo_root: &Path) -> Result<(), String> {
     for rel in [
         "crates/mn-site/Cargo.toml",
-        "crates/mn-site/assets/nx.css",
+        "crates/mn-site/assets/base.css",
         "crates/mn-site/src/nx.rs",
         "brand/assets/mark.svg",
         "brand/themes/mandrh.toml",

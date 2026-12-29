@@ -9,6 +9,8 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
     let tpm = run_mn(repo_root, "tpm-live-check")?;
     let swtpm = run_mn(repo_root, "swtpm-check")?;
     let dm = run_mn(repo_root, "dm-live-check")?;
+    let state_nv = run_mn(repo_root, "state-nv-live-check")?;
+    let uki_pe = run_mn(repo_root, "uki-pe-assemble")?;
     let prng = run_mn(repo_root, "prng-reseed-check")?;
     let hw = run_mn(repo_root, "hw-probe")?;
 
@@ -19,6 +21,14 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
     require_token(&swtpm, "\"all_passed\":true", "swtpm-check")?;
     require_token(&swtpm, "\"host_tpm_untouched\":true", "swtpm-check")?;
     require_token(&dm, "\"all_passed\":true", "dm-live-check")?;
+    require_token(&state_nv, "\"all_passed\":true", "state-nv-live-check")?;
+    require_token(
+        &state_nv,
+        "\"host_tpm_untouched\":true",
+        "state-nv-live-check",
+    )?;
+    require_token(&uki_pe, "\"all_passed\":true", "uki-pe-assemble")?;
+    require_token(&uki_pe, "\"unsigned_uki_ok\":true", "uki-pe-assemble")?;
     require_token(&prng, "\"all_passed\":true", "prng-reseed-check")?;
 
     let vacuum_live = vacuum.contains("\"live_vacuum_into_ok\":true");
@@ -27,6 +37,10 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
     let dm_live = dm.contains("\"live_integrity_ok\":true")
         && dm.contains("\"live_crypt_ok\":true")
         && dm.contains("\"live_stack_ok\":true");
+    let state_nv_live = state_nv.contains("\"live_nv_ok\":true")
+        && state_nv.contains("\"mount_ok\":true")
+        && state_nv.contains("\"rollback_rejected\":true");
+    let unsigned_uki = uki_pe.contains("\"unsigned_uki_ok\":true");
     let kvm_ready = fc.contains("\"mn1_kvm_ready\":true");
     let launched = fc.contains("\"launched\":true");
     let mn1_measured = kvm_ready && launched && vacuum_live && dm_live;
@@ -34,11 +48,11 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
 
     if json {
         println!(
-            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"swtpm_nv\":{swtpm_nv},\"dm_live\":{dm_live},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"mn1_measured\":{mn1_measured}}}"
+            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"state_nv_ok\":true,\"uki_pe_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"swtpm_nv\":{swtpm_nv},\"dm_live\":{dm_live},\"state_nv_live\":{state_nv_live},\"unsigned_uki\":{unsigned_uki},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"mn1_measured\":{mn1_measured}}}"
         );
     } else {
         println!(
-            "OK: MN-1 live harness | vacuum_live={vacuum_live} | swtpm_live={swtpm_live} | swtpm_nv={swtpm_nv} | dm_live={dm_live} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | mn1_measured={mn1_measured}"
+            "OK: MN-1 live harness | vacuum_live={vacuum_live} | swtpm_live={swtpm_live} | swtpm_nv={swtpm_nv} | dm_live={dm_live} | state_nv_live={state_nv_live} | unsigned_uki={unsigned_uki} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | mn1_measured={mn1_measured}"
         );
     }
     Ok(())

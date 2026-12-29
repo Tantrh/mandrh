@@ -22,3 +22,5 @@
 * Booted `Substrate-K` `K8` on QEMU `virt,virtualization=on`. VMID `1` maps private IPA `0x41000000`. VMID `2` hides that IPA and faults the guest load. Primary gate `MN-3` stays `planned`.
 * Measured live `aes-xts` `dm-crypt` on Lima Linux root. `mn dm-live-check` writes a sector, hides plaintext, and rejects a wrong key. `mn swtpm-check` increments a software NV counter. Primary gate `MN-1` stays `scaffold`.
 * Measured stacked live `STATE` on Lima Linux root. `mn dm-live-check` opens `aes-xts` `dm-crypt` on `sha256` `dm-integrity`, hides plaintext, rejects a wrong key, and rejects ciphertext tamper. Primary gate `MN-1` stays `scaffold`.
+* Bound `STATE` superblock epochs to a live `swtpm` NV counter. `mn state-nv-live-check` mounts, commits, and rejects rollback without host firmware TPM writes. `mn uki-pe-assemble` writes an unsigned `PE32+` UKI under gitignored `.mn-cache/`. `sbsign` stays pending without the tool and operator keys. Primary gate `MN-1` stays `scaffold`.
+* Pointed `cargo xtask site check` at `crates/mn-site/assets/base.css` after `nx.css` moved into Prangri `pn-web`.
