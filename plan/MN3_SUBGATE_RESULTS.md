@@ -35,7 +35,7 @@ This receipt records the measured verification results for Mandrh sub-gate `MN-3
 * `mn msr-check --json`: `allowed_rw_and_domain_isolation_ok=true`, `vmx_debug_and_unlisted_msrs_denied=true`, `spec_ctrl_and_efer_downgrade_blocked=true`, `non_canonical_and_bad_pat_rejected=true`, `repeated_violations_quarantine_domain_without_sibling_impact=true`, `header_codec_verified_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn apic-check --json`: `tsc_deadline_fire_and_eoi_ok=true`, `mode_switch_disarms_and_irq_coalescing_ok=true`, `reserved_vector_mode_and_ro_wo_rejected=true`, `nonzero_spurious_eoi_and_tsc_rollback_rejected=true`, `repeated_faults_quarantine_without_sibling_impact=true`, `header_codec_verified_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
 * `mn cpuid-check --json`: `nested_virt_tsx_sgx_stripped_ok=true`, `hv_signature_and_virtual_apic_id_isolated_ok=true`, `missing_host_mitigation_fails_closed_ok=true`, `forbidden_leaf_probes_quarantine_without_sibling_impact=true`, `header_codec_verified_ok=true`, `no_std_zero_alloc_verified=true`, `all_passed=true`.
-* `cargo xtask k0` boots `K0`–`K6` on QEMU `virt` and boots `K7` Stage-2 plus `K8` VMID isolation on QEMU `virt,virtualization=on`. `MN-3` stays `planned`.
+* `cargo xtask k0` boots `K0`–`K30` on QEMU. The path covers `EL2` Stage-2, driver VMs, and `SMMUv3` Stage-1 `CD` plus `GERROR` `SPI 109` recovery. `MN-3` stays `planned`.
 
 ## Primary Gate Status
 
