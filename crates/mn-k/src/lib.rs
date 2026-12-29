@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K29 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K30 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -128,6 +128,139 @@ pub const K28_EXPECTED_LINE: &[u8] =
 /// Exact K29 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K29_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K29 drv_app_smp=2 ipi_wake=2 xvm_dma=32 bar_iso=ok\n";
+
+/// Exact K30 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K30_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K30 s1_dma=32 s1_fault=16 gerr_irq=109 cmdq_rec=ok\n";
+
+/// `SMMUv3` `STE` word 0 encoding with `V = 1` and `Config = 0b101` (Stage-1 translate, Stage-2 bypass).
+pub const SMMU_STE_S1_CONFIG_W0: u64 = 1 | (0b101 << 1);
+/// `SMMUv3` `STE` word 1 default for Stage-1: `S1DSS=0b10`, `S1CIR=WB`, `S1COR=WB`, `S1CSH=ISH` (`S1STALLD=0` for terminate-only `STALL_MODEL`).
+pub const SMMU_STE_S1_W1_DEFAULT: u64 = 0b10 | (0b01 << 2) | (0b01 << 4) | (0b11 << 6);
+/// Illegal `CMDQ` opcode (`0x00`) triggering `CERROR_ILL` (`1`) and `SMMU_GERROR.CMDQ_ERR`.
+pub const SMMU_CMD_OP_ILLEGAL: u64 = 0x00;
+/// `CMD_CFGI_CD` opcode invalidating a cached Context Descriptor.
+pub const SMMU_CMD_OP_CFGI_CD: u64 = 0x05;
+/// `CMD_TLBI_NH_ASID` opcode invalidating Stage-1 TLB entries by `ASID`.
+pub const SMMU_CMD_OP_TLBI_NH_ASID: u64 = 0x11;
+/// `SMMU_CMDQ_CONS.CERROR` code indicating an illegal command (`1`).
+pub const SMMU_CERROR_ILL: u32 = 1;
+/// `SMMU_GERROR.CMDQ_ERR` active error bit (`bit 0`).
+pub const SMMU_GERROR_CMDQ_ERR: u32 = 1;
+/// QEMU `virt` DTB `smmuv3@9050000` `gerror` `GICv2` INTID (`SPI 0x4d` = `32 + 77 = 109`).
+pub const SMMU_GERROR_IRQ: u32 = 109;
+/// Bit mask for [`SMMU_GERROR_IRQ`] inside `GICD_*3` registers (`bit 13`).
+pub const SMMU_GERROR_IRQ_BIT: u32 = 1u32 << (SMMU_GERROR_IRQ - 96);
+/// Edge-triggered bit for [`SMMU_GERROR_IRQ`] inside `GICD_ICFGR6` (`bit 27`).
+pub const SMMU_GERROR_ICFGR_EDGE_BIT: u32 = 1u32 << (((SMMU_GERROR_IRQ - 96) * 2) + 1);
+/// Non-zero `ASID` programmed into the K30 `SMMUv3` Stage-1 Context Descriptor.
+pub const K30_SMMU_ASID: u16 = 7;
+/// Non-identity Stage-1 DMA `IOVA` mapped to `ring_pa` (`L3[256]`).
+pub const K30_S1_RING_IOVA: u64 = 0x0000_0000_0010_0000;
+/// Non-identity Stage-1 DMA `IOVA` mapped to `buf_pa` (`L3[257]`).
+pub const K30_S1_BUF_IOVA: u64 = 0x0000_0000_0010_1000;
+/// Unmapped Stage-1 DMA `IOVA` triggering a Stage-1 (`S2=0`) `F_TRANSLATION` fault (`L3[258]`).
+pub const K30_S1_UNMAPPED_IOVA: u64 = 0x0000_0000_0010_2000;
+
+/// `64`-byte ARM `SMMUv3` Context Descriptor (`CD`, `ARM IHI 0070G` Section 5.4).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SmmuCd(pub [u64; 8]);
+
+impl SmmuCd {
+    /// Builds an AArch64 `4 KiB` Stage-1 Context Descriptor (`T0SZ=25`, `IPS=40-bit`, `AA64=1`, `R=1`, `A=1`).
+    pub const fn stage1_4k(asid: u16, ttb0_pa: u64) -> Option<Self> {
+        if !ttb0_pa.is_multiple_of(4096) || (ttb0_pa & !0x000F_FFFF_FFFF_F000) != 0 {
+            return None;
+        }
+        let w0 = 25u64
+            | (0b01u64 << 8)
+            | (0b01u64 << 10)
+            | (0b11u64 << 12)
+            | (25u64 << 16)
+            | (0b10u64 << 22)
+            | (1u64 << 30)
+            | (1u64 << 31)
+            | (0b010u64 << 32)
+            | (1u64 << 41)
+            | (1u64 << 45)
+            | (1u64 << 46)
+            | ((asid as u64) << 48);
+        Some(Self([w0, ttb0_pa, 0, MAIR_EL1_VALUE, 0, 0, 0, 0]))
+    }
+}
+
+/// Frame addresses defining the non-identity Stage-1 `SMMUv3` DMA map in K30.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K30SmmuS1Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub ring_pa: u64,
+    pub buf_pa: u64,
+}
+
+/// Populates a non-identity `4 KiB` Stage-1 table mapping `K30_S1_RING_IOVA -> ring_pa` and
+/// `K30_S1_BUF_IOVA -> buf_pa` (unprivileged RW, `PXN`, `UXN`, `nG`), leaving `K30_S1_UNMAPPED_IOVA` unmapped.
+pub fn build_stage1_smmu_dma_iova(
+    spec: K30SmmuS1Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    if !spec.l2_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.l3_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.ring_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.buf_pa.is_multiple_of(PAGE_SIZE as u64)
+        || spec.ring_pa == spec.buf_pa
+    {
+        return false;
+    }
+    let ring_idx = (K30_S1_RING_IOVA / PAGE_SIZE as u64) as usize;
+    let buf_idx = (K30_S1_BUF_IOVA / PAGE_SIZE as u64) as usize;
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[0] = table_desc(spec.l2_pa);
+    l2.0[0] = table_desc(spec.l3_pa);
+    l3.0[ring_idx] = l3_el0_data_desc(spec.ring_pa);
+    l3.0[buf_idx] = l3_el0_data_desc(spec.buf_pa);
+    true
+}
+
+/// Measured facts printed on the K30 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K30BootSummary {
+    pub s1_dma: u32,
+    pub s1_fault: u8,
+    pub gerr_irq: u32,
+    pub cmdq_rec_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k30_line(summary: K30BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K30 s1_dma=");
+    push_decimal(buf, &mut pos, summary.s1_dma as usize);
+    push_bytes(buf, &mut pos, b" s1_fault=");
+    push_decimal(buf, &mut pos, summary.s1_fault as usize);
+    push_bytes(buf, &mut pos, b" gerr_irq=");
+    push_decimal(buf, &mut pos, summary.gerr_irq as usize);
+    push_bytes(buf, &mut pos, b" cmdq_rec=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.cmdq_rec_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K30 verification line.
+pub fn contains_k30_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K30_EXPECTED_LINE.len())
+        .any(|window| window == K30_EXPECTED_LINE)
+}
 
 /// Hardware `GICv2` SGI #2 waking the concurrent App VM on `pCPU 1` in K29.
 pub const K29_IPI_SGI_ID: u32 = 2;
@@ -1045,6 +1178,23 @@ impl SmmuSte {
         Self([SMMU_STE_ABORT_W0, 0, 0, 0, 0, 0, 0, 0])
     }
 
+    /// Builds a Stage-1 translating `STE` (`V = 1, Config = 0b101`) referencing `cd_pa`.
+    pub const fn stage1(cd_pa: u64) -> Option<Self> {
+        if !cd_pa.is_multiple_of(64) || (cd_pa & !0x000F_FFFF_FFFF_FFC0) != 0 {
+            return None;
+        }
+        Some(Self([
+            SMMU_STE_S1_CONFIG_W0 | cd_pa,
+            SMMU_STE_S1_W1_DEFAULT,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]))
+    }
+
     /// Builds a Stage-2 translating `STE` (`V = 1, Config = 0b110`) bound to `vmid` and `s2ttb_pa`.
     pub const fn stage2(vmid: u16, s2ttb_pa: u64) -> Option<Self> {
         if !s2ttb_pa.is_multiple_of(4096) || (s2ttb_pa & !0x000F_FFFF_FFFF_F000) != 0 {
@@ -1220,6 +1370,21 @@ impl SmmuCmd {
     /// Builds `CMD_SYNC` with `CS = SIG_IRQ` (`1`) raising `cmdq-sync` (`SPI 108`).
     pub const fn sync_irq() -> Self {
         Self([SMMU_CMD_OP_SYNC | SMMU_CMD_SYNC_CS_SIG_IRQ, 0])
+    }
+
+    /// Builds an illegal command (`0x00`) to trigger `CERROR_ILL` and `SMMU_GERROR.CMDQ_ERR`.
+    pub const fn illegal() -> Self {
+        Self([SMMU_CMD_OP_ILLEGAL, 0])
+    }
+
+    /// Builds `CMD_CFGI_CD` targeting `sid` (`Leaf = 1`).
+    pub const fn cfgi_cd(sid: u32) -> Self {
+        Self([SMMU_CMD_OP_CFGI_CD | ((sid as u64) << 32), 1])
+    }
+
+    /// Builds `CMD_TLBI_NH_ASID` invalidating Stage-1 entries for `asid`.
+    pub const fn tlbi_nh_asid(asid: u16) -> Self {
+        Self([SMMU_CMD_OP_TLBI_NH_ASID | ((asid as u64) << 48), 0])
     }
 
     /// Builds `CMD_CFGI_STE` targeting `sid` (`Leaf = 1`).
@@ -6844,6 +7009,104 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K29 drv_app_smp=1 ipi_wake=0 xvm_dma=0 bar_iso=err\n"
+        );
+    }
+
+    #[test]
+    fn k30_smmu_stage1_cd_and_gerror_contracts_work() {
+        assert_eq!(SMMU_GERROR_IRQ, 109);
+        assert_eq!(SMMU_GERROR_IRQ_BIT, 1u32 << 13);
+        assert_eq!(SMMU_GERROR_ICFGR_EDGE_BIT, 1u32 << 27);
+        assert_eq!(SmmuCmd::illegal(), SmmuCmd([0, 0]));
+        assert_eq!(
+            SmmuCmd::cfgi_cd(8),
+            SmmuCmd([SMMU_CMD_OP_CFGI_CD | (8u64 << 32), 1])
+        );
+        assert_eq!(
+            SmmuCmd::tlbi_nh_asid(K30_SMMU_ASID),
+            SmmuCmd([SMMU_CMD_OP_TLBI_NH_ASID | (7u64 << 48), 0])
+        );
+
+        let ste = SmmuSte::stage1(0x400C_0000);
+        assert!(ste.is_some());
+        if let Some(s) = ste {
+            assert_eq!(s.0[0] & 0x0F, 1 | (0b101 << 1));
+            assert_eq!(s.0[0] & !0x3F, 0x400C_0000);
+            assert_eq!(s.0[1], SMMU_STE_S1_W1_DEFAULT);
+        }
+        assert_eq!(SmmuSte::stage1(0x400C_0004), None);
+
+        let cd = SmmuCd::stage1_4k(K30_SMMU_ASID, 0x400D_0000);
+        assert!(cd.is_some());
+        if let Some(c) = cd {
+            assert_eq!(c.0[0] >> 48, u64::from(K30_SMMU_ASID));
+            assert_ne!(c.0[0] & (1u64 << 31), 0);
+            assert_ne!(c.0[0] & (1u64 << 41), 0);
+            assert_eq!(c.0[1], 0x400D_0000);
+            assert_eq!(c.0[3], MAIR_EL1_VALUE);
+        }
+        assert_eq!(SmmuCd::stage1_4k(K30_SMMU_ASID, 0x400D_0010), None);
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let spec = K30SmmuS1Spec {
+            l2_pa: 0x400D_1000,
+            l3_pa: 0x400D_2000,
+            ring_pa: 0x400D_3000,
+            buf_pa: 0x400D_4000,
+        };
+        assert!(build_stage1_smmu_dma_iova(spec, &mut l1, &mut l2, &mut l3));
+        assert_eq!(l1.0[0], table_desc(spec.l2_pa));
+        assert_eq!(l1.0[1], 0);
+        assert_eq!(l2.0[0], table_desc(spec.l3_pa));
+        assert_eq!(l3.0[256], l3_el0_data_desc(spec.ring_pa));
+        assert_eq!(l3.0[257], l3_el0_data_desc(spec.buf_pa));
+        assert_eq!(l3.0[258], 0);
+        assert!(!build_stage1_smmu_dma_iova(
+            K30SmmuS1Spec {
+                buf_pa: spec.ring_pa,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage1_smmu_dma_iova(
+            K30SmmuS1Spec {
+                ring_pa: spec.ring_pa + 16,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let mut buf = [0u8; 96];
+        let len = format_k30_line(
+            K30BootSummary {
+                s1_dma: K23_RNG_DMA_LEN,
+                s1_fault: SMMU_EVT_F_TRANSLATION,
+                gerr_irq: SMMU_GERROR_IRQ,
+                cmdq_rec_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K30_EXPECTED_LINE);
+        assert!(contains_k30_line(&buf[..len]));
+
+        let err_len = format_k30_line(
+            K30BootSummary {
+                s1_dma: 0,
+                s1_fault: 0,
+                gerr_irq: 0,
+                cmdq_rec_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K30 s1_dma=0 s1_fault=0 gerr_irq=0 cmdq_rec=err\n"
         );
     }
 }
