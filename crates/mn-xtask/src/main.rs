@@ -1,6 +1,7 @@
 //! Pure-Rust zero-dependency task runner for `Tantrh/mandrh`.
 
 mod agents;
+mod deny;
 mod flow;
 mod gates;
 mod k0;
@@ -47,6 +48,7 @@ fn main() -> ExitCode {
 fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
     match args {
         [a, b] if a == "docs" && b == "check" => check_docs(repo_root),
+        [a] if a == "deny" => deny::run(repo_root),
         [a, b] if a == "gates" && b == "check" => gates::check(repo_root),
         [a, b] if a == "plan" && b == "check" => check_file_header(repo_root, "plan/README.md"),
         [a, b] if a == "agents" && b == "check" => agents::check(repo_root),
@@ -84,7 +86,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         [a, rest @ ..] if a == "flow" => flow::run(repo_root, rest),
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | agents render | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | deny | gates check | plan check | agents check | agents render | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | install-hooks>".to_owned()),
     }
 }
 
