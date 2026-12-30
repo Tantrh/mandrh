@@ -74,6 +74,14 @@ pub fn check_assurance_liveness_wiring(repo_root: &Path) -> Result<(), String> {
             &["verify_attested_tlv_handshake"],
         ),
         (
+            "crates/mn-attest/src/spdm.rs",
+            &[
+                "SPDM_VERSION_1_3",
+                "verify_spdm_peripheral_admission",
+                "verify_host_and_spdm_peripheral_handshake",
+            ],
+        ),
+        (
             "crates/mn-init/src/lockfile.rs",
             &["FORBIDDEN_LIBRARY_CRATES"],
         ),

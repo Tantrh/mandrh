@@ -71,7 +71,7 @@ flowchart LR
 
 ### `MN-ASSURE-01` — Channel-Bound `SPDM 1.3` and Quote Attestation
 
-Extend `crates/mn-attest` (`cose_sign1.rs`, `eat_claims.rs`, `x509_chain.rs`, `tcb_policy.rs`, `revocation.rs`).
+Extend `crates/mn-attest` (`cose_sign1.rs`, `eat_claims.rs`, `x509_chain.rs`, `tcb_policy.rs`, `revocation.rs`, `spdm.rs`).
 
 * Compute `BLAKE3("MN-ATTEST-V1" || verifier_nonce || peer_iroh_node_id || tls_exporter_key)` to stop Cuckoo relay attacks.
 * Verify `SPDM 1.3` peripheral measurement digests before accepting GPU or accelerator memory into a trusted guest.
@@ -135,7 +135,7 @@ Align `crates/mn-attest/src/audit_chain.rs` with Sharbh `"srx_assure_v1"` and `A
 | :--- | :--- | :--- | :--- | :--- |
 | `M1` | `MN-ASSURE-04`, `MN-ASSURE-05` | Implemented | `6a6807a7` | `FORBIDDEN_LIBRARY_CRATES` lockfile guard, `mn-k` traps, and `mn-sim` `mn-abi-v1` barrier tests pass. |
 | `M2` | `MN-ASSURE-02`, `MN-ASSURE-03` | Implemented | `eb43f167` | `SpeculativeForkGuard`, `PagedKvPool` isolation, and `10 KiB` frontier cap tests pass. |
-| `M3` | `MN-ASSURE-01`, `MN-ASSURE-06` | Implemented | `c7922a5b` | Quote-TLV handshake guard, `"srx_assure_v1"` audit chain, and 4-pair liveness suite pass. |
+| `M3` | `MN-ASSURE-01`, `MN-ASSURE-06` | Implemented | `c7922a5b` | Quote-TLV handshake guard, `SPDM 1.3` peripheral verifier (`spdm.rs`), `"srx_assure_v1"` audit chain, and 5-pair liveness suite pass. |
 
 Note: `sharbh-binaries.lock` pins all `8` executable Sharbh binaries (`srx-onnx` and `srx-oracle` excluded).
 `EXT_TAG_MANDRH_ATTEST` (`0x0007`) uses Sharbh's `7 B` TLV header (`47 B` frame).
@@ -144,6 +144,7 @@ Note: `sharbh-binaries.lock` pins all `8` executable Sharbh binaries (`srx-onnx`
 ## Verification Plan
 
 * Confirm `MN-ATTEST-V1` rejects mismatched bindings, downgraded `min_hw_tier`, and rolled-back CRL epochs.
+* Confirm `SPDM 1.3` rejects tampered measurement digests, firmware SVN rollbacks, revoked leaf keys, and channel-binding swaps.
 * Confirm `fork_world()` branches reject stale `VMGenID`, missing `PRNG` reseeds, and stalled `userfaultfd` faults past `5 s`.
 * Confirm `PagedKvPool` suppresses `cache_hit` and `prefill_ms` for untrusted guests and rejects frontiers above `10 KiB`.
 * Confirm `TPM PCR 11` locks on both mount success and failure and `sharbh-binaries.lock` verifies `8` binaries.

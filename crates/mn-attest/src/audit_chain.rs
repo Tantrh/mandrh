@@ -295,7 +295,7 @@ fn hex_32(bytes: &[u8; 32]) -> String {
     out
 }
 
-/// Runs four clean-twin and planted-positive attestation liveness pairs (`MN-ASSURE-06`).
+/// Runs five clean-twin and planted-positive attestation liveness pairs (`MN-ASSURE-06`).
 pub fn run_attest_liveness_suite() -> Result<AttestLivenessReport, AttestLivenessError> {
     use crate::{
         AttestError, AttestWirePayload, QuoteBinding, compute_binding_digest,
@@ -403,6 +403,34 @@ pub fn run_attest_liveness_suite() -> Result<AttestLivenessReport, AttestLivenes
         tamper_caught,
         "clean srx_assure_v1 audit chain failed verify",
         "mutated srx_assure_v1 audit entry bypassed verify_chain",
+    )?);
+
+    let (spdm_ok, spdm_tamper_caught) = {
+        use crate::spdm::{SpdmError, build_sample_spdm_fixture, verify_spdm_peripheral_admission};
+        let (b, req_nonce, chain, resp, policy, crl) = build_sample_spdm_fixture();
+        let clean_ok = resp
+            .encode_wire()
+            .and_then(|w| {
+                verify_spdm_peripheral_admission(&w, &chain, &b, &req_nonce, &policy, &crl, 2_000)
+            })
+            .is_ok_and(|v| v.memory_admitted);
+        let mut tampered = resp;
+        tampered.blocks[1].value = b"gpu-fw-inert".to_vec();
+        let caught = tampered
+            .with_signature(&chain[2].pubkey_digest, &req_nonce)
+            .encode_wire()
+            .map(|w| {
+                verify_spdm_peripheral_admission(&w, &chain, &b, &req_nonce, &policy, &crl, 2_000)
+            })
+            == Ok(Err(SpdmError::MeasurementDigestMismatch { index: 2 }));
+        (clean_ok, caught)
+    };
+    fixtures.push(eval_attest_pair(
+        "spdm-1-3-peripheral-measurements",
+        spdm_ok,
+        spdm_tamper_caught,
+        "valid SPDM 1.3 peripheral admission rejected",
+        "tampered SPDM 1.3 peripheral measurement accepted",
     )?);
 
     let mut preimage = String::new();
@@ -577,7 +605,7 @@ mod tests {
         assert!(report.is_ok());
         if let Ok(rep) = report {
             assert!(rep.all_passed);
-            assert_eq!(rep.fixtures.len(), 4);
+            assert_eq!(rep.fixtures.len(), 5);
             assert_eq!(rep.digest_hex.len(), 64);
         }
         assert!(matches!(
