@@ -5117,7 +5117,7 @@ mod tests {
         let (c1, o1) = run_cli(&args(&[
             "rpc-call", "--socket", &sock_str, "--op", "status", "--json",
         ]));
-        assert_eq!(c1, 0);
+        assert_eq!(c1, 0, "{o1}");
         assert!(o1.contains("\"abi_ops\":12"));
         assert!(o1.contains("\"pcr11_locked\":true"));
         assert!(o1.contains("\"active_branches\":0"));
@@ -5125,25 +5125,25 @@ mod tests {
         let (c2, o2) = run_cli(&args(&[
             "rpc-call", "--socket", &sock_str, "--op", "fork", "--seq", "2", "--json",
         ]));
-        assert_eq!(c2, 0);
+        assert_eq!(c2, 0, "{o2}");
         assert!(o2.contains("\"op\":\"fork\""));
         assert!(o2.contains("\"active_branches\":1"));
 
-        let (c3, _) = run_cli(&args(&[
+        let (c3, o3) = run_cli(&args(&[
             "rpc-call", "--socket", &sock_str, "--op", "fork", "--seq", "3", "--json",
         ]));
-        assert_eq!(c3, 2);
+        assert_eq!(c3, 2, "{o3}");
 
         let (c4, o4) = run_cli(&args(&[
             "rpc-call", "--socket", &sock_str, "--op", "status", "--seq", "4", "--json",
         ]));
-        assert_eq!(c4, 0);
+        assert_eq!(c4, 0, "{o4}");
         assert!(o4.contains("\"active_branches\":1"));
 
         let (c5, o5) = run_cli(&args(&[
             "rpc-call", "--socket", &sock_str, "--op", "abort", "--seq", "5", "--json",
         ]));
-        assert_eq!(c5, 0);
+        assert_eq!(c5, 0, "{o5}");
         assert!(o5.contains("\"op\":\"abort\""));
         assert!(o5.contains("\"active_branches\":0"));
 
@@ -5157,13 +5157,13 @@ mod tests {
             "6",
             "--json",
         ]));
-        assert_eq!(c6, 0);
+        assert_eq!(c6, 0, "{o6}");
         assert!(o6.contains("\"active_slot\":\"SlotA\""));
         assert!(o6.contains("\"pending_slot\":null"));
         assert!(o6.contains("\"pcr11_locked\":true"));
 
         let joined = server.join();
-        assert!(matches!(joined, Ok(Ok(5))));
+        assert!(matches!(joined, Ok(Ok(5))), "{joined:?}");
         let _ = std::fs::remove_file(&sock);
     }
 
