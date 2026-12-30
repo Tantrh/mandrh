@@ -375,7 +375,6 @@ fn run_live_stack() -> Result<(bool, bool, bool), ()> {
         .and_then(|mut f| f.write_all(&sector))
         .is_ok();
     let read_ok = read_mapper_sector(&crypt_mapper).ok() == Some(sector);
-    let ciphertext = read_mapper_sector(&int_mapper).ok();
     crypt_close(&crypt_mapper);
 
     let ciphertext_hides_payload = find_payload_offset(&image, STACK_PAYLOAD).is_err();
@@ -390,6 +389,16 @@ fn run_live_stack() -> Result<(bool, bool, bool), ()> {
         && read_mapper_sector(&crypt_mapper).ok() == Some(sector);
     crypt_close(&crypt_mapper);
     integrity_close(&int_mapper);
+
+    // `dm-crypt` writes below the page cache of the integrity device, so a sector cached
+    // before the write is stale. A reopened device has an empty cache.
+    let ciphertext = if integrity_open(&loop_dev, &int_mapper, false).is_ok() {
+        let read = read_mapper_sector(&int_mapper).ok();
+        integrity_close(&int_mapper);
+        read.filter(|ct| ct.iter().any(|byte| *byte != 0))
+    } else {
+        None
+    };
 
     let stack_tamper_rejected = match ciphertext {
         Some(ct) => match find_payload_offset(&image, &ct) {
