@@ -119,7 +119,72 @@ fn mn1_measured(conditions: &[Condition; 6]) -> bool {
     conditions.iter().all(Condition::met)
 }
 
-pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
+/// Names in `baseline` that are not live. A baseline lists one probe or condition per line.
+fn missing_from_baseline(baseline: &str, observed: &[(&str, bool)]) -> Result<Vec<String>, String> {
+    let mut missing = Vec::new();
+    let mut listed = 0usize;
+    for line in baseline.lines() {
+        let name = line.split('#').next().unwrap_or_default().trim();
+        if name.is_empty() {
+            continue;
+        }
+        let live = observed
+            .iter()
+            .find(|(known, _)| *known == name)
+            .ok_or_else(|| format!("Unknown name `{name}` in the MN-1 live baseline"))?
+            .1;
+        listed += 1;
+        if !live {
+            missing.push(name.to_owned());
+        }
+    }
+    if listed == 0 {
+        return Err("The MN-1 live baseline lists no names".to_owned());
+    }
+    Ok(missing)
+}
+
+/// First line of a version report, without characters that would break the JSON receipt.
+fn version_line(output: &str) -> String {
+    let line: String = output
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("absent")
+        .chars()
+        .filter(|c| !c.is_control() && *c != '"' && *c != '\\')
+        .collect();
+    line
+}
+
+fn tool_version(program: &str, args: &[&str]) -> String {
+    Command::new(program)
+        .args(args)
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map_or_else(
+            || "absent".to_owned(),
+            |out| version_line(&String::from_utf8_lossy(&out.stdout)),
+        )
+}
+
+/// Versions of the host tools that a live probe calls.
+fn tool_versions_json() -> String {
+    let tools: [(&str, &str, &[&str]); 6] = [
+        ("firecracker", "firecracker", &["--version"]),
+        ("swtpm", "swtpm", &["--version"]),
+        ("ovmf", "dpkg-query", &["-W", "-f=${Version}", "ovmf"]),
+        ("cryptsetup", "cryptsetup", &["--version"]),
+        ("integritysetup", "integritysetup", &["--version"]),
+        ("sqlite3", "sqlite3", &["--version"]),
+    ];
+    tools
+        .map(|(name, program, args)| format!("\"{name}\":\"{}\"", tool_version(program, args)))
+        .join(",")
+}
+
+pub fn run(repo_root: &Path, json: bool, baseline: Option<&str>) -> Result<(), String> {
     let vacuum = run_mn(repo_root, "vacuum-check")?;
     let fc = run_mn(repo_root, "fc-launch")?;
     let tpm = run_mn(repo_root, "tpm-live-check")?;
@@ -166,6 +231,7 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
     let hw_ready = hw.contains("\"mn1_hw_ready\":true");
 
     if json {
+        let tools = tool_versions_json();
         let conditions_json = conditions
             .map(|c| {
                 format!(
@@ -177,7 +243,7 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
             })
             .join(",");
         println!(
-            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"state_nv_ok\":true,\"uki_pe_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"swtpm_nv\":{swtpm_nv},\"dm_live\":{dm_live},\"state_nv_live\":{state_nv_live},\"unsigned_uki\":{unsigned_uki},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"conditions\":{{{conditions_json}}},\"mn1_measured\":{measured}}}"
+            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"state_nv_ok\":true,\"uki_pe_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"swtpm_nv\":{swtpm_nv},\"dm_live\":{dm_live},\"state_nv_live\":{state_nv_live},\"unsigned_uki\":{unsigned_uki},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"conditions\":{{{conditions_json}}},\"mn1_measured\":{measured},\"tools\":{{{tools}}}}}"
         );
     } else {
         let unmet = conditions
@@ -189,6 +255,26 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
         println!(
             "OK: MN-1 live harness | vacuum_live={vacuum_live} | swtpm_live={swtpm_live} | swtpm_nv={swtpm_nv} | dm_live={dm_live} | state_nv_live={state_nv_live} | unsigned_uki={unsigned_uki} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | unmet=[{unmet}] | mn1_measured={measured}"
         );
+    }
+    if let Some(path) = baseline {
+        let listed = std::fs::read_to_string(repo_root.join(path))
+            .map_err(|e| format!("Failed reading {path}: {e}"))?;
+        let mut observed = vec![
+            ("vacuum_live", vacuum_live),
+            ("swtpm_live", swtpm_live),
+            ("swtpm_nv", swtpm_nv),
+            ("dm_live", dm_live),
+            ("state_nv_live", state_nv_live),
+            ("unsigned_uki", unsigned_uki),
+            ("mn1_hw_ready", hw_ready),
+            ("mn1_kvm_ready", kvm_ready),
+            ("mn1_measured", measured),
+        ];
+        observed.extend(conditions.iter().map(|c| (c.name, c.met())));
+        let missing = missing_from_baseline(&listed, &observed)?;
+        if !missing.is_empty() {
+            return Err(format!("No longer live: {}", missing.join(", ")));
+        }
     }
     Ok(())
 }
@@ -216,7 +302,10 @@ fn require_token(stdout: &str, token: &str, subcmd: &str) -> Result<(), String> 
 
 #[cfg(test)]
 mod tests {
-    use super::{Backend, Probes, mn1_measured, roadmap_conditions};
+    use super::{
+        Backend, Probes, missing_from_baseline, mn1_measured, roadmap_conditions, tool_version,
+        version_line,
+    };
 
     const NAMES: [&str; 6] = [
         "guest_boot",
@@ -302,5 +391,36 @@ mod tests {
             "{\"live_vacuum_into_ok\":true,\"slot_b_mutation_restored_ok\":true}".to_owned(),
         ]);
         assert!(!mn1_measured(&roadmap_conditions(&outputs.probes())));
+    }
+
+    #[test]
+    fn a_baseline_reports_each_probe_that_is_no_longer_live() -> Result<(), String> {
+        let observed = [
+            ("swtpm_live", true),
+            ("dm_live", false),
+            ("vacuum_live", false),
+        ];
+        let baseline = "# comment\n\nswtpm_live\n  dm_live  \nvacuum_live # trailing\n";
+        assert_eq!(
+            missing_from_baseline(baseline, &observed)?,
+            ["dm_live", "vacuum_live"]
+        );
+        assert!(missing_from_baseline("swtpm_live\n", &observed)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_baseline_with_an_unknown_name_or_no_name_is_an_error() {
+        let observed = [("swtpm_live", true)];
+        assert!(missing_from_baseline("swtpm_lvie\n", &observed).is_err());
+        assert!(missing_from_baseline("# only a comment\n", &observed).is_err());
+    }
+
+    #[test]
+    fn a_tool_version_is_the_first_output_line_and_safe_for_json() {
+        assert_eq!(version_line("sqlite 3.45\n2024\n"), "sqlite 3.45");
+        assert_eq!(version_line("a \"b\" \\c\u{7}\n"), "a b c");
+        assert_eq!(version_line("\n  \n"), "absent");
+        assert_eq!(tool_version("mn-no-such-tool", &["--version"]), "absent");
     }
 }

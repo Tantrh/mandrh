@@ -59,8 +59,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, rest @ ..] if a == "release" => release::run(repo_root, rest),
         [a] if a == "mn0" => run_mn0_gate(repo_root),
         [a] if a == "mn1" => run_mn1_gate(repo_root),
-        [a] if a == "mn1-live" => mn1_live::run(repo_root, false),
-        [a, b] if a == "mn1-live" && b == "--json" => mn1_live::run(repo_root, true),
+        [a, rest @ ..] if a == "mn1-live" => run_mn1_live(repo_root, rest),
         [a] if a == "mn2" => run_mn2_gate(repo_root),
         [a] if a == "mn3" => run_mn3_gate(repo_root),
         [a] if a == "k0" => k0::run(repo_root),
@@ -86,8 +85,22 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         [a, rest @ ..] if a == "flow" => flow::run(repo_root, rest),
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | deny | gates check | plan check | agents check | agents render | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | deny | gates check | plan check | agents check | agents render | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] [--baseline <file>] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | install-hooks>".to_owned()),
     }
+}
+
+fn run_mn1_live(repo_root: &Path, options: &[String]) -> Result<(), String> {
+    let mut json = false;
+    let mut baseline = None;
+    let mut options = options.iter();
+    while let Some(option) = options.next() {
+        match option.as_str() {
+            "--json" => json = true,
+            "--baseline" => baseline = Some(options.next().ok_or("--baseline needs a file")?),
+            other => return Err(format!("Unknown mn1-live option: {other}")),
+        }
+    }
+    mn1_live::run(repo_root, json, baseline.map(String::as_str))
 }
 
 fn print_uki_plan(repo_root: &Path, json: bool) -> Result<(), String> {

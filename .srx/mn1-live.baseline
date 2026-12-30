@@ -1,0 +1,9 @@
+# Probes and conditions that are live on the KVM lane. The lane fails when one is not.
+# Add a name when its evidence first becomes live.
+vacuum_live
+unsigned_uki
+swtpm_live
+swtpm_nv
+dm_live
+state_nv_live
+mn1_kvm_ready
