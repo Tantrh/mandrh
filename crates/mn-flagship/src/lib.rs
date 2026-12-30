@@ -6,6 +6,7 @@ pub mod bomber;
 pub mod boot;
 pub mod bowl;
 pub mod breaker;
+pub mod burst;
 pub mod climb;
 pub mod cross;
 pub mod cue;
@@ -42,6 +43,7 @@ use blitz::BlitzGame;
 use bomber::BomberGame;
 use bowl::BowlGame;
 use breaker::BreakerGame;
+use burst::BurstGame;
 use climb::ClimbGame;
 use cross::CrossGame;
 use cue::CueGame;
@@ -61,12 +63,12 @@ use meteor::MeteorGame;
 use missile::MissileGame;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
-    GAME_ID_BLITZ, GAME_ID_BOMBER, GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_CLIMB, GAME_ID_CROSS,
-    GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_DEFEND, GAME_ID_DIG, GAME_ID_GREEN, GAME_ID_HOP,
-    GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_MAZE, GAME_ID_METEOR,
-    GAME_ID_MISSILE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL, GAME_ID_SLICE,
-    GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIPER,
-    GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    GAME_ID_BLITZ, GAME_ID_BOMBER, GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_BURST, GAME_ID_CLIMB,
+    GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_DEFEND, GAME_ID_DIG, GAME_ID_GREEN,
+    GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_MAZE,
+    GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL,
+    GAME_ID_SLICE, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR,
+    GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
     HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
     MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
@@ -100,8 +102,9 @@ pub struct FlagshipMeta {
     pub drill_idx: usize,
 }
 
-/// Canonical catalog of all 26 Mandrh 3D WebGL2 Flagship games (Vyuha 26-Genre Suite).
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 31] = [
+/// Canonical catalog of all 32 Mandrh 3D WebGL2 Flagship games (Vyuha 32-Genre Suite).
+#[allow(clippy::large_const_arrays)]
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 32] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -816,6 +819,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 31] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_BURST,
+        slug: "burst",
+        title: "Summit Burst",
+        genre: "Orb Burst (3D)",
+        eyebrow: "TANTRH ORB BURST QUARTET · NEON ORB BURST (3D)",
+        card_desc: "3D neon odd-r hex orb cannon with bank-shot bounces, 3+ cluster clears, ceiling drops, Aegis Pierce, and Fork-Undo.",
+        lead: "Bank refractive orbs across an odd-r hex lattice, sever floating clusters, and trigger Aegis Pierce or Fork-Undo.",
+        controls_hint: "Keys: A/D or Left/Right aim, Space fire, 3 Aegis Pierce, U Fork-Undo, Q/E Orbit, X X-Ray, M Mute, R Restart.",
+        hud_labels: ["Orbs", "Shots", "Score", "Stage", "Aegis", "Undo", "State"],
+        hud_defaults: ["38", "26", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Aim L [A]", 1),
+            ("Aim R [D]", 2),
+            ("[Space] Fire", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Nudge", 4),
+            ("[2] Nudge", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -973,6 +998,7 @@ enum GameState {
     Climb(Box<ClimbGame>),
     Blitz(Box<BlitzGame>),
     Slice(Box<SliceGame>),
+    Burst(Box<BurstGame>),
 }
 
 impl GameState {
@@ -1009,6 +1035,7 @@ impl GameState {
             GAME_ID_CLIMB => Ok(Self::Climb(Box::new(ClimbGame::new(utc_day)))),
             GAME_ID_BLITZ => Ok(Self::Blitz(Box::new(BlitzGame::new(utc_day)))),
             GAME_ID_SLICE => Ok(Self::Slice(Box::new(SliceGame::new(utc_day)))),
+            GAME_ID_BURST => Ok(Self::Burst(Box::new(BurstGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1159,6 +1186,7 @@ impl FlagshipEngine {
             GameState::Climb(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Blitz(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Slice(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Burst(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1261,6 +1289,7 @@ impl FlagshipEngine {
             GameState::Climb(g) => g.render(&mut ctx),
             GameState::Blitz(g) => g.render(&mut ctx),
             GameState::Slice(g) => g.render(&mut ctx),
+            GameState::Burst(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1341,7 +1370,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(32, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(33, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

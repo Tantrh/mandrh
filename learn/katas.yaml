@@ -62,3 +62,5 @@ kata: 30-electrode-safe-spawn|developer|beginner|rustc_test|main.rs|checks_elect
 hint: 30-electrode-safe-spawn|Cast dx, dy, and min_dist_mm to i128 before squaring to prevent overflow.
 kata: 31-flood-reach-count|developer|beginner|rustc_test|main.rs|counts_connected_open_cells|Count Reachable Open Grid Cells|Return 0 on invalid bounds or blocked start, else count 4-way reachable open cells using iterative flood fill.
 hint: 31-flood-reach-count|Verify w * h == blocked.len() and start is open before pushing coordinates onto a Vec stack with a seen Vec<bool>.
+kata: 32-ceiling-anchor-drop|developer|beginner|rustc_test|main.rs|counts_detached_floating_orbs|Count Unanchored Floating Orbs|Return 0 on invalid bounds, else seed a 4-way flood fill from occupied top-row cells and count unreached occupied orbs.
+hint: 32-ceiling-anchor-drop|Check cols * rows == occupied.len() before seeding row 0 into a Vec stack and counting occupied && !anchored cells.
