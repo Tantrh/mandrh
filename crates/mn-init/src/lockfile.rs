@@ -431,35 +431,35 @@ allowed_signers: ".srx/allowed_signers"
 binaries:
   - name: "srxd"
     role: "headless-daemon"
-    status: "pending_sharbh_0b"
+    status: "pending_sharbh_0c"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
   - name: "srx-proxy"
     role: "credential-injecting-egress-proxy"
-    status: "pending_sharbh_0b"
+    status: "pending_sharbh_0c"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
   - name: "srx-jail"
     role: "os-sandbox-enforcer"
-    status: "pending_sharbh_0b"
+    status: "pending_sharbh_0c"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
   - name: "srx-pty"
     role: "pty-session-worker"
-    status: "pending_sharbh_0b"
+    status: "pending_sharbh_0c"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
   - name: "srx-llm"
     role: "host-kv-cache-and-inference-router"
-    status: "pending_sharbh_local_infer_soak"
+    status: "pending_sharbh_0c_infer_soak"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
   - name: "srx-agent"
     role: "agent-loop-worker"
-    status: "pending_sharbh_0b"
+    status: "pending_sharbh_0c"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
   - name: "srx-lint"
     role: "ste100-and-static-lint-worker"
-    status: "pending_sharbh_0b"
+    status: "pending_sharbh_0c"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
   - name: "srx"
     role: "workspace-cli-entrypoint"
-    status: "pending_sharbh_0b"
+    status: "pending_sharbh_0c"
     sha256: "0000000000000000000000000000000000000000000000000000000000000000"
 "#;
 
@@ -482,7 +482,7 @@ binaries:
     fn verifies_pinned_sha256_and_rejects_tampered_bytes() -> Result<(), LockError> {
         let abc_hex = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         let pinned_lock = SAMPLE_LOCK
-            .replace("pending_sharbh_0b", "pinned")
+            .replace("pending_sharbh_0c", "pinned")
             .replace(ALL_ZERO_SHA256, abc_hex);
         let lock = parse_and_validate_lockfile(&pinned_lock)?;
         verify_binary_bytes(&lock, "srxd", b"abc")?;

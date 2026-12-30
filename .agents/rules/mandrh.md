@@ -8,7 +8,7 @@
 ## 1. Product Posture and One-Way Boundary
 
 * Build **Mandrh (`mn`)** in pure stable Rust (`Edition 2024`, Cargo resolver `3`, MSRV `1.92.0+`) as the capability-isolated Agentic Operating System substrate beneath `Sharbh`, `Shulni`, and `Prangri`.
-* Keep `Tantrh/mandrh` inside Sharbh `ADR-0020` Act-2 stop-loss gates (`MN-0` to `MN-3`) with `VERSION = 0.0.1` until prerequisite `sharbh` checkpoints ship.
+* Keep `Tantrh/mandrh` inside Sharbh `ADR-0020` Act-2 stop-loss gates (`MN-0` to `MN-3`) with `VERSION = 0.0.1` until Sharbh checkpoint `0C` passes its exit gate (see `design/roadmap.md`).
 * Enforce a strict one-way dependency: `mandrh -> sharbh` via SSH-signature-verified `sharbh-binaries.lock`. Never add reverse Cargo edges from `sharbh` into `mandrh`.
 * Keep all first-party crates under sole `Apache-2.0` (`LICENSE`) with DCO 1.1 `Signed-off-by:` trailers and zero relicensing CLA.
 * Allow only permissive Cargo dependencies (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`).
