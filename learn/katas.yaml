@@ -66,3 +66,5 @@ kata: 32-ceiling-anchor-drop|developer|beginner|rustc_test|main.rs|counts_detach
 hint: 32-ceiling-anchor-drop|Check cols * rows == occupied.len() before seeding row 0 into a Vec stack and counting occupied && !anchored cells.
 kata: 33-crush-zone-check|developer|beginner|rustc_test|main.rs|detects_falling_boulder_above_miner|Detect Falling Boulder Crush Hazard|Return true only when bounds are valid, my > 0, and the cell directly above the miner holds a falling boulder.
 hint: 33-crush-zone-check|Guard cols * rows == falling.len(), mx < cols, and my > 0 && my < rows before indexing (my - 1) * cols + mx.
+kata: 34-wall-stun-mask|developer|beginner|rustc_test|main.rs|counts_drones_on_shaken_arena_edge|Count Drones on Shaken Wall Edge|Return the number of in-bounds drones sitting on the specified arena wall edge (0=top, 1=right, 2=bottom, 3=left).
+hint: 34-wall-stun-mask|Return 0 if cols == 0, rows == 0, or edge > 3, then filter in-bounds drone coordinates matching the edge.

@@ -80,6 +80,8 @@ pub const GAME_ID_SLICE: u32 = 31;
 pub const GAME_ID_BURST: u32 = 32;
 /// Game ID for `Summit Dash` (3D neon subterranean cavern digger).
 pub const GAME_ID_DASH: u32 = 33;
+/// Game ID for `Summit Slide` (3D neon ice-block slider arena).
+pub const GAME_ID_SLIDE: u32 = 34;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
