@@ -109,8 +109,27 @@ fn print_uki_plan(repo_root: &Path, json: bool) -> Result<(), String> {
     Ok(())
 }
 
+fn shared_tools_target_dir() -> PathBuf {
+    if let Some(explicit) = env::var_os("CARGO_TARGET_DIR")
+        && !explicit.is_empty()
+    {
+        return PathBuf::from(explicit);
+    }
+    let state_root = env::var_os("SRX_STATE_ROOT")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            env::var_os("HOME")
+                .or_else(|| env::var_os("USERPROFILE"))
+                .map(|h| PathBuf::from(h).join(".local").join("state").join("srx"))
+        })
+        .unwrap_or_else(|| PathBuf::from(".srx-state"));
+    state_root.join("tools-target").join("mandrh")
+}
+
 fn run_mn_json_check(repo_root: &Path, subcmd: &str, required: &[&str]) -> Result<(), String> {
     let out = Command::new("cargo")
+        .env("CARGO_TARGET_DIR", shared_tools_target_dir())
         .args(["run", "--quiet", "-p", "mn-cli", "--", subcmd, "--json"])
         .current_dir(repo_root)
         .output()
@@ -129,6 +148,7 @@ fn run_mn_json_check(repo_root: &Path, subcmd: &str, required: &[&str]) -> Resul
 
 fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     let test_status = Command::new("cargo")
+        .env("CARGO_TARGET_DIR", shared_tools_target_dir())
         .args(["test", "--workspace"])
         .current_dir(repo_root)
         .status()
@@ -323,6 +343,7 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
 
 fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
     let test_status = Command::new("cargo")
+        .env("CARGO_TARGET_DIR", shared_tools_target_dir())
         .args(["test", "--workspace"])
         .current_dir(repo_root)
         .status()
@@ -459,6 +480,7 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
 
 fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
     let test_status = Command::new("cargo")
+        .env("CARGO_TARGET_DIR", shared_tools_target_dir())
         .args(["test", "--workspace"])
         .current_dir(repo_root)
         .status()
@@ -467,6 +489,7 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         return Err("MN-3 workspace tests failed.".to_owned());
     }
     let ring0_out = Command::new("cargo")
+        .env("CARGO_TARGET_DIR", shared_tools_target_dir())
         .args([
             "run",
             "--quiet",
@@ -487,6 +510,7 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         return Err(format!("MN-3 ring0-sim check failed: {ring0_stdout}"));
     }
     let doc_out = Command::new("cargo")
+        .env("CARGO_TARGET_DIR", shared_tools_target_dir())
         .args(["run", "--quiet", "-p", "mn-cli", "--", "doctor", "--json"])
         .current_dir(repo_root)
         .output()
@@ -603,6 +627,7 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
 
 fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     let test_status = Command::new("cargo")
+        .env("CARGO_TARGET_DIR", shared_tools_target_dir())
         .args(["test", "--workspace"])
         .current_dir(repo_root)
         .status()
@@ -961,6 +986,7 @@ fn sync_site(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let mut result = Ok(());
     for (target, out, origin, base_path) in targets {
         let status = Command::new("cargo")
+            .env("CARGO_TARGET_DIR", shared_tools_target_dir())
             .current_dir(repo_root)
             .args([
                 "run",
