@@ -3,6 +3,122 @@
 use std::path::Path;
 use std::process::Command;
 
+/// Backend that produced a probe result, ordered from weakest to strongest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Backend {
+    Model,
+    Firmware,
+    Hardware,
+}
+
+impl Backend {
+    /// A probe must declare a live backend. A probe that says nothing is a model.
+    fn from_probe(output: &str) -> Self {
+        if output.contains("\"backend\":\"hardware\"") {
+            Self::Hardware
+        } else if output.contains("\"backend\":\"firmware\"") {
+            Self::Firmware
+        } else {
+            Self::Model
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Model => "model",
+            Self::Firmware => "firmware",
+            Self::Hardware => "hardware",
+        }
+    }
+}
+
+/// One `MN-1` exit condition from `design/roadmap.md`.
+#[derive(Clone, Copy, Debug)]
+struct Condition {
+    name: &'static str,
+    observed: bool,
+    backend: Backend,
+}
+
+impl Condition {
+    fn new(name: &'static str, observed: bool, probe: &str) -> Self {
+        Self {
+            name,
+            observed,
+            backend: Backend::from_probe(probe),
+        }
+    }
+
+    fn met(&self) -> bool {
+        self.observed && self.backend != Backend::Model
+    }
+}
+
+/// JSON output of the probes that carry the roadmap conditions.
+struct Probes<'a> {
+    fc: &'a str,
+    tpm: &'a str,
+    prng: &'a str,
+    dm: &'a str,
+    state_nv: &'a str,
+    vacuum: &'a str,
+}
+
+fn dm_is_live(dm: &str) -> bool {
+    dm.contains("\"live_integrity_ok\":true")
+        && dm.contains("\"live_crypt_ok\":true")
+        && dm.contains("\"live_stack_ok\":true")
+}
+
+fn state_nv_is_live(state_nv: &str) -> bool {
+    state_nv.contains("\"live_nv_ok\":true")
+        && state_nv.contains("\"mount_ok\":true")
+        && state_nv.contains("\"rollback_rejected\":true")
+}
+
+fn roadmap_conditions(probes: &Probes<'_>) -> [Condition; 6] {
+    let mut integrity = Condition::new(
+        "dm_integrity_nv_counter",
+        dm_is_live(probes.dm) && state_nv_is_live(probes.state_nv),
+        probes.dm,
+    );
+    integrity.backend = integrity.backend.min(Backend::from_probe(probes.state_nv));
+
+    [
+        Condition::new(
+            "guest_boot",
+            probes.fc.contains("\"guest_ready\":true"),
+            probes.fc,
+        ),
+        Condition::new(
+            "userfaultfd_restore",
+            probes.fc.contains("\"uffd_restore_ok\":true"),
+            probes.fc,
+        ),
+        Condition::new(
+            "vmgenid_prng_reseed",
+            probes.prng.contains("\"guest_reseed_ok\":true"),
+            probes.prng,
+        ),
+        Condition::new(
+            "pcr11_error_lock",
+            probes.tpm.contains("\"appliance_error_path_locked\":true"),
+            probes.tpm,
+        ),
+        integrity,
+        Condition::new(
+            "slot_b_rollback",
+            probes.vacuum.contains("\"slot_b_boot_rollback_ok\":true"),
+            probes.vacuum,
+        ),
+    ]
+}
+
+/// `MN-1` is measured only when every roadmap condition is met on a live backend.
+fn mn1_measured(conditions: &[Condition; 6]) -> bool {
+    conditions.iter().all(Condition::met)
+}
+
 pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
     let vacuum = run_mn(repo_root, "vacuum-check")?;
     let fc = run_mn(repo_root, "fc-launch")?;
@@ -34,25 +150,44 @@ pub fn run(repo_root: &Path, json: bool) -> Result<(), String> {
     let vacuum_live = vacuum.contains("\"live_vacuum_into_ok\":true");
     let swtpm_live = swtpm.contains("\"live_session_ok\":true");
     let swtpm_nv = swtpm.contains("\"live_nv_ok\":true");
-    let dm_live = dm.contains("\"live_integrity_ok\":true")
-        && dm.contains("\"live_crypt_ok\":true")
-        && dm.contains("\"live_stack_ok\":true");
-    let state_nv_live = state_nv.contains("\"live_nv_ok\":true")
-        && state_nv.contains("\"mount_ok\":true")
-        && state_nv.contains("\"rollback_rejected\":true");
+    let dm_live = dm_is_live(&dm);
+    let state_nv_live = state_nv_is_live(&state_nv);
     let unsigned_uki = uki_pe.contains("\"unsigned_uki_ok\":true");
     let kvm_ready = fc.contains("\"mn1_kvm_ready\":true");
-    let launched = fc.contains("\"launched\":true");
-    let mn1_measured = kvm_ready && launched && vacuum_live && dm_live;
+    let conditions = roadmap_conditions(&Probes {
+        fc: &fc,
+        tpm: &tpm,
+        prng: &prng,
+        dm: &dm,
+        state_nv: &state_nv,
+        vacuum: &vacuum,
+    });
+    let measured = mn1_measured(&conditions);
     let hw_ready = hw.contains("\"mn1_hw_ready\":true");
 
     if json {
+        let conditions_json = conditions
+            .map(|c| {
+                format!(
+                    "\"{}\":{{\"ok\":{},\"backend\":\"{}\"}}",
+                    c.name,
+                    c.observed,
+                    c.backend.as_str()
+                )
+            })
+            .join(",");
         println!(
-            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"state_nv_ok\":true,\"uki_pe_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"swtpm_nv\":{swtpm_nv},\"dm_live\":{dm_live},\"state_nv_live\":{state_nv_live},\"unsigned_uki\":{unsigned_uki},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"mn1_measured\":{mn1_measured}}}"
+            "{{\"vacuum_ok\":true,\"fc_probe_ok\":true,\"tpm_live_ok\":true,\"swtpm_ok\":true,\"dm_live_ok\":true,\"state_nv_ok\":true,\"uki_pe_ok\":true,\"prng_reseed_ok\":true,\"vacuum_live\":{vacuum_live},\"swtpm_live\":{swtpm_live},\"swtpm_nv\":{swtpm_nv},\"dm_live\":{dm_live},\"state_nv_live\":{state_nv_live},\"unsigned_uki\":{unsigned_uki},\"mn1_hw_ready\":{hw_ready},\"mn1_kvm_ready\":{kvm_ready},\"conditions\":{{{conditions_json}}},\"mn1_measured\":{measured}}}"
         );
     } else {
+        let unmet = conditions
+            .iter()
+            .filter(|c| !c.met())
+            .map(|c| c.name)
+            .collect::<Vec<_>>()
+            .join(",");
         println!(
-            "OK: MN-1 live harness | vacuum_live={vacuum_live} | swtpm_live={swtpm_live} | swtpm_nv={swtpm_nv} | dm_live={dm_live} | state_nv_live={state_nv_live} | unsigned_uki={unsigned_uki} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | mn1_measured={mn1_measured}"
+            "OK: MN-1 live harness | vacuum_live={vacuum_live} | swtpm_live={swtpm_live} | swtpm_nv={swtpm_nv} | dm_live={dm_live} | state_nv_live={state_nv_live} | unsigned_uki={unsigned_uki} | mn1_hw_ready={hw_ready} | mn1_kvm_ready={kvm_ready} | unmet=[{unmet}] | mn1_measured={measured}"
         );
     }
     Ok(())
@@ -76,5 +211,96 @@ fn require_token(stdout: &str, token: &str, subcmd: &str) -> Result<(), String> 
         Ok(())
     } else {
         Err(format!("mn {subcmd} output missing '{token}': {stdout}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Backend, Probes, mn1_measured, roadmap_conditions};
+
+    const NAMES: [&str; 6] = [
+        "guest_boot",
+        "userfaultfd_restore",
+        "vmgenid_prng_reseed",
+        "pcr11_error_lock",
+        "dm_integrity_nv_counter",
+        "slot_b_rollback",
+    ];
+
+    fn live(tokens: &str) -> String {
+        format!("{{{tokens},\"backend\":\"hardware\"}}")
+    }
+
+    struct Outputs([String; 6]);
+
+    impl Outputs {
+        fn all_live() -> Self {
+            Self([
+                live("\"guest_ready\":true,\"uffd_restore_ok\":true"),
+                live("\"appliance_error_path_locked\":true"),
+                live("\"guest_reseed_ok\":true"),
+                live("\"live_integrity_ok\":true,\"live_crypt_ok\":true,\"live_stack_ok\":true"),
+                live("\"live_nv_ok\":true,\"mount_ok\":true,\"rollback_rejected\":true"),
+                live("\"slot_b_boot_rollback_ok\":true"),
+            ])
+        }
+
+        fn probes(&self) -> Probes<'_> {
+            let [fc, tpm, prng, dm, state_nv, vacuum] = &self.0;
+            Probes {
+                fc,
+                tpm,
+                prng,
+                dm,
+                state_nv,
+                vacuum,
+            }
+        }
+    }
+
+    #[test]
+    fn measured_when_every_roadmap_condition_is_live() {
+        let outputs = Outputs::all_live();
+        let conditions = roadmap_conditions(&outputs.probes());
+        assert_eq!(conditions.map(|c| c.name), NAMES);
+        assert!(mn1_measured(&conditions));
+    }
+
+    #[test]
+    fn each_condition_is_required_in_the_conjunction() {
+        let outputs = Outputs::all_live();
+        let all = roadmap_conditions(&outputs.probes());
+        for index in 0..all.len() {
+            let mut unobserved = all;
+            unobserved[index].observed = false;
+            assert!(!mn1_measured(&unobserved), "{}", all[index].name);
+
+            let mut modelled = all;
+            modelled[index].backend = Backend::Model;
+            assert!(!mn1_measured(&modelled), "{}", all[index].name);
+        }
+    }
+
+    #[test]
+    fn a_probe_that_declares_no_backend_is_a_model() {
+        let mut outputs = Outputs::all_live();
+        outputs.0[4] = outputs.0[4].replace("\"backend\":\"hardware\"", "\"x\":1");
+        let conditions = roadmap_conditions(&outputs.probes());
+        // The dm and NV counter condition takes the weakest of its two backends.
+        assert_eq!(conditions[4].backend, Backend::Model);
+        assert!(!mn1_measured(&conditions));
+    }
+
+    #[test]
+    fn process_liveness_and_host_vacuum_do_not_measure_mn1() {
+        let outputs = Outputs([
+            "{\"mn1_kvm_ready\":true,\"launched\":true}".to_owned(),
+            "{\"software_lock_on_error\":true}".to_owned(),
+            "{\"branches_diverge_after_reseed\":true}".to_owned(),
+            "{\"live_integrity_ok\":true,\"live_crypt_ok\":true,\"live_stack_ok\":true}".to_owned(),
+            "{\"live_nv_ok\":true,\"mount_ok\":true,\"rollback_rejected\":true}".to_owned(),
+            "{\"live_vacuum_into_ok\":true,\"slot_b_mutation_restored_ok\":true}".to_owned(),
+        ]);
+        assert!(!mn1_measured(&roadmap_conditions(&outputs.probes())));
     }
 }
