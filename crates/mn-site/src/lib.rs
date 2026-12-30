@@ -38,10 +38,10 @@ const INTERACTIVE_CSS: &str = pn_web::NX_INTERACTIVE_CSS;
 /// Hard gzip byte cap for combined `assets/site.<sha12>.css`.
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 20_480;
 /// Hard gzip byte cap for locked `assets/nx.<sha12>.css`.
-pub const NX_CSS_GZIP_HARD_CAP: usize = 8_192;
+pub const NX_CSS_GZIP_HARD_CAP: usize = 10_240;
 /// Locked SHA-256 hex digest of canonical `pn_web::NX_COMPONENTS_CSS`.
 pub const EXPECTED_NX_CSS_SHA256: &str =
-    "01e8fb016309643f1474ee5edbbc2b3581e9dd186e852689f98799e5c84c0291";
+    "b16597d22c6ad494c027c5fd4a220062a69aec465b20cc5bf6fbc7183c253a53";
 /// Hard raw byte cap for any emitted HTML page (`128 KiB`).
 pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 /// Hard gzip byte cap for landing page `index.html` (`150 KiB`).
@@ -697,7 +697,13 @@ fn render_page(
     let desc_esc = html_escape(description);
     let og_alt_esc = html_escape(&format!("{title} — Mandrh Open Graph preview card"));
     let short_sha: String = opts.git_sha.chars().take(7).collect();
-    let github_icon = icon("github");
+    let state_inputs = pn_web::render_editorial_state_inputs();
+    let header_ctls = pn_web::render_editorial_header_controls(
+        "https://github.com/Tantrh/mandrh",
+        "GitHub Repository",
+    );
+    let appearance_pop = pn_web::render_appearance_popover();
+    let mobile_ctls = pn_web::render_mobile_appearance_controls();
     let css_hash = site_css_version_hash();
     let studio_hash = studio_css_version_hash();
     let nx_hash = nx_css_version_hash();
@@ -775,6 +781,7 @@ fn render_page(
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{base}assets/apple-touch-icon.png\">\n\
 {css_links}{json_ld}\n\
 </head>\n{body_tag}\n\
+{state_inputs}\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
 <div class=\"brand-group\">\
@@ -792,10 +799,11 @@ fn render_page(
 <a href=\"{base}learn/\"{nav_learn}>Learn</a>\
 </nav>\n\
 <div class=\"nav-actions\">\
-<a class=\"nav-icon-btn\" href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\" title=\"GitHub Repository\" aria-label=\"GitHub Repository\">{github_icon}</a>\
+{header_ctls}\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" title=\"Menu\" aria-label=\"Open menu\"><svg class=\"icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span class=\"sr-only\">Menu</span></button>\
 </div>\n\
 </div></header>\n\
+{appearance_pop}\
 <nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile navigation\">\n\
 <div class=\"pop-head\"><strong>Navigation</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Close</button></div>\n\
 <div class=\"mobile-nav-list\">\
@@ -807,6 +815,7 @@ fn render_page(
 <a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Tantrh</a>\
 <a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\
 </div>\n\
+<div class=\"mobile-ctl-group\">{mobile_ctls}</div>\n\
 </nav>\n\
 <main id=\"content\" class=\"container\">\n{body_html}\n</main>\n\
 <footer class=\"site-footer\">\n<div class=\"footer-inner-wrap\">\n\
@@ -924,6 +933,44 @@ fn render_home(base: &str, data: &RepoData, _crate_proofs_table: &str) -> String
     let doc_count = data.design_docs.len();
     let fork_svg = render_speculative_fork_static_svg();
     let pipe_svg = render_substrate_pipeline_static_svg();
+    let fork_href = format!("{base}adr/0002-fork-world-membrane/");
+    let abi_href = format!("{base}specs/abi/");
+    let mesh_href = format!("{base}specs/mesh/");
+    let uki_href = format!("{base}specs/uki/");
+    let stage = pn_web::render_ed_stage(
+        "Mandrh isolation architecture",
+        "mn · 0 SSH",
+        &[
+            pn_web::EdStageTab {
+                tab_label: "Speculative Fork",
+                title: "Branch agent actions with zero side effects",
+                body: "Every candidate turn runs in a sealed copy-on-write microVM fork. Rejected branches drop cleanly.",
+                code: "fork_id = mn_fork_begin(parent, cap_mask)\n// losing branch discarded · 0 host writes",
+                links: &[(&fork_href, "Fork Membrane ADR")],
+            },
+            pn_web::EdStageTab {
+                tab_label: "12-op ABI",
+                title: "Minimal two-ring capability interface",
+                body: "Guest workloads speak 12 typed capability ops instead of broad POSIX ambient authority.",
+                code: "mn_abi: 12 ops · capability-scoped handles\n// no raw sockets · no ambient filesystem root",
+                links: &[(&abi_href, "ABI Spec")],
+            },
+            pn_web::EdStageTab {
+                tab_label: "virtio-vsock Airlock",
+                title: "Typed host mediation over isolated channels",
+                body: "Cross-boundary frames validate digests and policy before crossing from guest to host services.",
+                code: "vsock_airlock: verify frame digest + cap token\n// ambient network disabled by default",
+                links: &[(&mesh_href, "Mesh Spec")],
+            },
+            pn_web::EdStageTab {
+                tab_label: "dm-verity & Attestation",
+                title: "Bind hardware quotes before guest execution",
+                body: "Measured boot locks root images with dm-verity and rejects tier downgrades automatically.",
+                code: "uki_boot: dm-verity OK · quote bound to channel\n0 SSH daemons · fail-closed on mismatch",
+                links: &[(&uki_href, "UKI Spec")],
+            },
+        ],
+    );
     format!(
         "<section id=\"overview\" class=\"home-band hero-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
 <div class=\"hero-grid\">\n\
@@ -939,6 +986,7 @@ fn render_home(base: &str, data: &RepoData, _crate_proofs_table: &str) -> String
 </div>\n\
 <div class=\"arch-frame\">{fork_svg}</div>\n\
 </div>\n\
+{stage}\
 </section>\n\
 <section class=\"home-band\" data-band=\"2\" aria-label=\"Core Guarantees\">\n\
 <div class=\"section-head\"><div><span class=\"eyebrow\">Core Guarantees</span><h2>Fail-Closed Isolation Before Execution</h2></div><a class=\"btn btn-sm\" href=\"{base}specs/\">Read Specs</a></div>\n\
@@ -1097,13 +1145,6 @@ fn render_showcase(base: &str) -> String {
     let arrow_icon = icon("arrow-right");
     format!(
         "<div class=\"section-head\"><div class=\"eyebrow\">ADAPTIVE FIDELITY &middot; F0&ndash;F5 OPTICAL</div><h1>Morph Fidelity Showcase</h1><p class=\"lead\">Test all six pure-visual fidelity tiers across the Three-Zone Optical Graph. Zone-0 safety surfaces stay opaque at every tier.</p></div>\n\
-<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-auto\" checked>\n\
-<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f0\">\n\
-<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f1\">\n\
-<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f2\">\n\
-<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f3\">\n\
-<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f4\">\n\
-<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
 <div class=\"showcase-bar\" role=\"group\" aria-label=\"Showcase fidelity rail\">\n\
 <label class=\"morph-auto-btn\" for=\"morph-auto\">AUTO</label>\n\
 <div class=\"pop-seg pop-seg--6\" role=\"group\" aria-label=\"Fidelity profile\">\n\
@@ -2643,7 +2684,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"schema_version\":2,\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"design_system_version\":\"editorial-v2\",\"webfont_mode\":\"editorial-system\",\"webfont_total_bytes\":0,\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"tier1_js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{},\"site_css_gzip_bytes\":{},\"site_css_headroom_bytes\":{},\"nx_css_sha256\":\"{}\",\"css_assets\":{},\"json_ld_block_count\":{},\"json_ld_bytes_total\":{},\"sitemap_url_count\":{},\"lastmod_source\":\"{}\",\"noindex_page_count\":{}}}\n",
+            "{{\"schema_version\":2,\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"design_system_version\":\"editorial-v3\",\"webfont_mode\":\"editorial-system\",\"webfont_total_bytes\":0,\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"tier1_js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{},\"site_css_gzip_bytes\":{},\"site_css_headroom_bytes\":{},\"nx_css_sha256\":\"{}\",\"css_assets\":{},\"json_ld_block_count\":{},\"json_ld_bytes_total\":{},\"sitemap_url_count\":{},\"lastmod_source\":\"{}\",\"noindex_page_count\":{}}}\n",
             data.version,
             opts.git_sha,
             routes.len(),
@@ -3689,11 +3730,20 @@ pub fn verify_output_with_bundles(
             "index.html must contain 5..=6 .home-band sections, found {home_bands}."
         )));
     }
-    for banned in [
+    for required in [
         "appearance-popover",
-        "morph-f0",
-        "density-opt",
-        "pal-opt",
+        "id=\"morph-auto\" checked",
+        "id=\"density-normal\" checked",
+        "id=\"theme-auto\" checked",
+        "class=\"ed-stage\"",
+    ] {
+        if !home_html_check.contains(required) {
+            return Err(SiteError::SecurityViolation(format!(
+                "index.html is missing required editorial-v3 marker '{required}'."
+            )));
+        }
+    }
+    for banned in [
         "foundry-hero.jpg",
         "icon.jpg",
         "/assets/themes.",
@@ -4294,11 +4344,12 @@ mod tests {
             "site.<sha12>.css must not inline nx.css rules"
         );
         for needle in [
-            "--mn-r-xs:4px;",
-            "--mn-r-ctrl:6px;",
-            "--mn-r-md:6px;",
-            "--mn-r-lg:6px;",
-            "--nx-r-ctrl:6px;",
+            "--mn-r-xs:var(--nx-r-xs);",
+            "--mn-r-ctrl:var(--nx-r-ctrl);",
+            "--mn-r-md:var(--nx-r-md);",
+            "--mn-r-lg:var(--nx-r-lg);",
+            "--nx-p-acc-l:#86198F;",
+            "--nx-p-acc-d:#D946EF;",
             "--mn-container-max:1184px;",
             ".site-header{position:sticky;top:0;z-index:100;height:58px;",
             ".nav-primary",
@@ -4313,9 +4364,6 @@ mod tests {
             "min-height:44px",
             "@media (max-width:767px)",
             "@media (max-width:479px)",
-            ".svg-light",
-            ".svg-dark",
-            "prefers-color-scheme:dark",
             "clip-path:inset(50%)",
         ] {
             assert!(css.contains(needle), "missing CSS token/rule: {needle}");
@@ -4409,10 +4457,14 @@ mod tests {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
         assert!(!html.contains("id=\"main\""));
-        assert!(!html.contains("id=\"appearance-popover\""));
+        assert!(html.contains("id=\"appearance-popover\""));
+        assert!(html.contains("id=\"morph-auto\" checked"));
+        assert!(html.contains("id=\"density-normal\" checked"));
+        assert!(html.contains("id=\"theme-auto\" checked"));
+        assert!(html.contains("class=\"ed-stage\""));
         assert!(!html.contains("btn--primary"));
         assert!(!html.contains("stage-card"));
-        assert!(!html.contains("stage-bar"));
+        assert!(!html.contains("class=\"stage-bar\""));
         assert!(!html.contains("cli-label"));
         let br_start = html.find("<div class=\"btn-row\">").unwrap_or(0);
         let br_end = html[br_start..].find("</div>").unwrap_or(0);
@@ -4949,7 +5001,7 @@ mod tests {
 
         let manifest = fs::read_to_string(out.join("build-manifest.json"))?;
         assert!(manifest.contains("\"schema_version\":2"));
-        assert!(manifest.contains("\"design_system_version\":\"editorial-v2\""));
+        assert!(manifest.contains("\"design_system_version\":\"editorial-v3\""));
         assert!(manifest.contains("\"webfont_mode\":\"editorial-system\""));
         assert!(manifest.contains("\"webfont_total_bytes\":0"));
         assert!(manifest.contains(&format!(
