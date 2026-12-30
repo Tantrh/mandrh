@@ -287,7 +287,8 @@ fn run_mn(repo_root: &Path, subcmd: &str) -> Result<String, String> {
         .map_err(|e| format!("Failed running mn {subcmd}: {e}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     if !output.status.success() {
-        return Err(format!("mn {subcmd} failed: {stdout}"));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("mn {subcmd} failed: {stdout}{stderr}"));
     }
     Ok(stdout)
 }
