@@ -488,7 +488,7 @@ impl SnapshotManifest {
     }
 }
 
-/// Measured conformance report covering quiesced CoW snapshot invariants (`MN-0.2`).
+/// Modelled conformance report covering quiesced CoW snapshot invariants (`MN-0.2`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SnapshotConformanceReport {
     pub quiesce_and_reseed_barriers_ok: bool,

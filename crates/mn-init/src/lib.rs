@@ -1,4 +1,4 @@
-//! Hardened zero-SSH boot state machine (`MN-1.1` and `MN-1.2` measured sub-gates).
+//! Hardened zero-SSH boot state machine (`MN-1.1` and `MN-1.2` modelled sub-gates).
 
 pub mod boot_entries;
 pub mod breakglass;
@@ -556,7 +556,7 @@ pub const fn evaluate_ab_boot(
     }
 }
 
-/// Measured conformance report covering `MN-1.1` and `MN-1.2` host-init invariants.
+/// Modelled conformance report covering `MN-1.1` and `MN-1.2` host-init invariants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mn1InitReport {
     pub pcr11_locked_on_error: bool,

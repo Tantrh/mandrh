@@ -1328,7 +1328,7 @@ fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String 
         ],
         evidence_summary: Some("Source-build status at v0.0.1"),
         evidence_body: Some(
-            "MN-0 (MN-0.1..MN-0.3), MN-1.1..MN-1.3 (b6c8766), MN-2.1 (fecc535), and MN-3.1 (0d83643) pass as measured native gates today. Hardware Firecracker UKI (MN-1), VFIO/SSI mesh (MN-2), and bare-metal Substrate-K (MN-3) publish target-hardware numbers only after running on hardware.",
+            "MN-0, MN-0.1, and MN-3.1 are measured native gates. MN-0.2, MN-0.3, MN-1.1..MN-1.3, and MN-2.1 are modelled: they pass on software stand-ins only. Hardware Firecracker UKI (MN-1), VFIO/SSI mesh (MN-2), and bare-metal Substrate-K (MN-3) publish target-hardware numbers only after running on hardware.",
         ),
     });
 

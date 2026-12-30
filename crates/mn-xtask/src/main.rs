@@ -315,7 +315,7 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
         &["\"ok\":true", "\"init_sim_ok\":true"],
     )?;
     uki::check_uki_recipe(repo_root)?;
-    println!("OK: MN-1.1..MN-1.3 measured sub-gates passed.");
+    println!("OK: MN-1.1..MN-1.3 modelled sub-gates passed.");
     Ok(())
 }
 
@@ -451,7 +451,7 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
         "doctor",
         &["\"ok\":true", "\"attest_sim_ok\":true"],
     )?;
-    println!("OK: MN-2.1 measured sub-gate passed.");
+    println!("OK: MN-2.1 modelled sub-gate passed.");
     Ok(())
 }
 

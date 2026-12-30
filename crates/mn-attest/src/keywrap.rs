@@ -227,7 +227,7 @@ impl KeyWrapEnvelope {
     }
 }
 
-/// Measured conformance report covering `K_comp` key-wrap invariants (`MN-2.1`).
+/// Modelled conformance report covering `K_comp` key-wrap invariants (`MN-2.1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyWrapConformanceReport {
     pub wrap_unwrap_roundtrip_and_zeroize_ok: bool,

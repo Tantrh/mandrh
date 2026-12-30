@@ -202,5 +202,5 @@ cargo xtask mn1
 ```
 
 ```sh verify=output
-OK: MN-1.1..MN-1.3 measured sub-gates passed.
+OK: MN-1.1..MN-1.3 modelled sub-gates passed.
 ```

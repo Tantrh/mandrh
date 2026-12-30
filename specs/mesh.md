@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`MN-2.1` Measured; `MN-2` Hardware Scaffold)
+* **Status:** Active (`MN-2.1` Modelled; `MN-2` Hardware Scaffold)
 * **Standard:** ASD-STE100 Issue 9
 
 ## Channel-Bound Quote (`MN-ATTEST-V1`)

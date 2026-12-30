@@ -271,7 +271,7 @@ impl SeccompProgram {
     }
 }
 
-/// Measured conformance report covering classic `seccomp-bpf` invariants (`MN-0.2`).
+/// Modelled conformance report covering classic `seccomp-bpf` invariants (`MN-0.2`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SeccompConformanceReport {
     pub arch_confusion_killed: bool,

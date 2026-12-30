@@ -2,18 +2,18 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Measured (Sub-Gate `MN-2.1`)
+* **Status:** Modelled (Sub-Gate `MN-2.1`)
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-28`
 
-This receipt records the measured verification results for Mandrh sub-gate `MN-2.1` with zero external runtime dependencies.
+This receipt records the software-model verification results for Mandrh sub-gate `MN-2.1` with zero external runtime dependencies.
 
 ## Gate Results
 
 | Gate | Scope | Status | Evidence |
 | :--- | :--- | :--- | :--- |
 | `MN-2` | Channel-bound attestation, `SSI` mesh, and pinned `VFIO` GPU lane | **Scaffold** | Pending live `iroh` mesh, hardware quotes, and pinned `VFIO` GPU lane |
-| `MN-2.1` | Channel-bound `MN-ATTEST-V1` quotes and monotonic `min_hw_tier` | **Measured** | `crates/mn-attest/src/lib.rs` (`BLAKE3`, `PairedPeerLedger`, `AttestWirePayload`) |
+| `MN-2.1` | Channel-bound `MN-ATTEST-V1` quotes and monotonic `min_hw_tier` | **Modelled** | `crates/mn-attest/src/lib.rs` (`BLAKE3`, `PairedPeerLedger`, `AttestWirePayload`) |
 
 ## Measured Checks
 

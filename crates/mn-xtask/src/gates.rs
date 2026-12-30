@@ -6,6 +6,11 @@ use std::path::{Path, PathBuf};
 const EXPECTED_PRIMARY_GATES: usize = 4;
 const EXPECTED_SUB_GATES: usize = 8;
 const MAX_WALK_DEPTH: usize = 64;
+const GATE_STATUSES: &[&str] = &["measured", "modelled", "scaffold", "planned"];
+const GATE_BACKENDS: &[&str] = &["native", "model", "firmware", "hardware"];
+const LIVE_BACKENDS: &[&str] = &["firmware", "hardware"];
+/// Gates whose subject is portable Rust, so a native test run measures them.
+const NATIVE_GATES: &[&str] = &["MN-0", "MN-0.1", "MN-3.1"];
 
 const PROHIBITED_ENTITLEMENT_TOKENS: &[&str] = &[
     "sharbh-enterprise",
@@ -20,21 +25,26 @@ const PROHIBITED_ENTITLEMENT_TOKENS: &[&str] = &[
 pub fn check(repo_root: &Path) -> Result<(), String> {
     let gates_raw = fs::read_to_string(repo_root.join(".srx/gates.yaml"))
         .map_err(|e| format!("Failed reading .srx/gates.yaml: {e}"))?;
-    let (primary, sub) = count_gates(&gates_raw);
+    let (primary_gates, sub_gates) = parse_gates(&gates_raw);
+    let (primary, sub) = (primary_gates.len(), sub_gates.len());
     if primary != EXPECTED_PRIMARY_GATES || sub != EXPECTED_SUB_GATES {
         return Err(format!(
             ".srx/gates.yaml expected {EXPECTED_PRIMARY_GATES} primary + {EXPECTED_SUB_GATES} sub-gates, got {primary} + {sub}."
         ));
     }
-    for line in gates_raw.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("evidence:") {
-            let rel = rest.trim().trim_matches('"');
-            if !repo_root.join(rel).is_file() {
-                return Err(format!(
-                    ".srx/gates.yaml references missing evidence '{rel}'."
-                ));
-            }
+    for gate in primary_gates.iter().chain(&sub_gates) {
+        validate_gate(gate)?;
+        let path = repo_root.join(&gate.evidence);
+        if !path.is_file() {
+            return Err(format!(
+                ".srx/gates.yaml references missing evidence '{}'.",
+                gate.evidence
+            ));
+        }
+        if gate.status == "measured" && LIVE_BACKENDS.contains(&gate.backend.as_str()) {
+            let receipt = fs::read_to_string(&path)
+                .map_err(|e| format!("Failed reading receipt '{}': {e}", gate.evidence))?;
+            validate_receipt(&gate.id, &receipt)?;
         }
     }
     check_zero_entitlement_boundary(repo_root)?;
@@ -242,25 +252,88 @@ pub fn check_zero_entitlement_boundary(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn count_gates(raw: &str) -> (usize, usize) {
-    let mut section = "";
-    let mut primary = 0usize;
-    let mut sub = 0usize;
+#[derive(Debug, Default)]
+struct Gate {
+    id: String,
+    status: String,
+    backend: String,
+    evidence: String,
+}
+
+/// Parses `.srx/gates.yaml` into its primary gates and sub-gates.
+fn parse_gates(raw: &str) -> (Vec<Gate>, Vec<Gate>) {
+    let mut primary = Vec::new();
+    let mut sub = Vec::new();
+    let mut section: Option<&mut Vec<Gate>> = None;
     for line in raw.lines() {
         let trimmed = line.trim();
         if trimmed == "primary_gates:" {
-            section = "primary";
+            section = Some(&mut primary);
         } else if trimmed == "sub_gates:" {
-            section = "sub";
-        } else if trimmed.starts_with("- id:") {
-            if section == "primary" {
-                primary += 1;
-            } else if section == "sub" {
-                sub += 1;
+            section = Some(&mut sub);
+        } else if let Some(gates) = section.as_deref_mut()
+            && let Some((key, value)) = trimmed.split_once(':')
+        {
+            let value = value.trim().trim_matches('"').to_owned();
+            if key == "- id" {
+                gates.push(Gate {
+                    id: value,
+                    ..Gate::default()
+                });
+            } else if let Some(gate) = gates.last_mut() {
+                match key {
+                    "status" => gate.status = value,
+                    "backend" => gate.backend = value,
+                    "evidence" => gate.evidence = value,
+                    _ => {}
+                }
             }
         }
     }
     (primary, sub)
+}
+
+/// Rejects a status that the declared backend cannot support.
+fn validate_gate(gate: &Gate) -> Result<(), String> {
+    let Gate {
+        id,
+        status,
+        backend,
+        ..
+    } = gate;
+    if !GATE_STATUSES.contains(&status.as_str()) {
+        return Err(format!("Gate {id} has unknown status '{status}'."));
+    }
+    if !GATE_BACKENDS.contains(&backend.as_str()) {
+        return Err(format!("Gate {id} has unknown backend '{backend}'."));
+    }
+    if status == "modelled" && backend != "model" {
+        return Err(format!(
+            "Gate {id} is modelled, so its backend must be 'model'."
+        ));
+    }
+    let native_ok = backend == "native" && NATIVE_GATES.contains(&id.as_str());
+    if status == "measured" && !native_ok && !LIVE_BACKENDS.contains(&backend.as_str()) {
+        return Err(format!(
+            "Gate {id} cannot be measured on backend '{backend}'; it needs firmware or hardware."
+        ));
+    }
+    Ok(())
+}
+
+/// A live receipt must name where and with what the measurement ran.
+fn validate_receipt(id: &str, receipt: &str) -> Result<(), String> {
+    for field in ["Host", "Kernel", "Tools"] {
+        let marker = format!("**{field}:**");
+        let filled = receipt.lines().any(|line| {
+            line.split_once(&marker)
+                .is_some_and(|(_, value)| !value.trim().is_empty())
+        });
+        if !filled {
+            return Err(format!("Gate {id} receipt is missing '{marker}'."));
+        }
+    }
+    Ok(())
 }
 
 fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: &mut Vec<String>) {
@@ -366,5 +439,76 @@ mod lockfile_tests {
         assert!(err.starts_with("DetectorInert: MN-ASSURE-06"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod gate_status_tests {
+    use super::{Gate, parse_gates, validate_gate, validate_receipt};
+
+    fn gate(id: &str, status: &str, backend: &str) -> Gate {
+        Gate {
+            id: id.to_owned(),
+            status: status.to_owned(),
+            backend: backend.to_owned(),
+            evidence: "plan/X.md".to_owned(),
+        }
+    }
+
+    #[test]
+    fn measured_needs_a_live_backend_on_platform_gates() {
+        assert!(validate_gate(&gate("MN-1.1", "measured", "model")).is_err());
+        assert!(validate_gate(&gate("MN-1.1", "measured", "native")).is_err());
+        assert!(validate_gate(&gate("MN-1.1", "measured", "firmware")).is_ok());
+        assert!(validate_gate(&gate("MN-1", "measured", "hardware")).is_ok());
+        assert!(validate_gate(&gate("MN-1.1", "modelled", "model")).is_ok());
+    }
+
+    #[test]
+    fn portable_gates_may_be_measured_natively() {
+        for id in ["MN-0", "MN-0.1", "MN-3.1"] {
+            assert!(
+                validate_gate(&gate(id, "measured", "native")).is_ok(),
+                "{id}"
+            );
+            assert!(
+                validate_gate(&gate(id, "measured", "model")).is_err(),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_or_inconsistent_values() {
+        assert!(validate_gate(&gate("MN-1", "done", "model")).is_err());
+        assert!(validate_gate(&gate("MN-1", "scaffold", "mock")).is_err());
+        assert!(validate_gate(&gate("MN-1", "scaffold", "")).is_err());
+        assert!(validate_gate(&gate("MN-1", "modelled", "hardware")).is_err());
+    }
+
+    #[test]
+    fn live_receipt_names_host_kernel_and_tools() {
+        let ok = "* **Host:** `lab-1`\n* **Kernel:** `6.12`\n* **Tools:** `swtpm 0.10`\n";
+        assert!(validate_receipt("MN-1", ok).is_ok());
+        for field in ["Host", "Kernel", "Tools"] {
+            let missing = ok.replace(&format!("**{field}:**"), "**Other:**");
+            assert!(validate_receipt("MN-1", &missing).is_err(), "{field}");
+        }
+        assert!(
+            validate_receipt("MN-1", "* **Host:**\n* **Kernel:** x\n* **Tools:** y\n").is_err()
+        );
+    }
+
+    #[test]
+    fn repository_gates_are_honest() -> Result<(), String> {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .ok_or("missing repo root")?;
+        let raw = std::fs::read_to_string(repo_root.join(".srx/gates.yaml"))
+            .map_err(|e| e.to_string())?;
+        let (primary, sub) = parse_gates(&raw);
+        assert_eq!((primary.len(), sub.len()), (4, 8));
+        primary.iter().chain(&sub).try_for_each(validate_gate)
     }
 }

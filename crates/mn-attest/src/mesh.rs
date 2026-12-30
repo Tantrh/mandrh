@@ -301,7 +301,7 @@ impl SsiMeshDirectory {
     }
 }
 
-/// Measured conformance report covering `Substrate-M` SSI Mesh invariants (`MN-2.1`).
+/// Modelled conformance report covering `Substrate-M` SSI Mesh invariants (`MN-2.1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MeshConformanceReport {
     pub mutual_handshake_ratchets_and_audits_ok: bool,

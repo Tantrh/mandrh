@@ -218,7 +218,7 @@ impl ErofsSuperblock {
     }
 }
 
-/// Measured conformance report covering `EROFS` superblock and `dm-verity` pairing (`MN-1.3`).
+/// Modelled conformance report covering `EROFS` superblock and `dm-verity` pairing (`MN-1.3`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ErofsConformanceReport {
     pub magic_and_crc32c_verified: bool,

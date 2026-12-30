@@ -8,7 +8,7 @@
 
 Mandrh (`MAHN-dr`, `/ˈmɑːndr/`) is a capability-isolated Agentic Operating System substrate beneath `Sharbh`, `Shulni`, and `Prangri`. First-party code stays native under sole `Apache-2.0` licensing (`LICENSE`).
 
-> **Status (`VERSION 0.0.1`):** Source-build experimental. `MN-0` (`MN-0.1`–`MN-0.3`), `MN-1.1`–`MN-1.3` (`b6c8766`), `MN-2.1` (`fecc535`), and `MN-3.1` (`0d83643`) pass locally as measured native gates. Hardware `MN-1` Firecracker UKI boot, `MN-2` VFIO/SSI mesh, and `MN-3` Substrate-K remain scaffold or planned with no packaged `v0.1.0` installer or prebuilt Linux `UKI` release.
+> **Status (`VERSION 0.0.1`):** Source-build experimental. `MN-0`, `MN-0.1`, and `MN-3.1` are measured native gates. `MN-0.2`, `MN-0.3`, `MN-1.1`–`MN-1.3`, and `MN-2.1` are modelled: they pass on software stand-ins only. Hardware `MN-1` Firecracker UKI boot, `MN-2` VFIO/SSI mesh, and `MN-3` Substrate-K remain scaffold or planned with no packaged `v0.1.0` installer or prebuilt Linux `UKI` release.
 
 ## Start Here
 

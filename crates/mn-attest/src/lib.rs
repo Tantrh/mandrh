@@ -412,7 +412,7 @@ pub fn validate_semantic_frontier(bytes_len: usize) -> Result<(), AttestError> {
     Ok(())
 }
 
-/// Measured conformance report covering `MN-2.1` attestation and migration invariants.
+/// Modelled conformance report covering `MN-2.1` attestation and migration invariants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Mn2AttestReport {
     pub blake3_binding_verified: bool,

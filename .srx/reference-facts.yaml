@@ -133,14 +133,14 @@ crate: mn-vmm|true|shipped|Tier A/B fork_world() BranchBudget and PixmanWaylandC
 crate: mn-xtask|true|shipped|Zero-dependency docs, gates, refcheck, and kata automation.
 diag: MN-0|gates|measured|false|shipped|Capability micro-core (mn-abi-v1) and mn-sim conformance.
 diag: MN-0.1|gates|measured|false|shipped|mn-abi-v1 <= 12-op transport-free TLV contract.
-diag: MN-0.2|gates|measured|false|shipped|Tier A/B fork_world(), BranchBudget, and IntentPatch membrane.
-diag: MN-0.3|gates|measured|false|shipped|Pure-CPU pixman Wayland caps and 1-app-per-XWayland isolation.
+diag: MN-0.2|gates|modelled|false|shipped|Tier A/B fork_world(), BranchBudget, and IntentPatch membrane.
+diag: MN-0.3|gates|modelled|false|shipped|Pure-CPU pixman Wayland caps and 1-app-per-XWayland isolation.
 diag: MN-1|gates|scaffold|false|shipped|Immutable A/B Linux UKI, PCR 11 lock, and dm-integrity rollback.
-diag: MN-1.1|gates|measured|false|shipped|Unconditional TPM PCR 11 extend and lock on all paths.
-diag: MN-1.2|gates|measured|false|shipped|dm-crypt + dm-integrity STATE chained to TPM NV counter.
-diag: MN-1.3|gates|measured|false|shipped|Zero-Python pure-Rust UKI assembly recipe check.
+diag: MN-1.1|gates|modelled|false|shipped|Unconditional TPM PCR 11 extend and lock on all paths.
+diag: MN-1.2|gates|modelled|false|shipped|dm-crypt + dm-integrity STATE chained to TPM NV counter.
+diag: MN-1.3|gates|modelled|false|shipped|Zero-Python pure-Rust UKI assembly recipe check.
 diag: MN-2|gates|scaffold|false|shipped|Channel-bound attestation, SSI mesh, and pinned VFIO GPU lane.
-diag: MN-2.1|gates|measured|false|shipped|Channel-bound MN-ATTEST-V1 quotes and monotonic min_hw_tier.
+diag: MN-2.1|gates|modelled|false|shipped|Channel-bound MN-ATTEST-V1 quotes and monotonic min_hw_tier.
 diag: MN-3|gates|planned|false|shipped|Bare-metal #![no_std] stable-Rust Type-1 hypervisor (Substrate-K).
 diag: MN-3.1|gates|measured|false|shipped|Zero Track A dependency and Ring-0 #![no_std] boundary.
 diag: MN_ATTEST_BINDING|attest|error|false|shipped|Quote digest does not match verifier nonce, node ID, and TLS key.

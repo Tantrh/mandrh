@@ -285,7 +285,7 @@ impl StateAeadVault {
     }
 }
 
-/// Measured conformance report covering `STATE` AEAD envelope invariants (`MN-1.2`).
+/// Modelled conformance report covering `STATE` AEAD envelope invariants (`MN-1.2`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StateAeadReport {
     pub hkdf_domain_separation_ok: bool,
