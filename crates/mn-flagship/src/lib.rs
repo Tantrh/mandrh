@@ -38,6 +38,7 @@ pub mod summit;
 pub mod tank;
 pub mod vault;
 pub mod vector;
+pub mod vial;
 pub mod viper;
 pub mod vortex;
 
@@ -71,7 +72,7 @@ use protocol::{
     GAME_ID_GREEN, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH,
     GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL,
     GAME_ID_SENTINEL, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK,
-    GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER,
+    GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER,
     HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
     IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
     OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
@@ -88,6 +89,7 @@ use summit::SummitGame;
 use tank::TankGame;
 use vault::VaultGame;
 use vector::VectorGame;
+use vial::VialGame;
 use viper::ViperGame;
 use vortex::VortexGame;
 
@@ -109,7 +111,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 34] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 35] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -892,6 +894,30 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 34] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_VIAL,
+        slug: "vial",
+        title: "Summit Vial",
+        genre: "Vial Purge (3D)",
+        eyebrow: "TANTRH VIAL PURGE QUARTET · NEON VIAL PURGE (3D)",
+        card_desc: "3D neon capsule-and-virus purge chamber with 4-cell run clears, gravity cascades, Aegis Purge, and Fork-Undo.",
+        lead: "Rotate twin-color capsules to purge four-cell virus runs with Aegis Purge and Fork-Undo.",
+        controls_hint: "Keys: A/D move, Space rotate, S soft-drop, W hard-drop, 3 Aegis Purge, U Fork-Undo, R Restart.",
+        hud_labels: [
+            "Viruses", "Chain", "Score", "Stage", "Aegis", "Undo", "State",
+        ],
+        hud_defaults: ["6", "0x", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Rot", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Drop", 4),
+            ("[2] Hard", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1052,6 +1078,7 @@ enum GameState {
     Burst(Box<BurstGame>),
     Dash(Box<DashGame>),
     Slide(Box<SlideGame>),
+    Vial(Box<VialGame>),
 }
 
 impl GameState {
@@ -1091,6 +1118,7 @@ impl GameState {
             GAME_ID_BURST => Ok(Self::Burst(Box::new(BurstGame::new(utc_day)))),
             GAME_ID_DASH => Ok(Self::Dash(Box::new(DashGame::new(utc_day)))),
             GAME_ID_SLIDE => Ok(Self::Slide(Box::new(SlideGame::new(utc_day)))),
+            GAME_ID_VIAL => Ok(Self::Vial(Box::new(VialGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1244,6 +1272,7 @@ impl FlagshipEngine {
             GameState::Burst(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Dash(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Slide(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Vial(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1349,6 +1378,7 @@ impl FlagshipEngine {
             GameState::Burst(g) => g.render(&mut ctx),
             GameState::Dash(g) => g.render(&mut ctx),
             GameState::Slide(g) => g.render(&mut ctx),
+            GameState::Vial(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1429,7 +1459,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(35, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(36, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
