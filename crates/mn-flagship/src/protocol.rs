@@ -86,6 +86,8 @@ pub const GAME_ID_SLIDE: u32 = 34;
 pub const GAME_ID_VIAL: u32 = 35;
 /// Game ID for `Summit Raid` (3D vertical-scrolling canyon jet raid).
 pub const GAME_ID_RAID: u32 = 36;
+/// Game ID for `Summit Lode` (3D neon dig-and-escape vault platformer).
+pub const GAME_ID_LODE: u32 = 37;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

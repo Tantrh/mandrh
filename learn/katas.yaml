@@ -72,3 +72,5 @@ kata: 35-gravity-drop-count|developer|beginner|rustc_test|main.rs|counts_pill_gr
 hint: 35-gravity-drop-count|Validate cols > 0 and cols * rows == grid.len(), iterate each column bottom-up, and move each pill to the lowest open row.
 kata: 36-river-channel-width|developer|beginner|rustc_test|main.rs|computes_clamped_canyon_half_width|Compute Canyon Half Width|Compute base half width starting at 50 minus 5 per stage above 1 (min 30), add pinch, and clamp to 25..=58.
 hint: 36-river-channel-width|Use saturating_sub and max(30) for the base width, then saturating_add(pinch).clamp(25, 58).
+kata: 37-guard-pit-trap|developer|beginner|rustc_test|main.rs|steps_trapped_guard_and_pit_refill_respawn|Step Trapped Guard and Pit Refill|Decrement a trapped guard timer by dt_ms, or clear it and trigger top respawn when pit_closed is true while trapped.
+hint: 37-guard-pit-trap|Return (0, true) when pit_closed and trapped_ms > 0, else return (trapped_ms.saturating_sub(dt_ms), false).
