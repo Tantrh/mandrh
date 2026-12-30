@@ -111,8 +111,28 @@ pub(crate) fn start_swtpm() -> Result<SwtpmSession, SwtpmLiveError> {
     Err(SwtpmLiveError::SocketTimeout)
 }
 
+/// `TPM_RC_RETRY`: the TPM did not start the command and the caller must send it again.
+/// The first use of an authorization that dictionary-attack protection covers returns it.
+#[cfg(unix)]
+const TPM_RC_RETRY: u32 = 0x922;
+#[cfg(unix)]
+const TPM_RETRY_ATTEMPTS: usize = 8;
+
 #[cfg(unix)]
 pub(crate) fn tpm_transact(server: &Path, command: &[u8]) -> Result<Vec<u8>, SwtpmLiveError> {
+    for _ in 1..TPM_RETRY_ATTEMPTS {
+        match tpm_transact_once(server, command) {
+            Err(SwtpmLiveError::Codec(Tpm2Error::TpmRc(TPM_RC_RETRY))) => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            other => return other,
+        }
+    }
+    tpm_transact_once(server, command)
+}
+
+#[cfg(unix)]
+fn tpm_transact_once(server: &Path, command: &[u8]) -> Result<Vec<u8>, SwtpmLiveError> {
     use crate::tpm2_wire::parse_response_header;
     use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
@@ -276,5 +296,58 @@ mod tests {
             assert!(report.fail_closed);
             assert!(report.all_passed);
         }
+    }
+
+    /// Serves one canned response per connection and returns how many commands arrived.
+    #[cfg(unix)]
+    fn fake_tpm(tag: &str, codes: Vec<u32>) -> (PathBuf, thread::JoinHandle<usize>) {
+        use std::io::{Read, Write};
+        let path = env::temp_dir().join(format!("mnf{}{tag}", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let listener = match std::os::unix::net::UnixListener::bind(&path) {
+            Ok(listener) => listener,
+            Err(err) => panic!("bind: {err}"),
+        };
+        let server = thread::spawn(move || {
+            let mut served = 0;
+            for code in codes {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut command = [0u8; 256];
+                if stream.read(&mut command).is_err() {
+                    break;
+                }
+                let mut reply = vec![0x80, 0x01, 0, 0, 0, 10];
+                reply.extend_from_slice(&code.to_be_bytes());
+                if stream.write_all(&reply).is_err() {
+                    break;
+                }
+                served += 1;
+            }
+            served
+        });
+        (path, server)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_is_sent_again_when_the_tpm_answers_retry() {
+        let (path, server) = fake_tpm("r", vec![0x922, 0]);
+        assert!(tpm_transact(&path, &encode_getrandom(16)).is_ok());
+        assert_eq!(server.join().ok(), Some(2));
+        let _ = fs::remove_file(path);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn retry_stops_after_a_bounded_number_of_attempts() {
+        let (path, server) = fake_tpm("b", vec![0x922; TPM_RETRY_ATTEMPTS]);
+        assert!(matches!(
+            tpm_transact(&path, &encode_getrandom(16)),
+            Err(SwtpmLiveError::Codec(Tpm2Error::TpmRc(0x922)))
+        ));
+        assert_eq!(server.join().ok(), Some(TPM_RETRY_ATTEMPTS));
+        let _ = fs::remove_file(path);
     }
 }
