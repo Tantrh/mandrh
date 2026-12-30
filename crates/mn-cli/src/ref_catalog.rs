@@ -189,7 +189,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "breakglass-check",
         "mn-breakglass-check",
         "--json",
-        "Verify offline id-MLDSA65-Ed25519-SHA512 break-glass transcript and TTL guards.",
+        "Check the break-glass transcript and TTL with a test verifier. ML-DSA-65 break-glass is planned for MN-2.",
     ),
     (
         "mn",
@@ -210,7 +210,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "cert-check",
         "mn-cert-check",
         "--json",
-        "Verify strict DER X.509 attestation certificate chains, pathLenConstraint, and CRL cascades.",
+        "Check path length and revocation in the Mandrh certificate chain model.",
     ),
     (
         "mn",
@@ -232,13 +232,6 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-console-check",
         "--json",
         "Verify VirtIO 1.2 virtio-console control codec, ANSI/BiDi sanitizer, flood limits, and VMGenID fencing.",
-    ),
-    (
-        "mn",
-        "cose-check",
-        "mn-cose-check",
-        "--json",
-        "Verify RFC 8949 deterministic CBOR and RFC 9052 COSE_Sign1 attestation envelopes and AAD binding.",
     ),
     (
         "mn",
@@ -287,14 +280,21 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "eat-check",
         "mn-eat-check",
         "--json",
-        "Verify RFC 9711 EAT deterministic CBOR claims, COSE_Sign1 binding, secboot, and debug locks.",
+        "Check attestation claims in a Mandrh MAC envelope, including Secure Boot and debug locks.",
     ),
     (
         "mn",
         "enroll-check",
         "mn-enroll-check",
         "--json",
-        "Verify RFC 9383 SPAKE2+ enrollment transcript, BLAKE3 key schedule, and anti-reflection guards.",
+        "Check the Mandrh pairing transcript and key confirmation. SPAKE2+ is planned for MN-2.",
+    ),
+    (
+        "mn",
+        "envelope-check",
+        "mn-envelope-check",
+        "--json",
+        "Check deterministic CBOR, the Mandrh envelope MAC, and external AAD binding.",
     ),
     (
         "mn",

@@ -71,7 +71,8 @@ flowchart LR
 
 ### `MN-ASSURE-01` — Channel-Bound `SPDM 1.3` and Quote Attestation
 
-Extend `crates/mn-attest` (`cose_sign1.rs`, `eat_claims.rs`, `x509_chain.rs`, `tcb_policy.rs`, `revocation.rs`, `spdm.rs`).
+Extend `crates/mn-attest` (`mac_envelope.rs`, `eat_claims.rs`, `cert_chain_model.rs`, `tcb_policy.rs`, `revocation.rs`, `spdm.rs`).
+The MAC envelope uses a Mandrh format. The certificate chain model does not verify vendor signatures.
 
 * Compute `BLAKE3("MN-ATTEST-V1" || verifier_nonce || peer_iroh_node_id || tls_exporter_key)` to stop Cuckoo relay attacks.
 * Verify `SPDM 1.3` peripheral measurement digests before accepting GPU or accelerator memory into a trusted guest.

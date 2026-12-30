@@ -5,8 +5,10 @@
 //! NIC, storage, or CXL accelerator memory into a trusted Mandrh guest.
 
 use crate::blake3::{blake3_hash, ct_eq_32};
+use crate::cert_chain_model::{
+    AttestCertRecord, CertChainError, VerifiedChipCert, verify_cert_chain,
+};
 use crate::revocation::CrlRegistry;
-use crate::x509_chain::{AttestCertRecord, CertChainError, VerifiedChipCert, verify_cert_chain};
 use crate::{
     AttestError, AttestWirePayload, QuoteBinding, compute_binding_digest,
     verify_attested_tlv_handshake,

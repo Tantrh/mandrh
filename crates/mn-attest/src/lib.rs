@@ -4,23 +4,23 @@
 pub mod attest_token;
 pub mod audit_chain;
 pub mod blake3;
-pub mod cose_sign1;
+pub mod cert_chain_model;
 pub mod depot;
 pub mod eat_claims;
 pub mod keywrap;
 pub mod kv_pool;
+pub mod mac_envelope;
 pub mod mesh;
 pub mod mesh_live;
 pub mod migration;
+pub mod pairing_transcript;
 pub mod policy;
 pub mod quote_cache;
 pub mod quote_format;
 pub mod ratchet_session;
 pub mod revocation;
-pub mod spake2_transcript;
 pub mod spdm;
 pub mod tcb_policy;
-pub mod x509_chain;
 
 use crate::blake3::{blake3_hash, ct_eq_32, to_lower_hex_32};
 use mn_abi::{AttestTier, ExtTlvHeader, HardwareTrustAttrs, MemSafety, TLV_HEADER_BYTES};

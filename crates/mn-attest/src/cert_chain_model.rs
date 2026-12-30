@@ -1,5 +1,6 @@
-//! Pure-Rust strict ASN.1 DER TLV codec and offline 3-level hardware attestation certificate-chain
-//! verifier (`Root -> Intermediate -> Leaf Chip`) with `CrlRegistry` revocation (`MN-2.1`).
+//! Mandrh certificate chain model with ASN.1 DER TLV framing.
+//!
+//! The model checks policy and synthetic tags. It does not verify vendor signatures.
 
 use crate::blake3::{blake3_hash, ct_eq_32};
 use crate::revocation::{CrlError, CrlRegistry};
@@ -16,12 +17,12 @@ pub const DER_TAG_OCTET_STRING: u8 = 0x04;
 /// ASN.1 DER tag for `SEQUENCE`.
 pub const DER_TAG_SEQUENCE: u8 = 0x30;
 
-/// Expected X.509 certificate structure version (`v3`).
-pub const X509_CERT_VERSION: u8 = 3;
+/// Expected version of a record in the certificate chain model.
+pub const MODEL_CERT_VERSION: u8 = 3;
 
 const SIG_DOMAIN_TAG: &[u8] = b"MN-X509-SIG-V1";
 
-/// Typed errors returned by strict DER parsing and certificate-chain verification.
+/// Errors from DER parsing and certificate chain model checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CertChainError {
     InvalidDerEncoding,
@@ -152,7 +153,7 @@ fn copy_u64_be(slice: &[u8]) -> Result<u64, CertChainError> {
     ]))
 }
 
-/// Hardware attestation certificate record serialized with strict ASN.1 DER framing.
+/// Certificate model record with ASN.1 DER TLV framing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AttestCertRecord {
     pub version: u8,
@@ -171,7 +172,7 @@ pub struct AttestCertRecord {
 }
 
 impl AttestCertRecord {
-    /// Encodes the TBS (`to-be-signed`) certificate body in canonical DER.
+    /// Encodes the certificate model body in DER.
     pub fn encode_tbs_der(&self) -> Vec<u8> {
         let mut inner = Vec::new();
         inner.extend_from_slice(&encode_der_tlv(DER_TAG_INTEGER, &[self.version]));
@@ -202,7 +203,7 @@ impl AttestCertRecord {
         encode_der_tlv(DER_TAG_SEQUENCE, &inner)
     }
 
-    /// Computes the `BLAKE3` domain-separated issuer signature tag over `encode_tbs_der()`.
+    /// Computes the synthetic `BLAKE3` issuer tag over `encode_tbs_der()`.
     pub fn compute_sig_tag(&self, issuer_pubkey_digest: &[u8; 32]) -> [u8; 32] {
         let tbs = self.encode_tbs_der();
         let mut buf = Vec::with_capacity(SIG_DOMAIN_TAG.len() + 32 + tbs.len());
@@ -212,7 +213,7 @@ impl AttestCertRecord {
         blake3_hash(&buf)
     }
 
-    /// Returns a copy signed with `issuer_pubkey_digest`.
+    /// Sets the synthetic tag for `issuer_pubkey_digest`.
     pub fn sign_with_issuer(mut self, issuer_pubkey_digest: &[u8; 32]) -> Self {
         self.issuer_sig_tag = self.compute_sig_tag(issuer_pubkey_digest);
         self
@@ -225,7 +226,7 @@ impl AttestCertRecord {
         encode_der_tlv(DER_TAG_SEQUENCE, &body)
     }
 
-    /// Decodes a strict ASN.1 DER certificate, rejecting trailing bytes and BER malleability.
+    /// Decodes a certificate model record with DER TLV framing.
     pub fn decode_der(bytes: &[u8]) -> Result<Self, CertChainError> {
         let (outer, trailing) = expect_tag(bytes, DER_TAG_SEQUENCE)?;
         if !trailing.is_empty() {
@@ -242,7 +243,7 @@ impl AttestCertRecord {
         let &[version] = ver_bytes else {
             return Err(CertChainError::InvalidDerEncoding);
         };
-        if version != X509_CERT_VERSION {
+        if version != MODEL_CERT_VERSION {
             return Err(CertChainError::InvalidDerEncoding);
         }
         let (serial_b, r) = expect_tag(r, DER_TAG_OCTET_STRING)?;
@@ -284,7 +285,7 @@ impl AttestCertRecord {
     }
 }
 
-/// Verified hardware attestation leaf certificate summary.
+/// Summary of the leaf record in the certificate chain model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VerifiedChipCert {
     pub leaf_subject_hash: [u8; 32],
@@ -312,8 +313,9 @@ fn check_validity_and_crl(
         })
 }
 
-/// Verifies an ordered certificate chain (`[Root, Intermediate..., Leaf]`) against a pinned root
-/// digest, validity window, CA/`pathLenConstraint`, `KeyUsage`, signatures, and `CrlRegistry`.
+/// Checks the model chain against root, validity, usage, and revocation rules.
+///
+/// Checks synthetic issuer tags, not vendor signatures.
 pub fn verify_cert_chain(
     root_pin_digest: &[u8; 32],
     chain: &[AttestCertRecord],
@@ -389,7 +391,7 @@ pub fn verify_cert_chain(
     })
 }
 
-/// Deterministic conformance report for strict DER X.509 certificate chains (`MN-2.1`).
+/// Report for the certificate chain model checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CertChainConformanceReport {
     pub der_codec_and_ber_malleability_rejected_ok: bool,
@@ -409,7 +411,7 @@ fn build_sample_chain() -> (AttestCertRecord, AttestCertRecord, AttestCertRecord
     let leaf_subj = blake3_hash(b"CN=Chip-VCEK");
 
     let root = AttestCertRecord {
-        version: X509_CERT_VERSION,
+        version: MODEL_CERT_VERSION,
         serial: [0x01u8; 16],
         subject_hash: root_subj,
         issuer_hash: root_subj,
@@ -426,7 +428,7 @@ fn build_sample_chain() -> (AttestCertRecord, AttestCertRecord, AttestCertRecord
     .sign_with_issuer(&root_pk);
 
     let inter = AttestCertRecord {
-        version: X509_CERT_VERSION,
+        version: MODEL_CERT_VERSION,
         serial: [0x02u8; 16],
         subject_hash: inter_subj,
         issuer_hash: root_subj,
@@ -443,7 +445,7 @@ fn build_sample_chain() -> (AttestCertRecord, AttestCertRecord, AttestCertRecord
     .sign_with_issuer(&root_pk);
 
     let leaf = AttestCertRecord {
-        version: X509_CERT_VERSION,
+        version: MODEL_CERT_VERSION,
         serial: [0x03u8; 16],
         subject_hash: leaf_subj,
         issuer_hash: inter_subj,
@@ -462,7 +464,7 @@ fn build_sample_chain() -> (AttestCertRecord, AttestCertRecord, AttestCertRecord
     (root, inter, leaf)
 }
 
-/// Executes the deterministic strict DER X.509 attestation chain conformance suite.
+/// Runs the certificate chain model checks.
 pub fn run_cert_chain_conformance() -> Result<CertChainConformanceReport, CertChainError> {
     let (root, inter, leaf) = build_sample_chain();
     let crl = CrlRegistry::new(1, 5);

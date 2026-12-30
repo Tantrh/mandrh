@@ -8,15 +8,15 @@ use mn_abi::{
 };
 use mn_attest::{
     AttestError, AttestWirePayload, QuoteBinding, attest_token::run_attest_token_conformance,
-    audit_chain::run_audit_chain_conformance, compute_binding_digest,
-    cose_sign1::run_cose_sign1_conformance, eat_claims::run_eat_claims_conformance,
-    keywrap::run_keywrap_conformance, kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
+    audit_chain::run_audit_chain_conformance, cert_chain_model::run_cert_chain_conformance,
+    compute_binding_digest, eat_claims::run_eat_claims_conformance,
+    keywrap::run_keywrap_conformance, kv_pool::run_kv_pool_conformance,
+    mac_envelope::run_envelope_conformance, mesh::run_mesh_conformance,
     mesh_live::run_mesh_live_conformance, migration::run_migration_conformance,
-    policy::run_policy_conformance, quote_cache::run_quote_cache_conformance,
-    quote_format::run_quote_format_conformance, ratchet_session::run_ratchet_session_conformance,
-    revocation::run_crl_conformance, run_mn2_attest_conformance,
-    spake2_transcript::run_spake2_conformance, tcb_policy::run_tcb_policy_conformance,
-    verify_quote, x509_chain::run_cert_chain_conformance,
+    pairing_transcript::run_pairing_transcript_conformance, policy::run_policy_conformance,
+    quote_cache::run_quote_cache_conformance, quote_format::run_quote_format_conformance,
+    ratchet_session::run_ratchet_session_conformance, revocation::run_crl_conformance,
+    run_mn2_attest_conformance, tcb_policy::run_tcb_policy_conformance, verify_quote,
 };
 use mn_cli::rpc_router::{
     HostRpcReply, HostRpcRequest, ViewportRpcReply, ViewportRpcRequest, call_unix_socket,
@@ -111,7 +111,7 @@ struct DoctorReport {
     cap_table_ok: bool,
     cert_chain_ok: bool,
     cmdline_policy_ok: bool,
-    cose_sign1_ok: bool,
+    mac_envelope_ok: bool,
     cpuid_filter_ok: bool,
     eat_claims_ok: bool,
     gpt_layout_ok: bool,
@@ -199,7 +199,7 @@ fn run_doctor_checks() -> DoctorReport {
     let cap_table_ok = run_cap_table_conformance().is_ok_and(|r| r.all_passed);
     let cert_chain_ok = run_cert_chain_conformance().is_ok_and(|r| r.all_passed);
     let cmdline_policy_ok = run_cmdline_policy_conformance().is_ok_and(|r| r.all_passed);
-    let cose_sign1_ok = run_cose_sign1_conformance().is_ok_and(|r| r.all_passed);
+    let mac_envelope_ok = run_envelope_conformance().is_ok_and(|r| r.all_passed);
     let cpuid_filter_ok = run_mn3_cpuid_filter_conformance().is_ok_and(|r| r.all_passed);
     let eat_claims_ok = run_eat_claims_conformance().is_ok_and(|r| r.all_passed);
     let gpt_layout_ok = run_gpt_layout_conformance().is_ok_and(|r| r.all_passed);
@@ -261,7 +261,7 @@ fn run_doctor_checks() -> DoctorReport {
     let attest_sim_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
     let crl_ok = run_crl_conformance().is_ok_and(|r| r.all_passed);
     let quote_ok = run_quote_format_conformance().is_ok_and(|r| r.all_passed);
-    let enroll_ok = run_spake2_conformance().is_ok_and(|r| r.all_passed);
+    let enroll_ok = run_pairing_transcript_conformance().is_ok_and(|r| r.all_passed);
     let ring0_sim_ok = run_mn3_ring0_conformance().is_ok_and(|r| r.all_passed);
     let sched_ok = run_mn3_sched_conformance().is_ok_and(|r| r.all_passed);
     let timer_ok = run_mn3_timer_conformance().is_ok_and(|r| r.all_passed);
@@ -343,7 +343,7 @@ fn run_doctor_checks() -> DoctorReport {
         && cap_table_ok
         && cert_chain_ok
         && cmdline_policy_ok
-        && cose_sign1_ok
+        && mac_envelope_ok
         && cpuid_filter_ok
         && eat_claims_ok
         && gpt_layout_ok
@@ -428,7 +428,7 @@ fn run_doctor_checks() -> DoctorReport {
         cap_table_ok,
         cert_chain_ok,
         cmdline_policy_ok,
-        cose_sign1_ok,
+        mac_envelope_ok,
         cpuid_filter_ok,
         eat_claims_ok,
         gpt_layout_ok,
@@ -606,7 +606,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.ok { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"ok\":{},\"abi_codec_ok\":{},\"acpi_dmar_ok\":{},\"apic_timer_ok\":{},\"attest_token_ok\":{},\"cap_audit_ok\":{},\"cap_ring_ok\":{},\"cap_table_ok\":{},\"cert_chain_ok\":{},\"cmdline_policy_ok\":{},\"cose_sign1_ok\":{},\"cpuid_filter_ok\":{},\"eat_claims_ok\":{},\"gpt_layout_ok\":{},\"initrd_cpio_ok\":{},\"irq_router_ok\":{},\"luks2_header_ok\":{},\"mem_arena_ok\":{},\"msr_filter_ok\":{},\"net_tap_ok\":{},\"nv_counter_ok\":{},\"pci_ecam_ok\":{},\"ratchet_ok\":{},\"quote_cache_ok\":{},\"quota_ledger_ok\":{},\"secureboot_db_ok\":{},\"sshsig_ok\":{},\"sysctl_policy_ok\":{},\"tcb_policy_ok\":{},\"uart_console_ok\":{},\"uffd_pager_ok\":{},\"virtio_balloon_ok\":{},\"virtio_blk_ok\":{},\"virtio_console_ok\":{},\"virtio_fs_ok\":{},\"virtio_rng_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"iommu_pt_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"quote_ok\":{},\"enroll_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"timer_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"tpm_log_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"vring_ok\":{},\"vsock_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"pe_uki_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"boot_entries_ok\":{},\"cgroup_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"viewport_vsock_ok\":{},\"viewport_rpc_ok\":{},\"max_branches_16gib\":{}}}",
+                    "{{\"ok\":{},\"abi_codec_ok\":{},\"acpi_dmar_ok\":{},\"apic_timer_ok\":{},\"attest_token_ok\":{},\"cap_audit_ok\":{},\"cap_ring_ok\":{},\"cap_table_ok\":{},\"cert_chain_ok\":{},\"cmdline_policy_ok\":{},\"mac_envelope_ok\":{},\"cpuid_filter_ok\":{},\"eat_claims_ok\":{},\"gpt_layout_ok\":{},\"initrd_cpio_ok\":{},\"irq_router_ok\":{},\"luks2_header_ok\":{},\"mem_arena_ok\":{},\"msr_filter_ok\":{},\"net_tap_ok\":{},\"nv_counter_ok\":{},\"pci_ecam_ok\":{},\"ratchet_ok\":{},\"quote_cache_ok\":{},\"quota_ledger_ok\":{},\"secureboot_db_ok\":{},\"sshsig_ok\":{},\"sysctl_policy_ok\":{},\"tcb_policy_ok\":{},\"uart_console_ok\":{},\"uffd_pager_ok\":{},\"virtio_balloon_ok\":{},\"virtio_blk_ok\":{},\"virtio_console_ok\":{},\"virtio_fs_ok\":{},\"virtio_rng_ok\":{},\"pcr11_unconditional\":{},\"pixman_cap_ok\":{},\"cuckoo_rejected\":{},\"sim_ok\":{},\"ipc_ok\":{},\"init_sim_ok\":{},\"iommu_pt_ok\":{},\"attest_sim_ok\":{},\"crl_ok\":{},\"quote_ok\":{},\"enroll_ok\":{},\"ring0_sim_ok\":{},\"sched_ok\":{},\"timer_ok\":{},\"mmio_ok\":{},\"vcpu_ok\":{},\"verity_ok\":{},\"erofs_ok\":{},\"state_aead_ok\":{},\"tpm_log_ok\":{},\"vmm_check_ok\":{},\"vmm_plan_ok\":{},\"vfio_plan_ok\":{},\"vring_ok\":{},\"vsock_ok\":{},\"watchdog_ok\":{},\"membrane_ok\":{},\"migration_ok\":{},\"pairing_ok\":{},\"pe_uki_ok\":{},\"kv_pool_ok\":{},\"keywrap_ok\":{},\"audit_chain_ok\":{},\"policy_ok\":{},\"mesh_ok\":{},\"gui_vfio_ok\":{},\"proxy_airlock_ok\":{},\"scene_ok\":{},\"seccomp_ok\":{},\"snapshot_ok\":{},\"tile_ok\":{},\"breakglass_ok\":{},\"boot_entries_ok\":{},\"cgroup_ok\":{},\"rpc_sim_ok\":{},\"rpc_stream_ok\":{},\"viewport_vsock_ok\":{},\"viewport_rpc_ok\":{},\"max_branches_16gib\":{}}}",
                     report.ok,
                     report.abi_codec_ok,
                     report.acpi_dmar_ok,
@@ -617,7 +617,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.cap_table_ok,
                     report.cert_chain_ok,
                     report.cmdline_policy_ok,
-                    report.cose_sign1_ok,
+                    report.mac_envelope_ok,
                     report.cpuid_filter_ok,
                     report.eat_claims_ok,
                     report.gpt_layout_ok,
@@ -695,7 +695,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 )
             } else {
                 format!(
-                    "OK: mn doctor | abi_codec_ok={} | acpi_dmar_ok={} | apic_timer_ok={} | attest_token_ok={} | cap_audit_ok={} | cap_ring_ok={} | cap_table_ok={} | cert_chain_ok={} | cmdline_policy_ok={} | cose_sign1_ok={} | cpuid_filter_ok={} | eat_claims_ok={} | gpt_layout_ok={} | initrd_cpio_ok={} | irq_router_ok={} | luks2_header_ok={} | mem_arena_ok={} | msr_filter_ok={} | net_tap_ok={} | nv_counter_ok={} | pci_ecam_ok={} | ratchet_ok={} | quote_cache_ok={} | quota_ledger_ok={} | secureboot_db_ok={} | sshsig_ok={} | sysctl_policy_ok={} | tcb_policy_ok={} | uart_console_ok={} | uffd_pager_ok={} | virtio_balloon_ok={} | virtio_blk_ok={} | virtio_console_ok={} | virtio_fs_ok={} | virtio_rng_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | iommu_pt_ok={} | attest_sim_ok={} | crl_ok={} | quote_ok={} | enroll_ok={} | ring0_sim_ok={} | sched_ok={} | timer_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | tpm_log_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | vring_ok={} | vsock_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | pe_uki_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | boot_entries_ok={} | cgroup_ok={} | rpc_sim_ok={} | rpc_stream_ok={} | viewport_vsock_ok={} | viewport_rpc_ok={}",
+                    "OK: mn doctor | abi_codec_ok={} | acpi_dmar_ok={} | apic_timer_ok={} | attest_token_ok={} | cap_audit_ok={} | cap_ring_ok={} | cap_table_ok={} | cert_chain_ok={} | cmdline_policy_ok={} | mac_envelope_ok={} | cpuid_filter_ok={} | eat_claims_ok={} | gpt_layout_ok={} | initrd_cpio_ok={} | irq_router_ok={} | luks2_header_ok={} | mem_arena_ok={} | msr_filter_ok={} | net_tap_ok={} | nv_counter_ok={} | pci_ecam_ok={} | ratchet_ok={} | quote_cache_ok={} | quota_ledger_ok={} | secureboot_db_ok={} | sshsig_ok={} | sysctl_policy_ok={} | tcb_policy_ok={} | uart_console_ok={} | uffd_pager_ok={} | virtio_balloon_ok={} | virtio_blk_ok={} | virtio_console_ok={} | virtio_fs_ok={} | virtio_rng_ok={} | pcr11_locked={} | 16gib_max_branches={} | pixman_cap_ok={} | cuckoo_rejected={} | sim_ok={} | ipc_ok={} | init_sim_ok={} | iommu_pt_ok={} | attest_sim_ok={} | crl_ok={} | quote_ok={} | enroll_ok={} | ring0_sim_ok={} | sched_ok={} | timer_ok={} | mmio_ok={} | vcpu_ok={} | verity_ok={} | erofs_ok={} | state_aead_ok={} | tpm_log_ok={} | vmm_check_ok={} | vmm_plan_ok={} | vfio_plan_ok={} | vring_ok={} | vsock_ok={} | watchdog_ok={} | membrane_ok={} | migration_ok={} | pairing_ok={} | pe_uki_ok={} | kv_pool_ok={} | keywrap_ok={} | audit_chain_ok={} | policy_ok={} | mesh_ok={} | gui_vfio_ok={} | proxy_airlock_ok={} | scene_ok={} | seccomp_ok={} | snapshot_ok={} | tile_ok={} | breakglass_ok={} | boot_entries_ok={} | cgroup_ok={} | rpc_sim_ok={} | rpc_stream_ok={} | viewport_vsock_ok={} | viewport_rpc_ok={}",
                     report.abi_codec_ok,
                     report.acpi_dmar_ok,
                     report.apic_timer_ok,
@@ -705,7 +705,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     report.cap_table_ok,
                     report.cert_chain_ok,
                     report.cmdline_policy_ok,
-                    report.cose_sign1_ok,
+                    report.mac_envelope_ok,
                     report.cpuid_filter_ok,
                     report.eat_claims_ok,
                     report.gpt_layout_ok,
@@ -1130,33 +1130,33 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn fs-check failed: {err:?}")),
         },
-        "cose-check" => match run_cose_sign1_conformance() {
+        "envelope-check" => match run_envelope_conformance() {
             Ok(report) => {
                 let code = if report.all_passed { 0 } else { 1 };
                 let out = if json {
                     format!(
-                        "{{\"encode_decode_and_blake3_verify_ok\":{},\"payload_header_and_aad_tamper_rejected\":{},\"non_canonical_and_indefinite_cbor_rejected\":{},\"unprotected_alg_and_weak_alg_rejected\":{},\"sig_structure_deterministic_ok\":{},\"all_passed\":{}}}",
+                        "{{\"encode_decode_and_blake3_verify_ok\":{},\"payload_header_and_aad_tamper_rejected\":{},\"non_canonical_and_indefinite_cbor_rejected\":{},\"unprotected_alg_and_weak_alg_rejected\":{},\"mac_input_deterministic_ok\":{},\"all_passed\":{}}}",
                         report.encode_decode_and_blake3_verify_ok,
                         report.payload_header_and_aad_tamper_rejected,
                         report.non_canonical_and_indefinite_cbor_rejected,
                         report.unprotected_alg_and_weak_alg_rejected,
-                        report.sig_structure_deterministic_ok,
+                        report.mac_input_deterministic_ok,
                         report.all_passed
                     )
                 } else {
                     format!(
-                        "OK: mn cose-check | rt_ver={} | tamper={} | cbor={} | alg={} | sig_struct={} | all_passed={}",
+                        "OK: mn envelope-check | rt_ver={} | tamper={} | cbor={} | alg={} | mac_input={} | all_passed={}",
                         report.encode_decode_and_blake3_verify_ok,
                         report.payload_header_and_aad_tamper_rejected,
                         report.non_canonical_and_indefinite_cbor_rejected,
                         report.unprotected_alg_and_weak_alg_rejected,
-                        report.sig_structure_deterministic_ok,
+                        report.mac_input_deterministic_ok,
                         report.all_passed
                     )
                 };
                 (code, out)
             }
-            Err(err) => (1, format!("ERR: mn cose-check failed: {err:?}")),
+            Err(err) => (1, format!("ERR: mn envelope-check failed: {err:?}")),
         },
         "msr-check" => match run_mn3_msr_filter_conformance() {
             Ok(report) => {
@@ -2109,7 +2109,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             }
             Err(err) => (1, format!("ERR: mn cgroup-check failed: {err:?}")),
         },
-        "enroll-check" => match run_spake2_conformance() {
+        "enroll-check" => match run_pairing_transcript_conformance() {
             Ok(report) => {
                 let code = if report.all_passed { 0 } else { 1 };
                 let out = if json {
@@ -4254,7 +4254,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             } else if dry_run {
                 (
                     0,
-                    "DRY-RUN: requires explicit disk confirmation and public-key/SPAKE2+ mandrh-seed.yaml (zero silent SSD wipe)."
+                    "DRY-RUN: confirm the target disk and supply a mandrh-seed.yaml with a public key."
                         .to_owned(),
                 )
             } else {
@@ -4268,7 +4268,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         "--version" | "-V" | "version" => (0, format!("mn {}", env!("CARGO_PKG_VERSION"))),
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cose-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | state-nv-live-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-call [--json] --socket <path> [--op <open|pull|input|takeover|resume|close>] [--seq <u32>] [--session <id>] [--url <url>] [--width <u16>] [--height <u16>] [--fps <u8>] [--guest-port <u32>] [--tier <measured|tee>] [--actor <agent|human>] [--kind <click|move|scroll|key|text|navigate>] [--payload <str>] [--accept] [--now-ns <u64>] | viewport-check [--json] | viewport-serve [--json] --socket <path> [--allowlist <hosts>] [--min-tier <measured|tee>] [--max-requests <N>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | uki-pe-assemble [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json] | swtpm-check [--json] | dm-live-check [--json] | prng-reseed-check [--json] | mesh-live-check [--json]>"
+            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | envelope-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | state-nv-live-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-call [--json] --socket <path> [--op <open|pull|input|takeover|resume|close>] [--seq <u32>] [--session <id>] [--url <url>] [--width <u16>] [--height <u16>] [--fps <u8>] [--guest-port <u32>] [--tier <measured|tee>] [--actor <agent|human>] [--kind <click|move|scroll|key|text|navigate>] [--payload <str>] [--accept] [--now-ns <u64>] | viewport-check [--json] | viewport-serve [--json] --socket <path> [--allowlist <hosts>] [--min-tier <measured|tee>] [--max-requests <N>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | uki-pe-assemble [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json] | swtpm-check [--json] | dm-live-check [--json] | prng-reseed-check [--json] | mesh-live-check [--json]>"
                 .to_owned(),
         ),
         other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
@@ -4316,7 +4316,7 @@ mod tests {
         assert!(out.contains("\"cap_table_ok\":true"));
         assert!(out.contains("\"cert_chain_ok\":true"));
         assert!(out.contains("\"cmdline_policy_ok\":true"));
-        assert!(out.contains("\"cose_sign1_ok\":true"));
+        assert!(out.contains("\"mac_envelope_ok\":true"));
         assert!(out.contains("\"cpuid_filter_ok\":true"));
         assert!(out.contains("\"eat_claims_ok\":true"));
         assert!(out.contains("\"luks2_header_ok\":true"));
@@ -4445,11 +4445,12 @@ mod tests {
     }
 
     #[test]
-    fn cose_check_and_msr_check_json_report_all_passed() {
-        let (cc, co) = run_cli(&args(&["cose-check", "--json"]));
+    fn envelope_check_and_msr_check_json_report_all_passed() {
+        let (cc, co) = run_cli(&args(&["envelope-check", "--json"]));
         assert_eq!(cc, 0);
         assert!(co.contains("\"all_passed\":true"));
         assert!(co.contains("\"non_canonical_and_indefinite_cbor_rejected\":true"));
+        assert!(co.contains("\"mac_input_deterministic_ok\":true"));
 
         let (mc, mo) = run_cli(&args(&["msr-check", "--json"]));
         assert_eq!(mc, 0);
@@ -5302,8 +5303,8 @@ mod tests {
         let _ = std::fs::create_dir_all(&dir);
         let valid_seed = dir.join("valid-seed.yaml");
         let bad_seed = dir.join("bad-seed.yaml");
-        let valid_body = "device_id: node-01\nspake2_verifier: spake2p-pub-demo\n";
-        let bad_body = "device_id: node-01\nspake2_verifier: spake2p-pub-demo\nsshd: true\n";
+        let valid_body = "device_id: node-01\npublic_key: test-public-key\n";
+        let bad_body = "device_id: node-01\npublic_key: test-public-key\nsshd: true\n";
         let wrote_valid = std::fs::write(&valid_seed, valid_body).is_ok();
         let wrote_bad = std::fs::write(&bad_seed, bad_body).is_ok();
         assert!(wrote_valid && wrote_bad);

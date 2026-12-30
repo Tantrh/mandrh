@@ -1,9 +1,9 @@
 //! Deterministic RFC 9711 Entity Attestation Token (`EAT`) claim codec and verifier (`MN-2.1`).
 
 use crate::blake3::ct_eq_32;
-use crate::cose_sign1::{
-    CoseError, cbor_encode_bstr, cbor_encode_tstr, cbor_encode_uint, sign_cose_blake3,
-    verify_cose_blake3,
+use crate::mac_envelope::{
+    EnvelopeError, cbor_encode_bstr, cbor_encode_tstr, cbor_encode_uint, seal_envelope_blake3,
+    verify_envelope_blake3,
 };
 
 /// Mandatory Mandrh EAT profile URI (`eat_profile`, claim `265`).
@@ -84,7 +84,7 @@ impl EatDebugStatus {
 /// Typed errors returned by RFC 9711 `EAT` encoding, decoding, and verification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EatError {
-    Cose(CoseError),
+    Envelope(EnvelopeError),
     MalformedCbor,
     NonCanonicalInt,
     IndefiniteLength,
@@ -105,13 +105,13 @@ pub enum EatError {
     ProfileMismatch,
 }
 
-impl From<CoseError> for EatError {
-    fn from(value: CoseError) -> Self {
-        Self::Cose(value)
+impl From<EnvelopeError> for EatError {
+    fn from(value: EnvelopeError) -> Self {
+        Self::Envelope(value)
     }
 }
 
-/// Mandatory RFC 9711 claim bundle carried inside a Mandrh `COSE_Sign1` token.
+/// RFC 9711 claims that the Mandrh MAC envelope carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EatClaims {
     pub iss: String,
@@ -395,7 +395,7 @@ pub struct EatVerifyContext<'a> {
     pub external_aad: &'a [u8],
 }
 
-/// Encodes `claims` into canonical CBOR and wraps it in a `COSE_Sign1` envelope.
+/// Encodes `claims` as canonical CBOR and seals them in a Mandrh MAC envelope.
 pub fn encode_signed_eat(
     claims: &EatClaims,
     key: &[u8; 32],
@@ -403,16 +403,16 @@ pub fn encode_signed_eat(
     external_aad: &[u8],
 ) -> Result<Vec<u8>, EatError> {
     let payload = claims.encode_cbor()?;
-    Ok(sign_cose_blake3(key, kid, external_aad, &payload)?)
+    Ok(seal_envelope_blake3(key, kid, external_aad, &payload)?)
 }
 
-/// Verifies a `COSE_Sign1`-wrapped RFC 9711 `EAT` against `ctx`.
+/// Verifies the MAC envelope and checks the claims against `ctx`.
 pub fn verify_signed_eat(
-    cose_bytes: &[u8],
+    envelope_bytes: &[u8],
     key: &[u8; 32],
     ctx: &EatVerifyContext<'_>,
 ) -> Result<EatClaims, EatError> {
-    let msg = verify_cose_blake3(cose_bytes, key, ctx.external_aad)?;
+    let msg = verify_envelope_blake3(envelope_bytes, key, ctx.external_aad)?;
     let claims = EatClaims::decode_cbor(&msg.payload)?;
     if claims.eat_profile != EAT_PROFILE_MANDRH_V1 {
         return Err(EatError::ProfileMismatch);

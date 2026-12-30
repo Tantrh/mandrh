@@ -12,13 +12,13 @@ use mn_abi::{
     codec::run_abi_codec_conformance,
 };
 use mn_attest::{
-    AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance, compute_binding_digest,
+    AttestError, QuoteBinding, audit_chain::run_audit_chain_conformance,
+    cert_chain_model::run_cert_chain_conformance, compute_binding_digest,
     keywrap::run_keywrap_conformance, kv_pool::run_kv_pool_conformance, mesh::run_mesh_conformance,
-    migration::run_migration_conformance, policy::run_policy_conformance,
-    quote_format::run_quote_format_conformance, ratchet_session::run_ratchet_session_conformance,
-    revocation::run_crl_conformance, run_mn2_attest_conformance,
-    spake2_transcript::run_spake2_conformance, tcb_policy::run_tcb_policy_conformance,
-    verify_quote, x509_chain::run_cert_chain_conformance,
+    migration::run_migration_conformance, pairing_transcript::run_pairing_transcript_conformance,
+    policy::run_policy_conformance, quote_format::run_quote_format_conformance,
+    ratchet_session::run_ratchet_session_conformance, revocation::run_crl_conformance,
+    run_mn2_attest_conformance, tcb_policy::run_tcb_policy_conformance, verify_quote,
 };
 use mn_init::{
     BootPhase, Pcr11Ratchet, SoftwareTpmPcr11, boot_entries::run_boot_entries_conformance,
@@ -521,7 +521,7 @@ impl CompartmentStudio {
         let mn2_ok = run_mn2_attest_conformance().is_ok_and(|r| r.all_passed);
         let crl_ok = run_crl_conformance().is_ok_and(|r| r.all_passed);
         let quote_ok = run_quote_format_conformance().is_ok_and(|r| r.all_passed);
-        let enroll_ok = run_spake2_conformance().is_ok_and(|r| r.all_passed);
+        let enroll_ok = run_pairing_transcript_conformance().is_ok_and(|r| r.all_passed);
         let cert_chain_ok = run_cert_chain_conformance().is_ok_and(|r| r.all_passed);
         let ratchet_ok = run_ratchet_session_conformance().is_ok_and(|r| r.all_passed);
         let uffd_pager_ok = run_uffd_pager_conformance().is_ok_and(|r| r.all_passed);

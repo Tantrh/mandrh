@@ -497,7 +497,7 @@ const CRATE_PROOF_ANCHORS: &[CrateProofAnchor] = &[
         crate_name: "mn-attest",
         anchor_rel: "crates/mn-attest/src/lib.rs",
         gate: "MN-2.1",
-        scope: "Native BLAKE3 MN-ATTEST-V1 quotes, quote_cache (2e11922), attest_token verifier (bfe456610), RFC 9052 cose_sign1 verifier (af4c3e840), SEV-SNP/TDX/CCA quote parser (0a299918f), DER X.509 chain verifier (947c1a176), SPAKE2+ enrollment transcript (fec989e38), BLAKE3 ratchet_session (41185f3a1), PagedKvPool, audit hash chain, SAS pairing, peer ratchet, EXT_TAG_MANDRH_ATTEST, SSI mesh placement router (3fece0e), K_comp keywrap (5729e8796), monotonic CRL registry (c5992a787), and RFC 9711 eat_claims verifier (cf8129d27)",
+        scope: "Native BLAKE3 MN-ATTEST-V1 quotes, quote_cache (2e11922), attest_token verifier (bfe456610), Mandrh MAC envelope (af4c3e840), SEV-SNP/TDX/CCA quote parser (0a299918f), certificate chain model (947c1a176), pairing transcript (fec989e38), BLAKE3 ratchet_session (41185f3a1), PagedKvPool, audit hash chain, SAS pairing, peer ratchet, EXT_TAG_MANDRH_ATTEST, SSI mesh placement router (3fece0e), K_comp keywrap (5729e8796), monotonic CRL registry (c5992a787), and RFC 9711 claim checks (cf8129d27). MN-2 plans to add SPAKE2+ and ML-DSA-65 break-glass.",
         local_cmd: "cargo test -p mn-attest",
     },
     CrateProofAnchor {

@@ -426,7 +426,7 @@ fn run_mn2_gate(repo_root: &Path) -> Result<(), String> {
     )?;
     run_mn_json_check(
         repo_root,
-        "cose-check",
+        "envelope-check",
         &[
             "\"all_passed\":true",
             "\"non_canonical_and_indefinite_cbor_rejected\":true",

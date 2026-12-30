@@ -1,4 +1,4 @@
-//! Offline interactive break-glass transcript and `id-MLDSA65-Ed25519-SHA512` verifier contract.
+//! Offline break-glass policy model. The `ML-DSA-65` verifier is planned for `MN-2`.
 
 use crate::InitError;
 use crate::sha256::{ct_eq_32, hmac_sha256, sha256};
@@ -95,7 +95,7 @@ pub struct BreakGlassEnvelope {
     pub signature: Vec<u8>,
 }
 
-/// Verification boundary plugged with a real `id-MLDSA65-Ed25519-SHA512` verifier at runtime.
+/// Interface for a verifier. The offline check uses a test verifier.
 pub trait HybridSignatureVerifier {
     /// Verifies `signature` over `transcript_digest` for `algorithm`.
     fn verify(&self, algorithm: &str, transcript_digest: &[u8; 32], signature: &[u8]) -> bool;
