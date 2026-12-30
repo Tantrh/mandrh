@@ -74,6 +74,8 @@ pub const GAME_ID_JOUST: u32 = 28;
 pub const GAME_ID_CLIMB: u32 = 29;
 /// Supported game ID for `Summit Blitz` (3D Neon Arena Blitz).
 pub const GAME_ID_BLITZ: u32 = 30;
+/// Supported game ID for `Summit Slice` (3D Neon Territory Slice).
+pub const GAME_ID_SLICE: u32 = 31;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

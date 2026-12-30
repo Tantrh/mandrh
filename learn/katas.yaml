@@ -60,3 +60,5 @@ kata: 29-hammer-charge-decay|developer|beginner|rustc_test|main.rs|steps_hammer_
 hint: 29-hammer-charge-decay|Guard rem_ticks == 0 || dt_ticks >= rem_ticks before subtracting to avoid underflow.
 kata: 30-electrode-safe-spawn|developer|beginner|rustc_test|main.rs|checks_electrode_safe_spawn_dist|Validate Safe Electrode Spawn Distance|Return true only when min_dist_mm > 0 and squared distance >= min_dist_mm^2 using i128.
 hint: 30-electrode-safe-spawn|Cast dx, dy, and min_dist_mm to i128 before squaring to prevent overflow.
+kata: 31-flood-reach-count|developer|beginner|rustc_test|main.rs|counts_connected_open_cells|Count Reachable Open Grid Cells|Return 0 on invalid bounds or blocked start, else count 4-way reachable open cells using iterative flood fill.
+hint: 31-flood-reach-count|Verify w * h == blocked.len() and start is open before pushing coordinates onto a Vec stack with a seen Vec<bool>.
