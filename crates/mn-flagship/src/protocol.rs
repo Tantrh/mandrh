@@ -78,6 +78,8 @@ pub const GAME_ID_BLITZ: u32 = 30;
 pub const GAME_ID_SLICE: u32 = 31;
 /// Game ID for `Summit Burst` (3D neon odd-r hex orb cannon).
 pub const GAME_ID_BURST: u32 = 32;
+/// Game ID for `Summit Dash` (3D neon subterranean cavern digger).
+pub const GAME_ID_DASH: u32 = 33;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

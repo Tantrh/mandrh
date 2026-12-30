@@ -64,3 +64,5 @@ kata: 31-flood-reach-count|developer|beginner|rustc_test|main.rs|counts_connecte
 hint: 31-flood-reach-count|Verify w * h == blocked.len() and start is open before pushing coordinates onto a Vec stack with a seen Vec<bool>.
 kata: 32-ceiling-anchor-drop|developer|beginner|rustc_test|main.rs|counts_detached_floating_orbs|Count Unanchored Floating Orbs|Return 0 on invalid bounds, else seed a 4-way flood fill from occupied top-row cells and count unreached occupied orbs.
 hint: 32-ceiling-anchor-drop|Check cols * rows == occupied.len() before seeding row 0 into a Vec stack and counting occupied && !anchored cells.
+kata: 33-crush-zone-check|developer|beginner|rustc_test|main.rs|detects_falling_boulder_above_miner|Detect Falling Boulder Crush Hazard|Return true only when bounds are valid, my > 0, and the cell directly above the miner holds a falling boulder.
+hint: 33-crush-zone-check|Guard cols * rows == falling.len(), mx < cols, and my > 0 && my < rows before indexing (my - 1) * cols + mx.
