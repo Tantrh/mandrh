@@ -1,5 +1,7 @@
 //! Pure-Rust `HKDF-SHA256` Encrypt-then-MAC `STATE` partition AEAD envelope vault (`MN-1.2`).
 
+use mn_crypto::{HkdfSha256, Kdf32};
+
 use crate::sha256::{ct_eq_32, hmac_sha256, sha256};
 
 /// Magic header identifying a Mandrh `STATE` AEAD envelope.
@@ -67,15 +69,12 @@ pub enum StateAeadError {
 
 /// RFC 5869 `HKDF-Extract` using `HMAC-SHA256`.
 pub fn hkdf_sha256_extract(salt: &[u8], ikm: &[u8]) -> [u8; 32] {
-    hmac_sha256(salt, ikm)
+    HkdfSha256::extract(salt, ikm)
 }
 
 /// RFC 5869 `HKDF-Expand` producing a single 32-byte output key block.
 pub fn hkdf_sha256_expand_32(prk: &[u8; 32], info: &[u8]) -> [u8; 32] {
-    let mut input = Vec::with_capacity(info.len() + 1);
-    input.extend_from_slice(info);
-    input.push(0x01);
-    hmac_sha256(prk, &input)
+    HkdfSha256::expand(prk, info)
 }
 
 fn derive_epoch_keys(master_key: &[u8], epoch: u64) -> ([u8; 32], [u8; 32]) {

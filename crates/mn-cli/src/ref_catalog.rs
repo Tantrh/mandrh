@@ -828,13 +828,18 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
     ),
     (
         "mn-attest",
-        true,
+        false,
         "Channel-bound BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and JCS records.",
     ),
     (
         "mn-cli",
-        true,
+        false,
         "Host-OS lifecycle CLI binary (mn) and reference catalog.",
+    ),
+    (
+        "mn-crypto",
+        false,
+        "First-party interfaces for standard cryptographic primitives.",
     ),
     (
         "mn-flagship",
@@ -848,17 +853,17 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
     ),
     (
         "mn-init",
-        true,
+        false,
         "Unconditional TPM PCR 11 ratchet and A/B rollback logic.",
     ),
     (
         "mn-island",
-        true,
+        false,
         "Pure-Rust event-driven WASM Mandrh OS Compartment Studio engine.",
     ),
     (
         "mn-island-sys",
-        true,
+        false,
         "Minimal cdylib C-ABI leaf exporting 8 mn-island WASM functions.",
     ),
     (

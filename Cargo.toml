@@ -5,6 +5,7 @@ members = [
     "crates/mn-sim",
     "crates/mn-vmm",
     "crates/mn-attest",
+    "crates/mn-crypto",
     "crates/mn-init",
     "crates/mn-cli",
 ]

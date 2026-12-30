@@ -12,3 +12,4 @@
 | [0003-uki-hardening-and-legal.md](./0003-uki-hardening-and-legal.md) | Hardened Zero-SSH Linux `UKI` and Two-Stage Legal Posture | Accepted |
 | [0004-attestation-and-migration.md](./0004-attestation-and-migration.md) | Channel-Bound Attestation and Two-Class Migration | Accepted |
 | [0005-vyuha-governance.md](./0005-vyuha-governance.md) | One-Way `mandrh -> sharbh` Boundary, Palette, and `Sharbh Vyuha` Naming | Accepted |
+| [0006-crypto-policy.md](./0006-crypto-policy.md) | Cryptographic Primitive Policy | Accepted |
