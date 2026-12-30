@@ -26,305 +26,26 @@ pub mod webfont;
 use error::SiteError;
 use ingest::{DocEntry, GateEntry, RepoData, Swatch, load_repo_data};
 use markdown::{html_escape, render_markdown};
-use nx::{
-    NxAccordionItem, NxBadge, NxBentoCard, NxCompare, NxCompareRow, NxFlow, NxFlowNode, NxStep,
-    NxStepper, NxTone, render_accordion, render_bento, render_compare, render_flow, render_stepper,
-};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const BASE_CSS: &str = include_str!("../assets/base.css");
+const STUDIO_CSS: &str = include_str!("../assets/studio.css");
 const NX_CSS: &str = pn_web::NX_COMPONENTS_CSS;
+const INTERACTIVE_CSS: &str = pn_web::NX_INTERACTIVE_CSS;
 
 /// Hard gzip byte cap for combined `assets/site.<sha12>.css`.
-pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
+pub const SITE_CSS_GZIP_HARD_CAP: usize = 20_480;
 /// Hard gzip byte cap for locked `assets/nx.<sha12>.css`.
-pub const NX_CSS_GZIP_HARD_CAP: usize = 12_288;
+pub const NX_CSS_GZIP_HARD_CAP: usize = 8_192;
 /// Locked SHA-256 hex digest of canonical `pn_web::NX_COMPONENTS_CSS`.
 pub const EXPECTED_NX_CSS_SHA256: &str =
-    "1104b91ba98b2af55f69ebdbb8181480f865d9683bcb1638866111870ca37b1f";
+    "01e8fb016309643f1474ee5edbbc2b3581e9dd186e852689f98799e5c84c0291";
 /// Hard raw byte cap for any emitted HTML page (`128 KiB`).
 pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 /// Hard gzip byte cap for landing page `index.html` (`150 KiB`).
 pub const INDEX_HTML_GZIP_HARD_CAP: usize = 150 * 1024;
-
-/// Verified MIT-licensed community theme palette entry (dark + light paired).
-struct CommunityTheme {
-    slug: &'static str,
-    label: &'static str,
-    dark: [&'static str; 11],
-    light: [&'static str; 11],
-}
-
-/// Ordered as `[bg, band, panel, elevated, ink, prose, muted, border, border_strong, accent, accent_ink]`.
-const COMMUNITY_THEMES: &[CommunityTheme] = &[
-    CommunityTheme {
-        slug: "catppuccin",
-        label: "Catppuccin",
-        dark: [
-            "#1E1E2E", "#181825", "#252639", "#313244", "#CDD6F4", "#BAC2DE", "#A6ADC8", "#585B70",
-            "#6C7086", "#CBA6F7", "#1E1E2E",
-        ],
-        light: [
-            "#EFF1F5", "#E6E9EF", "#FFFFFF", "#DCE0E8", "#4C4F69", "#5C5F77", "#6C6F85", "#9CA0B0",
-            "#8C8FA1", "#8839EF", "#FFFFFF",
-        ],
-    },
-    CommunityTheme {
-        slug: "nord",
-        label: "Nord",
-        dark: [
-            "#2E3440", "#242933", "#353C4A", "#3B4252", "#ECEFF4", "#E5E9F0", "#D8DEE9", "#4C566A",
-            "#616E88", "#88C0D0", "#2E3440",
-        ],
-        light: [
-            "#ECEFF4", "#E5E9F0", "#F8FAFC", "#D8DEE9", "#2E3440", "#3B4252", "#4C566A", "#C5CEDB",
-            "#8C9AB0", "#5E81AC", "#FFFFFF",
-        ],
-    },
-    CommunityTheme {
-        slug: "ayu",
-        label: "Ayu",
-        dark: [
-            "#0F1419", "#0B0E14", "#151A1F", "#1C2128", "#BFBDB6", "#ACB6BF", "#73808E", "#3D424D",
-            "#565B66", "#E6B450", "#0F1419",
-        ],
-        light: [
-            "#FCFCFC", "#F3F4F5", "#FFFFFF", "#EBEDEF", "#5C6166", "#6E7378", "#828C99", "#BCC1C7",
-            "#9AA1AA", "#C96A00", "#FFFFFF",
-        ],
-    },
-    CommunityTheme {
-        slug: "rosepine",
-        label: "Rosé Pine",
-        dark: [
-            "#191724", "#14121E", "#1F1D2E", "#26233A", "#E0DEF4", "#C4C2D8", "#908CAA", "#403D52",
-            "#524F67", "#EBBCBA", "#191724",
-        ],
-        light: [
-            "#FAF4ED", "#F2E9E1", "#FFFAF3", "#EBE1D7", "#575279", "#6E6A86", "#797593", "#CECACD",
-            "#9893A5", "#B4637A", "#FFFFFF",
-        ],
-    },
-    CommunityTheme {
-        slug: "tokyonight",
-        label: "Tokyo Night",
-        dark: [
-            "#1A1B26", "#16161E", "#1F2335", "#24283B", "#C0CAF5", "#A9B1D6", "#737AA2", "#3B4261",
-            "#565F89", "#7AA2F7", "#1A1B26",
-        ],
-        light: [
-            "#E1E2E7", "#D5D6DB", "#F0F1F5", "#EAEBED", "#3760BF", "#4C505E", "#6172B0", "#A8AECB",
-            "#848CB5", "#2E7DE9", "#FFFFFF",
-        ],
-    },
-    CommunityTheme {
-        slug: "gruvbox",
-        label: "Gruvbox",
-        dark: [
-            "#282828", "#1D2021", "#32302F", "#3C3836", "#EBDBB2", "#D5C4A1", "#A89984", "#504945",
-            "#665C54", "#FE8019", "#1D2021",
-        ],
-        light: [
-            "#FBF1C7", "#F2E5BC", "#FFF9DE", "#EBDBB2", "#3C3836", "#504945", "#665C54", "#BDAE93",
-            "#928374", "#AF3A03", "#FBF1C7",
-        ],
-    },
-    CommunityTheme {
-        slug: "everforest",
-        label: "Everforest",
-        dark: [
-            "#2D353B", "#232A2E", "#343F44", "#3D484D", "#D3C6AA", "#B8B09A", "#9DA9A0", "#4F585E",
-            "#56635F", "#A7C080", "#232A2E",
-        ],
-        light: [
-            "#FDF6E3", "#EFEBD4", "#FFFBEF", "#F4F0D9", "#5C6A72", "#6F7C82", "#829181", "#BDC3AF",
-            "#939F91", "#5C7A00", "#FDF6E3",
-        ],
-    },
-    CommunityTheme {
-        slug: "kanagawa",
-        label: "Kanagawa",
-        dark: [
-            "#1F1F28", "#16161D", "#252531", "#2A2A37", "#DCD7BA", "#C8C093", "#9CABCA", "#363646",
-            "#54546D", "#7E9CD8", "#16161D",
-        ],
-        light: [
-            "#F2ECBC", "#E5DDB0", "#F9F5D7", "#E7DBA0", "#545464", "#43436C", "#716E61", "#C9CBD1",
-            "#8A8980", "#4D699B", "#F2ECBC",
-        ],
-    },
-    CommunityTheme {
-        slug: "dracula",
-        label: "Dracula",
-        dark: [
-            "#282A36", "#21222C", "#2F3241", "#343746", "#F8F8F2", "#E2E2DC", "#ABB2C9", "#44475A",
-            "#6272A4", "#BD93F9", "#282A36",
-        ],
-        light: [
-            "#F8F8F2", "#EEEEF2", "#FFFFFF", "#E4E4EE", "#282A36", "#44475A", "#6272A4", "#CBCBE0",
-            "#9898B8", "#6D28D9", "#FFFFFF",
-        ],
-    },
-    CommunityTheme {
-        slug: "solarized",
-        label: "Solarized",
-        dark: [
-            "#002B36", "#001E26", "#04313C", "#073642", "#93A1A1", "#839496", "#657B83", "#0F4655",
-            "#586E75", "#268BD2", "#002B36",
-        ],
-        light: [
-            "#FDF6E3", "#EEE8D5", "#FFFDF5", "#E4DEC8", "#586E75", "#657B83", "#839496", "#C9C3AE",
-            "#93A1A1", "#1D6FA5", "#FDF6E3",
-        ],
-    },
-    CommunityTheme {
-        slug: "github",
-        label: "GitHub",
-        dark: [
-            "#0D1117", "#010409", "#151B23", "#1F2630", "#F0F6FC", "#C9D1D9", "#9198A1", "#30363D",
-            "#484F58", "#4493F8", "#0D1117",
-        ],
-        light: [
-            "#FFFFFF", "#F6F8FA", "#FFFFFF", "#EAECEF", "#1F2328", "#424A53", "#59636E", "#D0D7DE",
-            "#8C959F", "#0969DA", "#FFFFFF",
-        ],
-    },
-    CommunityTheme {
-        slug: "onedark",
-        label: "One Dark",
-        dark: [
-            "#282C34", "#21252B", "#2C313A", "#353B45", "#ABB2BF", "#9DA5B4", "#7F848E", "#3E4451",
-            "#5C6370", "#61AFEF", "#21252B",
-        ],
-        light: [
-            "#FAFAFA", "#F0F0F2", "#FFFFFF", "#EAEAEB", "#383A42", "#4F525E", "#696C77", "#C8C8CC",
-            "#A0A1A7", "#4078F2", "#FFFFFF",
-        ],
-    },
-];
-
-fn community_theme_radios() -> String {
-    let mut out = String::from(
-        "<input class=\"sr-only\" type=\"radio\" name=\"mn-pal\" id=\"pal-default\" checked>",
-    );
-    for t in COMMUNITY_THEMES {
-        out.push_str(&format!(
-            "<input class=\"sr-only\" type=\"radio\" name=\"mn-pal\" id=\"pal-{}\">",
-            t.slug
-        ));
-    }
-    out.push('\n');
-    out
-}
-
-fn community_theme_options_html() -> String {
-    let mut out = String::new();
-    for t in COMMUNITY_THEMES {
-        out.push_str(&format!(
-            "<label class=\"pal-opt\" for=\"pal-{0}\"><span class=\"pal-dot pal-dot--{0}\" aria-hidden=\"true\"></span><span>{1}</span></label>",
-            t.slug, t.label
-        ));
-    }
-    out
-}
-
-fn community_theme_picker_block() -> String {
-    let opts = community_theme_options_html();
-    format!(
-        "<div class=\"pop-section-lbl\">Color Theme</div>\n\
-<div class=\"pal-default-row\"><label class=\"pal-default-pill\" for=\"pal-default\">Default</label><span class=\"pal-meta\">Active: <strong class=\"pal-val\"></strong></span></div>\n\
-<div class=\"pal-grid\" role=\"group\" aria-label=\"Community themes\">{opts}</div>\n"
-    )
-}
-
-fn community_theme_mobile_block() -> String {
-    let opts = community_theme_options_html();
-    format!(
-        "<div class=\"mobile-section-lbl\">Themes</div>\n\
-<div class=\"pal-default-row\"><label class=\"pal-default-pill\" for=\"pal-default\">Default</label><span class=\"pal-meta\">Active: <strong class=\"pal-val\"></strong></span></div>\n\
-<div class=\"pal-grid\" role=\"group\" aria-label=\"Community themes\">{opts}</div>\n"
-    )
-}
-
-pub fn emit_community_themes_css() -> String {
-    let mut out = String::from(
-        ".mobile-nav,.appearance-popover{max-height:calc(100dvh - 88px);overflow-y:auto;}\n\
-.mobile-nav :is(.pal-opt,.pal-default-pill),.appearance-popover :is(.pal-opt,.pal-default-pill){min-height:44px;}\n\
-@media (pointer:coarse){.pal-opt,.pal-default-pill{min-height:44px;}}\n\
-.pal-default-row{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.55rem;}\n\
-.pal-default-pill{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:0 0.75rem;border-radius:var(--mn-r-pill);border:1px solid var(--mn-border);background:var(--mn-band);font-family:var(--mn-font-mono);font-size:0.72rem;font-weight:700;color:var(--mn-muted);cursor:pointer;}\n\
-.pal-default-pill:hover{color:var(--mn-ink);border-color:var(--mn-border-strong);}\n\
-.pal-meta{font-family:var(--mn-font-mono);font-size:0.72rem;color:var(--mn-muted);}\n\
-.pal-val{color:var(--mn-ink);}\n\
-:root:has(#pal-default:checked) .pal-default-pill{background:var(--mn-accent);color:var(--mn-accent-ink);border-color:transparent;}\n\
-:root:has(#pal-default:checked) .pal-val::after{content:\"Default\";}\n\
-.pal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.38rem;}\n\
-.pal-opt{display:flex;align-items:center;gap:0.45rem;min-height:34px;padding:0.25rem 0.65rem;border-radius:var(--mn-r-pill);border:1px solid var(--mn-border);background:var(--mn-band);color:var(--mn-prose);font-size:0.78rem;font-weight:500;cursor:pointer;}\n\
-.pal-opt:hover{color:var(--mn-ink);border-color:var(--mn-border-strong);}\n\
-.pal-dot{width:10px;height:10px;flex-shrink:0;border-radius:50%;border:1px solid var(--mn-border-strong);}\n",
-    );
-    let mut sys_light = String::new();
-    for t in COMMUNITY_THEMES {
-        let [
-            bg,
-            band,
-            panel,
-            elev,
-            ink,
-            prose,
-            muted,
-            border,
-            border_s,
-            accent,
-            accent_ink,
-        ] = t.dark;
-        out.push_str(&format!(
-            ":root:has(#pal-{0}:checked) .pal-val::after{{content:\"{1}\";}}\n\
-:root:has(#pal-{0}:checked) .pal-opt[for=\"pal-{0}\"]{{background:var(--mn-accent);color:var(--mn-accent-ink);border-color:transparent;}}\n\
-.pal-dot--{0}{{background:linear-gradient(135deg,{bg} 50%,{accent} 50%);}}\n\
-:root:has(#pal-{0}:checked){{color-scheme:dark;--mn-bg:{bg};--mn-band:{band};--mn-panel:{panel};--mn-elevated:{elev};--mn-overlay:{elev};--mn-ink:{ink};--mn-prose:{prose};--mn-muted:{muted};--mn-border:{border};--mn-border-strong:{border_s};--mn-accent:{accent};--mn-accent-hi:{accent};--mn-accent-ink:{accent_ink};--mn-focus:{accent};}}\n",
-            t.slug, t.label
-        ));
-        let [
-            lbg,
-            lband,
-            lpanel,
-            lelev,
-            link,
-            lprose,
-            lmuted,
-            lborder,
-            lborder_s,
-            laccent,
-            laccent_ink,
-        ] = t.light;
-        out.push_str(&format!(
-            ":root:has(#pal-{0}:checked):has(#mn-theme-light:checked){{color-scheme:light;--mn-bg:{lbg};--mn-band:{lband};--mn-panel:{lpanel};--mn-elevated:{lelev};--mn-overlay:{lelev};--mn-ink:{link};--mn-prose:{lprose};--mn-muted:{lmuted};--mn-border:{lborder};--mn-border-strong:{lborder_s};--mn-accent:{laccent};--mn-accent-hi:{laccent};--mn-accent-ink:{laccent_ink};--mn-focus:{laccent};}}\n",
-            t.slug
-        ));
-        sys_light.push_str(&format!(
-            ":root:has(#pal-{0}:checked):has(#mn-theme-auto:checked),:root:has(#pal-{0}:checked):not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)){{color-scheme:light;--mn-bg:{lbg};--mn-band:{lband};--mn-panel:{lpanel};--mn-elevated:{lelev};--mn-overlay:{lelev};--mn-ink:{link};--mn-prose:{lprose};--mn-muted:{lmuted};--mn-border:{lborder};--mn-border-strong:{lborder_s};--mn-accent:{laccent};--mn-accent-hi:{laccent};--mn-accent-ink:{laccent_ink};--mn-focus:{laccent};}}\n",
-            t.slug
-        ));
-    }
-    out.push_str("@media (prefers-color-scheme:light){\n");
-    out.push_str(&sys_light);
-    out.push_str("}\n");
-    out.push_str(
-        ":root:has([name=\"mn-pal\"]:checked:not(#pal-default)){--mn-accent-soft:color-mix(in srgb,var(--mn-accent) 15%,transparent);--mn-accent-glow:color-mix(in srgb,var(--mn-accent) 36%,transparent);--mn-header-bg:color-mix(in srgb,var(--mn-bg) 82%,transparent);--mn-cta-bg:var(--mn-accent);--mn-cta-ink:var(--mn-accent-ink);--mn-cta-hover:var(--mn-accent-hi);--mn-link:var(--mn-accent-hi);--mn-link-hover:var(--mn-ink);}\n\
-:root:has([name=\"mn-pal\"]:checked:not(#pal-default)):has(#mn-cvd:checked){--mn-ok:#009E73;--mn-ok-soft:color-mix(in srgb,#009E73 14%,transparent);--mn-warn:#E69F00;--mn-warn-soft:color-mix(in srgb,#E69F00 14%,transparent);--mn-danger:#D55E00;--mn-danger-soft:color-mix(in srgb,#D55E00 14%,transparent);--mn-info:#56B4E9;--mn-info-soft:color-mix(in srgb,#56B4E9 14%,transparent);--mn-accent:#E69F00;--mn-accent-hi:#F0C44A;--mn-accent-ink:#0B0D12;}\n\
-:root:has([name=\"mn-pal\"]:checked:not(#pal-default)):has(#mn-theme-light:checked):has(#mn-cvd:checked){--mn-ok:#007253;--mn-ok-soft:color-mix(in srgb,#007253 14%,transparent);--mn-warn:#946200;--mn-warn-soft:color-mix(in srgb,#946200 14%,transparent);--mn-danger:#B34400;--mn-danger-soft:color-mix(in srgb,#B34400 14%,transparent);--mn-info:#00669E;--mn-info-soft:color-mix(in srgb,#00669E 14%,transparent);--mn-accent:#946200;--mn-accent-hi:#734C00;--mn-accent-ink:#FFFFFF;}\n\
-@media (prefers-color-scheme:light){:root:has([name=\"mn-pal\"]:checked:not(#pal-default)):has(#mn-theme-auto:checked):has(#mn-cvd:checked),:root:has([name=\"mn-pal\"]:checked:not(#pal-default)):not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)):has(#mn-cvd:checked){--mn-ok:#007253;--mn-ok-soft:color-mix(in srgb,#007253 14%,transparent);--mn-warn:#946200;--mn-warn-soft:color-mix(in srgb,#946200 14%,transparent);--mn-danger:#B34400;--mn-danger-soft:color-mix(in srgb,#B34400 14%,transparent);--mn-info:#00669E;--mn-info-soft:color-mix(in srgb,#00669E 14%,transparent);--mn-accent:#946200;--mn-accent-hi:#734C00;--mn-accent-ink:#FFFFFF;}}\n",
-    );
-    out
-}
-
-/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `themes.css` cache-busting.
-pub fn themes_css_version_hash() -> String {
-    site_css_version_hash_for(&emit_community_themes_css())
-}
 
 const SHA256_K: [u32; 64] = [
     0x428a_2f98,
@@ -628,6 +349,16 @@ pub fn nx_css_version_hash() -> String {
     site_css_version_hash_for(NX_CSS)
 }
 
+/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `interactive.<sha12>.css`.
+pub fn interactive_css_version_hash() -> String {
+    site_css_version_hash_for(INTERACTIVE_CSS)
+}
+
+/// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `studio.<sha12>.css`.
+pub fn studio_css_version_hash() -> String {
+    site_css_version_hash_for(&strip_css_comments_and_blank_lines(STUDIO_CSS))
+}
+
 /// Returns a deterministic 12-char lowercase hex SHA-256 prefix for `site.<sha12>.css`.
 pub fn site_css_version_hash() -> String {
     site_css_version_hash_for(&combined_base_site_css())
@@ -670,11 +401,15 @@ pub const CF_HEADERS: &str = "\
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/themes.*
+/assets/studio.*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
 /assets/nx.*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/interactive.*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
@@ -902,6 +637,7 @@ fn is_detail_route(route: &str, active_section: &str) -> bool {
         && trimmed != "learn/katas"
 }
 
+#[allow(dead_code)]
 fn is_dense_route(route: &str, active_section: &str) -> bool {
     matches!(
         active_section,
@@ -917,6 +653,19 @@ fn is_dense_route(route: &str, active_section: &str) -> bool {
     ]
     .iter()
     .any(|prefix| route.starts_with(prefix))
+}
+
+fn needs_studio_css(route: &str) -> bool {
+    route == "/brand/"
+        || route.starts_with("/brand/")
+        || route == "/showcase/"
+        || route.starts_with("/showcase/")
+        || route == "/play/studio/"
+        || route.starts_with("/play/studio/")
+}
+
+fn needs_interactive_css(route: &str) -> bool {
+    route == "/play/studio/" || route.starts_with("/play/studio/")
 }
 
 fn render_page(
@@ -938,43 +687,26 @@ fn render_page(
     let og_slug = og::og_slug_for_section(active_section);
     let og_image = format!("{canonical_origin}/assets/og/{og_slug}.png");
     let is_detail = is_detail_route(route, active_section);
-    let is_dense = is_dense_route(route, active_section);
-    let body_tag = if is_dense {
-        "<body class=\"page-dense\">"
+    let body_tag = if route == "/" {
+        "<body class=\"page-home\">"
     } else {
         "<body>"
-    };
-    let backdrop_html = if is_dense {
-        ""
-    } else {
-        "<div class=\"page-backdrop\" aria-hidden=\"true\"></div>\n"
     };
     let og_type = if is_detail { "article" } else { "website" };
     let title_esc = html_escape(title);
     let desc_esc = html_escape(description);
     let og_alt_esc = html_escape(&format!("{title} — Mandrh Open Graph preview card"));
     let short_sha: String = opts.git_sha.chars().take(7).collect();
-    let arrow_icon = icon("arrow-right");
-    let sliders_icon = icon("sliders");
-    let sun_icon = icon("sun");
-    let sun_moon_icon = icon("sun-moon");
-    let moon_icon = icon("moon");
-    let eye_icon = icon("eye");
     let github_icon = icon("github");
     let css_hash = site_css_version_hash();
-    let themes_hash = themes_css_version_hash();
+    let studio_hash = studio_css_version_hash();
     let nx_hash = nx_css_version_hash();
-    let pal_radios = community_theme_radios();
-    let pal_picker = community_theme_picker_block();
-    let pal_mobile = community_theme_mobile_block();
+    let interactive_hash = interactive_css_version_hash();
     let nav_docs = nav_attr(active_section, "docs");
-    let nav_specs = nav_attr(active_section, "specs");
-    let nav_adr = nav_attr(active_section, "adr");
     let nav_gates = nav_attr(active_section, "gates");
-    let nav_learn = nav_attr(active_section, "learn");
-    let nav_play = nav_attr(active_section, "play");
-    let nav_ref = nav_attr(active_section, "reference");
+    let nav_specs = nav_attr(active_section, "specs");
     let nav_brand = nav_attr(active_section, "brand");
+    let nav_learn = nav_attr(active_section, "learn");
     let json_ld = render_json_ld(
         canonical_origin,
         route,
@@ -984,13 +716,22 @@ fn render_page(
         description,
         is_detail,
     );
-    let hero_preload = if route == "/" {
-        format!(
-            "\n<link rel=\"preload\" as=\"image\" href=\"{base}assets/brand/foundry-hero.jpg\" media=\"(prefers-color-scheme: dark)\">"
-        )
-    } else {
-        String::new()
-    };
+    let mut css_links = format!(
+        "<link rel=\"stylesheet\" href=\"{base}assets/site.{css_hash}.css\">\n\
+<link rel=\"stylesheet\" href=\"{base}assets/nx.{nx_hash}.css\">\n"
+    );
+    if needs_interactive_css(route) {
+        let _ = writeln!(
+            css_links,
+            "<link rel=\"stylesheet\" href=\"{base}assets/interactive.{interactive_hash}.css\">"
+        );
+    }
+    if needs_studio_css(route) {
+        let _ = writeln!(
+            css_links,
+            "<link rel=\"stylesheet\" href=\"{base}assets/studio.{studio_hash}.css\">"
+        );
+    }
     let mirror_meta = if matches!(opts.target, SiteTarget::GhPages) {
         format!(
             "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'\">\n<meta name=\"robots\" content=\"noindex,follow\">\n<link rel=\"canonical\" href=\"{canonical}\">"
@@ -999,6 +740,11 @@ fn render_page(
         format!(
             "<meta name=\"robots\" content=\"index,follow,max-image-preview:large,max-snippet:-1\">\n<link rel=\"canonical\" href=\"{canonical}\">"
         )
+    };
+    let runtime_label = if active_section == "play" && route != "/play/" {
+        "Scoped WASM Sandbox"
+    } else {
+        "0 B JS &middot; script-src 'none'"
     };
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n\
@@ -1020,516 +766,221 @@ fn render_page(
 <meta name=\"twitter:description\" content=\"{desc_esc}\">\n\
 <meta name=\"twitter:image\" content=\"{og_image}\">\n\
 {mirror_meta}\n\
-<link rel=\"alternate\" type=\"application/rss+xml\" title=\"Mandrh Releases\" href=\"{base}rss.xml\">{hero_preload}\n\
+<link rel=\"alternate\" type=\"application/rss+xml\" title=\"Mandrh Releases\" href=\"{base}rss.xml\">\n\
 <meta name=\"color-scheme\" content=\"light dark\">\n\
-<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#181021\">\n\
-<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FAF7F9\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#0A0B0D\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FFFFFF\">\n\
 <link rel=\"icon\" href=\"{base}favicon.ico\" sizes=\"32x32\">\n\
 <link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{base}assets/favicon-32x32.png\">\n\
 <link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"{base}assets/apple-touch-icon.png\">\n\
-<link rel=\"stylesheet\" href=\"{base}assets/site.{css_hash}.css\">\n\
-<link rel=\"stylesheet\" href=\"{base}assets/themes.{themes_hash}.css\">\n\
-<link rel=\"stylesheet\" href=\"{base}assets/nx.{nx_hash}.css\">\n\
-{json_ld}\n\
+{css_links}{json_ld}\n\
 </head>\n{body_tag}\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-dark\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-auto\" checked>\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-theme\" id=\"mn-theme-light\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-density\" id=\"density-compact\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-density\" id=\"density-normal\" checked>\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-density\" id=\"density-comfortable\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-auto\" checked>\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f0\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f1\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f2\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f3\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f4\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
-<input class=\"sr-only\" type=\"checkbox\" id=\"mn-cvd\">\n\
-{pal_radios}\
-{backdrop_html}\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
 <header class=\"site-header\">\n<div class=\"header-inner\">\n\
-<a class=\"brand-link\" href=\"{base}\"><img class=\"brand-mark\" src=\"{base}assets/brand/icon.jpg\" alt=\"\" width=\"30\" height=\"30\"><span>MANDRH</span><span class=\"status-pill status-pill--accent nav-pill-hide\">v{}</span></a>\n\
-<nav class=\"nav-primary\" aria-label=\"Primary\">\n\
-<a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
-<a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
-<a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
-<a href=\"{base}learn/\"{nav_learn}>Learn</a>\n\
-<a href=\"{base}play/\"{nav_play}>Play</a>\n\
+<div class=\"brand-group\">\
+<a class=\"brand-parent\" href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">TANTRH</a>\
+<span class=\"brand-slash\" aria-hidden=\"true\">/</span>\
+<a class=\"brand-link\" href=\"{base}\">\
+<img class=\"brand-mark svg-dark\" src=\"{base}assets/print/mark-dark.svg\" alt=\"\" width=\"24\" height=\"24\">\
+<img class=\"brand-mark svg-light\" src=\"{base}assets/print/mark-light.svg\" alt=\"\" width=\"24\" height=\"24\">\
+<span>Mandrh</span></a></div>\n\
+<nav class=\"nav-primary\" aria-label=\"Primary\">\
+<a href=\"{base}docs/\"{nav_docs}>Docs</a>\
+<a href=\"{base}gates/\"{nav_gates}>Gates</a>\
+<a href=\"{base}specs/\"{nav_specs}>Specs</a>\
+<a href=\"{base}brand/\"{nav_brand}>Brand</a>\
+<a href=\"{base}learn/\"{nav_learn}>Learn</a>\
 </nav>\n\
-<div class=\"nav-actions\">\n\
-<div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\n\
-<label class=\"mode-opt\" for=\"mn-theme-light\" title=\"Light mode\">{sun_icon}<span class=\"sr-only\">Light</span></label>\n\
-<label class=\"mode-opt\" for=\"mn-theme-auto\" title=\"Follow system theme\">{sun_moon_icon}<span class=\"sr-only\">System</span></label>\n\
-<label class=\"mode-opt\" for=\"mn-theme-dark\" title=\"Dark mode\">{moon_icon}<span class=\"sr-only\">Dark</span></label>\n\
+<div class=\"nav-actions\">\
+<a class=\"nav-icon-btn\" href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\" title=\"GitHub Repository\" aria-label=\"GitHub Repository\">{github_icon}</a>\
+<button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" title=\"Menu\" aria-label=\"Open menu\"><svg class=\"icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span class=\"sr-only\">Menu</span></button>\
 </div>\n\
-<button type=\"button\" class=\"appearance-trigger\" popovertarget=\"appearance-popover\" title=\"Appearance\" aria-label=\"Appearance\">{sliders_icon}<span class=\"appearance-trigger-dot\" aria-hidden=\"true\"></span><span class=\"sr-only\">Appearance</span></button>\n\
-<a class=\"nav-icon-btn\" href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{github_icon}</a>\n\
-<button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" title=\"Menu\" aria-label=\"Open menu\"><svg class=\"icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg><span class=\"sr-only\">Menu</span></button>\n\
-</div>\n\
-</div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
-<div id=\"appearance-popover\" class=\"appearance-popover\" popover=\"auto\" aria-label=\"Appearance\">\n\
-<div class=\"pop-head\"><strong>Appearance</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"appearance-popover\" popovertargetaction=\"hide\">Esc</button></div>\n\
-<div class=\"pop-section-lbl\">Visual Style</div>\n\
-<div class=\"morph-auto-row\">\n\
-<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Automatic visual style\">Auto</label>\n\
-<span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
-</div>\n\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Visual style\">\n\
-<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"Plain wireframe\">Wire</label>\n\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"Solid panels\">Solid</label>\n\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"Flat surfaces\">Flat</label>\n\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"Balanced depth\">Bal</label>\n\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"Layered glass\">Layer</label>\n\
-<label class=\"morph-opt\" for=\"morph-f5\" title=\"Optical finish\">Opt</label>\n\
-</div>\n\
-<p class=\"morph-caption\">\n\
-<span class=\"morph-cap morph-cap--auto\">Auto adapts to system motion, contrast, and display capabilities.</span>\n\
-<span class=\"morph-cap morph-cap--f0\">Wireframe uses monospace text, sharp corners, dashed borders, and zero motion.</span>\n\
-<span class=\"morph-cap morph-cap--f1\">Solid uses static recessed panels with zero backdrop blur.</span>\n\
-<span class=\"morph-cap morph-cap--f2\">Flat uses calm solid surfaces, hairline borders, zero blur, and zero shadows.</span>\n\
-<span class=\"morph-cap morph-cap--f3\">Balanced adds subtle depth and light header frosting with static borders.</span>\n\
-<span class=\"morph-cap morph-cap--f4\">Layered adds border tint, frosted glass cards, and layered elevation.</span>\n\
-<span class=\"morph-cap morph-cap--f5\">Optical enables deep frosted glass, specular rim highlights, and soft glow.</span>\n\
-</p>\n\
-<div class=\"pop-section-lbl\">Spacing Density</div>\n\
-<div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
-<label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
-<label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
-<label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
-</div>\n\
-<div class=\"pop-section-lbl\">Color Vision</div>\n\
-<label class=\"mobile-cvd-opt\" for=\"mn-cvd\" title=\"Color vision palette\" aria-label=\"Color vision palette\">{eye_icon}<span>Color Vision Palette</span><span class=\"sr-only\">Vision</span></label>\n\
-{pal_picker}\
-<p class=\"pop-note\">Pure CSS <code>:has()</code> controls. 0 B JS. Zero WASM. This page only.</p>\n\
-<a class=\"morph-pop-link\" href=\"{base}showcase/\">Open Interactive Showcase {arrow_icon}</a>\n\
-</div>\n\
+</div></header>\n\
 <nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile navigation\">\n\
-<div class=\"pop-head\"><span>Navigation</span><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\n\
-<div class=\"mobile-nav-list\">\n\
-<a href=\"{base}docs/\"{nav_docs}>Docs</a>\n\
-<a href=\"{base}specs/\"{nav_specs}>Specs</a>\n\
-<a href=\"{base}adr/\"{nav_adr}>ADRs</a>\n\
-<a href=\"{base}gates/\"{nav_gates}>Gates</a>\n\
-<a href=\"{base}learn/\"{nav_learn}>Learn</a>\n\
-<a href=\"{base}play/\"{nav_play}>Play</a>\n\
-<a href=\"{base}reference/\"{nav_ref}>Ref</a>\n\
-<a href=\"{base}brand/\"{nav_brand}>Brand</a>\n\
-<a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a>\n\
+<div class=\"pop-head\"><strong>Navigation</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Close</button></div>\n\
+<div class=\"mobile-nav-list\">\
+<a href=\"{base}docs/\"{nav_docs}>Docs</a>\
+<a href=\"{base}gates/\"{nav_gates}>Gates</a>\
+<a href=\"{base}specs/\"{nav_specs}>Specs</a>\
+<a href=\"{base}brand/\"{nav_brand}>Brand</a>\
+<a href=\"{base}learn/\"{nav_learn}>Learn</a>\
+<a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Tantrh</a>\
+<a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub</a>\
 </div>\n\
-<div class=\"mobile-section-lbl\">Color Theme</div>\n\
-<div class=\"mobile-mode-row\" role=\"group\" aria-label=\"Color mode\">\n\
-<label class=\"mode-opt\" for=\"mn-theme-light\">{sun_icon}<span>Light</span></label>\n\
-<label class=\"mode-opt\" for=\"mn-theme-auto\">{sun_moon_icon}<span>System</span></label>\n\
-<label class=\"mode-opt\" for=\"mn-theme-dark\">{moon_icon}<span>Dark</span></label>\n\
-</div>\n\
-<label class=\"mobile-cvd-opt\" for=\"mn-cvd\">{eye_icon}<span>Color Vision Palette</span></label>\n\
-<div class=\"mobile-section-lbl\">Visual Style</div>\n\
-<div class=\"morph-auto-row\">\n\
-<label class=\"morph-auto-pill\" for=\"morph-auto\" title=\"Automatic visual style\">Auto</label>\n\
-<span class=\"morph-auto-meta\">Active: <strong class=\"morph-trigger-val\"></strong></span>\n\
-</div>\n\
-<div class=\"morph-slider\" role=\"group\" aria-label=\"Mobile visual style\">\n\
-<span class=\"morph-thumb\" aria-hidden=\"true\"></span>\n\
-<label class=\"morph-opt\" for=\"morph-f0\" title=\"Plain wireframe\">Wire</label>\n\
-<label class=\"morph-opt\" for=\"morph-f1\" title=\"Solid panels\">Solid</label>\n\
-<label class=\"morph-opt\" for=\"morph-f2\" title=\"Flat surfaces\">Flat</label>\n\
-<label class=\"morph-opt\" for=\"morph-f3\" title=\"Balanced depth\">Bal</label>\n\
-<label class=\"morph-opt\" for=\"morph-f4\" title=\"Layered glass\">Layer</label>\n\
-<label class=\"morph-opt\" for=\"morph-f5\" title=\"Optical finish\">Opt</label>\n\
-</div>\n\
-<div class=\"mobile-section-lbl\">Spacing Density</div>\n\
-<div class=\"density-slider\" role=\"group\" aria-label=\"Spacing density\">\n\
-<label class=\"density-opt\" for=\"density-compact\">Compact</label>\n\
-<label class=\"density-opt\" for=\"density-normal\">Normal</label>\n\
-<label class=\"density-opt\" for=\"density-comfortable\">Comfortable</label>\n\
-</div>\n\
-{pal_mobile}\
 </nav>\n\
 <main id=\"content\" class=\"container\">\n{body_html}\n</main>\n\
 <footer class=\"site-footer\">\n<div class=\"footer-inner-wrap\">\n\
 <div class=\"footer-cols\">\n\
-<div class=\"footer-col\"><h4>Platform</h4><ul>\
+<div class=\"footer-col\"><h4>Mandrh</h4><ul>\
 <li><a href=\"{base}\">Overview</a></li>\
-<li><a href=\"{base}docs/\">Design Docs</a></li>\
 <li><a href=\"{base}gates/\">Stop-Loss Gates</a></li>\
-<li><a href=\"{base}reference/\">Ref &amp; Symbols</a></li>\
+<li><a href=\"{base}reference/\">Reference</a></li>\
 <li><a href=\"{base}brand/\">Brand &amp; Swatches</a></li>\
 </ul></div>\n\
-<div class=\"footer-col\"><h4>Specifications</h4><ul>\
-<li><a href=\"{base}specs/abi/\">Two-Ring ABI</a></li>\
-<li><a href=\"{base}specs/uki/\">Zero-SSH Linux UKI</a></li>\
-<li><a href=\"{base}specs/mesh/\">Attestation Mesh</a></li>\
-<li><a href=\"{base}specs/hypervisor/\">Bare-Metal Hypervisor</a></li>\
+<div class=\"footer-col\"><h4>Documentation</h4><ul>\
+<li><a href=\"{base}docs/\">Design Docs</a></li>\
+<li><a href=\"{base}specs/\">Specifications</a></li>\
+<li><a href=\"{base}adr/\">Decisions (ADR)</a></li>\
+<li><a href=\"{base}learn/\">Learn &amp; Katas</a></li>\
 </ul></div>\n\
-<div class=\"footer-col\"><h4>Decisions</h4><ul>\
-<li><a href=\"{base}adr/\">All ADRs</a></li>\
-<li><a href=\"{base}adr/0001-two-ring-abi/\">ADR-0001 ABI</a></li>\
-<li><a href=\"{base}adr/0002-fork-world-membrane/\">ADR-0002 fork_world()</a></li>\
-<li><a href=\"{base}adr/0003-uki-hardening-and-legal/\">ADR-0003 UKI &amp; Legal</a></li>\
-</ul></div>\n\
-<div class=\"footer-col\"><h4>Tantrh</h4><ul>\
-<li><a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Built by Tantrh</a></li>\
-<li><a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a></li>\
-<li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh (ADE)</a></li>\
-<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (Language)</a></li>\
-<li><a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI Toolkit)</a></li>\
-<li><a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
-<li><a href=\"{base}rss.xml\">rss.xml</a></li>\
+<div class=\"footer-col\"><h4>Machine Specs</h4><ul>\
 <li><a href=\"{base}llms.txt\">llms.txt</a></li>\
 <li><a href=\"{base}build-manifest.json\">build-manifest.json</a></li>\
+<li><a href=\"{base}rss.xml\">rss.xml</a></li>\
+<li><a href=\"{base}sitemap.xml\">sitemap.xml</a></li>\
+</ul></div>\n\
+<div class=\"footer-col\"><h4>Tantrh Suite</h4><ul>\
+<li><a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">tantrh.com</a></li>\
+<li><a href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\">sharbh.dev</a></li>\
+<li><a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">prangri.dev</a></li>\
+<li><a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">shulni.dev</a></li>\
+<li><a href=\"https://mandrh.dev/\" rel=\"noopener noreferrer\">mandrh.dev</a></li>\
+<li><a href=\"https://tantrh.com/investors/\" rel=\"noopener noreferrer\">Investors</a></li>\
+<li><a href=\"https://tantrh.com/security/\" rel=\"noopener noreferrer\">Security</a></li>\
 </ul></div>\n\
 </div>\n\
 <div class=\"footer-bottom\">\n\
-<span><strong>MANDRH</strong> (MAHN-dr) &middot; Apache-2.0 &middot; Built by <a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Tantrh</a></span>\n\
-<span>0 B JS &middot; 0 B telemetry &middot; 0 B third-party JS &middot; v{} &middot; Commit <code>{}</code></span>\n\
+<span><strong>MANDRH</strong> v{} &middot; Apache-2.0 &middot; <a href=\"https://tantrh.com/\" rel=\"noopener noreferrer\">Tantrh</a></span>\n\
+<span class=\"nowrap\">{runtime_label} &middot; <code>{}</code></span>\n\
 </div>\n\
 </div></footer>\n</body>\n</html>\n",
-        html_escape(&data.version),
         html_escape(&data.version),
         html_escape(&short_sha),
     )
 }
 
-fn render_home(base: &str, data: &RepoData, crate_proofs_table: &str) -> String {
-    let stepper = render_stepper(&NxStepper {
-        id: "mn-lifecycle",
-        aria_label: "Mandrh execution lifecycle",
-        steps: &[
-            NxStep {
-                label: "Attest Host",
-                eyebrow: "STEP 01 · MN-ATTEST-V1",
-                title: "Verify Hardware Root and Channel Binding",
-                body: "Before launching an agent compartment, Mandrh binds TPM/TEE quote bytes to the live TLS channel digest and rejects any tier downgrade below min_hw_tier.",
-                code: Some("mn-cli attest --channel-digest <sha256> --min-tier tpm2"),
-                badges: &[NxBadge {
-                    label: "Fail-Closed",
-                    tone: NxTone::Ok,
-                }],
-            },
-            NxStep {
-                label: "Mint Cap",
-                eyebrow: "STEP 02 · MN-ABI-V1",
-                title: "Issue Attenuated 12-Op Capabilities",
-                body: "Parent handles mint strictly narrower child capabilities across the frozen transport-free micro-core. Revoking a parent cascades to every derived handle.",
-                code: Some("cap_derive(parent_cap, Rights::READ | Rights::FS_SCOPED)"),
-                badges: &[NxBadge {
-                    label: "12 Ops Frozen",
-                    tone: NxTone::Accent,
-                }],
-            },
-            NxStep {
-                label: "Fork World",
-                eyebrow: "STEP 03 · TIER A/B",
-                title: "Branch State Inside Sealed MicroVMs",
-                body: "Speculative agent branches snapshot storage and capability tables with VMGenID and PRNG reseed barriers enforced before execution resumes.",
-                code: Some("fork_quiesce() -> rng_reseed() -> execute_branch()"),
-                badges: &[NxBadge {
-                    label: "AirgapLocal",
-                    tone: NxTone::Info,
-                }],
-            },
-            NxStep {
-                label: "Replay Patch",
-                eyebrow: "STEP 04 · COMMIT",
-                title: "Promote Only the Verified IntentPatch",
-                body: "Unmerged branches stay sealed and discarded cleanly. Only the winning declarative IntentPatch replays against the expected base OID.",
-                code: Some("mn-cli commit --branch b1 --expected-oid <blake3>"),
-                badges: &[NxBadge {
-                    label: "Zero Ambient SSH",
-                    tone: NxTone::Ok,
-                }],
-            },
-        ],
-    });
+fn render_speculative_fork_static_svg() -> &'static str {
+    r#"<svg class="fork-svg" viewBox="0 0 460 220" width="460" height="220" role="img" aria-label="Sealed speculative fork lifecycle from Base state to two isolated forks with one verified commit and one discarded branch">
+  <path class="fork-wire" d="M114 110 H148 C164 110 164 62 182 62 H190"/>
+  <path class="fork-wire" d="M114 110 H148 C164 110 164 158 182 158 H190"/>
+  <path class="fork-wire fork-wire--ok" d="M300 62 H334"/>
+  <polygon class="fork-arrow fork-arrow--ok" points="334,62 326,57 326,67"/>
+  <path class="fork-wire fork-wire--drop" d="M300 158 H334"/>
+  <g class="fork-node">
+    <rect x="12" y="78" width="102" height="64" rx="4"/>
+    <text x="24" y="102" class="fork-tag">BASE</text>
+    <text x="24" y="122" class="fork-title">Sealed State</text>
+  </g>
+  <g class="fork-node">
+    <rect x="190" y="30" width="110" height="64" rx="4"/>
+    <text x="202" y="54" class="fork-tag">FORK A</text>
+    <text x="202" y="74" class="fork-title">Scoped Caps</text>
+  </g>
+  <g class="fork-node">
+    <rect x="190" y="126" width="110" height="64" rx="4"/>
+    <text x="202" y="150" class="fork-tag fork-tag--muted">FORK B</text>
+    <text x="202" y="170" class="fork-title">Scoped Caps</text>
+  </g>
+  <g class="fork-node fork-node--ok">
+    <rect x="336" y="30" width="112" height="64" rx="4"/>
+    <text x="348" y="54" class="fork-tag fork-tag--ok">1 VERIFIED</text>
+    <text x="348" y="74" class="fork-title">Commit Patch</text>
+  </g>
+  <g class="fork-node fork-node--drop">
+    <rect x="336" y="126" width="112" height="64" rx="4"/>
+    <text x="348" y="150" class="fork-tag fork-tag--muted">1 DISCARDED</text>
+    <text x="348" y="170" class="fork-sub">Zero side effects</text>
+  </g>
+</svg>"#
+}
 
-    let bento = render_bento(&[
-        NxBentoCard {
-            span: 6,
-            eyebrow: "TWO-RING ABI",
-            title: "12-Operation Micro-Core",
-            body: "Freezes only the transport-free TLV capability kernel (mn-abi-v1) verified on #![no_std] mn-sim while higher OS services evolve via mandrh:abi@0.1.0-preview.",
-            foot: Some("specs/abi.md"),
-            href: Some(&format!("{base}specs/abi/")),
-            tone: Some(NxTone::Accent),
-        },
-        NxBentoCard {
-            span: 6,
-            eyebrow: "SPECULATIVE BRANCHING",
-            title: "Sealed fork_world() Membrane",
-            body: "Splits into Tier A (Linux KVM + Firecracker >= 1.19.0 userfaultfd + VMGenID reseed) and Tier B (storage + capability CoW) with unmerged branches locked at AirgapLocal.",
-            foot: Some("ADR-0002"),
-            href: Some(&format!("{base}adr/0002-fork-world-membrane/")),
-            tone: Some(NxTone::Info),
-        },
-        NxBentoCard {
-            span: 6,
-            eyebrow: "IMMUTABLE BOOT",
-            title: "Hardened Zero-SSH Linux UKI",
-            body: "Locks TPM PCR 11 on both success and failure paths, binds dm-crypt + dm-integrity to a TPM NV counter, and rolls back Slot-B databases via VACUUM INTO.",
-            foot: Some("specs/uki.md"),
-            href: Some(&format!("{base}specs/uki/")),
-            tone: Some(NxTone::Ok),
-        },
-        NxBentoCard {
-            span: 6,
-            eyebrow: "HARDWARE ATTESTATION",
-            title: "Channel-Bound Fleet Mesh",
-            body: "Stops cuckoo relays and silent tier downgrades with monotonic min_hw_tier ratchets and interactive id-MLDSA65-Ed25519-SHA512 break-glass recovery.",
-            foot: Some("specs/mesh.md"),
-            href: Some(&format!("{base}specs/mesh/")),
-            tone: Some(NxTone::Warn),
-        },
-    ]);
+fn render_substrate_pipeline_static_svg() -> &'static str {
+    r#"<svg class="pipe-svg" viewBox="0 0 920 156" width="920" height="156" role="img" aria-label="Mandrh four-stage isolation pipeline from attestation through capabilities and microVM fork to zero-SSH commit">
+  <path class="pipe-wire" d="M210 78 H238"/>
+  <polygon class="pipe-arrow" points="238,78 230,73 230,83"/>
+  <path class="pipe-wire" d="M446 78 H474"/>
+  <polygon class="pipe-arrow" points="474,78 466,73 466,83"/>
+  <path class="pipe-wire" d="M682 78 H710"/>
+  <polygon class="pipe-arrow" points="710,78 702,73 702,83"/>
+  <g class="pipe-node">
+    <rect x="12" y="24" width="198" height="108" rx="4"/>
+    <text x="28" y="54" class="pipe-tag">STAGE 1</text>
+    <text x="28" y="80" class="pipe-title">Attestation</text>
+    <text x="28" y="104" class="pipe-sub">Channel-bound hardware root</text>
+  </g>
+  <g class="pipe-node">
+    <rect x="242" y="24" width="204" height="108" rx="4"/>
+    <text x="258" y="54" class="pipe-tag">STAGE 2</text>
+    <text x="258" y="80" class="pipe-title">Caps</text>
+    <text x="258" y="104" class="pipe-sub">Scoped, fail-closed grants</text>
+  </g>
+  <g class="pipe-node">
+    <rect x="478" y="24" width="204" height="108" rx="4"/>
+    <text x="494" y="54" class="pipe-tag">STAGE 3</text>
+    <text x="494" y="80" class="pipe-title">MicroVM Fork</text>
+    <text x="494" y="104" class="pipe-sub">Isolated speculative branch</text>
+  </g>
+  <g class="pipe-node">
+    <rect x="714" y="24" width="194" height="108" rx="4"/>
+    <text x="730" y="54" class="pipe-tag">STAGE 4</text>
+    <text x="730" y="80" class="pipe-title">Commit, Zero SSH</text>
+    <text x="730" y="104" class="pipe-sub">Verified patch, drop losers</text>
+  </g>
+</svg>"#
+}
 
-    let compare = render_compare(&NxCompare {
-        id: "mn-compare",
-        baseline_name: "SSH / Container Host",
-        native_name: "Mandrh OS Substrate",
-        rows: &[
-            NxCompareRow {
-                metric: "Remote shell & host sudo",
-                baseline_label: "Ambient SSH + NOPASSWD",
-                baseline_pct: 90,
-                native_label: "Zero-SSH + signed break-glass",
-                native_pct: 8,
-                delta: "No ambient root",
-                tone: NxTone::Ok,
-            },
-            NxCompareRow {
-                metric: "Speculative agent rollback",
-                baseline_label: "Shared mutable FS",
-                baseline_pct: 82,
-                native_label: "Sealed fork_world() + IntentPatch",
-                native_pct: 12,
-                delta: "Clean OID check",
-                tone: NxTone::Ok,
-            },
-            NxCompareRow {
-                metric: "Boot & state integrity",
-                baseline_label: "Mutable /etc & SSH keys",
-                baseline_pct: 78,
-                native_label: "PCR 11 lock + dm-integrity",
-                native_pct: 10,
-                delta: "A/B VACUUM INTO",
-                tone: NxTone::Info,
-            },
-            NxCompareRow {
-                metric: "Repository license posture",
-                baseline_label: "Mixed GPL/Python scripts",
-                baseline_pct: 70,
-                native_label: "Sole Apache-2.0 native core",
-                native_pct: 6,
-                delta: "Zero GPL in core",
-                tone: NxTone::Accent,
-            },
-        ],
-        evidence_summary: Some("Source-build status at v0.0.1"),
-        evidence_body: Some(
-            "MN-0, MN-0.1, and MN-3.1 are measured native gates. MN-0.2, MN-0.3, MN-1.1..MN-1.3, and MN-2.1 are modelled: they pass on software stand-ins only. Hardware Firecracker UKI (MN-1), VFIO/SSI mesh (MN-2), and bare-metal Substrate-K (MN-3) publish target-hardware numbers only after running on hardware.",
-        ),
-    });
-
-    let flow = render_flow(&NxFlow {
-        id: "mn-pipeline",
-        aria_label: "Mandrh capability isolation pipeline",
-        nodes: &[
-            NxFlowNode {
-                id: "sharbh",
-                eyebrow: "CONTROL PLANE",
-                title: "Sharbh ADE",
-                sub: "One-way lock",
-                tone: NxTone::Accent,
-            },
-            NxFlowNode {
-                id: "vmm",
-                eyebrow: "HOST RING",
-                title: "mn-vmm + mn-abi",
-                sub: "12-op cap micro-core",
-                tone: NxTone::Info,
-            },
-            NxFlowNode {
-                id: "fork",
-                eyebrow: "ISOLATED BRANCH",
-                title: "KVM / Firecracker",
-                sub: "AirgapLocal fork",
-                tone: NxTone::Warn,
-            },
-            NxFlowNode {
-                id: "commit",
-                eyebrow: "VERIFIED STATE",
-                title: "A/B UKI + Patch",
-                sub: "PCR 11 + VACUUM INTO",
-                tone: NxTone::Ok,
-            },
-        ],
-    });
-
-    let faq = render_accordion(
-        "mn-faq",
-        &[
-            NxAccordionItem {
-                question: "Why freeze only 12 operations in mn-abi-v1?",
-                answer: "A compact transport-free micro-core keeps formal auditing tractable and lets higher OS services evolve through versioned mandrh:abi@0.1.0-preview contracts without breaking existing guest images.",
-                open: true,
-            },
-            NxAccordionItem {
-                question: "Why are no prebuilt Linux UKI images committed to Git?",
-                answer: "Mandrh keeps core repositories sole Apache-2.0 with zero GPL-2.0 kernel sources, proprietary firmware, or Python ukify/mkosi scripts. Operators assemble UKIs locally via mn-xtask recipes on Day 1.",
-                open: false,
-            },
-            NxAccordionItem {
-                question: "Does Track A Sharbh depend on Mandrh?",
-                answer: "No. Dependency is strictly one-way (mandrh -> sharbh via sharbh-binaries.lock). Sharbh stays frozen at 44 workspace crates with zero Cargo edges to Mandrh.",
-                open: false,
-            },
-            NxAccordionItem {
-                question: "How is the Track B bare-metal hypervisor structured?",
-                answer: "Substrate-K (MN-3) stays a zero-allocation native micro-core targeting Shulni and isolates Linux or FreeBSD driver VMs behind hardware IOMMU/VFIO boundaries.",
-                open: false,
-            },
-        ],
-    );
-
-    let arrow_icon = icon("arrow-right");
-    let book_icon = icon("book-open");
-    let terminal_icon = icon("terminal");
-    let ver = html_escape(&data.version);
+fn render_home(base: &str, data: &RepoData, _crate_proofs_table: &str) -> String {
+    let gate_count = data.gates.len();
+    let doc_count = data.design_docs.len();
+    let fork_svg = render_speculative_fork_static_svg();
+    let pipe_svg = render_substrate_pipeline_static_svg();
     format!(
         "<section id=\"overview\" class=\"home-band hero-band\" data-band=\"1\" aria-label=\"Mandrh Overview\">\n\
-<div class=\"hero-bg\" aria-hidden=\"true\"></div>\n\
-<div class=\"hero-center\">\n\
-<img class=\"hero-mark\" src=\"{base}assets/brand/icon.jpg\" alt=\"Mandrh 3D Foundry emblem\" width=\"56\" height=\"56\">\n\
-<div class=\"hero-badge\"><span>MANDRH</span><span class=\"hero-sep\">&middot;</span><span>AGENTIC OS SUBSTRATE</span><span class=\"hero-sep\">&middot;</span><span>v{ver}</span></div>\n\
-<h1 class=\"gradient-text\">Isolate agents in hardware-verified compartments.</h1>\n\
-<p class=\"lead\">Mandrh (<code>MAHN-dr</code>) isolates agents in capability-verified compartments with zero ambient SSH, sealed speculative forks, and deterministic tooling.</p>\n\
+<div class=\"hero-grid\">\n\
+<div class=\"hero-copy\">\n\
+<span class=\"eyebrow\">Agentic OS Substrate</span>\n\
+<h1>Isolate agents in hardware-verified compartments.</h1>\n\
+<p class=\"lead\">Mandrh runs autonomous agents inside capability-scoped microVMs with sealed speculative forks, hardware attestation, and zero ambient SSH.</p>\n\
 <div class=\"btn-row\">\n\
-<a class=\"btn btn-primary\" href=\"{base}docs/mandrh/\">{book_icon} Read Master Design {arrow_icon}</a>\n\
-<a class=\"btn\" href=\"{base}learn/\">{terminal_icon} 5-Min Quickstart</a>\n\
+<a class=\"btn btn-primary\" href=\"{base}docs/mandrh/\">Read Architecture</a>\n\
+<a class=\"btn\" href=\"{base}gates/\">Inspect Gates</a>\n\
 </div>\n\
-<div class=\"forge-beam\"><div class=\"stage-shell\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-1\" checked>\n\
-<input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-2\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-3\">\n\
-<input class=\"sr-only\" type=\"radio\" name=\"hs\" id=\"hs-4\">\n\
-<div class=\"stage-topbar\">\n\
-<div class=\"stage-cli\" aria-label=\"Source build verification command\"><span class=\"cli-strip-label\">Verify</span><pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre></div>\n\
-<div class=\"stage-tabs\" role=\"group\" aria-label=\"Mandrh substrate preview\">\n\
-<label class=\"stage-tab\" for=\"hs-1\">12-Op ABI</label>\n\
-<label class=\"stage-tab\" for=\"hs-2\">fork_world()</label>\n\
-<label class=\"stage-tab\" for=\"hs-3\">Zero-SSH UKI</label>\n\
-<label class=\"stage-tab\" for=\"hs-4\">Attestation</label>\n\
-</div></div>\n\
-<div class=\"stage-panes\">\n\
-<div class=\"stage-pane stage-pane-1\"><pre><code>// mandrh:abi@0.1.0-preview — Two-ring transport-free micro-core\n\
-op 0x01  attest_host(challenge_nonce)   -&gt; AttestQuote\n\
-op 0x04  fork_world(base_oid, cap_mask) -&gt; BranchHandle\n\
-op 0x07  seal_cap(handle, scope_digest) -&gt; SealedCap\n\
-op 0x0C  apply_intent_patch(winner_oid) -&gt; CommitReceipt</code></pre></div>\n\
-<div class=\"stage-pane stage-pane-2\"><pre><code>// Speculative execution membrane (ADR-0002)\n\
-let branch = fork_world(base_oid, CAPS_READONLY | CAPS_SCRATCH);\n\
-// Hardware VMGenID + PRNG reseed barrier runs before guest resumes.\n\
-// Losing branches stay sealed and drop cleanly with zero side effects.\n\
-replay_intent_patch(winner.patch, expected_base_oid)?;</code></pre></div>\n\
-<div class=\"stage-pane stage-pane-3\"><pre><code>// Hardened Linux UKI boot &amp; fail-closed rollback (ADR-0003)\n\
-uki.lock_tpm_pcr11(BootOutcome::Any);   // locks on pass and fail\n\
-storage.bind_dm_crypt_integrity(nv_ctr); // anti-rollback NV counter\n\
-slot_b.rollback_sqlite_vacuum_into()?;   // zero ambient SSH surface</code></pre></div>\n\
-<div class=\"stage-pane stage-pane-4\"><pre><code>// MN-ATTEST-V1 channel-bound attestation token\n\
-suite:   ML-DSA-65 + Ed25519 hybrid signature\n\
-binding: TLS exporter nonce + guest measurement digest\n\
-verify:  cargo xtask gates check &amp;&amp; cargo xtask uki-check</code></pre></div>\n\
+<div class=\"hero-meta\"><span>Apache-2.0</span><span>0 B JS Tier-1</span><span><code>script-src 'none'</code></span></div>\n\
 </div>\n\
-<p class=\"stage-note\">Spec + Build-Verified &middot; v{ver} Pre-GA &middot; Zero-JS snapshot from repository root.</p>\n\
-</div></div>\n\
+<div class=\"arch-frame\">{fork_svg}</div>\n\
 </div>\n\
-<p class=\"hero-lanes\"><strong>Inspect:</strong> <a href=\"{base}specs/abi/\">12-Op ABI</a> &middot; <a href=\"{base}gates/\">Stop-Loss Gates</a> &middot; <a href=\"{base}play/studio/\">Live Studio</a> &middot; <a href=\"{base}play/\">3D Flagship Arcade</a> &middot; <a href=\"https://github.com/Tantrh/mandrh\" rel=\"noopener noreferrer\">GitHub Source</a></p>\n\
-<div class=\"telemetry-rail\"><div class=\"rail-grid\">\n\
-<div class=\"rail-cell\"><span class=\"rail-num\">12 Ops</span><span class=\"rail-lbl\">Two-Ring ABI</span></div>\n\
-<div class=\"rail-cell\"><span class=\"rail-num\">0 SSH</span><span class=\"rail-lbl\">Ambient Surface</span></div>\n\
-<div class=\"rail-cell\"><span class=\"rail-num\">4 Games</span><span class=\"rail-lbl\">3D WebGL2 Flagships</span></div>\n\
-<div class=\"rail-cell\"><span class=\"rail-num\">Zero-GC</span><span class=\"rail-lbl\">Native Systems Core</span></div>\n\
-<div class=\"rail-cell\"><span class=\"rail-num\">0 B WASM</span><span class=\"rail-lbl\">Default Portal</span></div>\n\
-<div class=\"rail-cell\"><span class=\"rail-num\">Apache-2.0</span><span class=\"rail-lbl\">Zero Royalties</span></div>\n\
-</div></div>\n\
 </section>\n\
-<section id=\"story-lifecycle\" class=\"home-band section chapter-reveal\" data-band=\"2\" aria-label=\"Execution Lifecycle\">\n\
-<div class=\"chapter-stack\">\n\
-<div class=\"story-grid\">\n\
-<div class=\"story-visual\">{stepper}</div>\n\
-<div class=\"story-narrative\">\n\
-<div class=\"eyebrow\">CHAPTER 02 &middot; ZERO-JS TRACE</div>\n\
-<h2>From Attested Host to Verified IntentPatch</h2>\n\
-<p class=\"muted\">Trace each turn across four strict capability steps. Mandrh binds hardware identity before it opens a guest branch and discards losing forks with zero side effects.</p>\n\
-<details class=\"proof-receipt\">\n\
-<summary>Receipt: Two-Ring ABI &amp; Branch Membrane</summary>\n\
-<div class=\"proof-receipt-body\">\n\
-<p>Offline verifier crates check the 12-op ABI and Tier A/B fork policies via <code>cargo xtask mn0</code>.</p>\n\
-<div class=\"proof-receipt-links\">\n\
-<a href=\"{base}specs/abi/\">/specs/abi/ &rarr;</a>\n\
-<a href=\"{base}adr/0001-two-ring-abi/\">/adr/0001/ &rarr;</a>\n\
-<a href=\"{base}adr/0002-fork-world-membrane/\">/adr/0002/ &rarr;</a>\n\
-</div></div></details>\n\
-</div></div>\n\
-<div><div class=\"section-head\"><div class=\"eyebrow\">ONE-WAY FLOW</div><h3>Tantrh Isolation Pipeline</h3></div>{flow}</div>\n\
-</div></section>\n\
-<section id=\"story-boundaries\" class=\"home-band section chapter-reveal\" data-band=\"3\" aria-label=\"Architecture Pillars\">\n\
-<div class=\"story-grid story-grid--rev\">\n\
-<div class=\"story-visual\">{bento}</div>\n\
-<div class=\"story-narrative\">\n\
-<div class=\"eyebrow\">CHAPTER 03 &middot; HARDENED BOUNDARIES</div>\n\
-<h2>Four Substrate Invariants</h2>\n\
-<p class=\"muted\">Each boundary isolates failure before untrusted agent actions reach host storage, network interfaces, or fleet credentials.</p>\n\
-<details class=\"proof-receipt\">\n\
-<summary>Receipt: UKI Hardening &amp; Attestation Specs</summary>\n\
-<div class=\"proof-receipt-body\">\n\
-<p>PCR 11 locks on both success and failure boot paths. Channel-bound attestation rejects tier downgrades.</p>\n\
-<div class=\"proof-receipt-links\">\n\
-<a href=\"{base}docs/mandrh/\">/docs/mandrh/ &rarr;</a>\n\
-<a href=\"{base}specs/uki/\">/specs/uki/ &rarr;</a>\n\
-<a href=\"{base}specs/mesh/\">/specs/mesh/ &rarr;</a>\n\
-<a href=\"{base}adr/0003-uki-hardening-and-legal/\">/adr/0003/ &rarr;</a>\n\
-</div></div></details>\n\
-</div></div></section>\n\
-<section id=\"evidence\" class=\"home-band section chapter-reveal\" data-band=\"4\" aria-label=\"Evidence Summary\">\n\
-<div class=\"section-head\"><div class=\"eyebrow\">CHAPTER 04 &middot; SECURITY POSTURE</div><h2>Mandrh vs. Traditional Agent Hosts</h2></div>\n\
-{compare}\n\
-<details class=\"proof-receipt\">\n\
-<summary>Build-Verified: Workspace Crate Matrix (6 Source Anchors)</summary>\n\
-<div class=\"proof-receipt-body\">\n\
-<p>Each row is checked against <code>Tantrh/mandrh</code> at site build time. Run the local command in your checkout to reproduce tests.</p>\n\
-{crate_proofs_table}\n\
-<div class=\"proof-receipt-links\">\n\
-<a href=\"{base}gates/\">/gates/ Stop-Loss Gates &rarr;</a>\n\
-<a href=\"{base}specs/\">/specs/ All Specs &rarr;</a>\n\
-<a href=\"{base}adr/\">/adr/ All ADRs &rarr;</a>\n\
-<a href=\"{base}docs/\">/docs/ Design Docs &rarr;</a>\n\
-</div></div></details>\n\
+<section class=\"home-band\" data-band=\"2\" aria-label=\"Core Guarantees\">\n\
+<div class=\"section-head\"><div><span class=\"eyebrow\">Core Guarantees</span><h2>Fail-Closed Isolation Before Execution</h2></div><a class=\"btn btn-sm\" href=\"{base}specs/\">Read Specs</a></div>\n\
+<div class=\"hairline-grid hairline-grid--3\">\n\
+<div class=\"hairline-cell\"><h3>Hardware Attestation</h3><p>Binds hardware quote evidence to the live channel digest and rejects tier downgrades before starting guest execution.</p><a class=\"cell-link\" href=\"{base}specs/mesh/\">Attestation spec &rarr;</a></div>\n\
+<div class=\"hairline-cell\"><h3>Sealed Speculative Forks</h3><p>Every candidate action runs inside an isolated branch with scoped capabilities. Losing forks drop cleanly with zero side effects.</p><a class=\"cell-link\" href=\"{base}adr/0002-fork-world-membrane/\">Fork membrane ADR &rarr;</a></div>\n\
+<div class=\"hairline-cell\"><h3>Zero Ambient SSH</h3><p>Boot images lock platform measurements on pass and fail paths, removing ambient remote shells from fleet hosts.</p><a class=\"cell-link\" href=\"{base}specs/uki/\">Hardened boot spec &rarr;</a></div>\n\
+</div>\n\
 </section>\n\
-<section id=\"quickstart\" class=\"home-band section chapter-reveal\" data-band=\"5\" aria-label=\"Quickstart, Ecosystem, and FAQ\">\n\
-<div class=\"quickstart-band\">\n\
-<div class=\"quickstart-copy\">\n\
-<div class=\"eyebrow\">CHAPTER 05 &middot; QUICKSTART</div>\n\
-<h3>Verify MN-0 Locally</h3>\n\
-<p class=\"muted\">Run offline checks inside the repository root with zero Docker or SSH setup.</p>\n\
+<section class=\"home-band\" data-band=\"3\" aria-label=\"Verified Receipts\">\n\
+<div class=\"section-head\"><div><span class=\"eyebrow\">Verified Receipts</span><h2>Measurable Boundaries Linked to Specs</h2></div></div>\n\
+<div class=\"receipt-strip\">\n\
+<a class=\"receipt-item\" href=\"{base}specs/abi/\"><span class=\"receipt-val\">12</span><span class=\"receipt-lbl\">Two-ring capability operations</span><span class=\"receipt-ref\">/specs/abi/ &rarr;</span></a>\n\
+<a class=\"receipt-item\" href=\"{base}specs/uki/\"><span class=\"receipt-val\">0 SSH</span><span class=\"receipt-lbl\">Ambient remote shell surface</span><span class=\"receipt-ref\">/specs/uki/ &rarr;</span></a>\n\
+<a class=\"receipt-item\" href=\"{base}gates/\"><span class=\"receipt-val\">{gate_count}</span><span class=\"receipt-lbl\">Tracked stop-loss gates</span><span class=\"receipt-ref\">/gates/ &rarr;</span></a>\n\
+<a class=\"receipt-item\" href=\"{base}docs/\"><span class=\"receipt-val\">{doc_count}</span><span class=\"receipt-lbl\">Design &amp; architecture docs</span><span class=\"receipt-ref\">/docs/ &rarr;</span></a>\n\
 </div>\n\
-<div class=\"cli-strip\" aria-label=\"Quickstart verification command\">\n\
-<span class=\"cli-strip-label\">Select command</span>\n\
-<pre class=\"cli-cmd\"><code>cargo xtask mn0</code></pre>\n\
-<span class=\"cli-note\">Run inside repository root.</span>\n\
+</section>\n\
+<section class=\"home-band\" data-band=\"4\" aria-label=\"Isolation Pipeline\">\n\
+<div class=\"section-head\"><div><span class=\"eyebrow\">Pipeline</span><h2>Four Stages From Host Proof to Verified Commit</h2><p class=\"lead\">Each stage fails closed before handing control to the next boundary.</p></div></div>\n\
+<div class=\"arch-frame\">{pipe_svg}</div>\n\
+</section>\n\
+<section class=\"home-band\" data-band=\"5\" aria-label=\"Status\">\n\
+<div class=\"section-head\"><div><span class=\"eyebrow\">Status</span><h2>Built Today vs. Targets</h2></div><a class=\"btn btn-sm\" href=\"{base}gates/\">Open Gates</a></div>\n\
+<div class=\"table-scroll\"><table>\n\
+<thead><tr><th>Capability</th><th>Status</th><th>Detail</th></tr></thead>\n\
+<tbody>\n\
+<tr><td>Two-ring capability ABI</td><td><span class=\"status-pill status-pill--ok\">Built</span></td><td>Transport-free 12-op interface verified offline with zero external daemons.</td></tr>\n\
+<tr><td>Hardened boot planner</td><td><span class=\"status-pill status-pill--ok\">Built</span></td><td>Verifies boot measurements, disk integrity headers, and fail-closed rollback rules.</td></tr>\n\
+<tr><td>DMA &amp; driver isolation</td><td><span class=\"status-pill status-pill--info\">Measured</span></td><td>QEMU bring-up tests page-level IOMMU isolation and rogue-driver quarantine.</td></tr>\n\
+<tr><td>Prebuilt production images</td><td><span class=\"status-pill status-pill--warn\">Target</span></td><td>Gated behind hardware certification runs before any paid image ships.</td></tr>\n\
+</tbody></table></div>\n\
+</section>\n\
+<section class=\"home-band\" data-band=\"6\" aria-label=\"Closing Call to Action\">\n\
+<div class=\"close-band\">\n\
+<div><h2>Explore the Substrate Specifications</h2><p>Independent Apache-2.0 repository with zero required dependency on the ADE runtime.</p></div>\n\
+<div class=\"btn-row\">\n\
+<a class=\"btn btn-primary\" href=\"{base}docs/mandrh/\">Read Architecture</a>\n\
+<a class=\"btn\" href=\"{base}learn/\">Start Learning</a>\n\
 </div>\n\
 </div>\n\
-<div class=\"section-head\"><div class=\"eyebrow\">TANTRH ECOSYSTEM</div><h2>Independent Repositories, One Boundary</h2></div>\n\
-<div class=\"grid-4\">\n\
-<a class=\"card-link\" href=\"https://sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-1 &middot; sr / srx</div><h3>Sharbh</h3><p class=\"muted\">Five monotonic native layers with CoW worktrees, secret-injecting srx-proxy, Cedar policies, and instant /undo rollback.</p></div><span class=\"card-foot\">sharbh.dev &rarr;</span></a>\n\
-<a class=\"card-link\" href=\"https://shulni.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Explicit effects, lexical arenas, Stage 2 self-host, opaque secrets, and contracts compiling to ISO C11 and WASI 0.3.</p></div><span class=\"card-foot\">shulni.dev &rarr;</span></a>\n\
-<a class=\"card-link\" href=\"https://prangri.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">ACT-2 &middot; pn</div><h3>Prangri</h3><p class=\"muted\">F0&ndash;F5 Optical adaptive fidelity, 48-state CVD contrast audits, and Safety Capsules behind StranglerSeam.</p></div><span class=\"card-foot\">prangri.dev &rarr;</span></a>\n\
-<div class=\"card\"><div><div class=\"eyebrow\">ACT-2 &middot; mn</div><h3>Mandrh</h3><p class=\"muted\">12-op capability ABI, sealed fork_world(), zero-SSH hardened Linux UKI, and channel-bound MN-ATTEST-V1 attestation.</p></div><span class=\"card-foot\">mandrh.dev (current)</span></div>\n\
-</div>\n\
-<div class=\"section-head\"><div class=\"eyebrow\">TECHNICAL FAQ</div><h2>Boundaries and Legal Posture</h2></div>\n\
-{faq}\n</section>\n",
+</section>\n",
     )
 }
 
@@ -1646,6 +1097,13 @@ fn render_showcase(base: &str) -> String {
     let arrow_icon = icon("arrow-right");
     format!(
         "<div class=\"section-head\"><div class=\"eyebrow\">ADAPTIVE FIDELITY &middot; F0&ndash;F5 OPTICAL</div><h1>Morph Fidelity Showcase</h1><p class=\"lead\">Test all six pure-visual fidelity tiers across the Three-Zone Optical Graph. Zone-0 safety surfaces stay opaque at every tier.</p></div>\n\
+<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-auto\" checked>\n\
+<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f0\">\n\
+<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f1\">\n\
+<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f2\">\n\
+<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f3\">\n\
+<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f4\">\n\
+<input class=\"morph-radio\" type=\"radio\" name=\"mn-morph\" id=\"morph-f5\">\n\
 <div class=\"showcase-bar\" role=\"group\" aria-label=\"Showcase fidelity rail\">\n\
 <label class=\"morph-auto-btn\" for=\"morph-auto\">AUTO</label>\n\
 <div class=\"pop-seg pop-seg--6\" role=\"group\" aria-label=\"Fidelity profile\">\n\
@@ -2602,37 +2060,44 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     let assets_dir = opts.out.join("assets");
     fs::create_dir_all(&assets_dir)?;
 
-    let mut css = combined_base_site_css();
-    let base_css_hash = site_css_version_hash_for(&css);
-    let base_css_filename = format!("site.{base_css_hash}.css");
-    let base_css_path = assets_dir.join(&base_css_filename);
-    fs::write(&base_css_path, &css)?;
-    let final_css_hash = if let Some(ref fdir) = opts.fonts_dir {
+    let css = combined_base_site_css();
+    let final_css_hash = site_css_version_hash_for(&css);
+    let final_css_rel = format!("assets/site.{final_css_hash}.css");
+    fs::write(assets_dir.join(format!("site.{final_css_hash}.css")), &css)?;
+
+    let mut studio_css = strip_css_comments_and_blank_lines(STUDIO_CSS);
+    let base_studio_hash = site_css_version_hash_for(&studio_css);
+    let base_studio_path = assets_dir.join(format!("studio.{base_studio_hash}.css"));
+    fs::write(&base_studio_path, &studio_css)?;
+    let final_studio_hash = if let Some(ref fdir) = opts.fonts_dir {
         let (_emitted, font_css) = webfont::stage_webfonts(fdir, &assets_dir)?;
         let font_css_min = strip_css_comments_and_blank_lines(&font_css);
-        css.push_str(&font_css_min);
-        let new_hash = site_css_version_hash_for(&css);
-        if new_hash != base_css_hash {
-            let _ = fs::remove_file(&base_css_path);
-            fs::write(assets_dir.join(format!("site.{new_hash}.css")), &css)?;
+        studio_css.push_str(&font_css_min);
+        let new_hash = site_css_version_hash_for(&studio_css);
+        if new_hash != base_studio_hash {
+            let _ = fs::remove_file(&base_studio_path);
+            fs::write(
+                assets_dir.join(format!("studio.{new_hash}.css")),
+                &studio_css,
+            )?;
         }
         new_hash
     } else {
-        base_css_hash.clone()
+        base_studio_hash.clone()
     };
-    let final_css_rel = format!("assets/site.{final_css_hash}.css");
-    let themes_css = emit_community_themes_css();
-    let themes_hash = site_css_version_hash_for(&themes_css);
-    let themes_rel = format!("assets/themes.{themes_hash}.css");
-    fs::write(
-        assets_dir.join(format!("themes.{themes_hash}.css")),
-        &themes_css,
-    )?;
+    let final_studio_rel = format!("assets/studio.{final_studio_hash}.css");
+
     let nx_hash = nx_css_version_hash();
     let nx_rel = format!("assets/nx.{nx_hash}.css");
     fs::write(
         assets_dir.join(format!("nx.{nx_hash}.css")),
         NX_CSS.as_bytes(),
+    )?;
+    let interactive_hash = interactive_css_version_hash();
+    let interactive_rel = format!("assets/interactive.{interactive_hash}.css");
+    fs::write(
+        assets_dir.join(format!("interactive.{interactive_hash}.css")),
+        INTERACTIVE_CSS.as_bytes(),
     )?;
 
     for asset in [
@@ -3126,6 +2591,12 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     let tier1_js_bytes = 0u64;
     let mut css_assets = [
         (
+            interactive_rel,
+            INTERACTIVE_CSS.len() as u64,
+            gzip_len(INTERACTIVE_CSS.as_bytes())? as u64,
+            sha256_hex(INTERACTIVE_CSS.as_bytes()),
+        ),
+        (
             nx_rel,
             NX_CSS.len() as u64,
             gzip_len(NX_CSS.as_bytes())? as u64,
@@ -3138,10 +2609,10 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             sha256_hex(css.as_bytes()),
         ),
         (
-            themes_rel,
-            themes_css.len() as u64,
-            gzip_len(themes_css.as_bytes())? as u64,
-            sha256_hex(themes_css.as_bytes()),
+            final_studio_rel,
+            studio_css.len() as u64,
+            gzip_len(studio_css.as_bytes())? as u64,
+            sha256_hex(studio_css.as_bytes()),
         ),
     ];
     css_assets.sort_by(|a, b| a.0.cmp(&b.0));
@@ -3165,7 +2636,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     fs::write(
         opts.out.join("build-manifest.json"),
         format!(
-            "{{\"schema_version\":2,\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"tier1_js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{},\"site_css_gzip_bytes\":{},\"site_css_headroom_bytes\":{},\"nx_css_sha256\":\"{}\",\"css_assets\":{},\"json_ld_block_count\":{},\"json_ld_bytes_total\":{},\"sitemap_url_count\":{},\"lastmod_source\":\"{}\",\"noindex_page_count\":{}}}\n",
+            "{{\"schema_version\":2,\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"design_system_version\":\"editorial-v2\",\"webfont_mode\":\"editorial-system\",\"webfont_total_bytes\":0,\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"tier1_js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{},\"site_css_gzip_bytes\":{},\"site_css_headroom_bytes\":{},\"nx_css_sha256\":\"{}\",\"css_assets\":{},\"json_ld_block_count\":{},\"json_ld_bytes_total\":{},\"sitemap_url_count\":{},\"lastmod_source\":\"{}\",\"noindex_page_count\":{}}}\n",
             data.version,
             opts.git_sha,
             routes.len(),
@@ -3223,9 +2694,9 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             fs::write(opts.out.join(".nojekyll"), "")?;
         }
     }
-    if final_css_hash != base_css_hash {
-        let from = format!("assets/site.{base_css_hash}.css");
-        let to = format!("assets/site.{final_css_hash}.css");
+    if final_studio_hash != base_studio_hash {
+        let from = format!("assets/studio.{base_studio_hash}.css");
+        let to = format!("assets/studio.{final_studio_hash}.css");
         rewrite_css_hash_in_html(&opts.out, &from, &to)?;
     }
     Ok(())
@@ -3736,16 +3207,6 @@ fn verify_hero_brand_assets_and_css_urls(out: &Path, css: &str) -> Result<(), Si
             )));
         }
     }
-    let hero_jpg = brand_dir.join("foundry-hero.jpg");
-    let meta = fs::metadata(&hero_jpg).map_err(|_| {
-        SiteError::SecurityViolation("Required hero image missing: foundry-hero.jpg".to_owned())
-    })?;
-    if !meta.is_file() || meta.len() == 0 {
-        return Err(SiteError::SecurityViolation(
-            "Hero image foundry-hero.jpg is empty or invalid.".to_owned(),
-        ));
-    }
-
     let mut rest = css;
     while let Some(idx) = rest.find("url(\"brand/") {
         let after = &rest[idx + "url(\"brand/".len()..];
@@ -4044,11 +3505,17 @@ pub fn verify_output_with_bundles(
     css_files.sort_by(|a, b| a.0.cmp(&b.0));
 
     let mut site_css_count = 0usize;
-    let mut themes_css_count = 0usize;
+    let mut studio_css_count = 0usize;
+    let mut interactive_css_count = 0usize;
     let mut nx_css_count = 0usize;
     let mut combined_css = String::new();
     for (fname, path) in &css_files {
-        if fname == "site.css" || fname == "themes.css" || fname == "nx.css" {
+        if fname == "site.css"
+            || fname == "themes.css"
+            || fname == "nx.css"
+            || fname == "studio.css"
+            || fname == "interactive.css"
+        {
             return Err(SiteError::SecurityViolation(format!(
                 "Unhashed CSS artifact forbidden: assets/{fname}"
             )));
@@ -4083,9 +3550,37 @@ pub fn verify_output_with_bundles(
                 )));
             }
             verify_site_css_gzip_cap(&css_bytes)?;
+            for banned in [
+                "Sharbh Mono Nerd Font",
+                "Sharbh Nerd Font",
+                "backdrop-filter",
+                "foundry-hero.jpg",
+                "border-radius: 999px",
+                "border-radius:999px",
+            ] {
+                if css_text.contains(banned) {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "assets/{fname} contains banned Tier-1 editorial token '{banned}'."
+                    )));
+                }
+            }
+            for line in css_text.lines() {
+                let low = line.to_ascii_lowercase();
+                if (low.contains("--mn-font-sans:") || low.contains("--mn-font-mono:"))
+                    && low.replace("sans-serif", "").contains("serif")
+                {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "assets/{fname} Tier-1 font stack must not reference a serif font: '{line}'"
+                    )));
+                }
+            }
             site_css_count += 1;
+        } else if fname.starts_with("themes.") && fname.ends_with(".css") {
+            return Err(SiteError::SecurityViolation(format!(
+                "Deprecated community themes stylesheet forbidden in editorial-v2: assets/{fname}"
+            )));
         } else if let Some(hash) = fname
-            .strip_prefix("themes.")
+            .strip_prefix("studio.")
             .and_then(|s| s.strip_suffix(".css"))
         {
             let is_sha12 = hash.len() == 12
@@ -4103,7 +3598,27 @@ pub fn verify_output_with_bundles(
                     "CSS hash mismatch for assets/{fname} (actual={actual_hash})."
                 )));
             }
-            themes_css_count += 1;
+            studio_css_count += 1;
+        } else if let Some(hash) = fname
+            .strip_prefix("interactive.")
+            .and_then(|s| s.strip_suffix(".css"))
+        {
+            let is_sha12 = hash.len() == 12
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
+            if !is_sha12 {
+                return Err(SiteError::SecurityViolation(format!(
+                    "Invalid hashed CSS filename: assets/{fname}"
+                )));
+            }
+            let actual_hash = site_css_version_hash_for(css_text);
+            if hash != actual_hash {
+                return Err(SiteError::SecurityViolation(format!(
+                    "CSS hash mismatch for assets/{fname} (actual={actual_hash})."
+                )));
+            }
+            interactive_css_count += 1;
         } else if let Some(hash) = fname
             .strip_prefix("nx.")
             .and_then(|s| s.strip_suffix(".css"))
@@ -4145,15 +3660,48 @@ pub fn verify_output_with_bundles(
             "Expected exactly 1 assets/site.<sha12>.css file, found {site_css_count}."
         )));
     }
-    if themes_css_count != 1 {
+    if studio_css_count != 1 {
         return Err(SiteError::SecurityViolation(format!(
-            "Expected exactly 1 assets/themes.<sha12>.css file, found {themes_css_count}."
+            "Expected exactly 1 assets/studio.<sha12>.css file, found {studio_css_count}."
+        )));
+    }
+    if interactive_css_count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "Expected exactly 1 assets/interactive.<sha12>.css file, found {interactive_css_count}."
         )));
     }
     if nx_css_count != 1 {
         return Err(SiteError::SecurityViolation(format!(
             "Expected exactly 1 assets/nx.<sha12>.css file, found {nx_css_count}."
         )));
+    }
+    let home_html_check = fs::read_to_string(out.join("index.html"))?;
+    let home_bands = home_html_check.matches("class=\"home-band").count();
+    if !(5..=6).contains(&home_bands) {
+        return Err(SiteError::SecurityViolation(format!(
+            "index.html must contain 5..=6 .home-band sections, found {home_bands}."
+        )));
+    }
+    for banned in [
+        "appearance-popover",
+        "morph-f0",
+        "density-opt",
+        "pal-opt",
+        "foundry-hero.jpg",
+        "icon.jpg",
+        "/assets/themes.",
+        "/assets/studio.",
+        "/assets/interactive.",
+        "cargo xtask mn0",
+        "MN-ATTEST-V1",
+        "PCR 11",
+        "3D Flagship Arcade",
+    ] {
+        if home_html_check.contains(banned) {
+            return Err(SiteError::SecurityViolation(format!(
+                "index.html contains banned editorial-v2 token '{banned}'."
+            )));
+        }
     }
     verify_no_duplicate_keyframes(&combined_css)?;
     verify_hero_brand_assets_and_css_urls(out, &combined_css)?;
@@ -4577,23 +4125,22 @@ mod tests {
         assert!(home.contains("https://github.com/Tantrh/mandrh"));
         assert!(!home.contains("FAQPage"));
         assert!(home.contains("application/rss+xml"));
-        assert!(home.contains("hero-bg"));
-        assert!(home.contains("assets/brand/foundry-hero.jpg"));
-        assert!(home.contains("Built by Tantrh"));
+        assert!(home.contains("class=\"fork-svg\""));
+        assert!(home.contains("class=\"pipe-svg\""));
+        assert!(!home.contains("assets/brand/foundry-hero.jpg"));
+        assert!(!home.contains("assets/brand/icon.jpg"));
+        assert!(home.contains("print/mark-dark.svg"));
+        assert!(home.contains("print/mark-light.svg"));
         assert!(home.contains("https://tantrh.com/investors/"));
         assert!(home.contains("class=\"icon\""));
         assert!(home.contains("twitter:card"));
         assert!(out_a.join("assets/og/home.png").is_file());
-        assert!(home.contains("nx-stepper"));
-        assert!(home.contains("nx-bento"));
-        assert!(home.contains("nx-compare"));
-        assert!(home.contains("nx-flow"));
-        assert!(home.contains("TANTRH ECOSYSTEM"));
         assert!(!home.to_ascii_lowercase().contains("sharbh vyuha"));
         assert!(!home.to_ascii_lowercase().contains("trika"));
-        assert!(home.contains("5-Min Quickstart"));
-        assert!(home.contains("Live Studio"));
-        assert!(home.contains("Build-Verified") || home.contains("Workspace Crate Matrix"));
+        assert!(!home.contains("3D Flagship Arcade"));
+        assert!(!home.contains("cargo xtask mn0"));
+        assert!(!home.contains("MN-ATTEST-V1"));
+        assert!(!home.contains("PCR 11"));
         let learn_html = fs::read_to_string(out_a.join("learn/index.html"))?;
         assert!(learn_html.contains("34 local <code>rustc_test</code> katas"));
         assert!(learn_html.contains("Complete 34 rustc_test katas"));
@@ -4650,11 +4197,10 @@ mod tests {
         assert!(html.contains("content=\"noindex,follow\""));
         assert!(html.contains("https://mandrh.dev/"));
         let css_hash = site_css_version_hash();
-        let themes_hash = themes_css_version_hash();
         let nx_hash = nx_css_version_hash();
         assert!(html.contains(&format!("/mandrh/assets/site.{css_hash}.css")));
-        assert!(html.contains(&format!("/mandrh/assets/themes.{themes_hash}.css")));
         assert!(html.contains(&format!("/mandrh/assets/nx.{nx_hash}.css")));
+        assert!(!html.contains("/assets/themes."));
         assert!(!html.contains("assets/site.css"));
         assert!(!html.contains("assets/themes.css"));
         assert!(!html.contains("assets/nx.css"));
@@ -4728,7 +4274,6 @@ mod tests {
         })?;
         verify_output(&out)?;
         let css_hash = site_css_version_hash();
-        let themes_hash = themes_css_version_hash();
         let nx_hash = nx_css_version_hash();
         assert!(!out.join("assets/site.css").exists());
         assert!(!out.join("assets/themes.css").exists());
@@ -4736,51 +4281,38 @@ mod tests {
         let nx_css = fs::read_to_string(out.join(format!("assets/nx.{nx_hash}.css")))?;
         assert_eq!(nx_css, NX_CSS);
         assert_eq!(sha256_hex(nx_css.as_bytes()), EXPECTED_NX_CSS_SHA256);
-        assert!(nx_css.contains(".stage-panes"));
         let css = fs::read_to_string(out.join(format!("assets/site.{css_hash}.css")))?;
         assert!(
             !css.contains("nx-step-enter"),
             "site.<sha12>.css must not inline nx.css rules"
         );
         for needle in [
-            "--mn-r-xs:6px;",
-            "--mn-r-ctrl:10px;",
-            "--mn-r-md:12px;",
-            "--mn-r-lg:14px;",
-            "--nx-r-ctrl:var(--mn-r-ctrl);",
-            "max-width:1280px;",
-            "@media (min-width:1080px)",
-            ".brand-link .nav-pill-hide,.nav-pill-hide{display:none !important}",
-            "(max-width:760px) and (pointer:coarse)",
-            ".site-header::before",
+            "--mn-r-xs:4px;",
+            "--mn-r-ctrl:6px;",
+            "--mn-r-md:6px;",
+            "--mn-r-lg:6px;",
+            "--nx-r-ctrl:6px;",
+            "--mn-container-max:1184px;",
+            ".site-header{position:sticky;top:0;z-index:100;height:58px;",
             ".nav-primary",
-            ".appearance-trigger-dot",
-            ".appearance-trigger",
+            ".nav-icon-btn",
+            ".mobile-menu-btn",
             ".hero-band",
-            ".hero-bg",
-            ".stage-shell",
-            ".stage-topbar",
-            ".cli-strip-label",
+            ".hero-grid",
+            ".hairline-grid",
+            ".receipt-strip",
+            ".fork-svg",
+            ".pipe-svg",
             "min-height:44px",
-            "@media (max-width:640px)",
-            ".showcase-stage",
-            ".zone-0-demo",
-            "#density-compact:checked",
-            "#density-normal:checked",
-            "#density-comfortable:checked",
-            "#morph-f0:checked",
-            "#morph-f1:checked",
-            "#morph-f2:checked",
-            "#morph-f3:checked",
-            "#morph-f4:checked",
-            "#morph-f5:checked",
-            ".swatch-chip svg",
-            "td code{white-space:nowrap}",
-            ".nx-flow-wrap .nx-flow-svg{min-width:0}",
+            "@media (max-width:767px)",
+            "@media (max-width:479px)",
+            ".svg-light",
+            ".svg-dark",
+            "prefers-color-scheme:dark",
+            "clip-path:inset(50%)",
         ] {
             assert!(css.contains(needle), "missing CSS token/rule: {needle}");
         }
-        assert!(css.contains("content:\"Auto\";"));
         assert!(!css.contains(".top-nav"));
         assert!(!css.contains(".morph-dot "));
         assert!(!css.contains(".btn--primary"));
@@ -4791,21 +4323,19 @@ mod tests {
         assert!(!css.contains(".cli-label"));
         assert!(!css.contains(".cli-strip-lbl"));
         assert!(!css.contains(".container .nx-"));
-        assert!(css.contains("body.page-dense .page-backdrop"));
+        assert!(!css.contains(".showcase-stage"));
+        assert!(!css.contains("#density-compact:checked"));
+        assert!(!css.contains("#morph-f0:checked"));
+        assert!(!css.contains("body.page-dense"));
+        assert!(!css.contains(".forge-beam::before"));
+        assert!(!css.contains("Sharbh Mono Nerd Font"));
+        assert!(!css.contains("backdrop-filter"));
+        assert!(!css.contains("border-radius:999px"));
+        assert!(!css.contains("border-radius: 999px"));
         assert!(BASE_CSS.contains("clip-path: inset(50%);"));
         assert!(!BASE_CSS.contains("clip: rect(0, 0, 0, 0);"));
-        assert!(css.contains("user-select:all"));
-        assert!(css.contains("grid-template-columns:repeat(2,minmax(0,1fr))"));
-        assert!(css.contains(".cli-strip"));
-        assert!(css.contains(".proof-receipt"));
-        assert!(
-            css.contains(":root:has(#mn-theme-light:checked) .forge-beam::before{opacity:0}"),
-            "light mode must hide .forge-beam::before sliver"
-        );
-        assert!(
-            css.contains("@media (prefers-color-scheme:light){:root:has(#mn-theme-auto:checked) .forge-beam::before,:root:not(:has(#mn-theme-dark:checked)):not(:has(#mn-theme-light:checked)) .forge-beam::before{opacity:0}\n}"),
-            "prefers-color-scheme light auto mode must hide .forge-beam::before sliver"
-        );
+        assert!(css.contains("grid-template-columns:repeat(3,minmax(0,1fr))"));
+        assert!(css.contains("grid-template-columns:repeat(4,minmax(0,1fr))"));
         let brand_html = fs::read_to_string(out.join("brand/index.html"))?;
         assert!(
             brand_html.contains("preserveAspectRatio=\"none\""),
@@ -4833,108 +4363,50 @@ mod tests {
         }
         let html = fs::read_to_string(out.join("index.html"))?;
         let expected_css_href = format!("assets/site.{css_hash}.css");
-        let expected_themes_href = format!("assets/themes.{themes_hash}.css");
         let expected_nx_href = format!("assets/nx.{nx_hash}.css");
         assert!(
             html.contains(&expected_css_href),
             "index.html missing immutable stylesheet href {expected_css_href}"
         );
         assert!(
-            html.contains(&expected_themes_href),
-            "index.html missing immutable themes stylesheet href {expected_themes_href}"
-        );
-        assert!(
             html.contains(&format!(
-                "<link rel=\"stylesheet\" href=\"/{expected_themes_href}\">\n<link rel=\"stylesheet\" href=\"/{expected_nx_href}\">"
+                "<link rel=\"stylesheet\" href=\"/{expected_css_href}\">\n<link rel=\"stylesheet\" href=\"/{expected_nx_href}\">"
             )),
-            "index.html must link nx.<sha12>.css immediately after themes.<sha12>.css"
+            "index.html must link nx.<sha12>.css immediately after site.<sha12>.css"
         );
         assert!(!html.contains("assets/site.css"));
-        assert!(!html.contains("assets/themes.css"));
+        assert!(!html.contains("assets/themes."));
+        assert!(!html.contains("assets/studio."));
+        assert!(!html.contains("assets/interactive."));
         assert!(!html.contains("assets/nx.css"));
         for needle in [
             "mobile-menu-btn",
-            "mode-switch",
             "nav-primary",
-            "appearance-trigger",
-            "appearance-trigger-dot",
-            "appearance-popover",
-            "Color vision palette",
-            "Vision",
             "nav-icon-btn",
-            "read-progress",
-            "morph-pop-link",
-            "morph-slider",
-            "morph-thumb",
-            "morph-caption",
-            "density-slider",
-            "hero-band",
-            "hero-bg",
-            "hero-center",
-            "hero-mark",
-            "hero-badge",
-            "stage-shell",
-            "stage-topbar",
-            "stage-panes",
-            "stage-cli",
-            "cli-strip-label",
-            "telemetry-rail",
             "mobile-nav",
-            "density-compact",
-            "density-comfortable",
-            "morph-f0",
-            "morph-f5",
-            "This page only.",
-            "0 B JS &middot; 0 B telemetry &middot; 0 B third-party JS",
+            "hero-band",
+            "hero-grid",
+            "fork-svg",
+            "pipe-svg",
+            "receipt-strip",
+            "0 B JS &middot; script-src 'none'",
             "favicon.ico",
-            "assets/brand/icon.jpg",
+            "assets/print/mark-dark.svg",
+            "assets/print/mark-light.svg",
             "assets/favicon-32x32.png",
             "assets/apple-touch-icon.png",
-            "showcase/",
-            "cli-strip",
-            "cargo xtask mn0",
-            "Spec + Build-Verified",
-            "proof-receipt",
             "id=\"content\"",
             "href=\"#content\"",
             "<meta name=\"color-scheme\" content=\"light dark\">",
-            "title=\"Follow system theme\"",
-            "<span class=\"sr-only\">Appearance</span>",
-            "<span class=\"sr-only\">System</span>",
-            "<span class=\"sr-only\">Vision</span>",
         ] {
             assert!(html.contains(needle), "missing shell marker: {needle}");
         }
         assert!(!html.contains("id=\"main\""));
+        assert!(!html.contains("id=\"appearance-popover\""));
         assert!(!html.contains("btn--primary"));
         assert!(!html.contains("stage-card"));
         assert!(!html.contains("stage-bar"));
         assert!(!html.contains("cli-label"));
-        let ap_start = html.find("<div id=\"appearance-popover\"").unwrap_or(0);
-        let ap_end = html[ap_start..]
-            .find("</div>\n<nav id=\"mobile-nav\"")
-            .unwrap_or(0);
-        let ap_slice = &html[ap_start..ap_start + ap_end];
-        for forbidden in ["F0", "F1", "F2", "F3", "F4", "F5", "SEAM-04"] {
-            assert!(
-                !ap_slice.contains(forbidden),
-                "appearance popover leaks internal ID {forbidden}"
-            );
-        }
-        let na_start = html.find("<div class=\"nav-actions\">").unwrap_or(0);
-        let na_end = html[na_start..].find("</div>\n</div>").unwrap_or(0);
-        let na_slice = &html[na_start..na_start + na_end];
-        assert!(na_slice.contains("class=\"mode-switch\""));
-        assert!(na_slice.contains("class=\"appearance-trigger\""));
-        assert!(na_slice.contains("class=\"nav-icon-btn\""));
-        assert!(!na_slice.contains("morph-trigger"));
-        assert!(!na_slice.contains("density-trigger"));
-        assert!(!na_slice.contains("pal-trigger"));
-        assert!(!na_slice.contains("cvd-toggle"));
-        let lanes_pos = html.find("class=\"hero-lanes\"").unwrap_or(0);
-        let stage_pos = html.find("class=\"stage-shell\"").unwrap_or(0);
-        let rail_pos = html.find("class=\"telemetry-rail\"").unwrap_or(0);
-        assert!(stage_pos > 0 && lanes_pos > stage_pos && rail_pos > lanes_pos);
         let br_start = html.find("<div class=\"btn-row\">").unwrap_or(0);
         let br_end = html[br_start..].find("</div>").unwrap_or(0);
         let br_slice = &html[br_start..br_start + br_end];
@@ -4943,12 +4415,6 @@ mod tests {
             2,
             "hero must have at most 2 CTAs"
         );
-        let docs_html = fs::read_to_string(out.join("docs/index.html"))?;
-        assert!(docs_html.contains("class=\"page-dense\""));
-        assert!(!docs_html.contains("class=\"page-backdrop\""));
-        let gates_html = fs::read_to_string(out.join("gates/index.html"))?;
-        assert!(gates_html.contains("class=\"page-dense\""));
-        assert!(!gates_html.contains("class=\"page-backdrop\""));
         let nav_start = html.find("<nav class=\"nav-primary\"").unwrap_or(0);
         let nav_end = html[nav_start..].find("</nav>").unwrap_or(0);
         let nav_slice = &html[nav_start..nav_start + nav_end];
@@ -5457,14 +4923,17 @@ mod tests {
         verify_output(&out)?;
 
         let css_hash = site_css_version_hash();
-        let themes_hash = themes_css_version_hash();
+        let studio_hash = studio_css_version_hash();
         let nx_hash = nx_css_version_hash();
+        let interactive_hash = interactive_css_version_hash();
         let nx_rel = format!("assets/nx.{nx_hash}.css");
+        let interactive_rel = format!("assets/interactive.{interactive_hash}.css");
         let site_rel = format!("assets/site.{css_hash}.css");
-        let themes_rel = format!("assets/themes.{themes_hash}.css");
+        let studio_rel = format!("assets/studio.{studio_hash}.css");
         let nx_bytes = fs::read(out.join(&nx_rel))?;
+        let interactive_bytes = fs::read(out.join(&interactive_rel))?;
         let site_bytes = fs::read(out.join(&site_rel))?;
-        let themes_bytes = fs::read(out.join(&themes_rel))?;
+        let studio_bytes = fs::read(out.join(&studio_rel))?;
         assert!(!out.join("assets/nx.css").exists());
         assert!(!out.join("assets/site.css").exists());
         assert!(!out.join("assets/themes.css").exists());
@@ -5473,6 +4942,9 @@ mod tests {
 
         let manifest = fs::read_to_string(out.join("build-manifest.json"))?;
         assert!(manifest.contains("\"schema_version\":2"));
+        assert!(manifest.contains("\"design_system_version\":\"editorial-v2\""));
+        assert!(manifest.contains("\"webfont_mode\":\"editorial-system\""));
+        assert!(manifest.contains("\"webfont_total_bytes\":0"));
         assert!(manifest.contains(&format!(
             "\"nx_css_sha256\":\"{}\"",
             sha256_hex(NX_CSS.as_bytes())
@@ -5485,16 +4957,19 @@ mod tests {
             gzip_len(&site_bytes)?
         )));
         let expected_css_assets = format!(
-            "\"css_assets\":[{{\"path\":\"{nx_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{site_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{themes_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}}]",
+            "\"css_assets\":[{{\"path\":\"{interactive_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{nx_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{site_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}},{{\"path\":\"{studio_rel}\",\"raw_bytes\":{},\"gzip_bytes\":{},\"sha256\":\"{}\"}}]",
+            interactive_bytes.len(),
+            gzip_len(&interactive_bytes)?,
+            sha256_hex(&interactive_bytes),
             nx_bytes.len(),
             gzip_len(&nx_bytes)?,
             sha256_hex(&nx_bytes),
             site_bytes.len(),
             gzip_len(&site_bytes)?,
             sha256_hex(&site_bytes),
-            themes_bytes.len(),
-            gzip_len(&themes_bytes)?,
-            sha256_hex(&themes_bytes),
+            studio_bytes.len(),
+            gzip_len(&studio_bytes)?,
+            sha256_hex(&studio_bytes),
         );
         assert!(
             manifest.contains(&expected_css_assets),
@@ -5523,7 +4998,7 @@ mod tests {
         // Duplicate @keyframes across a second CSS file in assets/ must fail verification.
         fs::write(
             out.join("assets/extra.css"),
-            b"@keyframes mn-progress-fill{from{opacity:0}to{opacity:1}}",
+            b"@keyframes nx-step-enter{from{opacity:0}to{opacity:1}}",
         )?;
         assert!(verify_output(&out).is_err());
         fs::remove_file(out.join("assets/extra.css"))?;
@@ -5578,21 +5053,21 @@ mod tests {
             fonts_dir: Some(fonts_dir.clone()),
         })?;
         verify_output(&out_fonts)?;
-        assert!(!out_fonts.join(&site_rel).exists());
-        let font_html = fs::read_to_string(out_fonts.join("index.html"))?;
-        assert!(!font_html.contains(&site_rel));
+        assert!(!out_fonts.join(&studio_rel).exists());
+        let font_html = fs::read_to_string(out_fonts.join("brand/index.html"))?;
+        assert!(!font_html.contains(&studio_rel));
         let font_manifest = fs::read_to_string(out_fonts.join("build-manifest.json"))?;
-        assert!(!font_manifest.contains(&site_rel));
-        let mut emitted_site_css = Vec::new();
+        assert!(!font_manifest.contains(&studio_rel));
+        let mut emitted_studio_css = Vec::new();
         for entry in fs::read_dir(out_fonts.join("assets"))? {
             let fname = entry?.file_name().to_string_lossy().into_owned();
-            if fname.starts_with("site.") && fname.ends_with(".css") {
-                emitted_site_css.push(fname);
+            if fname.starts_with("studio.") && fname.ends_with(".css") {
+                emitted_studio_css.push(fname);
             }
         }
-        assert_eq!(emitted_site_css.len(), 1);
-        assert!(font_html.contains(&format!("assets/{}", emitted_site_css[0])));
-        assert!(font_manifest.contains(&format!("assets/{}", emitted_site_css[0])));
+        assert_eq!(emitted_studio_css.len(), 1);
+        assert!(font_html.contains(&format!("assets/{}", emitted_studio_css[0])));
+        assert!(font_manifest.contains(&format!("assets/{}", emitted_studio_css[0])));
 
         let _ = fs::remove_dir_all(&out);
         let _ = fs::remove_dir_all(&fonts_dir);
