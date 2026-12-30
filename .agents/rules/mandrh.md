@@ -63,3 +63,6 @@
 * Do not add agent trailers to commit messages.
 * Do not pass `--no-gpg-sign` or `--no-verify`.
 * Make atomic signed commits after checks pass.
+
+* Use `srx-flow start --repo mandrh <slug>` to create plain detached worktrees with zero local `target/` directories.
+* Run Cargo with `srx-flow cargo -- <args>`, task checks with `srx-flow xtask <args>`, and ghost recovery with `srx-flow restore --repo mandrh <slug>`.
