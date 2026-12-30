@@ -10,7 +10,7 @@ Sub-gates `MN-0.1` and `MN-3.1` are measured in pure Rust. The other six sub-gat
 | ID | Feature | Gate | Status |
 | :--- | :--- | :--- | :--- |
 | `MN-F01` | `mn-abi-v1` `12`-op `#![no_std]` micro-core, `EXT_TAG_TRACE_CTX`, and `mn-sim` | `MN-0` (`measured`) | Measured |
-| `MN-F02` | Tier A/B `fork_world()`, `Firecracker` JSON plan, `mn fc-launch`, watchdog, and `AirgapLocal` membrane | `MN-0.2` (`modelled`) / `MN-1` (`scaffold`) | Software modelled; live launch fail-closed; KVM boot pending |
+| `MN-F02` | Tier A/B `fork_world()`, `Firecracker` JSON plan, `mn fc-launch`, watchdog, and `AirgapLocal` membrane | `MN-0.2` (`modelled`) / `MN-1` (`scaffold`) | Software modelled; KVM lane hello guest boot path ships; `userfaultfd` restore pending |
 | `MN-F03` | Pure-CPU `pixman` headless Wayland, 1-app-per-`XWayland`, and `VFIO` GPU FLR lane | `MN-0.3` (`modelled`) / `MN-2` (`scaffold`) | Software modelled; hardware pending |
 | `MN-F04` | Unconditional `PCR 11` lock, `dm-crypt` + `dm-integrity`, live `VACUUM INTO`, `swtpm`, host `PRNG` reseed, break-glass, SAS pairing, and A/B rollback | `MN-1.1`–`MN-1.3` (`modelled`) / `MN-1` (`scaffold`) | Software modelled; Lima stacked `STATE` live; Darwin `STATE` NV bind live; unsigned UKI assembled; signed UKI boot pending |
 | `MN-F05` | `MN-ATTEST-V1` quotes, `.srx-depot/`, `PagedKvPool`, migration SM, audit hash chain, and live mesh probe | `MN-2.1` (`modelled`) / `MN-2` (`scaffold`) | Software modelled; live probe fail-closed; TEE mesh pending |

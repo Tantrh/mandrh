@@ -12,9 +12,15 @@ use crate::{
 };
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// Seconds to wait for guest serial after Firecracker starts.
+const GUEST_READY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Host Firecracker launch probe and fail-closed guard report.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,8 +32,22 @@ pub struct FcLaunchReport {
     pub firecracker_version_ok: bool,
     pub launch_fail_closed: bool,
     pub launched: bool,
+    pub guest_ready: bool,
+    pub uffd_restore_ok: bool,
+    pub backend_hardware: bool,
     pub mn1_kvm_ready: bool,
     pub all_passed: bool,
+}
+
+impl FcLaunchReport {
+    /// Returns `hardware` after a live guest boot, otherwise `model`.
+    pub const fn backend_name(&self) -> &'static str {
+        if self.backend_hardware {
+            "hardware"
+        } else {
+            "model"
+        }
+    }
 }
 
 /// Typed errors returned by the Firecracker launch supervisor.
@@ -100,9 +120,62 @@ pub fn probe_fc_launch() -> FcLaunchReport {
         firecracker_version_ok,
         launch_fail_closed,
         launched: false,
+        guest_ready: false,
+        uffd_restore_ok: false,
+        backend_hardware: false,
         mn1_kvm_ready,
         all_passed: launch_fail_closed || mn1_kvm_ready,
     }
+}
+
+/// Returns true when guest serial shows a userspace ready token.
+pub fn guest_serial_ready(serial: &str) -> bool {
+    serial.contains("Hello, world!") || serial.contains("login:")
+}
+
+fn drain_pipe(pipe: Option<impl Read + Send + 'static>) -> Arc<Mutex<Vec<u8>>> {
+    let buf = Arc::new(Mutex::new(Vec::new()));
+    if let Some(mut reader) = pipe {
+        let out = Arc::clone(&buf);
+        thread::spawn(move || {
+            let mut chunk = [0_u8; 1024];
+            loop {
+                match reader.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if let Ok(mut guard) = out.lock() {
+                            guard.extend_from_slice(&chunk[..n]);
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+    }
+    buf
+}
+
+fn serial_text(buf: &Arc<Mutex<Vec<u8>>>) -> String {
+    buf.lock()
+        .ok()
+        .map(|guard| String::from_utf8_lossy(&guard).into_owned())
+        .unwrap_or_default()
+}
+
+fn wait_for_guest_ready(child: &mut std::process::Child, serial: &Arc<Mutex<Vec<u8>>>) -> bool {
+    let deadline = Instant::now() + GUEST_READY_TIMEOUT;
+    while Instant::now() < deadline {
+        if guest_serial_ready(&serial_text(serial)) {
+            return true;
+        }
+        match child.try_wait() {
+            Ok(Some(_)) => return guest_serial_ready(&serial_text(serial)),
+            Ok(None) => thread::sleep(Duration::from_millis(50)),
+            Err(_) => return false,
+        }
+    }
+    guest_serial_ready(&serial_text(serial))
 }
 
 fn scratch_dir() -> Result<PathBuf, FcLaunchError> {
@@ -184,25 +257,28 @@ pub fn run_fc_launch(
         .arg("--config-file")
         .arg(&config_path)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|_| FcLaunchError::SpawnFailed)?;
 
-    std::thread::sleep(std::time::Duration::from_millis(250));
-    let launched = match child.try_wait() {
-        Ok(None) => true,
-        Ok(Some(_)) => false,
-        Err(_) => false,
-    };
+    let serial = drain_pipe(child.stdout.take());
+    let _stderr = drain_pipe(child.stderr.take());
+    let guest_ready = wait_for_guest_ready(&mut child, &serial);
+    let launched = guest_ready
+        || matches!(child.try_wait(), Ok(None))
+        || guest_serial_ready(&serial_text(&serial));
     let _ = child.kill();
     let _ = child.wait();
     let _ = fs::remove_dir_all(&dir);
 
     report.launched = launched;
+    report.guest_ready = guest_ready;
+    report.uffd_restore_ok = false;
+    report.backend_hardware = guest_ready;
     report.launch_fail_closed = false;
-    report.all_passed = launched;
-    if launched {
+    report.all_passed = guest_ready;
+    if guest_ready {
         Ok(report)
     } else {
         Err(FcLaunchError::SpawnFailed)
@@ -226,6 +302,9 @@ pub fn run_fc_launch_conformance() -> FcLaunchReport {
         )
     };
     report.launched = false;
+    report.guest_ready = false;
+    report.uffd_restore_ok = false;
+    report.backend_hardware = false;
     report.all_passed = report.launch_fail_closed;
     report
 }
@@ -239,6 +318,12 @@ mod tests {
         let report = run_fc_launch_conformance();
         assert!(report.all_passed);
         assert!(!report.launched);
+        assert!(!report.guest_ready);
+        assert!(!report.uffd_restore_ok);
+        assert_eq!(report.backend_name(), "model");
+        assert!(guest_serial_ready("Hello, world!\n"));
+        assert!(guest_serial_ready("ubuntu login:"));
+        assert!(!guest_serial_ready("Linux version 4.14.0"));
         if env::consts::OS != "linux" {
             assert!(!report.mn1_kvm_ready);
             assert_eq!(

@@ -44,7 +44,7 @@ This receipt records the software-model verification results for Mandrh sub-gate
 * `mn luks-check --json`: `encode_decode_and_sha256_csum_ok=true`, `single_bit_tamper_and_reserved_bytes_rejected=true`, `weak_cipher_sector_and_kdf_rejected=true`, `dual_header_torn_write_recovery_ok=true`, `seqid_rollback_and_uuid_mismatch_rejected=true`, `all_passed=true`.
 * `mn hw-probe --json` reports host `KVM`, `TPM`, and `UKI` tool readiness honestly with `mn3_hw_ready=false`.
 * `mn vacuum-check --json` runs live SQLite `VACUUM INTO` when `sqlite3` is present and rejects path injection plus snapshot tamper.
-* `mn fc-launch --json` probes Linux KVM, `userfaultfd`, and `Firecracker >= 1.19.0`. Execute stays fail-closed without images.
+* `mn fc-launch --json` probes Linux KVM, `userfaultfd`, and `Firecracker >= 1.19.0`. Execute stays fail-closed without images. The KVM lane downloads pinned hello guest images into gitignored `.mn-cache/fc-guest/` and records `guest_ready` from serial output.
 * `mn tpm-live-check --json` locks software `PCR 11` on success, error, and fault paths. Host firmware TPM stays untouched.
 * `mn swtpm-check --json` starts userspace `swtpm`, extends software `PCR 11`, increments a software NV counter, and keeps `host_tpm_untouched=true`.
 * `mn state-nv-live-check --json` binds `STATE` superblock epochs to a live `swtpm` NV counter. Darwin measured `live_nv_ok=true`, `mount_ok=true`, `commit_ok=true`, `rollback_rejected=true`, `desync_ahead_rejected=true`, `wrong_key_rejected=true`, and `host_tpm_untouched=true`. Hosts without `swtpm` record `fail_closed=true` and `all_passed=true`.

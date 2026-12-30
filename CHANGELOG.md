@@ -25,3 +25,4 @@
 * Bound `STATE` superblock epochs to a live `swtpm` NV counter. `mn state-nv-live-check` mounts, commits, and rejects rollback without host firmware TPM writes. `mn uki-pe-assemble` writes an unsigned `PE32+` UKI under gitignored `.mn-cache/`. `sbsign` stays pending without the tool and operator keys. Primary gate `MN-1` stays `scaffold`.
 * Pointed `cargo xtask site check` at `crates/mn-site/assets/base.css` after `nx.css` moved into Prangri `pn-web`.
 * Synced stale `K0`–`K8` receipts to the measured `K0`–`K31` QEMU boot. Primary gate `MN-3` stays `planned`.
+* Added a pinned Firecracker hello guest boot path for the KVM lane. `mn fc-launch --execute` waits for guest serial and stays fail-closed without images. Primary gate `MN-1` stays `scaffold`.

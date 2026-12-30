@@ -56,8 +56,8 @@ pub fn build_firecracker_config(
     validate_safe_path(vsock_uds)?;
 
     let boot_args = match spec.transport {
-        VirtioTransport::Mmio => "console=ttyS0 reboot=k panic=1 pci=off",
-        VirtioTransport::Pci => "console=ttyS0 reboot=k panic=1",
+        VirtioTransport::Mmio => "console=ttyS0 reboot=k panic=1 pci=off root=/dev/vda ro",
+        VirtioTransport::Pci => "console=ttyS0 reboot=k panic=1 root=/dev/vda ro",
     };
 
     Ok(FirecrackerVmPlan {
@@ -150,7 +150,11 @@ mod tests {
         assert!(plan.ro_rootfs);
         assert!(plan.entropy_enabled);
         let json = plan.render_json();
-        assert!(json.contains("\"boot_args\":\"console=ttyS0 reboot=k panic=1 pci=off\""));
+        assert!(
+            json.contains(
+                "\"boot_args\":\"console=ttyS0 reboot=k panic=1 pci=off root=/dev/vda ro\""
+            )
+        );
         assert!(json.contains("\"is_read_only\":true"));
         assert!(json.contains("\"smt\":false"));
         assert!(json.contains("\"guest_cid\":3"));

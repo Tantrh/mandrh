@@ -1636,7 +1636,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     let code = if report.all_passed { 0 } else { 1 };
                     let out = if json {
                         format!(
-                            "{{\"os_linux\":{},\"kvm_present\":{},\"userfaultfd_present\":{},\"firecracker_present\":{},\"firecracker_version_ok\":{},\"launch_fail_closed\":{},\"launched\":{},\"mn1_kvm_ready\":{},\"all_passed\":{}}}",
+                            "{{\"os_linux\":{},\"kvm_present\":{},\"userfaultfd_present\":{},\"firecracker_present\":{},\"firecracker_version_ok\":{},\"launch_fail_closed\":{},\"launched\":{},\"guest_ready\":{},\"uffd_restore_ok\":{},\"backend\":\"{}\",\"mn1_kvm_ready\":{},\"all_passed\":{}}}",
                             report.os_linux,
                             report.kvm_present,
                             report.userfaultfd_present,
@@ -1644,12 +1644,15 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                             report.firecracker_version_ok,
                             report.launch_fail_closed,
                             report.launched,
+                            report.guest_ready,
+                            report.uffd_restore_ok,
+                            report.backend_name(),
                             report.mn1_kvm_ready,
                             report.all_passed
                         )
                     } else {
                         format!(
-                            "OK: mn fc-launch | linux={} | kvm={} | uffd={} | fc={} | ver={} | fail_closed={} | launched={} | kvm_ready={} | all_passed={}",
+                            "OK: mn fc-launch | linux={} | kvm={} | uffd={} | fc={} | ver={} | fail_closed={} | launched={} | guest_ready={} | kvm_ready={} | all_passed={}",
                             report.os_linux,
                             report.kvm_present,
                             report.userfaultfd_present,
@@ -1657,6 +1660,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                             report.firecracker_version_ok,
                             report.launch_fail_closed,
                             report.launched,
+                            report.guest_ready,
                             report.mn1_kvm_ready,
                             report.all_passed
                         )
@@ -4730,6 +4734,8 @@ mod tests {
         assert_eq!(fc_c, 0);
         assert!(fc_o.contains("\"all_passed\":true"));
         assert!(fc_o.contains("\"launched\":false"));
+        assert!(fc_o.contains("\"guest_ready\":false"));
+        assert!(fc_o.contains("\"backend\":\"model\""));
 
         let (tl_c, tl_o) = run_cli(&args(&["tpm-live-check", "--json"]));
         assert_eq!(tl_c, 0);

@@ -184,9 +184,41 @@ fn tool_versions_json() -> String {
         .join(",")
 }
 
+fn guest_image_paths(repo_root: &Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let kernel = repo_root.join(".mn-cache/fc-guest/hello-vmlinux.bin");
+    let rootfs = repo_root.join(".mn-cache/fc-guest/hello-rootfs.ext4");
+    if kernel.is_file() && rootfs.is_file() {
+        Some((kernel, rootfs))
+    } else {
+        None
+    }
+}
+
+fn can_boot_guest(repo_root: &Path) -> bool {
+    cfg!(target_os = "linux")
+        && Path::new("/dev/kvm").exists()
+        && guest_image_paths(repo_root).is_some()
+}
+
 pub fn run(repo_root: &Path, json: bool, baseline: Option<&str>) -> Result<(), String> {
     let vacuum = run_mn(repo_root, "vacuum-check")?;
-    let fc = run_mn(repo_root, "fc-launch")?;
+    let fc = if can_boot_guest(repo_root) {
+        let (kernel, rootfs) = guest_image_paths(repo_root)
+            .ok_or_else(|| "Guest images disappeared before Firecracker launch".to_owned())?;
+        run_mn_args(
+            repo_root,
+            &[
+                "fc-launch",
+                "--execute",
+                "--kernel",
+                kernel.to_str().ok_or("Guest kernel path is not UTF-8")?,
+                "--rootfs",
+                rootfs.to_str().ok_or("Guest rootfs path is not UTF-8")?,
+            ],
+        )?
+    } else {
+        run_mn(repo_root, "fc-launch")?
+    };
     let tpm = run_mn(repo_root, "tpm-live-check")?;
     let swtpm = run_mn(repo_root, "swtpm-check")?;
     let dm = run_mn(repo_root, "dm-live-check")?;
@@ -280,8 +312,16 @@ pub fn run(repo_root: &Path, json: bool, baseline: Option<&str>) -> Result<(), S
 }
 
 fn run_mn(repo_root: &Path, subcmd: &str) -> Result<String, String> {
+    run_mn_args(repo_root, &[subcmd])
+}
+
+fn run_mn_args(repo_root: &Path, args: &[&str]) -> Result<String, String> {
+    let subcmd = args.first().copied().unwrap_or("mn");
+    let mut cmd_args = vec!["run", "--quiet", "--bin", "mn", "--"];
+    cmd_args.extend_from_slice(args);
+    cmd_args.push("--json");
     let output = Command::new("cargo")
-        .args(["run", "--quiet", "--bin", "mn", "--", subcmd, "--json"])
+        .args(&cmd_args)
         .current_dir(repo_root)
         .output()
         .map_err(|e| format!("Failed running mn {subcmd}: {e}"))?;
