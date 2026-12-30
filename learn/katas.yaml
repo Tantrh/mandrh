@@ -70,3 +70,5 @@ kata: 34-wall-stun-mask|developer|beginner|rustc_test|main.rs|counts_drones_on_s
 hint: 34-wall-stun-mask|Return 0 if cols == 0, rows == 0, or edge > 3, then filter in-bounds drone coordinates matching the edge.
 kata: 35-gravity-drop-count|developer|beginner|rustc_test|main.rs|counts_pill_gravity_drop_distance|Count Pill Gravity Drop Distance|Drop free pills (value 2) down through empty cells (0) around fixed viruses (1) and return total fallen distance.
 hint: 35-gravity-drop-count|Validate cols > 0 and cols * rows == grid.len(), iterate each column bottom-up, and move each pill to the lowest open row.
+kata: 36-river-channel-width|developer|beginner|rustc_test|main.rs|computes_clamped_canyon_half_width|Compute Canyon Half Width|Compute base half width starting at 50 minus 5 per stage above 1 (min 30), add pinch, and clamp to 25..=58.
+hint: 36-river-channel-width|Use saturating_sub and max(30) for the base width, then saturating_add(pinch).clamp(25, 58).

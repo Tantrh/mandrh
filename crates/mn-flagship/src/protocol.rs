@@ -84,6 +84,8 @@ pub const GAME_ID_DASH: u32 = 33;
 pub const GAME_ID_SLIDE: u32 = 34;
 /// Game ID for `Summit Vial` (3D neon vial purge chamber).
 pub const GAME_ID_VIAL: u32 = 35;
+/// Game ID for `Summit Raid` (3D vertical-scrolling canyon jet raid).
+pub const GAME_ID_RAID: u32 = 36;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
