@@ -1,0 +1,11 @@
+schema_version: 1
+repo_id: mandrh
+worktree_prefix: mandrh
+landing_mode: direct-main
+hooks_path: .githooks
+xtask:
+  binary: mn-xtask
+  manifest_path: crates/mn-xtask/Cargo.toml
+  source_paths:
+    - crates/mn-xtask
+    - Cargo.lock

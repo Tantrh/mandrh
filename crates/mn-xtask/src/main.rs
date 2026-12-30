@@ -1,6 +1,7 @@
 //! Pure-Rust zero-dependency task runner for `Tantrh/mandrh`.
 
 mod agents;
+mod flow;
 mod gates;
 mod k0;
 mod learn;
@@ -81,8 +82,9 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
+        [a, rest @ ..] if a == "flow" => flow::run(repo_root, rest),
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | agents render | site check | site sync [--check] | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | gates check | plan check | agents check | agents render | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | install-hooks>".to_owned()),
     }
 }
 
