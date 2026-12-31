@@ -862,70 +862,70 @@ fn render_page(
 
 fn render_speculative_fork_static_svg() -> &'static str {
     r#"<svg class="fork-svg" viewBox="0 0 460 220" width="460" height="220" role="img" aria-label="Sealed speculative fork lifecycle from Base state to two isolated forks with one verified commit and one discarded branch">
-  <path class="fork-wire" d="M114 110 H148 C164 110 164 62 182 62 H190"/>
-  <path class="fork-wire" d="M114 110 H148 C164 110 164 158 182 158 H190"/>
-  <path class="fork-wire fork-wire--ok" d="M300 62 H334"/>
-  <polygon class="fork-arrow fork-arrow--ok" points="334,62 326,57 326,67"/>
-  <path class="fork-wire fork-wire--drop" d="M300 158 H334"/>
+  <path class="fork-wire" d="M114 110 H134 C146 110 146 62 158 62 H166"/>
+  <path class="fork-wire" d="M114 110 H134 C146 110 146 158 158 158 H166"/>
+  <path class="fork-wire fork-wire--ok" d="M276 62 H310"/>
+  <polygon class="fork-arrow fork-arrow--ok" points="310,62 302,57 302,67"/>
+  <path class="fork-wire fork-wire--drop" d="M276 158 H310"/>
   <g class="fork-node">
     <rect x="12" y="78" width="102" height="64" rx="4"/>
     <text x="24" y="102" class="fork-tag">BASE</text>
     <text x="24" y="122" class="fork-title">Sealed State</text>
   </g>
   <g class="fork-node">
-    <rect x="190" y="30" width="110" height="64" rx="4"/>
-    <text x="202" y="54" class="fork-tag">FORK A</text>
-    <text x="202" y="74" class="fork-title">Scoped Caps</text>
+    <rect x="166" y="30" width="110" height="64" rx="4"/>
+    <text x="178" y="54" class="fork-tag">FORK A</text>
+    <text x="178" y="74" class="fork-title">Scoped Caps</text>
   </g>
   <g class="fork-node">
-    <rect x="190" y="126" width="110" height="64" rx="4"/>
-    <text x="202" y="150" class="fork-tag fork-tag--muted">FORK B</text>
-    <text x="202" y="170" class="fork-title">Scoped Caps</text>
+    <rect x="166" y="126" width="110" height="64" rx="4"/>
+    <text x="178" y="150" class="fork-tag fork-tag--muted">FORK B</text>
+    <text x="178" y="170" class="fork-title">Scoped Caps</text>
   </g>
   <g class="fork-node fork-node--ok">
-    <rect x="336" y="30" width="112" height="64" rx="4"/>
-    <text x="348" y="54" class="fork-tag fork-tag--ok">1 VERIFIED</text>
-    <text x="348" y="74" class="fork-title">Commit Patch</text>
+    <rect x="312" y="30" width="136" height="64" rx="4"/>
+    <text x="324" y="54" class="fork-tag fork-tag--ok">1 VERIFIED</text>
+    <text x="324" y="74" class="fork-title">Commit Patch</text>
   </g>
   <g class="fork-node fork-node--drop">
-    <rect x="336" y="126" width="112" height="64" rx="4"/>
-    <text x="348" y="150" class="fork-tag fork-tag--muted">1 DISCARDED</text>
-    <text x="348" y="170" class="fork-sub">Zero side effects</text>
+    <rect x="312" y="126" width="136" height="64" rx="4"/>
+    <text x="324" y="150" class="fork-tag fork-tag--muted">1 DISCARDED</text>
+    <text x="324" y="170" class="fork-sub">Zero side effects</text>
   </g>
 </svg>"#
 }
 
 fn render_substrate_pipeline_static_svg() -> &'static str {
     r#"<svg class="pipe-svg" viewBox="0 0 920 156" width="920" height="156" role="img" aria-label="Mandrh four-stage isolation pipeline from attestation through capabilities and microVM fork to zero-SSH commit">
-  <path class="pipe-wire" d="M210 78 H238"/>
-  <polygon class="pipe-arrow" points="238,78 230,73 230,83"/>
-  <path class="pipe-wire" d="M446 78 H474"/>
-  <polygon class="pipe-arrow" points="474,78 466,73 466,83"/>
-  <path class="pipe-wire" d="M682 78 H710"/>
-  <polygon class="pipe-arrow" points="710,78 702,73 702,83"/>
+  <path class="pipe-wire" d="M218 78 H240"/>
+  <polygon class="pipe-arrow" points="240,78 232,73 232,83"/>
+  <path class="pipe-wire" d="M448 78 H470"/>
+  <polygon class="pipe-arrow" points="470,78 462,73 462,83"/>
+  <path class="pipe-wire" d="M678 78 H700"/>
+  <polygon class="pipe-arrow" points="700,78 692,73 692,83"/>
   <g class="pipe-node">
-    <rect x="12" y="24" width="198" height="108" rx="4"/>
-    <text x="28" y="54" class="pipe-tag">STAGE 1</text>
-    <text x="28" y="80" class="pipe-title">Attestation</text>
-    <text x="28" y="104" class="pipe-sub">Channel-bound hardware root</text>
+    <rect x="12" y="24" width="206" height="108" rx="4"/>
+    <text x="26" y="54" class="pipe-tag">STAGE 1</text>
+    <text x="26" y="80" class="pipe-title">Attestation</text>
+    <text x="26" y="104" class="pipe-sub">Channel-bound hardware root</text>
   </g>
   <g class="pipe-node">
-    <rect x="242" y="24" width="204" height="108" rx="4"/>
-    <text x="258" y="54" class="pipe-tag">STAGE 2</text>
-    <text x="258" y="80" class="pipe-title">Caps</text>
-    <text x="258" y="104" class="pipe-sub">Scoped, fail-closed grants</text>
+    <rect x="242" y="24" width="206" height="108" rx="4"/>
+    <text x="256" y="54" class="pipe-tag">STAGE 2</text>
+    <text x="256" y="80" class="pipe-title">Caps</text>
+    <text x="256" y="104" class="pipe-sub">Scoped, fail-closed grants</text>
   </g>
   <g class="pipe-node">
-    <rect x="478" y="24" width="204" height="108" rx="4"/>
-    <text x="494" y="54" class="pipe-tag">STAGE 3</text>
-    <text x="494" y="80" class="pipe-title">MicroVM Fork</text>
-    <text x="494" y="104" class="pipe-sub">Isolated speculative branch</text>
+    <rect x="472" y="24" width="206" height="108" rx="4"/>
+    <text x="486" y="54" class="pipe-tag">STAGE 3</text>
+    <text x="486" y="80" class="pipe-title">MicroVM Fork</text>
+    <text x="486" y="104" class="pipe-sub">Isolated speculative branch</text>
   </g>
   <g class="pipe-node">
-    <rect x="714" y="24" width="194" height="108" rx="4"/>
-    <text x="730" y="54" class="pipe-tag">STAGE 4</text>
-    <text x="730" y="80" class="pipe-title">Commit, Zero SSH</text>
-    <text x="730" y="104" class="pipe-sub">Verified patch, drop losers</text>
+    <rect x="702" y="24" width="206" height="108" rx="4"/>
+    <text x="716" y="54" class="pipe-tag">STAGE 4</text>
+    <text x="716" y="80" class="pipe-title">Commit, Zero SSH</text>
+    <text x="716" y="104" class="pipe-sub">Verified patch, drop losers</text>
   </g>
 </svg>"#
 }
@@ -4193,7 +4193,9 @@ mod tests {
         assert!(!home.contains("FAQPage"));
         assert!(home.contains("application/rss+xml"));
         assert!(home.contains("class=\"fork-svg\""));
+        assert!(home.contains("<rect x=\"312\" y=\"126\" width=\"136\""));
         assert!(home.contains("class=\"pipe-svg\""));
+        assert!(home.contains("<rect x=\"702\" y=\"24\" width=\"206\""));
         assert!(!home.contains("assets/brand/foundry-hero.jpg"));
         assert!(!home.contains("assets/brand/icon.jpg"));
         assert!(home.contains("print/mark-dark.svg"));
