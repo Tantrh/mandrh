@@ -31,6 +31,7 @@ pub mod raid;
 pub mod ridge;
 pub mod rink;
 pub mod roll;
+pub mod rover;
 pub mod sentinel;
 pub mod shaders;
 pub mod slice;
@@ -74,9 +75,9 @@ use protocol::{
     GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_DASH, GAME_ID_DEFEND, GAME_ID_DIG,
     GAME_ID_GREEN, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH,
     GAME_ID_LODE, GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RAID, GAME_ID_RIDGE,
-    GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_SENTINEL, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK,
-    GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER,
-    GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL, GAME_ID_SLICE, GAME_ID_SLIDE,
+    GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL,
+    GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
     HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
     MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
@@ -84,6 +85,7 @@ use raid::RaidGame;
 use ridge::RidgeGame;
 use rink::RinkGame;
 use roll::RollGame;
+use rover::RoverGame;
 use sentinel::SentinelGame;
 use shaders::{FRAG_SRC, VERT_SRC};
 use slice::SliceGame;
@@ -115,7 +117,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 37] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 38] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -966,6 +968,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 37] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_ROVER,
+        slug: "rover",
+        title: "Summit Rover",
+        genre: "Lunar Patrol (3D)",
+        eyebrow: "TANTRH LUNAR PATROL QUARTET · NEON LUNAR PATROL (3D)",
+        card_desc: "3D side-scrolling lunar patrol buggy with crater jumps, boulders, saucers, twin cannons, Aegis Boost, and Fork-Undo.",
+        lead: "Jump lunar craters, shoot boulders and saucers with twin cannons, and activate Aegis Boost or Fork-Undo.",
+        controls_hint: "Keys: A/D speed, W/2 jump, Space/1 twin cannon, 3 Aegis Boost, U Fork-Undo, R Restart.",
+        hud_labels: ["Dist", "Lives", "Score", "Sector", "Aegis", "Undo", "State"],
+        hud_defaults: ["0%", "3", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Slow [A]", 1),
+            ("Fast [D]", 2),
+            ("[Space] Fire", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Fire", 4),
+            ("[2] Jump", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1129,6 +1153,7 @@ enum GameState {
     Vial(Box<VialGame>),
     Raid(Box<RaidGame>),
     Lode(Box<LodeGame>),
+    Rover(Box<RoverGame>),
 }
 
 impl GameState {
@@ -1171,6 +1196,7 @@ impl GameState {
             GAME_ID_VIAL => Ok(Self::Vial(Box::new(VialGame::new(utc_day)))),
             GAME_ID_RAID => Ok(Self::Raid(Box::new(RaidGame::new(utc_day)))),
             GAME_ID_LODE => Ok(Self::Lode(Box::new(LodeGame::new(utc_day)))),
+            GAME_ID_ROVER => Ok(Self::Rover(Box::new(RoverGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1327,6 +1353,7 @@ impl FlagshipEngine {
             GameState::Vial(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Raid(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Lode(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Rover(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1435,6 +1462,7 @@ impl FlagshipEngine {
             GameState::Vial(g) => g.render(&mut ctx),
             GameState::Raid(g) => g.render(&mut ctx),
             GameState::Lode(g) => g.render(&mut ctx),
+            GameState::Rover(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1515,7 +1543,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(38, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(39, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

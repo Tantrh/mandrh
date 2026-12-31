@@ -88,6 +88,8 @@ pub const GAME_ID_VIAL: u32 = 35;
 pub const GAME_ID_RAID: u32 = 36;
 /// Game ID for `Summit Lode` (3D neon dig-and-escape vault platformer).
 pub const GAME_ID_LODE: u32 = 37;
+/// Game ID for `Summit Rover` (3D side-scrolling lunar patrol buggy).
+pub const GAME_ID_ROVER: u32 = 38;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

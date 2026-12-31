@@ -74,3 +74,5 @@ kata: 36-river-channel-width|developer|beginner|rustc_test|main.rs|computes_clam
 hint: 36-river-channel-width|Use saturating_sub and max(30) for the base width, then saturating_add(pinch).clamp(25, 58).
 kata: 37-guard-pit-trap|developer|beginner|rustc_test|main.rs|steps_trapped_guard_and_pit_refill_respawn|Step Trapped Guard and Pit Refill|Decrement a trapped guard timer by dt_ms, or clear it and trigger top respawn when pit_closed is true while trapped.
 hint: 37-guard-pit-trap|Return (0, true) when pit_closed and trapped_ms > 0, else return (trapped_ms.saturating_sub(dt_ms), false).
+kata: 38-sector-pace-bonus|developer|beginner|rustc_test|main.rs|scores_under_par_sector_checkpoint_bonus|Score Sector Checkpoint Pace Bonus|Return 0 when elapsed_ms >= par_ms, else ((par_ms - elapsed_ms) / 1000) * per_sec using saturating multiplication.
+hint: 38-sector-pace-bonus|Compare elapsed_ms >= par_ms first, divide the difference by 1000, and multiply with saturating_mul.
