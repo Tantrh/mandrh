@@ -346,7 +346,8 @@ mod tests {
     }
 
     #[test]
-    fn favicons_from_repo_fails_closed_on_missing_or_oversize_and_copies_valid() -> Result<(), SiteError> {
+    fn favicons_from_repo_fails_closed_on_missing_or_oversize_and_copies_valid()
+    -> Result<(), SiteError> {
         let base = tmp_dir("fav-repo");
         assert!(write_favicons_from_repo(&base, &base.join("out_missing")).is_err());
 
