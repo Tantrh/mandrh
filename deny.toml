@@ -23,6 +23,9 @@ allow = [
   "Apache-2.0 WITH LLVM-exception",
 ]
 
+# Unicode-3.0 is never global: ADR-0006 allows it for this data-table crate only.
+exceptions = [{ crate = "unicode-ident", allow = ["Unicode-3.0"] }]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"

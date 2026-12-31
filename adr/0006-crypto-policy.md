@@ -63,5 +63,6 @@ The certificate chain model does not verify vendor signatures. The MAC envelope 
 ## Consequences
 
 * The core crates now have third-party dependencies. `cargo deny` checks them.
+* `deny.toml` allows `Unicode-3.0` for `unicode-ident` only. `ed25519-dalek` needs that crate to build on `x86_64`.
 * Hand-written `SHA-256` and `BLAKE3` code leaves `mn-init` and `mn-attest`.
 * A reader must not treat a passed vector test as an audit.

@@ -12,6 +12,7 @@
 * Enforce a strict one-way dependency: `mandrh -> sharbh` via SSH-signature-verified `sharbh-binaries.lock`. Never add reverse Cargo edges from `sharbh` into `mandrh`.
 * Keep all first-party crates under sole `Apache-2.0` (`LICENSE`) with DCO 1.1 `Signed-off-by:` trailers and zero relicensing CLA.
 * Allow only permissive Cargo dependencies (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, `Apache-2.0 WITH LLVM-exception`).
+* Allow `Unicode-3.0` only for `unicode-ident`, with a crate-scoped exception and `NOTICE` attribution.
 * Do not commit `GPL-2.0` Linux kernel sources, proprietary `linux-firmware` blobs, `.uki`, `.erofs`, `.img`, or `.iso` artifacts into `Apache-2.0` source archives.
 * Keep any future bare-metal Ring-0 kernel (`Substrate-K`) strictly in `#![no_std]` stable Rust (preserving Sharbh `ADR-0009` Decision #1).
 

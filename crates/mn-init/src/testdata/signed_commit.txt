@@ -1,0 +1,14 @@
+tree 18c6136e3cf63eb9cbf0834db373e9a036b1f20a
+parent c28be0101a70114ebcbb7372be2a1f663d2e8747
+author sarvex <sarvex@tantrh.com> 1798658145 +0530
+committer sarvex <sarvex@tantrh.com> 1798658327 +0530
+
+refactor(crypto): drop standard names from non-standard constructions
+
+Name the MAC envelope, certificate chain model, and pairing transcript
+for what they implement. Keep their wire bytes and domain tags.
+Mark SPAKE2+ and ML-DSA-65 break-glass as planned for MN-2.
+
+Closes #8
+
+Signed-off-by: sarvex <sarvex@tantrh.com>

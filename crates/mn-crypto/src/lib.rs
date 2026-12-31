@@ -98,3 +98,27 @@ impl Kdf32 for HkdfSha256 {
         out
     }
 }
+
+/// Computes the FIPS 180-4 SHA-512 digest of `input`.
+pub fn sha512(input: &[u8]) -> [u8; 64] {
+    sha2::Sha512::digest(input).into()
+}
+
+/// Verification of a signature on Curve25519 keys.
+pub trait Verify25519 {
+    /// Returns `true` only for a valid signature on `message` by `public_key`.
+    fn verify(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> bool;
+}
+
+/// RFC 8032 Ed25519 with strict verification: small-order keys and points are rejected.
+pub struct Ed25519;
+
+impl Verify25519 for Ed25519 {
+    fn verify(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> bool {
+        let Ok(key) = ed25519_dalek::VerifyingKey::from_bytes(public_key) else {
+            return false;
+        };
+        let signature = ed25519_dalek::Signature::from_bytes(signature);
+        key.verify_strict(message, &signature).is_ok()
+    }
+}

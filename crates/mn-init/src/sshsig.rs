@@ -1,8 +1,10 @@
 //! Pure-Rust OpenSSH `PROTOCOL.sshsig` v1 armor, wire codec, pre-image builder, and
 //! `.srx/allowed_signers` authorization matcher (`MN-1.1` / `MN-1.3`).
+//! Signatures are verified with strict RFC 8032 Ed25519.
 
 use crate::lockfile::parse_and_validate_allowed_signers;
-use crate::sha256::{ct_eq_32, sha256};
+use crate::sha256::sha256;
+use mn_crypto::{Ed25519, Verify25519, sha512};
 
 /// Opening PEM armor marker for OpenSSH signatures.
 pub const SSHSIG_BEGIN: &str = "-----BEGIN SSH SIGNATURE-----";
@@ -24,6 +26,15 @@ pub const SSHSIG_NAMESPACE_FILE: &str = "file";
 
 /// Maximum accepted armored SSHSIG input length (`8 KiB`).
 pub const MAX_ARMOR_BYTES: usize = 8 * 1024;
+
+/// The signer set that this build trusts, fixed at compile time.
+pub const PINNED_ALLOWED_SIGNERS: &str = include_str!("../../../.srx/allowed_signers");
+
+// `ssh-keygen -Y sign -n file` output over `FIXTURE_MESSAGE`; the private key was discarded.
+const FIXTURE_PUBLIC_KEY: &str = include_str!("testdata/fixture.pub");
+const FIXTURE_SIG_SHA256: &str = include_str!("testdata/fixture_sha256.sig");
+const FIXTURE_SIG_SHA512: &str = include_str!("testdata/fixture_sha512.sig");
+const FIXTURE_MESSAGE: &[u8] = b"mandrh-release-lock-v1\n";
 
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -315,38 +326,42 @@ impl SshSigBlob {
     }
 }
 
-/// Builds the exact OpenSSH `PROTOCOL.sshsig` `SHA-256` signing pre-image.
-pub fn build_sshsig_signing_data(namespace: &str, message: &[u8]) -> Result<Vec<u8>, SshSigError> {
+/// Builds the exact OpenSSH `PROTOCOL.sshsig` signing pre-image for `sha256` or `sha512`.
+pub fn build_sshsig_signing_data(
+    namespace: &str,
+    hash_algorithm: &str,
+    message: &[u8],
+) -> Result<Vec<u8>, SshSigError> {
     if namespace.is_empty() || !namespace.is_ascii() {
         return Err(SshSigError::InvalidNamespace);
     }
-    let digest = sha256(message);
-    let mut out = Vec::with_capacity(6 + 4 + namespace.len() + 4 + 4 + 6 + 4 + 32);
+    let digest = match hash_algorithm {
+        "sha256" => sha256(message).to_vec(),
+        "sha512" => sha512(message).to_vec(),
+        _ => return Err(SshSigError::UnsupportedHashAlgorithm),
+    };
+    let mut out = Vec::with_capacity(6 + 4 + namespace.len() + 4 + 4 + 6 + 4 + digest.len());
     out.extend_from_slice(SSHSIG_MAGIC);
     push_ssh_string(&mut out, namespace.as_bytes());
     push_ssh_string(&mut out, b"");
-    push_ssh_string(&mut out, b"sha256");
+    push_ssh_string(&mut out, hash_algorithm.as_bytes());
     push_ssh_string(&mut out, &digest);
     Ok(out)
 }
 
-/// Verifies an armored SSHSIG against `.srx/allowed_signers` and an injected Ed25519 verifier.
-pub fn verify_sshsig_authorized<F>(
+/// Verifies an armored SSHSIG over `message` against an `allowed_signers` set.
+///
+/// Returns the first principal of the signer. Production callers use
+/// [`verify_sshsig_pinned`], which fixes the signer set.
+pub(crate) fn verify_sshsig_authorized(
     armor: &str,
     expected_namespace: &str,
     message: &[u8],
     allowed_signers_raw: &str,
-    verify_fn: F,
-) -> Result<String, SshSigError>
-where
-    F: FnOnce(&[u8; 32], &[u8], &[u8; 64]) -> bool,
-{
+) -> Result<String, SshSigError> {
     let blob = SshSigBlob::decode_armor(armor)?;
     if blob.namespace != expected_namespace {
         return Err(SshSigError::InvalidNamespace);
-    }
-    if blob.hash_algorithm != "sha256" {
-        return Err(SshSigError::UnsupportedHashAlgorithm);
     }
     let signers = parse_and_validate_allowed_signers(allowed_signers_raw)
         .map_err(|_| SshSigError::AllowedSignersInvalid)?;
@@ -359,8 +374,8 @@ where
                 && s.key_data == key_b64
         })
         .ok_or(SshSigError::SignerNotAuthorized)?;
-    let preimage = build_sshsig_signing_data(expected_namespace, message)?;
-    if !verify_fn(&blob.public_key, &preimage, &blob.signature) {
+    let preimage = build_sshsig_signing_data(expected_namespace, &blob.hash_algorithm, message)?;
+    if !Ed25519::verify(&blob.public_key, &preimage, &blob.signature) {
         return Err(SshSigError::SignatureVerificationFailed);
     }
     matched
@@ -368,6 +383,15 @@ where
         .first()
         .cloned()
         .ok_or(SshSigError::SignerNotAuthorized)
+}
+
+/// Verifies an armored SSHSIG against [`PINNED_ALLOWED_SIGNERS`].
+pub fn verify_sshsig_pinned(
+    armor: &str,
+    expected_namespace: &str,
+    message: &[u8],
+) -> Result<String, SshSigError> {
+    verify_sshsig_authorized(armor, expected_namespace, message, PINNED_ALLOWED_SIGNERS)
 }
 
 /// Machine-readable report produced by [`run_sshsig_conformance`].
@@ -381,44 +405,22 @@ pub struct SshSigConformanceReport {
     pub all_passed: bool,
 }
 
-fn mock_sig(pk: &[u8; 32], preimage: &[u8]) -> [u8; 64] {
-    let mut in0 = Vec::with_capacity(32 + preimage.len());
-    in0.extend_from_slice(pk);
-    in0.extend_from_slice(preimage);
-    let h0 = sha256(&in0);
-    let mut in1 = Vec::with_capacity(64);
-    in1.extend_from_slice(&h0);
-    in1.extend_from_slice(pk);
-    let h1 = sha256(&in1);
-    let mut out = [0u8; 64];
-    out[0..32].copy_from_slice(&h0);
-    out[32..64].copy_from_slice(&h1);
-    out
-}
-
-/// Executes the deterministic OpenSSH `PROTOCOL.sshsig` v1 conformance suite.
+/// Executes the OpenSSH `PROTOCOL.sshsig` v1 conformance suite on `ssh-keygen` signatures.
 pub fn run_sshsig_conformance() -> Result<SshSigConformanceReport, SshSigError> {
-    let pk = [0x37u8; 32];
-    let payload = b"mandrh-release-lock-v1";
-    let preimage_a = build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, payload)?;
-    let preimage_b = build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, payload)?;
-    let preimage_other = build_sshsig_signing_data("git", payload)?;
-    let signing_preimage_sha256_deterministic_ok =
-        preimage_a == preimage_b && preimage_a != preimage_other;
+    let payload = FIXTURE_MESSAGE;
+    let preimage = build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha256", payload)?;
+    let signing_preimage_sha256_deterministic_ok = preimage
+        == build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha256", payload)?
+        && preimage != build_sshsig_signing_data("git", "sha256", payload)?
+        && preimage != build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha512", payload)?;
 
-    let blob = SshSigBlob {
-        public_key: pk,
-        namespace: SSHSIG_NAMESPACE_FILE.to_owned(),
-        hash_algorithm: "sha256".to_owned(),
-        signature: mock_sig(&pk, &preimage_a),
-    };
-    let armor = blob.encode_armor()?;
-    let decoded = SshSigBlob::decode_armor(&armor)?;
-    let armor_and_sshsig_v1_round_trip_ok = decoded == blob;
+    let blob = SshSigBlob::decode_armor(FIXTURE_SIG_SHA256)?;
+    let armor_and_sshsig_v1_round_trip_ok = blob.encode_armor()? == FIXTURE_SIG_SHA256;
 
-    let mut bad_ns_blob = blob.clone();
-    bad_ns_blob.namespace = "git".to_owned();
-    let bad_ns_armor = bad_ns_blob.encode_armor()?;
+    let allowed = format!(
+        "sarvex@mandrh namespaces=\"file\" {}\n",
+        FIXTURE_PUBLIC_KEY.trim_end()
+    );
     let mut rsa_wire = Vec::new();
     rsa_wire.extend_from_slice(SSHSIG_MAGIC);
     rsa_wire.extend_from_slice(&SSHSIG_VERSION.to_be_bytes());
@@ -432,53 +434,31 @@ pub fn run_sshsig_conformance() -> Result<SshSigConformanceReport, SshSigError> 
     push_ssh_string(&mut rsa_wire, &rsa_pk);
     let weak_key_and_bad_namespace_rejected = SshSigBlob::decode_wire(&rsa_wire)
         == Err(SshSigError::UnsupportedKeyAlgorithm)
-        && verify_sshsig_authorized(
-            &bad_ns_armor,
-            SSHSIG_NAMESPACE_FILE,
-            payload,
-            "sarvex@mandrh namespaces=\"file\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            |_, _, _| true,
-        ) == Err(SshSigError::InvalidNamespace);
+        && verify_sshsig_authorized(FIXTURE_SIG_SHA256, "git", payload, &allowed)
+            == Err(SshSigError::InvalidNamespace);
 
-    let key_b64 = blob.public_key_wire_base64();
-    let allowed = format!("sarvex@mandrh namespaces=\"file\" ssh-ed25519 {key_b64}\n");
-    let verifier = |p: &[u8; 32], msg: &[u8], sig: &[u8; 64]| {
-        let expect = mock_sig(p, msg);
-        let mut s0 = [0u8; 32];
-        let mut s1 = [0u8; 32];
-        let mut e0 = [0u8; 32];
-        let mut e1 = [0u8; 32];
-        s0.copy_from_slice(&sig[0..32]);
-        s1.copy_from_slice(&sig[32..64]);
-        e0.copy_from_slice(&expect[0..32]);
-        e1.copy_from_slice(&expect[32..64]);
-        ct_eq_32(&s0, &e0) && ct_eq_32(&s1, &e1)
-    };
-    let ok_principal =
-        verify_sshsig_authorized(&armor, SSHSIG_NAMESPACE_FILE, payload, &allowed, verifier)?;
+    let principal = Ok("sarvex@mandrh".to_owned());
     let wrong_signer_allowed = "sarvex@mandrh namespaces=\"file\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n";
-    let unknown_signer_and_tamper_rejected = ok_principal == "sarvex@mandrh"
-        && verify_sshsig_authorized(
-            &armor,
-            SSHSIG_NAMESPACE_FILE,
-            payload,
-            wrong_signer_allowed,
-            verifier,
-        ) == Err(SshSigError::SignerNotAuthorized)
-        && verify_sshsig_authorized(
-            &armor,
-            SSHSIG_NAMESPACE_FILE,
-            b"tampered-payload",
-            &allowed,
-            verifier,
-        ) == Err(SshSigError::SignatureVerificationFailed);
+    let unknown_signer_and_tamper_rejected =
+        [FIXTURE_SIG_SHA256, FIXTURE_SIG_SHA512]
+            .iter()
+            .all(|armor| {
+                let verify = |message: &[u8], signers: &str| {
+                    verify_sshsig_authorized(armor, SSHSIG_NAMESPACE_FILE, message, signers)
+                };
+                verify(payload, &allowed) == principal
+                    && verify(payload, wrong_signer_allowed)
+                        == Err(SshSigError::SignerNotAuthorized)
+                    && verify(b"tampered-payload", &allowed)
+                        == Err(SshSigError::SignatureVerificationFailed)
+            });
 
     let mut res_wire = Vec::new();
     res_wire.extend_from_slice(SSHSIG_MAGIC);
     res_wire.extend_from_slice(&SSHSIG_VERSION.to_be_bytes());
     let mut ed_pk = Vec::new();
     push_ssh_string(&mut ed_pk, SSH_ED25519_ALGO.as_bytes());
-    push_ssh_string(&mut ed_pk, &pk);
+    push_ssh_string(&mut ed_pk, &blob.public_key);
     push_ssh_string(&mut res_wire, &ed_pk);
     push_ssh_string(&mut res_wire, b"file");
     push_ssh_string(&mut res_wire, b"bad");
@@ -552,5 +532,84 @@ mod tests {
         assert!(report.unknown_signer_and_tamper_rejected);
         assert!(report.non_empty_reserved_and_bad_base64_rejected);
         Ok(())
+    }
+
+    // `git cat-file commit 2ccd0a8` without its `gpgsig` header, and that header.
+    const COMMIT: &[u8] = include_bytes!("testdata/signed_commit.txt");
+    const COMMIT_SIG: &str = include_str!("testdata/signed_commit.sig");
+
+    fn fixture_signers(namespaces: &str) -> String {
+        let key = FIXTURE_PUBLIC_KEY.trim_end();
+        format!("sarvex@mandrh namespaces=\"{namespaces}\" {key}\n")
+    }
+
+    #[test]
+    fn accepts_ssh_keygen_signatures_with_either_hash() {
+        for armor in [FIXTURE_SIG_SHA256, FIXTURE_SIG_SHA512] {
+            assert_eq!(
+                verify_sshsig_authorized(armor, "file", FIXTURE_MESSAGE, &fixture_signers("file")),
+                Ok("sarvex@mandrh".to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_a_changed_message_hash_name_or_signature() -> Result<(), SshSigError> {
+        let signers = fixture_signers("file");
+        let failed = Err(SshSigError::SignatureVerificationFailed);
+        let verify = |armor: &str, message: &[u8]| {
+            verify_sshsig_authorized(armor, "file", message, &signers)
+        };
+        assert_eq!(
+            verify(FIXTURE_SIG_SHA512, b"mandrh-release-lock-v2\n"),
+            failed
+        );
+
+        let mut relabelled = SshSigBlob::decode_armor(FIXTURE_SIG_SHA512)?;
+        relabelled.hash_algorithm = "sha256".to_owned();
+        assert_eq!(verify(&relabelled.encode_armor()?, FIXTURE_MESSAGE), failed);
+
+        let mut changed = SshSigBlob::decode_armor(FIXTURE_SIG_SHA256)?;
+        changed.signature[0] ^= 1;
+        assert_eq!(verify(&changed.encode_armor()?, FIXTURE_MESSAGE), failed);
+        Ok(())
+    }
+
+    #[test]
+    fn requires_the_signed_namespace_and_a_signer_allowed_for_it() -> Result<(), SshSigError> {
+        assert_eq!(
+            verify_sshsig_authorized(
+                FIXTURE_SIG_SHA256,
+                "git",
+                FIXTURE_MESSAGE,
+                &fixture_signers("file,git")
+            ),
+            Err(SshSigError::InvalidNamespace)
+        );
+        // The commit key is listed for `file` only, so it cannot vouch for `git`.
+        let key = SshSigBlob::decode_armor(COMMIT_SIG)?.public_key_wire_base64();
+        let file_only = format!("sarvex@mandrh namespaces=\"file\" ssh-ed25519 {key}\n");
+        assert_eq!(
+            verify_sshsig_authorized(COMMIT_SIG, "git", COMMIT, &file_only),
+            Err(SshSigError::SignerNotAuthorized)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn pinned_signers_accept_a_signed_commit_of_this_repository() {
+        assert!(verify_sshsig_pinned(COMMIT_SIG, "git", COMMIT).is_ok());
+        assert_eq!(
+            verify_sshsig_pinned(COMMIT_SIG, "git", b"tree 0\n"),
+            Err(SshSigError::SignatureVerificationFailed)
+        );
+    }
+
+    #[test]
+    fn pinned_signers_reject_a_valid_signature_from_another_key() {
+        assert_eq!(
+            verify_sshsig_pinned(FIXTURE_SIG_SHA256, "file", FIXTURE_MESSAGE),
+            Err(SshSigError::SignerNotAuthorized)
+        );
     }
 }

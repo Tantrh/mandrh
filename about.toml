@@ -22,3 +22,7 @@ targets = [
 
 ignore-build-dependencies = false
 ignore-dev-dependencies = true
+
+# Mirrors the crate-scoped exception in deny.toml.
+[unicode-ident]
+accepted = ["Unicode-3.0"]

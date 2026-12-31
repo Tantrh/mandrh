@@ -117,9 +117,19 @@ mod tests {
             .step_by(2)
             .collect();
         assert_eq!(enforced, documented);
+        // The one documented per-crate exception; any other exception fails here.
+        let exceptions: Vec<&str> = deny
+            .lines()
+            .filter(|line| line.starts_with("exceptions"))
+            .collect();
+        assert_eq!(
+            exceptions,
+            [r#"exceptions = [{ crate = "unicode-ident", allow = ["Unicode-3.0"] }]"#]
+        );
+        assert!(!deny.contains("[[licenses.exceptions]]"));
         assert!(
-            !deny.contains("\nexceptions = ["),
-            "no per-crate exceptions"
+            agents.contains("Allow `Unicode-3.0` only for `unicode-ident`"),
+            "AGENTS.md does not document the exception"
         );
         Ok(())
     }
