@@ -56,7 +56,7 @@ cmd: mn|ipc-check|mn-ipc-check|shipped|--json|Verify #![no_std] capability IPC q
 cmd: mn|irq-check|mn-irq-check|shipped|--json|Verify #![no_std] Substrate-K MSI-X interrupt remapping, storm throttling, and domain quarantine.
 cmd: mn|keywrap-check|mn-keywrap-check|shipped|--json|Verify destination-bound BLAKE3 K_comp key-wrap and origin zeroization.
 cmd: mn|kv-check|mn-kv-check|shipped|--json|Verify Lineage+IFC PagedKvPool isolation, lattice rules, and epoch pinning.
-cmd: mn|lock-check|mn-lock-check|shipped|--json,--path|Validate sharbh-binaries.lock schema and fail-closed pending execution guard.
+cmd: mn|lock-check|mn-lock-check|shipped|--json,--path|Verify the sharbh-binaries.lock signature, schema and fail-closed pending execution guard.
 cmd: mn|luks-check|mn-luks-check|shipped|--json|Verify Linux LUKS2 binary header SHA-256, cipher/KDF policy, and torn-write recovery.
 cmd: mn|membrane-check|mn-membrane-check|shipped|--json|Verify four-lane AirgapLocal egress blocking, ARIA guard, and single-replay intents.
 cmd: mn|mesh-check|mn-mesh-check|shipped|--json|Verify SSI mesh handshakes, policy gating, VFIO placement, and migration routing.

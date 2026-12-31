@@ -288,7 +288,11 @@ fn run_mn1_gate(repo_root: &Path) -> Result<(), String> {
     run_mn_json_check(
         repo_root,
         "lock-check",
-        &["\"ok\":true", "\"allowed_signers_ok\":true"],
+        &[
+            "\"ok\":true",
+            "\"signature_ok\":true",
+            "\"allowed_signers_ok\":true",
+        ],
     )?;
     run_mn_json_check(repo_root, "watchdog-check", &["\"all_passed\":true"])?;
     run_mn_json_check(repo_root, "membrane-check", &["\"all_passed\":true"])?;

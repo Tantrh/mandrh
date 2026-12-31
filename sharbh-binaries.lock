@@ -1,5 +1,7 @@
 # One-way pinned Sharbh headless binary manifest (SSHSIG-verified before execution).
 # Zero reverse Cargo edges from Tantrh/sharbh into Tantrh/mandrh.
+# Signature: sharbh-binaries.lock.sig. Sign again after every change to this file:
+#   ssh-keygen -Y sign -n file -f <maintainer key> sharbh-binaries.lock
 schema_version: 1
 sharbh_repo: "https://github.com/Tantrh/sharbh"
 sharbh_version: "0.0.1"

@@ -1,6 +1,7 @@
 //! Pure-Rust fail-closed verifier for one-way `sharbh-binaries.lock` manifests.
 
 use crate::sha256::{ct_eq_32, sha256};
+use crate::sshsig::{SSHSIG_NAMESPACE_FILE, SshSigError, verify_sshsig_pinned};
 
 /// Canonical upstream repository permitted in `sharbh-binaries.lock`.
 pub const EXPECTED_SHARBH_REPO: &str = "https://github.com/Tantrh/sharbh";
@@ -74,6 +75,8 @@ pub enum LockError {
     PrivateKeyForbidden,
     MissingFileNamespace,
     MissingMandrhPrincipal,
+    MissingSignature,
+    Signature(SshSigError),
 }
 
 const fn is_unsafe_lock_char(c: char) -> bool {
@@ -141,8 +144,21 @@ const fn hex_nibble(b: u8) -> Option<u8> {
     }
 }
 
-/// Parses and validates `sharbh-binaries.lock` strictly without external crates.
-pub fn parse_and_validate_lockfile(raw: &str) -> Result<SharbhBinariesLock, LockError> {
+/// Verifies the detached `SSHSIG` of a lockfile against the pinned signers, then parses it.
+///
+/// This is the only public loader: a lockfile without a valid pinned signature is refused.
+pub fn parse_signed_lockfile(
+    raw: &str,
+    signature: Option<&str>,
+) -> Result<SharbhBinariesLock, LockError> {
+    let armor = signature.ok_or(LockError::MissingSignature)?;
+    verify_sshsig_pinned(armor, SSHSIG_NAMESPACE_FILE, raw.as_bytes())
+        .map_err(LockError::Signature)?;
+    parse_and_validate_lockfile(raw)
+}
+
+/// Parses and validates the lockfile schema strictly without external crates.
+fn parse_and_validate_lockfile(raw: &str) -> Result<SharbhBinariesLock, LockError> {
     if raw.chars().any(is_unsafe_lock_char) {
         return Err(LockError::UnsafeCharacters);
     }
@@ -614,5 +630,47 @@ binaries:
             );
         }
         Ok(())
+    }
+
+    const COMMITTED_LOCK: &str = include_str!("../../../sharbh-binaries.lock");
+    const COMMITTED_SIG: &str = include_str!("../../../sharbh-binaries.lock.sig");
+
+    #[test]
+    fn committed_lock_carries_a_pinned_signature() {
+        assert!(parse_signed_lockfile(COMMITTED_LOCK, Some(COMMITTED_SIG)).is_ok());
+    }
+
+    #[test]
+    fn loader_refuses_a_lock_without_a_signature() {
+        assert_eq!(
+            parse_signed_lockfile(COMMITTED_LOCK, None),
+            Err(LockError::MissingSignature)
+        );
+    }
+
+    #[test]
+    fn loader_refuses_a_tampered_lock() {
+        let tampered = COMMITTED_LOCK.replacen(ALL_ZERO_SHA256, &"1".repeat(64), 1);
+        assert_ne!(tampered, COMMITTED_LOCK);
+        assert_eq!(
+            parse_signed_lockfile(&tampered, Some(COMMITTED_SIG)),
+            Err(LockError::Signature(
+                SshSigError::SignatureVerificationFailed
+            ))
+        );
+    }
+
+    #[test]
+    fn loader_refuses_a_foreign_signer_and_another_namespace() {
+        let foreign = include_str!("testdata/fixture_sha256.sig");
+        assert_eq!(
+            parse_signed_lockfile(COMMITTED_LOCK, Some(foreign)),
+            Err(LockError::Signature(SshSigError::SignerNotAuthorized))
+        );
+        let commit = include_str!("testdata/signed_commit.sig");
+        assert_eq!(
+            parse_signed_lockfile(COMMITTED_LOCK, Some(commit)),
+            Err(LockError::Signature(SshSigError::InvalidNamespace))
+        );
     }
 }

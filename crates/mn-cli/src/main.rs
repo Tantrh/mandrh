@@ -33,8 +33,8 @@ use mn_init::{
     gpt_layout::run_gpt_layout_conformance,
     initrd_cpio::run_initrd_cpio_conformance,
     lockfile::{
-        LockError, lockfile_summary, parse_and_validate_allowed_signers,
-        parse_and_validate_lockfile, verify_binary_bytes,
+        LockError, lockfile_summary, parse_and_validate_allowed_signers, parse_signed_lockfile,
+        verify_binary_bytes,
     },
     luks2_header::run_luks2_header_conformance,
     nv_counter::run_nv_counter_conformance,
@@ -2413,8 +2413,12 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 }
                 None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sharbh-binaries.lock"),
             };
+            let mut signature_path = lock_path.clone().into_os_string();
+            signature_path.push(".sig");
+            // An unreadable signature counts as a missing one.
+            let signature = fs::read_to_string(signature_path).ok();
             match fs::read_to_string(&lock_path) {
-                Ok(raw) => match parse_and_validate_lockfile(&raw) {
+                Ok(raw) => match parse_signed_lockfile(&raw, signature.as_deref()) {
                     Ok(lock) => {
                         let (total, pending, pinned) = lockfile_summary(&lock);
                         let fail_closed_pending = pending == 0
@@ -2453,13 +2457,13 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                         let code = if ok { 0 } else { 1 };
                         let out = if json {
                             format!(
-                                "{{\"ok\":{ok},\"binaries\":{total},\"pending\":{pending},\"pinned\":{pinned},\"fail_closed_pending\":{fail_closed_pending},\"allowed_signers_ok\":{allowed_signers_ok},\"signers\":{signers_count}}}"
+                                "{{\"ok\":{ok},\"signature_ok\":true,\"binaries\":{total},\"pending\":{pending},\"pinned\":{pinned},\"fail_closed_pending\":{fail_closed_pending},\"allowed_signers_ok\":{allowed_signers_ok},\"signers\":{signers_count}}}"
                             )
                         } else if let Some(err) = signers_err {
                             err
                         } else {
                             format!(
-                                "OK: mn lock-check | binaries={total} | pending={pending} | pinned={pinned} | fail_closed_pending={fail_closed_pending} | allowed_signers_ok={allowed_signers_ok} | signers={signers_count}"
+                                "OK: mn lock-check | signature_ok=true | binaries={total} | pending={pending} | pinned={pinned} | fail_closed_pending={fail_closed_pending} | allowed_signers_ok={allowed_signers_ok} | signers={signers_count}"
                             )
                         };
                         (code, out)
@@ -5193,8 +5197,38 @@ mod tests {
         assert!(out.contains("\"ok\":true"));
         assert!(out.contains("\"binaries\":8"));
         assert!(out.contains("\"fail_closed_pending\":true"));
+        assert!(out.contains("\"signature_ok\":true"));
         assert!(out.contains("\"allowed_signers_ok\":true"));
         assert!(out.contains("\"signers\":2"));
+    }
+
+    #[test]
+    fn lock_check_refuses_an_unsigned_or_tampered_lock() -> std::io::Result<()> {
+        use std::{fs, path::Path};
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = std::env::temp_dir().join(format!("mn-lock-check-{}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        let lock = dir.join("sharbh-binaries.lock");
+        let text = fs::read_to_string(root.join("sharbh-binaries.lock"))?;
+        let path = lock.display().to_string();
+        let check = || run_cli(&args(&["lock-check", "--path", &path]));
+
+        fs::write(&lock, &text)?;
+        let (code, out) = check();
+        assert_eq!(code, 1);
+        assert!(out.contains("MissingSignature"), "{out}");
+
+        fs::copy(
+            root.join("sharbh-binaries.lock.sig"),
+            dir.join("sharbh-binaries.lock.sig"),
+        )?;
+        fs::write(&lock, format!("{text}# appended\n"))?;
+        let (code, out) = check();
+        assert_eq!(code, 1);
+        assert!(out.contains("SignatureVerificationFailed"), "{out}");
+
+        fs::remove_dir_all(&dir)
     }
 
     #[test]

@@ -392,7 +392,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "lock-check",
         "mn-lock-check",
         "--json,--path",
-        "Validate sharbh-binaries.lock schema and fail-closed pending execution guard.",
+        "Verify the sharbh-binaries.lock signature, schema and fail-closed pending execution guard.",
     ),
     (
         "mn",

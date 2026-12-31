@@ -67,7 +67,7 @@ cargo run --bin mn -- pair-check --json
 
 ## Step 2: Check Binary Lock and `allowed_signers`
 
-Verify `sharbh-binaries.lock` and SSHSIG `ssh-ed25519` keys:
+Verify the SSHSIG signature of `sharbh-binaries.lock` and the `ssh-ed25519` keys:
 
 ```sh verify=cmd
 cargo run --bin mn -- lock-check --json

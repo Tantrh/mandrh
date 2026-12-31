@@ -176,7 +176,31 @@ fn validate_allowed_signers_text(raw: &str) -> Result<(), String> {
 pub fn check_sharbh_binaries_lock(repo_root: &Path) -> Result<(), String> {
     let raw = fs::read_to_string(repo_root.join("sharbh-binaries.lock"))
         .map_err(|e| format!("Failed reading sharbh-binaries.lock: {e}"))?;
-    validate_lockfile_text(&raw)
+    validate_lockfile_text(&raw)?;
+    check_lock_signature(repo_root)
+}
+
+/// Fails unless `sharbh-binaries.lock.sig` signs the lockfile with a key in `allowed_signers`.
+///
+/// `ssh-keygen` is a second verifier beside the one in `mn-init`; `mn-xtask` has no crates.
+fn check_lock_signature(repo_root: &Path) -> Result<(), String> {
+    let lock = fs::File::open(repo_root.join("sharbh-binaries.lock"))
+        .map_err(|e| format!("Failed reading sharbh-binaries.lock: {e}"))?;
+    let out = std::process::Command::new("ssh-keygen")
+        .args(["-Y", "verify", "-f", ".srx/allowed_signers"])
+        .args(["-I", "sarvex@mandrh", "-n", "file"])
+        .args(["-s", "sharbh-binaries.lock.sig"])
+        .current_dir(repo_root)
+        .stdin(lock)
+        .output()
+        .map_err(|e| format!("Failed running ssh-keygen: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "sharbh-binaries.lock.sig does not match sharbh-binaries.lock: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(())
 }
 
 fn validate_lockfile_text(raw: &str) -> Result<(), String> {
@@ -518,5 +542,38 @@ mod gate_status_tests {
         let (primary, sub) = parse_gates(&raw);
         assert_eq!((primary.len(), sub.len()), (4, 8));
         primary.iter().chain(&sub).try_for_each(validate_gate)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lock_signature_check_fails_on_a_tampered_or_unsigned_lock() -> Result<(), String> {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        check_lock_signature(&repo)?;
+
+        let dir = std::env::temp_dir().join(format!("mn-lock-signature-{}", std::process::id()));
+        let io = |e: std::io::Error| e.to_string();
+        fs::create_dir_all(dir.join(".srx")).map_err(io)?;
+        for name in [
+            "sharbh-binaries.lock",
+            "sharbh-binaries.lock.sig",
+            ".srx/allowed_signers",
+        ] {
+            fs::copy(repo.join(name), dir.join(name)).map_err(io)?;
+        }
+        check_lock_signature(&dir)?;
+
+        let lock = dir.join("sharbh-binaries.lock");
+        let mut text = fs::read_to_string(&lock).map_err(io)?;
+        text.push_str("# appended\n");
+        fs::write(&lock, text).map_err(io)?;
+        assert!(check_lock_signature(&dir).is_err(), "tampered lock passed");
+
+        fs::remove_file(dir.join("sharbh-binaries.lock.sig")).map_err(io)?;
+        assert!(check_lock_signature(&dir).is_err(), "unsigned lock passed");
+        fs::remove_dir_all(&dir).map_err(io)
     }
 }
