@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Mandrh geometric mark">
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="#181021" stroke="#F472B6" stroke-width="3" data-slot="bg_canvas" />
+  <g>
+    <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" fill="#F8FAFC" data-slot="fg_primary" />
+    <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" fill="#352B47" data-slot="stop_0" />
+    <path d="M128 84 L100 128 L128 112 L156 128 Z" fill="#F8FAFC" data-slot="fg_primary" />
+    <path d="M128 112 L149 134 L128 156 L107 134 Z" fill="#F472B6" data-slot="accent_primary" />
+    <path d="M60 156 C60 184 92 200 128 200 C164 200 196 184 196 156" fill="none" stroke="#F472B6" stroke-width="8" stroke-linecap="round" data-slot="accent_primary" />
+    <path d="M128 162 L140 176 L128 208 L116 176 Z" fill="#2A1C38" stroke="#F472B6" stroke-width="3" data-slot="accent_primary" />
+  </g>
+</svg>

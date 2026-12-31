@@ -1,0 +1,46 @@
+schema_version: 2
+pillar: mandrh
+zone: zone2
+zone1_denylist: null
+theme_file: brand/themes/mandrh.toml
+theme_section: "[themes.mandrh-dark.chrome]"
+rim_rgb: [244, 114, 182]
+artwork_stops: ["#352B47", "#2A1C38", "#F9A8D4"]
+cut_contour: "#EC008C"
+master:
+  path: brand/masters/foundry-subject.png
+  min_width: 2560
+  focal_rect: [0.14, 0.14, 0.72, 0.72]
+  target_fill_ratio: [0.58, 0.84]
+  icon_fill_ratio: [0.62, 0.84]
+  max_centroid_offset: 0.04
+plates:
+  emblem_full: brand/plates/emblem-full.svg
+  emblem_mono: brand/plates/emblem-mono.svg
+  lockup_dark: brand/plates/lockup-dark.svg
+  lockup_light: brand/plates/lockup-light.svg
+  trinity_lockup_dark: null
+  trinity_lockup_light: null
+  lockup_overlay_png: brand/plates/lockup-overlay.png
+  trinity_overlay_png: null
+svg_outputs:
+  - { plate: emblem_full, out: brand/assets/mark.svg, variant: dark }
+  - { plate: emblem_full, out: brand/assets/mark-light.svg, variant: light }
+  - { plate: emblem_mono, out: brand/assets/mono.svg, variant: mono }
+  - { plate: lockup_dark, out: brand/assets/lockup-dark.svg, variant: dark }
+  - { plate: lockup_light, out: brand/assets/lockup-light.svg, variant: light }
+  - { plate: emblem_mono, out: brand/print/mark-dark.svg, variant: print_dark }
+  - { plate: emblem_mono, out: brand/print/mark-light.svg, variant: print_light }
+  - { plate: emblem_mono, out: brand/print/sticker-diecut.svg, variant: print_sticker }
+curated:
+  - { path: brand/wallpapers/desktop-mandrh-alpenglow-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/desktop-mandrh-obsidian-ridge-2560x1440.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-mandrh-alpenglow-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/mobile-mandrh-crescent-peak-1290x2796.jpg, source_master: null }
+  - { path: brand/wallpapers/ultrawide-mandrh-alpenglow-3440x1440.jpg, source_master: null }
+delegated:
+  - { path: brand/tokens.toml, owner: srx-docgen }
+  - { path: brand/narrative.yaml, owner: docs }
+  - { prefix: brand/themes/, owner: srx-docgen }
+  - { glob: "brand/**/*.md", owner: docs }
+mirrors: []
