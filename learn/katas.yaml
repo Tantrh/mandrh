@@ -78,3 +78,5 @@ kata: 38-sector-pace-bonus|developer|beginner|rustc_test|main.rs|scores_under_pa
 hint: 38-sector-pace-bonus|Compare elapsed_ms >= par_ms first, divide the difference by 1000, and multiply with saturating_mul.
 kata: 39-rescue-quota-tier|developer|beginner|rustc_test|main.rs|scores_airlift_rescue_batch_bonus|Score Airlift Rescue Batch Bonus|Return 0 when delivered == 0, else delivered * base_pts + bonus (saturating) where bonus is 500 when full_cabin > 0 and delivered >= full_cabin.
 hint: 39-rescue-quota-tier|Return 0 early when delivered == 0, compute bonus conditionally, then chain saturating_mul and saturating_add.
+kata: 40-heist-floor-bonus|developer|beginner|rustc_test|main.rs|scores_tower_heist_extraction_bonus|Score Tower Heist Extraction Bonus|Return 0 when docs == 0, else docs * base_pts + bonus (saturating) where bonus is 750 when stealth_clear is true.
+hint: 40-heist-floor-bonus|Return 0 early when docs == 0, pick 750 or 0 for bonus, and chain saturating_mul and saturating_add.
