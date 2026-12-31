@@ -4,6 +4,7 @@ pub mod error;
 #[allow(dead_code)]
 #[path = "icons/file_icons.rs"]
 pub(crate) mod file_icons;
+pub(crate) mod fsio;
 pub mod http;
 pub mod ingest;
 #[allow(dead_code)]
@@ -14,6 +15,7 @@ pub mod nx;
 pub mod og;
 pub mod og_card;
 pub mod pages_deploy;
+pub mod terminal;
 #[allow(dead_code)]
 #[path = "icons/trinity_vectors.rs"]
 pub(crate) mod trinity_vectors;

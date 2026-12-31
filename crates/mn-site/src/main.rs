@@ -116,7 +116,10 @@ fn main() -> ExitCode {
     match res {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("ERR: {err}");
+            eprintln!(
+                "ERR: {}",
+                mn_site::terminal::sanitize_terminal_text(&err.to_string())
+            );
             ExitCode::FAILURE
         }
     }
