@@ -42,13 +42,19 @@ pub fn slugify(text: &str) -> String {
     }
 }
 
-/// Rejects unsafe URI schemes and protocol-relative links.
+/// Rejects unsafe URI schemes, empty hosts, userinfo, invisible/BiDi/control chars, and protocol-relative links.
 pub fn safe_href(raw: &str) -> Option<String> {
+    if raw
+        .chars()
+        .any(|c| c.is_control() || crate::terminal::is_invisible_or_bidi(c))
+    {
+        return None;
+    }
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || trimmed.starts_with("//")
         || trimmed.contains('\\')
-        || trimmed.bytes().any(|b| b < 0x20 || b == 0x7F)
+        || trimmed.chars().any(char::is_whitespace)
     {
         return None;
     }
@@ -56,7 +62,15 @@ pub fn safe_href(raw: &str) -> Option<String> {
         return Some(trimmed.to_owned());
     }
     let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("https://") || lower.starts_with("http://") {
+    if let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+    {
+        let auth_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let authority = &rest[..auth_end];
+        if authority.is_empty() || authority.contains('@') {
+            return None;
+        }
         return Some(trimmed.to_owned());
     }
     if trimmed.contains(':') {
@@ -67,8 +81,9 @@ pub fn safe_href(raw: &str) -> Option<String> {
 
 fn rewrite_link(raw: &str, base: &str, section: &str) -> Option<String> {
     let checked = safe_href(raw)?;
-    if checked.starts_with("http://")
-        || checked.starts_with("https://")
+    let lower = checked.to_ascii_lowercase();
+    if lower.starts_with("http://")
+        || lower.starts_with("https://")
         || checked.starts_with('#')
         || checked.starts_with('/')
     {
@@ -416,5 +431,47 @@ mod tests {
         assert!(html.contains("<td><code>x</code></td>"));
         assert!(html.contains("<td><strong>y</strong></td>"));
         assert!(html.contains("<code class=\"language-rust\">let n = 1;\n</code>"));
+    }
+
+    #[test]
+    fn safe_href_and_rewrite_link_block_c1_bidi_empty_host_and_preserve_case() {
+        for bad in [
+            "",
+            "   ",
+            "//evil.test",
+            "javascript:alert(1)",
+            "https://example.com\\x",
+            "https://example.com/a b",
+            "https://example.com/\u{0085}",
+            "https://example.com/\u{009B}31m",
+            "https://example.com/\u{202E}",
+            "https://example.com/\u{200B}",
+            "https://example.com/\u{FEFF}",
+            "https://",
+            "https:///path",
+            "https://?x=1",
+            "https://#frag",
+            "https://user:pass@example.com/x",
+            "http://user@example.com",
+        ] {
+            assert_eq!(safe_href(bad), None, "expected None for {bad:?}");
+        }
+        assert_eq!(
+            safe_href("https://mandrh.dev/docs/").as_deref(),
+            Some("https://mandrh.dev/docs/")
+        );
+        assert_eq!(
+            rewrite_link("HTTPS://example.com/ok", "/", "docs").as_deref(),
+            Some("HTTPS://example.com/ok")
+        );
+        assert_eq!(
+            rewrite_link("/docs/", "/", "docs").as_deref(),
+            Some("/docs/")
+        );
+        assert_eq!(rewrite_link("#top", "/", "docs").as_deref(), Some("#top"));
+        assert_eq!(
+            rewrite_link("architecture.md", "/", "docs").as_deref(),
+            Some("/docs/architecture/")
+        );
     }
 }
