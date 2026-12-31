@@ -405,14 +405,47 @@ pub struct SshSigConformanceReport {
     pub all_passed: bool,
 }
 
+fn preimage_is_deterministic() -> Result<bool, SshSigError> {
+    let payload = FIXTURE_MESSAGE;
+    let preimage = build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha256", payload)?;
+    Ok(
+        preimage == build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha256", payload)?
+            && preimage != build_sshsig_signing_data("git", "sha256", payload)?
+            && preimage != build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha512", payload)?,
+    )
+}
+
+fn reserved_and_bad_base64_rejected(public_key: &[u8; 32]) -> bool {
+    let mut res_wire = Vec::new();
+    res_wire.extend_from_slice(SSHSIG_MAGIC);
+    res_wire.extend_from_slice(&SSHSIG_VERSION.to_be_bytes());
+    let mut ed_pk = Vec::new();
+    push_ssh_string(&mut ed_pk, SSH_ED25519_ALGO.as_bytes());
+    push_ssh_string(&mut ed_pk, public_key);
+    push_ssh_string(&mut res_wire, &ed_pk);
+    push_ssh_string(&mut res_wire, b"file");
+    push_ssh_string(&mut res_wire, b"bad");
+    push_ssh_string(&mut res_wire, b"sha256");
+    push_ssh_string(&mut res_wire, &ed_pk);
+    SshSigBlob::decode_wire(&res_wire) == Err(SshSigError::NonEmptyReservedField)
+        && decode_base64("AB==") == Err(SshSigError::InvalidBase64)
+        && decode_base64("ABC") == Err(SshSigError::InvalidBase64)
+}
+
+/// Runs the codec checks of [`run_sshsig_conformance`], which verify no signature.
+///
+/// The browser island calls this, so that its WASM does not link Ed25519.
+pub fn run_sshsig_codec_conformance() -> Result<bool, SshSigError> {
+    let blob = SshSigBlob::decode_armor(FIXTURE_SIG_SHA256)?;
+    Ok(blob.encode_armor()? == FIXTURE_SIG_SHA256
+        && preimage_is_deterministic()?
+        && reserved_and_bad_base64_rejected(&blob.public_key))
+}
+
 /// Executes the OpenSSH `PROTOCOL.sshsig` v1 conformance suite on `ssh-keygen` signatures.
 pub fn run_sshsig_conformance() -> Result<SshSigConformanceReport, SshSigError> {
     let payload = FIXTURE_MESSAGE;
-    let preimage = build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha256", payload)?;
-    let signing_preimage_sha256_deterministic_ok = preimage
-        == build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha256", payload)?
-        && preimage != build_sshsig_signing_data("git", "sha256", payload)?
-        && preimage != build_sshsig_signing_data(SSHSIG_NAMESPACE_FILE, "sha512", payload)?;
+    let signing_preimage_sha256_deterministic_ok = preimage_is_deterministic()?;
 
     let blob = SshSigBlob::decode_armor(FIXTURE_SIG_SHA256)?;
     let armor_and_sshsig_v1_round_trip_ok = blob.encode_armor()? == FIXTURE_SIG_SHA256;
@@ -453,21 +486,8 @@ pub fn run_sshsig_conformance() -> Result<SshSigConformanceReport, SshSigError> 
                         == Err(SshSigError::SignatureVerificationFailed)
             });
 
-    let mut res_wire = Vec::new();
-    res_wire.extend_from_slice(SSHSIG_MAGIC);
-    res_wire.extend_from_slice(&SSHSIG_VERSION.to_be_bytes());
-    let mut ed_pk = Vec::new();
-    push_ssh_string(&mut ed_pk, SSH_ED25519_ALGO.as_bytes());
-    push_ssh_string(&mut ed_pk, &blob.public_key);
-    push_ssh_string(&mut res_wire, &ed_pk);
-    push_ssh_string(&mut res_wire, b"file");
-    push_ssh_string(&mut res_wire, b"bad");
-    push_ssh_string(&mut res_wire, b"sha256");
-    push_ssh_string(&mut res_wire, &ed_pk);
-    let non_empty_reserved_and_bad_base64_rejected = SshSigBlob::decode_wire(&res_wire)
-        == Err(SshSigError::NonEmptyReservedField)
-        && decode_base64("AB==") == Err(SshSigError::InvalidBase64)
-        && decode_base64("ABC") == Err(SshSigError::InvalidBase64);
+    let non_empty_reserved_and_bad_base64_rejected =
+        reserved_and_bad_base64_rejected(&blob.public_key);
 
     let all_passed = armor_and_sshsig_v1_round_trip_ok
         && signing_preimage_sha256_deterministic_ok
