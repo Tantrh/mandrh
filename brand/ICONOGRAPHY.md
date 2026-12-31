@@ -25,3 +25,22 @@ Mandrh derives its name and visual anchor from **Mount Mandara** (*Mandar Parvat
   * `./assets/mono.svg` (`256×256`) — Monochrome `currentColor` silhouette (`20%` clear-space margin).
   * `./assets/lockup-dark.svg` (`520×128`) and `./assets/lockup-light.svg` (`520×128`) — Horizontal `Mandrh` wordmark lockups.
 * **Print masters:** `brand/print/mark-dark.svg`, `brand/print/mark-light.svg`, and `brand/print/sticker-diecut.svg`.
+
+## Generated Assets
+
+<!-- srx:brand:start:inventory_assets -->
+| Path | Size | Bytes | SHA-256 |
+| :--- | :--- | ---: | :--- |
+| `brand/assets/apple-touch-icon.png` | 180x180 | 25103 | `47d33e3cf3be` |
+| `brand/assets/favicon-32x32.png` | 32x32 | 1630 | `b024bb992052` |
+| `brand/assets/favicon.ico` | 32x32 | 1652 | `adf57fa2351a` |
+| `brand/assets/foundry-hero.jpg` | 1344x756 | 64677 | `2795f1117fee` |
+| `brand/assets/icon.jpg` | 512x512 | 30767 | `c7422296e692` |
+| `brand/assets/lockup-dark.svg` | vector | 21522 | `40db5e89a8d7` |
+| `brand/assets/lockup-light.svg` | vector | 21523 | `cf82bc70a9b2` |
+| `brand/assets/mark-light.svg` | vector | 861 | `47efef7cc827` |
+| `brand/assets/mark.svg` | vector | 861 | `9f458f1d2318` |
+| `brand/assets/mono.svg` | vector | 506 | `46b59db067b5` |
+| `brand/assets/social-banner.jpg` | 1200x630 | 63496 | `1f09bb9912a8` |
+| `brand/assets/social-preview.png` | 1280x640 | 292338 | `f82581307f22` |
+<!-- srx:brand:end:inventory_assets -->

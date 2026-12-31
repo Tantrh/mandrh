@@ -10,11 +10,13 @@ This folder holds print-flattened Register A vector masters for Mandrh. Each sha
 
 ## Files
 
-| File | Substrate | Format |
-| :--- | :--- | :--- |
-| `mark-dark.svg` | Dark fabrics and matte vinyl | Transparent `256x256` vector with Alpenglow Rose and light snow facets. |
-| `mark-light.svg` | Light paper and light fabrics | Transparent `256x256` vector with deep rose and slate facets. |
-| `sticker-diecut.svg` | Die-cut laptop stickers | `300x300` vector with bleed margin and separate `cut-contour` layer. |
+<!-- srx:brand:start:inventory_print -->
+| Path | Bytes | SHA-256 |
+| :--- | ---: | :--- |
+| `brand/print/mark-dark.svg` | 503 | `1eb305792449` |
+| `brand/print/mark-light.svg` | 504 | `f71bfcb64c30` |
+| `brand/print/sticker-diecut.svg` | 772 | `c220288364e8` |
+<!-- srx:brand:end:inventory_print -->
 
 ## Usage
 

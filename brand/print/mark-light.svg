@@ -1,10 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Mandrh geometric emblem on light substrate">
-  <g>
-    <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" fill="#1E1320" />
-    <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" fill="#5E4861" />
-    <path d="M128 84 L100 128 L128 112 L156 128 Z" fill="#E2E8F0" />
-    <path d="M128 112 L149 134 L128 156 L107 134 Z" fill="#AE195B" />
-    <path d="M60 156 C60 184 92 200 128 200 C164 200 196 184 196 156" fill="none" stroke="#AE195B" stroke-width="8" stroke-linecap="round" />
-    <path d="M128 162 L140 176 L128 208 L116 176 Z" fill="#1E1320" stroke="#AE195B" stroke-width="3" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Geometric emblem on light substrate"><g fill="#0B0D14">
+    <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" />
+    <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" />
   </g>
-</svg>
+  <path d="M62 158 C64 186 94 202 128 202 C162 202 192 186 194 158" fill="none" stroke="#0B0D14" stroke-width="10" stroke-linecap="round" /></svg>

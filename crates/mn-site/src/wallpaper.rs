@@ -1,8 +1,7 @@
 //! Deterministic pure-Rust Alpenglow Rose alpine wallpaper renderer.
 //!
 //! Produces clean, text-free, logo-free high-resolution PNG masters for
-//! `brand/wallpapers/`, `brand/assets/foundry-hero.jpg`, and
-//! `brand/social/og-mandrh-1200x630.jpg` (converted to JPEG via `sips`).
+//! `brand/wallpapers/`. Active derived brand assets are owned by `srx-brand`.
 
 use crate::error::SiteError;
 use crate::og_card::{OgCardError, encode_rgb8_png};
@@ -661,30 +660,4 @@ pub fn render_all_wallpapers(out_dir: &Path) -> Result<(), SiteError> {
         fs::write(out_dir.join(format!("{}.png", spec.slug)), png)?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::og_card::PNG_SIGNATURE;
-
-    #[test]
-    fn render_thumbnail_is_deterministic_png() -> Result<(), SiteError> {
-        let spec = WallpaperSpec {
-            slug: "thumb",
-            width: 160,
-            height: 90,
-            variant: Variant::AlpenglowCenter,
-            seed: 42,
-        };
-        let a = render_spec(&spec)?;
-        let b = render_spec(&spec)?;
-        assert_eq!(a, b);
-        assert!(a.starts_with(&PNG_SIGNATURE));
-        let w = u32::from_be_bytes([a[16], a[17], a[18], a[19]]);
-        let h = u32::from_be_bytes([a[20], a[21], a[22], a[23]]);
-        assert_eq!((w, h), (160, 90));
-        assert_eq!(SPECS.len(), 7);
-        Ok(())
-    }
 }

@@ -1,16 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Mandrh die-cut sticker artwork with 3 mm bleed and cut contour">
-  <g id="artwork">
-    <rect x="10" y="10" width="280" height="280" rx="64" fill="#181021" />
-    <g transform="translate(22 22)">
-      <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" fill="#F8FAFC" />
-      <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" fill="#352B47" />
-      <path d="M128 84 L100 128 L128 112 L156 128 Z" fill="#F8FAFC" />
-      <path d="M128 112 L149 134 L128 156 L107 134 Z" fill="#F472B6" />
-      <path d="M60 156 C60 184 92 200 128 200 C164 200 196 184 196 156" fill="none" stroke="#F472B6" stroke-width="8" stroke-linecap="round" />
-      <path d="M128 162 L140 176 L128 208 L116 176 Z" fill="#2A1C38" stroke="#F472B6" stroke-width="3" />
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Die-cut sticker artwork with bleed and cut contour"><g id="artwork"><rect x="10" y="10" width="280" height="280" rx="64" fill="#181021" /><g transform="translate(22 22)"><g fill="#F8FAFC">
+    <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" />
+    <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" />
   </g>
-  <g id="cut-contour">
-    <rect x="22" y="22" width="256" height="256" rx="54" fill="none" stroke="#EC008C" stroke-width="0.5" />
-  </g>
-</svg>
+  <path d="M62 158 C64 186 94 202 128 202 C162 202 192 186 194 158" fill="none" stroke="#F8FAFC" stroke-width="10" stroke-linecap="round" /></g></g><g id="cut-contour"><rect x="22" y="22" width="256" height="256" rx="54" fill="none" stroke="#EC008C" stroke-width="0.5" /></g></svg>
