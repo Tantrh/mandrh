@@ -6,11 +6,17 @@
   --mn-font-sans: "SF Pro Text", "SF Pro Display", "Segoe UI Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mn-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Editorial v3 Mandrh Plum/Magenta Pillar Accent Hooks — nx.css owns Light/System/Dark, Morph, Density, Themes */
+  /* Editorial v3.1 Mandrh Obsidian Plum + Rose Magenta Pillar Hooks */
+  --nx-p-bg-l: #FFFFFF;
+  --nx-p-band-l: #FAF5F8;
   --nx-p-acc-l: #86198F;
   --nx-p-acc-hi-l: #701A75;
   --nx-p-acc-ink-l: #FFFFFF;
   --nx-p-acc-soft-l: #FDF4FF;
+  --nx-p-bg-d: #0E0A12;
+  --nx-p-band-d: #16101D;
+  --nx-p-panel-d: #1B1424;
+  --nx-p-elev-d: #231A2E;
   --nx-p-acc-d: #D946EF;
   --nx-p-acc-hi-d: #E879F9;
   --nx-p-acc-ink-d: #0A0B0D;
@@ -130,27 +136,27 @@ p { margin: 0 0 16px; max-width: 68ch; }
 .breadcrumb a { color: var(--mn-muted); }
 .breadcrumb a:hover { color: var(--mn-ink); }
 
-/* Buttons (strict 4-6px radii) */
+/* Buttons (pill geometry driven by nx.css v3.1) */
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 24px; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--mn-border-strong); background: var(--mn-bg); color: var(--mn-ink); font-family: var(--mn-font-sans); font-size: 0.875rem; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 18px; border-radius: var(--nx-r-pill); border: 1px solid var(--mn-border-strong); background: var(--mn-bg); color: var(--mn-ink); font-family: var(--mn-font-sans); font-size: 0.875rem; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .btn:hover { background: var(--mn-band); color: var(--mn-ink); text-decoration: none; border-color: var(--mn-ink); }
-.btn-primary { background: var(--mn-cta-bg); color: var(--mn-cta-ink); border-color: var(--mn-cta-bg); }
-.btn-primary:hover { background: var(--mn-cta-hover); border-color: var(--mn-cta-hover); color: var(--mn-cta-ink); }
-.btn-sm { min-height: 32px; padding: 0 12px; font-size: 0.8125rem; border-radius: 4px; }
+.btn-primary { background: var(--nx-accent); color: var(--nx-accent-ink); border-color: var(--nx-accent); font-weight: 600; }
+.btn-primary:hover { background: var(--nx-accent-hi); border-color: var(--nx-accent-hi); color: var(--nx-accent-ink); }
+.btn-sm { min-height: 32px; padding: 0 12px; font-size: 0.8125rem; border-radius: var(--nx-r-pill); }
 .btn-link { font-family: var(--mn-font-mono); font-size: 0.75rem; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
 
-/* Status Pills & Badges (4px architectural chips) */
-.status-pill, .badge-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--mn-border); background: var(--mn-band); color: var(--mn-ink); font-family: var(--mn-font-mono); font-size: 0.75rem; font-weight: 500; line-height: 1.4; white-space: nowrap; }
+/* Status Pills & Badges */
+.status-pill, .badge-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: var(--nx-r-pill); border: 1px solid var(--mn-border); background: var(--mn-band); color: var(--mn-ink); font-family: var(--mn-font-mono); font-size: 0.75rem; font-weight: 500; line-height: 1.4; white-space: nowrap; }
 .status-pill--ok { border-color: var(--mn-ok); color: var(--mn-ok); background: var(--mn-ok-soft); }
 .status-pill--warn { border-color: var(--mn-warn); color: var(--mn-warn); background: var(--mn-warn-soft); }
 .status-pill--danger { border-color: var(--mn-danger); color: var(--mn-danger); background: var(--mn-danger-soft); }
 .status-pill--info { border-color: var(--mn-info); color: var(--mn-info); background: var(--mn-info-soft); }
 .status-pill--accent { border-color: var(--mn-accent); color: var(--mn-accent); background: var(--mn-accent-soft); }
 
-/* Homepage Architectural Editorial Bands (6 bands, 1px hairline dividers) */
-.home-band { padding: 64px 0; border-bottom: 1px solid var(--mn-border); }
+/* Homepage Architectural Editorial Bands (6 bands, density driven by --nx-band-py) */
+.home-band { padding-block: var(--nx-band-py); border-bottom: 1px solid var(--mn-border); }
 .home-band:last-child { border-bottom: 0; }
-.hero-band { padding: 48px 0 64px; }
+.hero-band { padding-block: var(--nx-band-py); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(32px, 4vw, 64px); align-items: center; }
 .hero-copy h1 { margin-bottom: 16px; }
 .hero-copy .lead { margin-bottom: 0; }
@@ -180,14 +186,14 @@ p { margin: 0 0 16px; max-width: 68ch; }
 .section-head p { margin: 8px 0 0; }
 
 /* Collapsed 1px hairline grids */
-.hairline-grid { display: grid; gap: 1px; background: var(--mn-border); border: 1px solid var(--mn-border); border-radius: 6px; overflow: hidden; }
+.hairline-grid { display: grid; gap: 1px; background: var(--mn-border); border: 1px solid var(--mn-border); border-radius: var(--nx-r-md); overflow: hidden; }
 .hairline-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.hairline-cell { background: var(--mn-bg); padding: 24px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hairline-cell { background: var(--mn-panel); padding: var(--nx-pad-card); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .hairline-cell p { margin: 0; font-size: 0.9375rem; color: var(--mn-muted); }
 .hairline-cell .cell-link { margin-top: auto; padding-top: 8px; font-family: var(--mn-font-mono); font-size: 0.75rem; font-weight: 500; }
 
 /* Receipt strip */
-.receipt-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--mn-border); border: 1px solid var(--mn-border); border-radius: 6px; overflow: hidden; }
+.receipt-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--mn-border); border: 1px solid var(--mn-border); border-radius: var(--nx-r-md); overflow: hidden; }
 .receipt-item { background: var(--mn-band); padding: 20px 24px; display: flex; flex-direction: column; gap: 4px; color: var(--mn-ink); text-decoration: none; }
 .receipt-item:hover { background: var(--mn-elevated); text-decoration: none; color: var(--mn-ink); }
 .receipt-val { font-family: var(--mn-font-mono); font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mn-ink); }
