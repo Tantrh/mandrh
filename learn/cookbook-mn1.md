@@ -147,6 +147,7 @@ cargo run --bin mn -- fc-launch --json
 
 The KVM lane downloads pinned hello guest images into gitignored `.mn-cache/fc-guest/`.
 Then `mn fc-launch --execute --kernel <path> --rootfs <path>` waits for guest serial.
+The KVM lane measured `guest_ready=true` and `guest_boot` on the `hardware` backend.
 Hosts without KVM keep `guest_ready=false`.
 
 ```sh verify=cmd

@@ -4,7 +4,7 @@
 * **Version:** `0.0.1`
 * **Status:** Modelled (Sub-Gates `MN-1.1`..`MN-1.3`)
 * **Standard:** ASD-STE100 Issue 9
-* **Date:** `2026-12-28`
+* **Date:** `2026-12-31`
 
 This receipt records the software-model verification results for Mandrh sub-gates `MN-1.1`, `MN-1.2`, and `MN-1.3` with zero external runtime dependencies.
 
@@ -12,7 +12,7 @@ This receipt records the software-model verification results for Mandrh sub-gate
 
 | Gate | Scope | Status | Evidence |
 | :--- | :--- | :--- | :--- |
-| `MN-1` | Immutable A/B Linux `UKI`, `PCR 11` lock, `dm-integrity`, and `VACUUM INTO` rollback | **Scaffold** | Pending live Linux KVM `Firecracker >= 1.19.0` boot measurement |
+| `MN-1` | Immutable A/B Linux `UKI`, `PCR 11` lock, `dm-integrity`, and `VACUUM INTO` rollback | **Scaffold** | KVM lane measured `guest_boot`. Remaining live conditions stay pending |
 | `MN-1.1` | Unconditional `TPM PCR 11` extend and lock on success, error, and fault paths | **Modelled** | `crates/mn-init/src/lib.rs` (`TpmPcrBackend`, `SoftwareTpmPcr11`, `PCR11_LOCK_SEPARATOR`) |
 | `MN-1.2` | `dm-crypt` + `dm-integrity` `STATE`, `TPM` NV monotonic counter, and `VACUUM INTO` rollback | **Modelled** | `crates/mn-init/src/lib.rs` (`StateSuperblock`, `StateMountGuard`, `AbBootManager`) |
 | `MN-1.3` | Zero-Python pure-Rust `UKI` assembly recipe check and dry-run planner | **Modelled** | `crates/mn-xtask/src/uki.rs` and `crates/mn-init/src/uki.rs` |
@@ -45,6 +45,7 @@ This receipt records the software-model verification results for Mandrh sub-gate
 * `mn hw-probe --json` reports host `KVM`, `TPM`, and `UKI` tool readiness honestly with `mn3_hw_ready=false`.
 * `mn vacuum-check --json` runs live SQLite `VACUUM INTO` when `sqlite3` is present and rejects path injection plus snapshot tamper.
 * `mn fc-launch --json` probes Linux KVM, `userfaultfd`, and `Firecracker >= 1.19.0`. Execute stays fail-closed without images. The KVM lane downloads pinned hello guest images into gitignored `.mn-cache/fc-guest/` and records `guest_ready` from serial output.
+* The KVM lane receipt reports `guest_boot` `ok=true` on the `hardware` backend. `.srx/mn1-live.baseline` lists `guest_boot`. `mn1_measured` stays `false`.
 * `mn tpm-live-check --json` locks software `PCR 11` on success, error, and fault paths. Host firmware TPM stays untouched.
 * `mn swtpm-check --json` starts userspace `swtpm`, extends software `PCR 11`, increments a software NV counter, and keeps `host_tpm_untouched=true`.
 * `mn state-nv-live-check --json` binds `STATE` superblock epochs to a live `swtpm` NV counter. Darwin measured `live_nv_ok=true`, `mount_ok=true`, `commit_ok=true`, `rollback_rejected=true`, `desync_ahead_rejected=true`, `wrong_key_rejected=true`, and `host_tpm_untouched=true`. Hosts without `swtpm` record `fail_closed=true` and `all_passed=true`.

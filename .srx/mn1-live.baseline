@@ -7,3 +7,4 @@ swtpm_nv
 dm_live
 state_nv_live
 mn1_kvm_ready
+guest_boot
