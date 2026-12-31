@@ -1,8 +1,29 @@
 //! Repository ingestion for `mn-site`: docs, specs, ADRs, gates, brand theme, and SVGs.
 
 use crate::error::SiteError;
+use crate::fsio::{is_symlink_or_reparse, read_regular_file_capped};
+use crate::terminal::sanitize_terminal_text;
 use std::fs;
 use std::path::Path;
+
+const MAX_INGEST_FILE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_INGEST_DIR_ENTRIES: usize = 4_096;
+
+fn is_real_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !is_symlink_or_reparse(&m) && m.file_type().is_file())
+}
+
+fn is_real_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !is_symlink_or_reparse(&m) && m.file_type().is_dir())
+}
+
+fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteError> {
+    let bytes = read_regular_file_capped(path, max_bytes, "source file")?;
+    let safe_path = sanitize_terminal_text(&path.display().to_string());
+    String::from_utf8(bytes).map_err(|e| {
+        SiteError::InvalidManifest(format!("source file '{safe_path}' is not valid UTF-8: {e}"))
+    })
+}
 
 #[derive(Debug, Clone)]
 pub struct DocEntry {
@@ -329,7 +350,7 @@ fn load_group(
     let mut out = Vec::with_capacity(items.len());
     for &(slug, summary) in items {
         let path = repo.join(dir).join(format!("{slug}.md"));
-        let raw_file = fs::read_to_string(&path)?;
+        let raw_file = read_regular_utf8_capped(&path, MAX_INGEST_FILE_BYTES)?;
         let raw_md = strip_front_matter(&raw_file).to_owned();
         let title = extract_h1(&raw_md, slug);
         out.push(DocEntry {
@@ -516,14 +537,21 @@ fn parse_wallpaper_entry(filename: &str) -> Option<WallpaperEntry> {
 
 fn discover_wallpapers(repo: &Path) -> Result<Vec<WallpaperEntry>, SiteError> {
     let dir = repo.join("brand/wallpapers");
-    if !dir.is_dir() {
+    if !is_real_dir(&dir) {
         return Ok(Vec::new());
     }
     let mut names = Vec::new();
-    for entry in fs::read_dir(&dir)? {
+    for (idx, entry) in fs::read_dir(&dir)?.enumerate() {
+        if idx >= MAX_INGEST_DIR_ENTRIES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "directory '{}' exceeded {MAX_INGEST_DIR_ENTRIES} entries.",
+                sanitize_terminal_text(&dir.display().to_string())
+            )));
+        }
         let entry = entry?;
         let path = entry.path();
-        if !path.is_file() {
+        let meta = fs::symlink_metadata(&path)?;
+        if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             continue;
         }
         let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
@@ -541,28 +569,49 @@ fn discover_wallpapers(repo: &Path) -> Result<Vec<WallpaperEntry>, SiteError> {
 }
 
 pub fn load_repo_data(repo: &Path) -> Result<RepoData, SiteError> {
-    let version = fs::read_to_string(repo.join("VERSION"))
-        .map(|s| s.trim().to_owned())
-        .unwrap_or_else(|_| "0.0.1".to_owned());
+    let root_meta = fs::symlink_metadata(repo)?;
+    if is_symlink_or_reparse(&root_meta) || !root_meta.file_type().is_dir() {
+        return Err(SiteError::SecurityViolation(format!(
+            "repository root '{}' must be a regular non-symlink directory.",
+            sanitize_terminal_text(&repo.display().to_string())
+        )));
+    }
+    let version_path = repo.join("VERSION");
+    let version = if is_real_file(&version_path) {
+        read_regular_utf8_capped(&version_path, MAX_INGEST_FILE_BYTES)?
+            .trim()
+            .to_owned()
+    } else {
+        "0.0.1".to_owned()
+    };
     let design_docs = load_group(repo, "design", "docs", DESIGN_SLUGS)?;
     let specs = load_group(repo, "specs", "specs", SPEC_SLUGS)?;
     let adrs = load_group(repo, "adr", "adr", ADR_SLUGS)?;
     let learn_docs = load_group(repo, "learn", "learn", LEARN_SLUGS)?;
     let facts_path = repo.join(".srx/reference-facts.yaml");
-    let ref_facts = if facts_path.is_file() {
-        parse_reference_facts(&fs::read_to_string(facts_path)?)?
+    let ref_facts = if is_real_file(&facts_path) {
+        parse_reference_facts(&read_regular_utf8_capped(
+            &facts_path,
+            MAX_INGEST_FILE_BYTES,
+        )?)?
     } else {
         ReferenceFacts::default()
     };
     let katas_path = repo.join("learn/katas.yaml");
-    let katas = if katas_path.is_file() {
-        parse_katas_yaml(&fs::read_to_string(katas_path)?)?
+    let katas = if is_real_file(&katas_path) {
+        parse_katas_yaml(&read_regular_utf8_capped(
+            &katas_path,
+            MAX_INGEST_FILE_BYTES,
+        )?)?
     } else {
         Vec::new()
     };
-    let gates_raw = fs::read_to_string(repo.join(".srx/gates.yaml"))?;
+    let gates_raw = read_regular_utf8_capped(&repo.join(".srx/gates.yaml"), MAX_INGEST_FILE_BYTES)?;
     let gates = parse_gates_yaml(&gates_raw);
-    let theme_raw = fs::read_to_string(repo.join("brand/themes/mandrh.toml"))?;
+    let theme_raw = read_regular_utf8_capped(
+        &repo.join("brand/themes/mandrh.toml"),
+        MAX_INGEST_FILE_BYTES,
+    )?;
     let dark_swatches = parse_theme_swatches(&theme_raw, "themes.mandrh-dark.chrome");
     let light_swatches = parse_theme_swatches(&theme_raw, "themes.mandrh-light.chrome");
     let wallpapers = discover_wallpapers(repo)?;
@@ -583,7 +632,23 @@ pub fn load_repo_data(repo: &Path) -> Result<RepoData, SiteError> {
 
 #[cfg(test)]
 mod tests {
-    use super::extract_h1;
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_dir(tag: &str) -> PathBuf {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "mn-site-ingest-{tag}-{}-{nanos}-{seq}",
+            std::process::id()
+        ))
+    }
 
     #[test]
     fn extract_h1_strips_inline_code_backticks() {
@@ -594,5 +659,45 @@ mod tests {
         );
         let md_only_ticks = "# ``\nBody.\n";
         assert_eq!(extract_h1(md_only_ticks, "fallback"), "fallback");
+    }
+
+    #[test]
+    fn read_regular_utf8_capped_enforces_limit() {
+        let dir = unique_temp_dir("cap");
+        let _ = fs::create_dir_all(&dir);
+        let doc = dir.join("doc.md");
+        let _ = fs::write(&doc, "# Hello\n");
+        assert!(read_regular_utf8_capped(&doc, 64).is_ok());
+        assert!(matches!(
+            read_regular_utf8_capped(&doc, 3),
+            Err(SiteError::BudgetExceeded(_))
+        ));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ingest_rejects_symlink_root_and_symlink_source_file() {
+        use std::os::unix::fs::symlink;
+
+        let dir = unique_temp_dir("sym");
+        let real_root = dir.join("real");
+        let link_root = dir.join("link");
+        let _ = fs::create_dir_all(&real_root);
+        let _ = symlink(&real_root, &link_root);
+        assert!(matches!(
+            load_repo_data(&link_root),
+            Err(SiteError::SecurityViolation(_))
+        ));
+
+        let outside = real_root.join("outside.md");
+        let link_file = real_root.join("link.md");
+        let _ = fs::write(&outside, "# Secret\n");
+        let _ = symlink(&outside, &link_file);
+        assert!(matches!(
+            read_regular_utf8_capped(&link_file, 64),
+            Err(SiteError::SecurityViolation(_))
+        ));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

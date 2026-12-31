@@ -5,13 +5,14 @@ use crate::http::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
-use std::fs::{self, File};
-use std::io::Read;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 const CF_API_BASE: &str = "https://api.cloudflare.com/client/v4";
 const USER_AGENT: &str = concat!("mn-site/", env!("CARGO_PKG_VERSION"));
 const MAX_FILES: usize = 20_000;
+const MAX_BUNDLE_DEPTH: usize = 32;
+const MAX_BUNDLE_SCAN_ENTRIES: usize = 32_768;
 const MAX_ASSET_BYTES: u64 = 25 * 1024 * 1024;
 const MAX_BATCH_BYTES: usize = 12 * 1024 * 1024;
 const MAX_BATCH_ITEMS: usize = 500;
@@ -371,35 +372,69 @@ pub fn content_type_for_path(rel_path: &str) -> &'static str {
 fn walk_bundle_files(
     root: &Path,
     dir: &Path,
+    depth: usize,
+    visited: &mut usize,
     files: &mut Vec<(String, PathBuf)>,
 ) -> Result<(), SiteError> {
-    let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+    if depth > MAX_BUNDLE_DEPTH {
+        return Err(SiteError::BudgetExceeded(format!(
+            "Deploy bundle directory depth exceeded {MAX_BUNDLE_DEPTH} at '{}'.",
+            crate::terminal::sanitize_terminal_text(&dir.display().to_string())
+        )));
+    }
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        if *visited >= MAX_BUNDLE_SCAN_ENTRIES {
+            return Err(SiteError::BudgetExceeded(format!(
+                "Deploy bundle scan exceeded {MAX_BUNDLE_SCAN_ENTRIES} entries at '{}'.",
+                crate::terminal::sanitize_terminal_text(&dir.display().to_string())
+            )));
+        }
+        *visited += 1;
+        entries.push(entry?);
+    }
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let path = entry.path();
-        if path.is_dir() {
-            walk_bundle_files(root, &path, files)?;
-        } else if path.is_file() {
+        let meta = fs::symlink_metadata(&path)?;
+        if crate::fsio::is_symlink_or_reparse(&meta) {
+            return Err(SiteError::SecurityViolation(format!(
+                "Deploy bundle entry '{}' must not be a symlink.",
+                crate::terminal::sanitize_terminal_text(&path.display().to_string())
+            )));
+        }
+        if meta.file_type().is_dir() {
+            walk_bundle_files(root, &path, depth + 1, visited, files)?;
+        } else if meta.file_type().is_file() {
             let rel = path
                 .strip_prefix(root)
                 .map_err(|_| SiteError::DeployFailure("Failed to strip bundle root.".to_owned()))?
                 .to_string_lossy()
                 .replace('\\', "/");
             files.push((rel, path));
+        } else {
+            return Err(SiteError::SecurityViolation(format!(
+                "Deploy bundle entry '{}' must be a regular file or directory.",
+                crate::terminal::sanitize_terminal_text(&path.display().to_string())
+            )));
         }
     }
     Ok(())
 }
 
 pub fn collect_deploy_bundle(dir: &Path) -> Result<DeployBundle, SiteError> {
-    if !dir.is_dir() {
-        return Err(SiteError::InvalidManifest(format!(
-            "Deploy directory '{}' does not exist.",
-            dir.display()
+    let safe_dir = crate::terminal::sanitize_terminal_text(&dir.display().to_string());
+    let dir_meta = fs::symlink_metadata(dir).map_err(|_| {
+        SiteError::InvalidManifest(format!("Deploy directory '{safe_dir}' does not exist."))
+    })?;
+    if crate::fsio::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
+        return Err(SiteError::SecurityViolation(format!(
+            "Deploy directory '{safe_dir}' must be a regular non-symlink directory."
         )));
     }
     let mut files = Vec::new();
-    walk_bundle_files(dir, dir, &mut files)?;
+    let mut visited = 0usize;
+    walk_bundle_files(dir, dir, 0, &mut visited, &mut files)?;
 
     let mut manifest = BTreeMap::new();
     let mut assets = BTreeMap::new();
@@ -415,7 +450,7 @@ pub fn collect_deploy_bundle(dir: &Path) -> Result<DeployBundle, SiteError> {
             redirects_path = Some(path);
             continue;
         }
-        let bytes = fs::read(&path)?;
+        let bytes = read_regular_asset_capped(&path, MAX_ASSET_BYTES)?;
         let (key, value_base64) = hash_pages_asset(&bytes, &rel);
         let content_type = content_type_for_path(&rel);
         let manifest_key = format!("/{rel}");
@@ -668,37 +703,7 @@ fn json_extract_string_array(body: &str, key: &str) -> Result<Vec<String>, SiteE
 }
 
 fn read_regular_asset_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, SiteError> {
-    let meta = fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-        return Err(SiteError::SecurityViolation(format!(
-            "Deploy asset '{}' must be a regular non-symlink file.",
-            path.display()
-        )));
-    }
-    let file = File::open(path)?;
-    let fmeta = file.metadata()?;
-    if !fmeta.file_type().is_file() {
-        return Err(SiteError::SecurityViolation(format!(
-            "Deploy asset '{}' is not a regular file.",
-            path.display()
-        )));
-    }
-    if fmeta.len() > max_bytes {
-        return Err(SiteError::BudgetExceeded(format!(
-            "Deploy asset '{}' exceeds {max_bytes} byte limit.",
-            path.display()
-        )));
-    }
-    let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut buf)?;
-    if buf.len() as u64 > max_bytes {
-        return Err(SiteError::BudgetExceeded(format!(
-            "Deploy asset '{}' exceeds {max_bytes} byte limit.",
-            path.display()
-        )));
-    }
-    Ok(buf)
+    crate::fsio::read_regular_file_capped(path, max_bytes, "Deploy asset")
 }
 
 fn validate_secret_token(token: &str, label: &str) -> Result<(), SiteError> {
@@ -970,7 +975,7 @@ pub fn deploy_pages(opts: &DeployOptions) -> Result<DeployReport, SiteError> {
 mod tests {
     use super::*;
     use crate::http::{parse_https_url, send_http1_over_stream};
-    use std::io::Write;
+    use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::thread;
@@ -1125,6 +1130,73 @@ mod tests {
         assert!(validate_secret_token("bad\"token", "tok").is_err());
         assert!(validate_secret_token("bad\ntoken", "tok").is_err());
         assert!(validate_secret_token("bad\\token", "tok").is_err());
+    }
+
+    #[test]
+    fn collect_deploy_bundle_enforces_cap_and_rejects_symlinks_and_sockets() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = TEST_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "mn-site-deploy-{}-{nanos}-{seq}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let idx = dir.join("index.html");
+        let _ = fs::write(&idx, b"<html>ok</html>");
+        assert!(collect_deploy_bundle(&dir).is_ok());
+        assert!(matches!(
+            read_regular_asset_capped(&idx, 4),
+            Err(SiteError::BudgetExceeded(_))
+        ));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            use std::os::unix::net::UnixListener;
+            let outside = dir.join("outside.txt");
+            let _ = fs::write(&outside, b"secret");
+            let bundle = dir.join("bundle");
+            let _ = fs::create_dir_all(&bundle);
+            let _ = symlink(&outside, bundle.join("leak.html"));
+            assert!(matches!(
+                collect_deploy_bundle(&bundle),
+                Err(SiteError::SecurityViolation(_))
+            ));
+
+            let link_dir = dir.join("bundle-link");
+            let _ = symlink(&bundle, &link_dir);
+            assert!(matches!(
+                collect_deploy_bundle(&link_dir),
+                Err(SiteError::SecurityViolation(_))
+            ));
+
+            let special_bundle =
+                std::env::temp_dir().join(format!("mn-s{}-{seq}", std::process::id()));
+            let _ = fs::remove_dir_all(&special_bundle);
+            let _ = fs::create_dir_all(&special_bundle);
+            let _ = fs::write(special_bundle.join("index.html"), b"<html>ok</html>");
+            let sock_path = special_bundle.join("i.s");
+            let listener = UnixListener::bind(&sock_path);
+            assert!(
+                listener.is_ok(),
+                "failed to bind test Unix socket at {}: {:?}",
+                sock_path.display(),
+                listener.as_ref().err()
+            );
+            let err = collect_deploy_bundle(&special_bundle).err();
+            assert!(
+                matches!(err, Some(SiteError::SecurityViolation(_))),
+                "expected SecurityViolation for Unix socket entry, got {err:?}"
+            );
+            drop(listener);
+            let _ = fs::remove_dir_all(&special_bundle);
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
