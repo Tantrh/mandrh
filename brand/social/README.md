@@ -13,9 +13,9 @@ All active social copy lives in [../VOICE.md](../VOICE.md). Foundry raster asset
 <!-- srx:brand:start:inventory_social -->
 | Path | Size | Channel Key | Register | Bytes |
 | :--- | :--- | :--- | :--- | ---: |
-| `brand/social/avatar-mark-512.png` | 512x512 | active | A | 126710 |
-| `brand/social/linkedin-banner-foundry.jpg` | 1584x396 | active | A | 38821 |
-| `brand/social/og-foundry-1200x630.jpg` | 1200x630 | active | A | 71657 |
-| `brand/social/x-header-foundry.jpg` | 1500x500 | active | A | 51339 |
-| `brand/social/youtube-banner-foundry.jpg` | 2560x1440 | active | A | 160143 |
+| `brand/social/avatar-mark-512.png` | 512x512 | active | A | 124645 |
+| `brand/social/linkedin-banner-foundry.jpg` | 1584x396 | active | A | 51608 |
+| `brand/social/og-foundry-1200x630.jpg` | 1200x630 | active | A | 70016 |
+| `brand/social/x-header-foundry.jpg` | 1500x500 | active | A | 66982 |
+| `brand/social/youtube-banner-foundry.jpg` | 2560x1440 | active | A | 154376 |
 <!-- srx:brand:end:inventory_social -->

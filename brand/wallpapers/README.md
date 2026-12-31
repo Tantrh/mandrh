@@ -13,9 +13,9 @@ This folder holds Alpenglow Rose (`345°`) Foundry and alpine wallpapers. Each i
 <!-- srx:brand:start:inventory_wallpapers -->
 | Path | Class | Size | Bytes |
 | :--- | :--- | :--- | ---: |
-| `brand/wallpapers/desktop-mandrh-foundry-2560x1440.jpg` | generated | 2560x1440 | 186301 |
-| `brand/wallpapers/mobile-mandrh-foundry-1290x2796.jpg` | generated | 1290x2796 | 172914 |
-| `brand/wallpapers/ultrawide-mandrh-foundry-3440x1440.jpg` | generated | 3440x1440 | 221803 |
+| `brand/wallpapers/desktop-mandrh-foundry-2560x1440.jpg` | generated | 2560x1440 | 187502 |
+| `brand/wallpapers/mobile-mandrh-foundry-1290x2796.jpg` | generated | 1290x2796 | 173985 |
+| `brand/wallpapers/ultrawide-mandrh-foundry-3440x1440.jpg` | generated | 3440x1440 | 223010 |
 | `brand/wallpapers/desktop-mandrh-alpenglow-2560x1440.jpg` | curated | 2560x1440 | 154238 |
 | `brand/wallpapers/desktop-mandrh-obsidian-ridge-2560x1440.jpg` | curated | 2560x1440 | 158659 |
 | `brand/wallpapers/mobile-mandrh-alpenglow-1290x2796.jpg` | curated | 1290x2796 | 146882 |
