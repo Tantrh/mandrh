@@ -5,7 +5,6 @@
 
 use crate::error::SiteError;
 use crate::og_card::{OgCardError, encode_rgb8_png};
-use std::fs;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy)]
@@ -654,10 +653,43 @@ fn render_spec(spec: &WallpaperSpec) -> Result<Vec<u8>, SiteError> {
 
 /// Renders all seven Alpenglow Rose wallpaper and hero PNG masters into `out_dir`.
 pub fn render_all_wallpapers(out_dir: &Path) -> Result<(), SiteError> {
-    fs::create_dir_all(out_dir)?;
+    crate::fsio::ensure_safe_dir_nofollow(out_dir)?;
     for spec in SPECS {
         let png = render_spec(spec)?;
-        fs::write(out_dir.join(format!("{}.png", spec.slug)), png)?;
+        crate::fsio::write_regular_atomic_nofollow(
+            &out_dir.join(format!("{}.png", spec.slug)),
+            &png,
+        )?;
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn render_all_wallpapers_rejects_symlink_out_dir() -> Result<(), SiteError> {
+        let ns = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!("mn-wp-sym-{}-{ns}", std::process::id()));
+        let real = base.join("real");
+        let link = base.join("link");
+        fs::create_dir_all(&real)?;
+        symlink(&real, &link)?;
+
+        assert!(matches!(
+            render_all_wallpapers(&link),
+            Err(SiteError::SecurityViolation(_))
+        ));
+        assert!(fs::read_dir(&real)?.next().is_none());
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
 }

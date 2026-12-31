@@ -8,13 +8,13 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use std::collections::HashSet;
 use std::fmt::Write as _;
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
+use std::io::Write;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Hard budget ceiling for all emitted WOFF 1.0 files under `assets/fonts/` (`1.5 MiB`).
 pub const MAX_WEBFONT_TOTAL_BYTES: u64 = 1_572_864;
+const MAX_WEBFONT_DIR_ENTRIES: usize = 1_024;
 const MAX_MANIFEST_BYTES: u64 = 524_288;
 const MAX_SUBSET_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -50,87 +50,25 @@ struct SfntTableEntry<'a> {
 }
 
 fn ensure_real_dir(dir: &Path) -> Result<(), SiteError> {
-    if let Ok(meta) = fs::symlink_metadata(dir)
-        && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
-    {
-        return Err(SiteError::SecurityViolation(format!(
-            "Refusing to use non-directory or symlink '{}'.",
-            dir.display()
-        )));
-    }
-    fs::create_dir_all(dir)?;
-    let meta = fs::symlink_metadata(dir)?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-        return Err(SiteError::SecurityViolation(format!(
-            "Refusing to use non-directory or symlink '{}'.",
-            dir.display()
-        )));
-    }
-    Ok(())
+    crate::fsio::ensure_safe_dir_nofollow(dir)
 }
 
 fn read_regular_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, SiteError> {
-    let meta = fs::symlink_metadata(path)?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-        return Err(SiteError::SecurityViolation(format!(
-            "Refusing to read non-regular file or symlink '{}'.",
-            path.display()
-        )));
-    }
-    if meta.len() > max_bytes {
-        return Err(SiteError::BudgetExceeded(format!(
-            "File '{}' exceeds {max_bytes} B limit ({} B).",
-            path.display(),
-            meta.len()
-        )));
-    }
-    let f = fs::File::open(path)?;
-    let mut buf = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
-    f.take(max_bytes + 1).read_to_end(&mut buf)?;
-    if buf.len() as u64 > max_bytes {
-        return Err(SiteError::BudgetExceeded(format!(
-            "File '{}' grew past {max_bytes} B limit during read.",
-            path.display()
-        )));
-    }
-    Ok(buf)
+    crate::fsio::read_regular_file_capped(path, max_bytes, "Webfont file")
 }
 
 fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, SiteError> {
     let bytes = read_regular_bytes_capped(path, max_bytes)?;
     String::from_utf8(bytes).map_err(|_| {
-        SiteError::InvalidManifest(format!("File '{}' is not valid UTF-8.", path.display()))
+        SiteError::InvalidManifest(format!(
+            "File '{}' is not valid UTF-8.",
+            crate::terminal::sanitize_terminal_text(&path.display().to_string())
+        ))
     })
 }
 
 fn write_regular_atomic(path: &Path, data: &[u8]) -> Result<(), SiteError> {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let parent = path.parent().ok_or_else(|| {
-        SiteError::InvalidManifest(format!(
-            "Path '{}' has no parent directory.",
-            path.display()
-        ))
-    })?;
-    ensure_real_dir(parent)?;
-    if let Ok(meta) = fs::symlink_metadata(path)
-        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
-    {
-        return Err(SiteError::SecurityViolation(format!(
-            "Refusing to overwrite non-regular file or symlink '{}'.",
-            path.display()
-        )));
-    }
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = parent.join(format!(".webfont-tmp-{}-{seq}", std::process::id()));
-    let mut f = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp_path)?;
-    f.write_all(data)?;
-    f.sync_all()?;
-    drop(f);
-    fs::rename(&tmp_path, path)?;
-    Ok(())
+    crate::fsio::write_regular_atomic_nofollow(path, data)
 }
 
 fn read_u16_be(data: &[u8], off: usize) -> Result<u16, SiteError> {
@@ -565,22 +503,33 @@ pub fn verify_webfonts_and_css_urls(out_dir: &Path, css: &str) -> Result<(), Sit
         }
         rest = &after[end + 2..];
     }
-    if fonts_dir.is_dir() {
+    if let Ok(dir_meta) = fs::symlink_metadata(&fonts_dir) {
+        if crate::fsio::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
+            return Err(SiteError::SecurityViolation(format!(
+                "assets/fonts/ must be a regular non-symlink directory: {}",
+                crate::terminal::sanitize_terminal_text(&fonts_dir.display().to_string())
+            )));
+        }
         let mut total = 0u64;
-        for entry in fs::read_dir(&fonts_dir)? {
+        for (idx, entry) in fs::read_dir(&fonts_dir)?.enumerate() {
+            if idx >= MAX_WEBFONT_DIR_ENTRIES {
+                return Err(SiteError::BudgetExceeded(format!(
+                    "assets/fonts/ exceeded {MAX_WEBFONT_DIR_ENTRIES} entries."
+                )));
+            }
             let path = entry?.path();
             let meta = fs::symlink_metadata(&path)?;
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if crate::fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(SiteError::SecurityViolation(format!(
                     "Unexpected non-regular entry in assets/fonts/: {}",
-                    path.display()
+                    crate::terminal::sanitize_terminal_text(&path.display().to_string())
                 )));
             }
             let bytes = read_regular_bytes_capped(&path, MAX_WEBFONT_TOTAL_BYTES)?;
             if bytes.len() < WOFF_HEADER_LEN || &bytes[0..4] != b"wOFF" {
                 return Err(SiteError::SecurityViolation(format!(
                     "Invalid WOFF 1.0 file in assets/fonts/: {}",
-                    path.display()
+                    crate::terminal::sanitize_terminal_text(&path.display().to_string())
                 )));
             }
             total = total.saturating_add(meta.len());
@@ -598,6 +547,7 @@ pub fn verify_webfonts_and_css_urls(out_dir: &Path, css: &str) -> Result<(), Sit
 mod tests {
     use super::*;
     use flate2::read::ZlibDecoder;
+    use std::io::Read;
 
     fn minimal_sfnt() -> Vec<u8> {
         let mut head = vec![0u8; 54];

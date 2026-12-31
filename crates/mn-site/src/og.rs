@@ -4,7 +4,6 @@ use crate::error::SiteError;
 use crate::og_card::{
     Canvas, OG_HEIGHT, OG_WIDTH, OgCardError, PNG_SIGNATURE, Rect, Rgb, sanitize_ascii_prose,
 };
-use std::fs;
 use std::path::Path;
 
 /// Maximum permitted size for each emitted OpenGraph PNG card (`64 KiB`).
@@ -243,10 +242,13 @@ fn render_card(spec: &CardSpec, version: &str) -> Result<Vec<u8>, SiteError> {
 /// Renders all six route OpenGraph PNG cards deterministically into `<out_dir>/assets/og/`.
 pub fn write_route_og_cards(out_dir: &Path, version: &str) -> Result<(), SiteError> {
     let og_dir = out_dir.join("assets").join("og");
-    fs::create_dir_all(&og_dir)?;
+    crate::fsio::ensure_safe_dir_nofollow(&og_dir)?;
     for spec in CARDS {
         let bytes = render_card(spec, version)?;
-        fs::write(og_dir.join(format!("{}.png", spec.slug)), bytes)?;
+        crate::fsio::write_regular_atomic_nofollow(
+            &og_dir.join(format!("{}.png", spec.slug)),
+            &bytes,
+        )?;
     }
     Ok(())
 }
@@ -263,19 +265,11 @@ pub fn write_favicons_from_repo(repo_root: &Path, out_dir: &Path) -> Result<(), 
     let png_magic: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
     let ico_magic: [u8; 6] = [0x00, 0x00, 0x01, 0x00, 0x01, 0x00];
     let read_fav = |p: &Path| -> Result<Vec<u8>, SiteError> {
-        let meta = fs::symlink_metadata(p)?;
-        if !meta.file_type().is_file() {
-            return Err(SiteError::InvalidManifest(format!(
-                "Favicon source is not a regular file: {}",
-                p.display()
-            )));
-        }
-        let bytes = fs::read(p)?;
-        if bytes.is_empty() || bytes.len() > FAVICON_HARD_CAP {
+        let bytes = crate::fsio::read_regular_file_capped(p, FAVICON_HARD_CAP as u64, "Favicon")?;
+        if bytes.is_empty() {
             return Err(SiteError::BudgetExceeded(format!(
-                "Favicon source out of bounds ({} B): {}",
-                bytes.len(),
-                p.display()
+                "Favicon source is empty: {}",
+                crate::terminal::sanitize_terminal_text(&p.display().to_string())
             )));
         }
         Ok(bytes)
@@ -294,16 +288,18 @@ pub fn write_favicons_from_repo(repo_root: &Path, out_dir: &Path) -> Result<(), 
         ));
     }
     let assets_dir = out_dir.join("assets");
-    fs::create_dir_all(&assets_dir)?;
-    fs::write(out_dir.join("favicon.ico"), ico)?;
-    fs::write(assets_dir.join("favicon-32x32.png"), png32)?;
-    fs::write(assets_dir.join("apple-touch-icon.png"), touch)?;
+    crate::fsio::ensure_safe_dir_nofollow(out_dir)?;
+    crate::fsio::ensure_safe_dir_nofollow(&assets_dir)?;
+    crate::fsio::write_regular_atomic_nofollow(&out_dir.join("favicon.ico"), &ico)?;
+    crate::fsio::write_regular_atomic_nofollow(&assets_dir.join("favicon-32x32.png"), &png32)?;
+    crate::fsio::write_regular_atomic_nofollow(&assets_dir.join("apple-touch-icon.png"), &touch)?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn tmp_dir(tag: &str) -> std::path::PathBuf {
@@ -367,6 +363,44 @@ mod tests {
             let bytes = fs::read(out_ok.join(rel))?;
             assert!(!bytes.is_empty() && bytes.len() <= FAVICON_HARD_CAP);
         }
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn og_and_favicons_reject_symlink_ancestors_and_sources() -> Result<(), SiteError> {
+        use std::os::unix::fs::symlink;
+
+        let base = tmp_dir("sym");
+        let real = base.join("real");
+        let link = base.join("link");
+        fs::create_dir_all(&real)?;
+        symlink(&real, &link)?;
+
+        assert!(matches!(
+            write_route_og_cards(&link.join("og_out"), "0.0.1"),
+            Err(SiteError::SecurityViolation(_))
+        ));
+        assert!(!real.join("og_out").exists());
+
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        assert!(matches!(
+            write_favicons_from_repo(&repo_root, &link.join("fav_out")),
+            Err(SiteError::SecurityViolation(_))
+        ));
+
+        let fake_brand = base.join("fake_repo/brand/assets");
+        fs::create_dir_all(&fake_brand)?;
+        symlink(
+            repo_root.join("brand/assets/favicon.ico"),
+            fake_brand.join("favicon.ico"),
+        )?;
+        assert!(matches!(
+            write_favicons_from_repo(&base.join("fake_repo"), &base.join("out_sym_src")),
+            Err(SiteError::SecurityViolation(_))
+        ));
+
         let _ = fs::remove_dir_all(&base);
         Ok(())
     }
