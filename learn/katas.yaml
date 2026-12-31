@@ -76,3 +76,5 @@ kata: 37-guard-pit-trap|developer|beginner|rustc_test|main.rs|steps_trapped_guar
 hint: 37-guard-pit-trap|Return (0, true) when pit_closed and trapped_ms > 0, else return (trapped_ms.saturating_sub(dt_ms), false).
 kata: 38-sector-pace-bonus|developer|beginner|rustc_test|main.rs|scores_under_par_sector_checkpoint_bonus|Score Sector Checkpoint Pace Bonus|Return 0 when elapsed_ms >= par_ms, else ((par_ms - elapsed_ms) / 1000) * per_sec using saturating multiplication.
 hint: 38-sector-pace-bonus|Compare elapsed_ms >= par_ms first, divide the difference by 1000, and multiply with saturating_mul.
+kata: 39-rescue-quota-tier|developer|beginner|rustc_test|main.rs|scores_airlift_rescue_batch_bonus|Score Airlift Rescue Batch Bonus|Return 0 when delivered == 0, else delivered * base_pts + bonus (saturating) where bonus is 500 when full_cabin > 0 and delivered >= full_cabin.
+hint: 39-rescue-quota-tier|Return 0 early when delivered == 0, compute bonus conditionally, then chain saturating_mul and saturating_add.

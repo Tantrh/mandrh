@@ -90,6 +90,8 @@ pub const GAME_ID_RAID: u32 = 36;
 pub const GAME_ID_LODE: u32 = 37;
 /// Game ID for `Summit Rover` (3D side-scrolling lunar patrol buggy).
 pub const GAME_ID_ROVER: u32 = 38;
+/// Game ID for `Summit Heli` (3D side-view rescue helicopter).
+pub const GAME_ID_HELI: u32 = 39;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
