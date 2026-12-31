@@ -17,7 +17,7 @@ flate2 = "1"
 mn-arcade = { path = "../mn-arcade", version = "0.0.1" }
 mn-flagship = { path = "../mn-flagship", version = "0.0.1" }
 mn-island = { path = "../mn-island", version = "0.0.1" }
-pn-web = { git = "https://github.com/Tantrh/prangri", rev = "04065ab7165c0b211da6f3f57394920604f48086" }
+pn-web = { git = "https://github.com/Tantrh/prangri", rev = "3bc22842266d640b561aeb7f2305cb2a7066a008" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
 
