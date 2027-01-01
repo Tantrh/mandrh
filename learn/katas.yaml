@@ -86,3 +86,5 @@ kata: 42-core-breach-score|developer|beginner|rustc_test|main.rs|scores_core_bre
 hint: 42-core-breach-score|Return 0 early when stage == 0, then chain saturating_mul and saturating_add.
 kata: 43-fortress-run-score|developer|beginner|rustc_test|main.rs|scores_fortress_assault_silos_turrets_and_fuel_bonus|Score Fortress Assault Run|Score 150 per silo hit, 200 per turret hit, and 10 per clamped fuel percent (max 100) using saturating arithmetic.
 hint: 43-fortress-run-score|Clamp fuel_pct with .min(100) and chain saturating_mul and saturating_add.
+kata: 44-disc-duel-score|developer|beginner|rustc_test|main.rs|scores_disc_duel_hits_bank_bounces_and_parries|Score Disc Duel Round|Score 250 per hit, 75 per bank bounce, and 150 per perfect parry using saturating arithmetic.
+hint: 44-disc-duel-score|Chain saturating_mul and saturating_add for hits, bank_bounces, and perfect_parries.

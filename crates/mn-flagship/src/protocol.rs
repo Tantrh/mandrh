@@ -100,6 +100,8 @@ pub const GAME_ID_DIVE: u32 = 41;
 pub const GAME_ID_DOME: u32 = 42;
 /// Game ID for `Summit Fort` (3D isometric fortress trench assault).
 pub const GAME_ID_FORT: u32 = 43;
+/// Game ID for `Summit Disc` (3D dual-court light-disc duel).
+pub const GAME_ID_DISC: u32 = 44;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
