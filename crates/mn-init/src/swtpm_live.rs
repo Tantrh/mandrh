@@ -4,6 +4,7 @@
 //! and never extends the host firmware TPM.
 
 use crate::PCR11_LOCK_SEPARATOR;
+use crate::fsio;
 use crate::sha256::sha256;
 use crate::tpm2_wire::{
     NV_COUNTER_INDEX, SHA256_LEN, Tpm2Error, encode_getrandom, encode_nv_define_counter,
@@ -16,7 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// Live `swtpm` PCR 11 and NV counter report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,14 +52,20 @@ pub(crate) fn tool_in_path(name: &str) -> bool {
 }
 
 fn scratch_dir() -> Result<PathBuf, SwtpmLiveError> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| SwtpmLiveError::SpawnFailed)?
-        .as_nanos();
     // Keep the Unix socket path short for Darwin `SUN_LEN`.
-    let dir = env::temp_dir().join(format!("mns{}{nanos}", std::process::id() % 10_000));
-    fs::create_dir_all(&dir).map_err(|_| SwtpmLiveError::SpawnFailed)?;
-    Ok(dir)
+    fsio::create_private_scratch_dir("mn-sw").map_err(|_| SwtpmLiveError::SpawnFailed)
+}
+
+#[cfg(unix)]
+fn is_real_unix_socket(path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt as _;
+    fs::symlink_metadata(path)
+        .is_ok_and(|meta| !fsio::is_symlink_or_reparse(&meta) && meta.file_type().is_socket())
+}
+
+#[cfg(not(unix))]
+fn is_real_unix_socket(path: &Path) -> bool {
+    path.exists()
 }
 
 pub(crate) struct SwtpmSession {
@@ -103,7 +110,7 @@ pub(crate) fn start_swtpm() -> Result<SwtpmSession, SwtpmLiveError> {
     let session = SwtpmSession { child, dir, server };
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(2) {
-        if session.server.exists() {
+        if is_real_unix_socket(&session.server) {
             return Ok(session);
         }
         thread::sleep(Duration::from_millis(20));
@@ -136,6 +143,14 @@ fn tpm_transact_once(server: &Path, command: &[u8]) -> Result<Vec<u8>, SwtpmLive
     use crate::tpm2_wire::parse_response_header;
     use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
+    if let Some(parent) = server.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fsio::reject_symlink_ancestors(parent).map_err(|_| SwtpmLiveError::IoFault)?;
+    }
+    if !is_real_unix_socket(server) {
+        return Err(SwtpmLiveError::IoFault);
+    }
     let mut stream = UnixStream::connect(server).map_err(|_| SwtpmLiveError::IoFault)?;
     stream
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -349,5 +364,24 @@ mod tests {
         ));
         assert_eq!(server.join().ok(), Some(TPM_RETRY_ATTEMPTS));
         let _ = fs::remove_file(path);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tpm_transact_rejects_symlink_socket() -> Result<(), SwtpmLiveError> {
+        use std::os::unix::fs::symlink;
+        use std::os::unix::net::UnixListener;
+
+        let dir = scratch_dir()?;
+        let real = dir.join("s");
+        let link = dir.join("l");
+        let _listener = UnixListener::bind(&real).map_err(|_| SwtpmLiveError::IoFault)?;
+        symlink(&real, &link).map_err(|_| SwtpmLiveError::IoFault)?;
+        assert_eq!(
+            tpm_transact(&link, &encode_getrandom(16)),
+            Err(SwtpmLiveError::IoFault)
+        );
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

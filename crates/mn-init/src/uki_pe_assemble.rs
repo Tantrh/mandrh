@@ -3,9 +3,9 @@
 //! Packs deterministic placeholder sections, verifies the PE image, and signs
 //! with `sbsign` only when the tool and operator keys are present.
 
+use crate::fsio;
 use crate::pe_uki::{PeArch, UkiAssemblyInput, assemble_uki_pe, parse_and_verify_uki_pe};
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -63,7 +63,7 @@ fn try_sbsign(repo_root: &Path, unsigned: &Path, signed: &Path) -> bool {
         .arg(signed)
         .arg(unsigned)
         .status()
-        .map(|status| status.success() && signed.is_file())
+        .map(|status| status.success() && fsio::is_real_file(signed))
         .unwrap_or(false)
 }
 
@@ -74,15 +74,15 @@ pub fn run_uki_pe_assemble(repo_root: &Path) -> Result<UkiPeAssembleReport, Stri
     let parsed = parse_and_verify_uki_pe(&image).map_err(|err| format!("parse failed: {err:?}"))?;
     let parse_ok = parsed.section_count >= 5;
     let out_dir = cache_dir(repo_root);
-    fs::create_dir_all(&out_dir).map_err(|e| format!("Failed creating .mn-cache/uki: {e}"))?;
     let unsigned = out_dir.join("mandrh-unsigned.efi");
-    fs::write(&unsigned, &image).map_err(|e| format!("Failed writing unsigned UKI: {e}"))?;
-    let wrote_cache = unsigned.is_file();
+    fsio::write_regular_atomic_nofollow(&unsigned, &image, 0o644)?;
+    let wrote_cache = fsio::is_real_file(&unsigned);
     let unsigned_uki_ok = parse_ok && wrote_cache && image.starts_with(b"MZ");
 
     let sbsign_present = tool_in_path("sbsign");
     let (key, cert) = key_paths(repo_root);
-    let keys_present = key.is_file() && cert.is_file();
+    let keys_dir_ok = fsio::reject_symlink_ancestors(&repo_root.join(".mn-cache/uki-keys")).is_ok();
+    let keys_present = keys_dir_ok && fsio::is_real_file(&key) && fsio::is_real_file(&cert);
     let signed = out_dir.join("mandrh-slotb.efi");
     let signed_ok = if sbsign_present && keys_present {
         try_sbsign(repo_root, &unsigned, &signed)
@@ -106,6 +106,7 @@ pub fn run_uki_pe_assemble(repo_root: &Path) -> Result<UkiPeAssembleReport, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
@@ -125,5 +126,30 @@ mod tests {
         assert!(report.sbsign_pending);
         assert!(report.all_passed);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unsigned_uki_assemble_refuses_symlinks() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let root = fsio::create_private_scratch_dir("mn-uki-sym")?;
+        let real_dir = root.join("real");
+        let cache = root.join(".mn-cache");
+        fs::create_dir_all(&real_dir).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+        symlink(&real_dir, cache.join("uki")).map_err(|e| e.to_string())?;
+        assert!(run_uki_pe_assemble(&root).is_err());
+
+        fs::remove_file(cache.join("uki")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(cache.join("uki")).map_err(|e| e.to_string())?;
+        let target = real_dir.join("keep.bin");
+        fs::write(&target, b"keep").map_err(|e| e.to_string())?;
+        symlink(&target, cache.join("uki/mandrh-unsigned.efi")).map_err(|e| e.to_string())?;
+        assert!(run_uki_pe_assemble(&root).is_err());
+        assert_eq!(fs::read(&target).ok().as_deref(), Some(&b"keep"[..]));
+
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
     }
 }

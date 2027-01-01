@@ -3,15 +3,17 @@
 //! Drives the host `sqlite3` Interop binary. Keeps all files inside a caller-owned
 //! scratch directory. Rejects path traversal, quote injection, and digest mismatch.
 
+use crate::fsio;
 use crate::sha256::{ct_eq_32, sha256};
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io::ErrorKind;
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// SQLite file header magic (`SQLite format 3\0`).
 pub const SQLITE_HEADER_MAGIC: &[u8; 16] = b"SQLite format 3\0";
+const MAX_VACUUM_DB_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Typed errors returned by live `VACUUM INTO` snapshot and restore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,13 +52,25 @@ pub fn sqlite3_available() -> bool {
     tool_in_path("sqlite3")
 }
 
+fn is_invisible_or_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}'
+    )
+}
+
 fn validate_db_path(path: &Path) -> Result<(), VacuumError> {
-    let raw = path.to_string_lossy();
+    let Some(raw) = path.to_str() else {
+        return Err(VacuumError::InvalidPath);
+    };
     if raw.is_empty()
-        || raw.contains("..")
+        || path.components().any(|c| matches!(c, Component::ParentDir))
         || raw.contains('\'')
         || raw.contains('"')
-        || raw.bytes().any(|b| b.is_ascii_control())
+        || raw.contains('\\')
+        || raw
+            .chars()
+            .any(|c| c.is_control() || is_invisible_or_bidi(c))
     {
         return Err(VacuumError::InvalidPath);
     }
@@ -82,12 +96,14 @@ fn run_sqlite(db: &Path, sql: &str) -> Result<String, VacuumError> {
 }
 
 fn read_header_ok(path: &Path) -> Result<bool, VacuumError> {
-    let bytes = fs::read(path).map_err(|_| VacuumError::IoFault)?;
+    let bytes = fsio::read_regular_file_capped(path, MAX_VACUUM_DB_BYTES)
+        .map_err(|_| VacuumError::IoFault)?;
     Ok(bytes.len() >= 16 && bytes[..16] == SQLITE_HEADER_MAGIC[..])
 }
 
 fn file_digest(path: &Path) -> Result<[u8; 32], VacuumError> {
-    let bytes = fs::read(path).map_err(|_| VacuumError::IoFault)?;
+    let bytes = fsio::read_regular_file_capped(path, MAX_VACUUM_DB_BYTES)
+        .map_err(|_| VacuumError::IoFault)?;
     Ok(sha256(&bytes))
 }
 
@@ -98,8 +114,22 @@ pub fn vacuum_into(src: &Path, dst: &Path) -> Result<[u8; 32], VacuumError> {
     if !sqlite3_available() {
         return Err(VacuumError::SqliteMissing);
     }
-    if dst.exists() {
-        fs::remove_file(dst).map_err(|_| VacuumError::IoFault)?;
+    let _ = fsio::open_regular_nofollow(src, Some(MAX_VACUUM_DB_BYTES))
+        .map_err(|_| VacuumError::IoFault)?;
+    if let Some(parent) = dst.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fsio::reject_symlink_ancestors(parent).map_err(|_| VacuumError::InvalidPath)?;
+    }
+    match fs::symlink_metadata(dst) {
+        Ok(meta) => {
+            if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+                return Err(VacuumError::InvalidPath);
+            }
+            fs::remove_file(dst).map_err(|_| VacuumError::IoFault)?;
+        }
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        Err(_) => return Err(VacuumError::IoFault),
     }
     run_sqlite(src, &format!("VACUUM INTO '{dst_sql}';"))?;
     if !read_header_ok(dst)? {
@@ -114,14 +144,18 @@ pub fn restore_vacuum(
     dest: &Path,
     expected_digest: &[u8; 32],
 ) -> Result<(), VacuumError> {
-    if !read_header_ok(snapshot)? {
+    validate_db_path(snapshot)?;
+    validate_db_path(dest)?;
+    let bytes = fsio::read_regular_file_capped(snapshot, MAX_VACUUM_DB_BYTES)
+        .map_err(|_| VacuumError::IoFault)?;
+    if bytes.len() < 16 || bytes[..16] != SQLITE_HEADER_MAGIC[..] {
         return Err(VacuumError::HeaderMismatch);
     }
-    let actual = file_digest(snapshot)?;
+    let actual = sha256(&bytes);
     if !ct_eq_32(&actual, expected_digest) {
         return Err(VacuumError::DigestMismatch);
     }
-    fs::copy(snapshot, dest).map_err(|_| VacuumError::IoFault)?;
+    fsio::write_regular_atomic_nofollow(dest, &bytes, 0o600).map_err(|_| VacuumError::IoFault)?;
     if !read_header_ok(dest)? {
         return Err(VacuumError::HeaderMismatch);
     }
@@ -129,13 +163,7 @@ pub fn restore_vacuum(
 }
 
 fn scratch_dir() -> Result<PathBuf, VacuumError> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| VacuumError::IoFault)?
-        .as_nanos();
-    let dir = env::temp_dir().join(format!("mn-vacuum-{}-{nanos}", std::process::id()));
-    fs::create_dir_all(&dir).map_err(|_| VacuumError::IoFault)?;
-    Ok(dir)
+    fsio::create_private_scratch_dir("mn-vacuum").map_err(|_| VacuumError::IoFault)
 }
 
 /// Runs live SQLite `VACUUM INTO` snapshot, Slot-B mutation restore, and tamper checks.
@@ -235,5 +263,38 @@ mod tests {
             validate_db_path(Path::new("../x.db")),
             Err(VacuumError::InvalidPath)
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restore_and_vacuum_reject_symlinks() -> Result<(), VacuumError> {
+        use std::os::unix::fs::symlink;
+
+        let dir = scratch_dir()?;
+        let real = dir.join("real.db");
+        let mut data = SQLITE_HEADER_MAGIC.to_vec();
+        data.extend_from_slice(b"payload");
+        fs::write(&real, &data).map_err(|_| VacuumError::IoFault)?;
+        let digest = sha256(&data);
+
+        let snap_link = dir.join("snap.db");
+        let dest_link = dir.join("dest.db");
+        symlink(&real, &snap_link).map_err(|_| VacuumError::IoFault)?;
+        symlink(&real, &dest_link).map_err(|_| VacuumError::IoFault)?;
+
+        assert_eq!(
+            restore_vacuum(&snap_link, &dir.join("out.db"), &digest),
+            Err(VacuumError::IoFault)
+        );
+        assert_eq!(
+            restore_vacuum(&real, &dest_link, &digest),
+            Err(VacuumError::IoFault)
+        );
+        if sqlite3_available() {
+            assert!(vacuum_into(&snap_link, &dir.join("v.db")).is_err());
+            assert!(vacuum_into(&real, &dest_link).is_err());
+        }
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

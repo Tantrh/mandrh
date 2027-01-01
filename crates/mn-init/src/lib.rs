@@ -5,6 +5,7 @@ pub mod breakglass;
 pub mod cmdline_policy;
 pub mod dm_live;
 pub mod erofs;
+pub(crate) mod fsio;
 pub mod gpt_layout;
 pub mod initrd_cpio;
 pub mod lockfile;

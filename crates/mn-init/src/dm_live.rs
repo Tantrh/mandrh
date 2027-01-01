@@ -5,12 +5,12 @@
 //! probe. Never formats a host disk. The stacked path opens `aes-xts`
 //! `dm-crypt` on top of `sha256` `dm-integrity`.
 
+use crate::fsio;
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const INTEGRITY_PAYLOAD: &[u8] = b"MN-STATE-DM-INTEGRITY-V1";
 const CRYPT_PAYLOAD: &[u8] = b"MN-STATE-DM-CRYPT-V1";
@@ -58,13 +58,7 @@ fn is_root() -> bool {
 }
 
 fn scratch_dir(tag: &str) -> Result<PathBuf, ()> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| ())?
-        .as_nanos();
-    let dir = env::temp_dir().join(format!("mn-{tag}-{}-{nanos}", std::process::id()));
-    fs::create_dir_all(&dir).map_err(|_| ())?;
-    Ok(dir)
+    fsio::create_private_scratch_dir(&format!("mn-{tag}")).map_err(|_| ())
 }
 
 fn run_cmd(bin: &str, args: &[&str]) -> Result<String, ()> {
@@ -86,21 +80,32 @@ fn sector_with_payload(payload: &[u8]) -> [u8; SECTOR] {
 }
 
 fn write_image(path: &Path, bytes: usize) -> Result<(), ()> {
-    let mut file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(path)
-        .map_err(|_| ())?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fsio::reject_symlink_ancestors(parent).map_err(|_| ())?;
+    }
+    if fs::symlink_metadata(path).is_ok() {
+        return Err(());
+    }
+    let mut opts = OpenOptions::new();
+    opts.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.mode(0o600);
+    }
+    fsio::apply_unix_nofollow_nonblock(&mut opts).map_err(|_| ())?;
+    let mut file = opts.open(path).map_err(|_| ())?;
     file.write_all(&vec![0u8; bytes]).map_err(|_| ())
 }
 
 fn write_key(path: &Path, key: &[u8]) -> Result<(), ()> {
-    fs::write(path, key).map_err(|_| ())
+    fsio::write_regular_atomic_nofollow(path, key, 0o600).map_err(|_| ())
 }
 
 fn find_payload_offset(image: &Path, payload: &[u8]) -> Result<u64, ()> {
-    let mut file = OpenOptions::new().read(true).open(image).map_err(|_| ())?;
+    let (mut file, _) = fsio::open_regular_nofollow(image, None).map_err(|_| ())?;
     let mut buf = vec![0u8; 64 * 1024];
     let mut file_pos = 0u64;
     let mut carry = Vec::new();
@@ -548,5 +553,25 @@ mod tests {
             assert!(report.stack_wrong_key_rejected);
             assert!(report.all_passed);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_key_uses_0600_mode_and_refuses_symlinks() -> Result<(), ()> {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+        let dir = scratch_dir("dm-key")?;
+        let key = dir.join("k.bin");
+        write_key(&key, b"secret")?;
+        let mode = fs::metadata(&key).map_err(|_| ())?.permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+
+        let link = dir.join("k.link");
+        symlink(&key, &link).map_err(|_| ())?;
+        assert!(write_key(&link, b"evil").is_err());
+        assert_eq!(fs::read(&key).ok().as_deref(), Some(&b"secret"[..]));
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
