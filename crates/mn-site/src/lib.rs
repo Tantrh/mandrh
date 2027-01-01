@@ -1438,7 +1438,7 @@ const OS_DRILLS: &[DrillSpec] = &[
         options: [
             ("Throttle FPS to 5 and allow 9 branches.", false),
             (
-                "Reject both: laptop cap allows <= 4 branches and pixman caps RAM at 256 MiB.",
+                "Reject both: 16 GiB default is 1 branch (hard cap <= 4) and pixman caps RAM at <= 256 MiB.",
                 true,
             ),
             ("Fall back silently to llvmpipe software rendering.", false),
@@ -1549,7 +1549,7 @@ const ARCADE_GAMES: &[ArcadeGameSpec] = &[
         slug: "budget",
         title: "BUDGET: 16GIB",
         gate: "MN-0.2 / MN-0.3",
-        tagline: "Defend the 16 GiB host cap: <= 4 branches and <= 256 MiB pixman RAM.",
+        tagline: "Defend the 16 GiB host cap: default 1 branch (hard cap <= 4) and <= 256 MiB pixman RAM.",
         rule: "Deny/Lock [1/F] llvmpipe/OOM requests, Allow [2/P] in-cap forks, Cap [3/E] burst frames.",
         drill_idx: 2,
         kata_href: "learn/katas/#kata-03-branch-budget",

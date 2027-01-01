@@ -69,7 +69,7 @@ fn game_meta(game_id: u32) -> Option<GameMeta> {
         }),
         GAME_ID_BUDGET => Some(GameMeta {
             title: "BUDGET: 16GIB",
-            rule: "MN-0.2/0.3: Cap <=4 branches, <=256 MiB pixman",
+            rule: "MN-0.2/0.3: Default 1 branch (cap <=4), <=256 MiB pixman",
             accent: [0.992, 0.643, 0.686, 1.0],
             hostile_col: [0.94, 0.28, 0.38, 1.0],
             benign_col: [0.28, 0.82, 0.58, 1.0],

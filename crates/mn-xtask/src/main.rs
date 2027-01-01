@@ -929,9 +929,121 @@ fn check_docs(repo_root: &Path) -> Result<(), String> {
             return Err(format!("Failed checking .srx/reference-facts.yaml: {err}"));
         }
     }
+    check_canonical_limits(repo_root)?;
     println!(
-        "OK: docs check passed (VERSION `{version}`, ASD-STE100 headers, refcheck, zero banned terms)."
+        "OK: docs check passed (VERSION `{version}`, ASD-STE100 headers, refcheck, canonical limits, zero banned terms)."
     );
+    Ok(())
+}
+
+fn parse_const_u64(source: &str, const_name: &str, rel: &str) -> Result<u64, String> {
+    let needle = format!("pub const {const_name}:");
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if let Some(after) = trimmed.strip_prefix(&needle)
+            && let Some((_, rhs)) = after.split_once('=')
+        {
+            let cleaned: String = rhs
+                .trim()
+                .trim_end_matches(';')
+                .chars()
+                .filter(|c| *c != '_')
+                .collect();
+            return cleaned
+                .parse::<u64>()
+                .map_err(|e| format!("Failed parsing {const_name} in {rel}: {e}"));
+        }
+    }
+    Err(format!(
+        "Missing canonical constant `{const_name}` in {rel}."
+    ))
+}
+
+fn check_canonical_limits(repo_root: &Path) -> Result<(), String> {
+    let abi_src = fs::read_to_string(repo_root.join("crates/mn-abi/src/lib.rs"))
+        .map_err(|e| format!("Failed reading crates/mn-abi/src/lib.rs: {e}"))?;
+    let vmm_src = fs::read_to_string(repo_root.join("crates/mn-vmm/src/lib.rs"))
+        .map_err(|e| format!("Failed reading crates/mn-vmm/src/lib.rs: {e}"))?;
+
+    let default_branches = parse_const_u64(
+        &abi_src,
+        "DEFAULT_16GIB_MAX_BRANCHES",
+        "crates/mn-abi/src/lib.rs",
+    )?;
+    let hard_branches = parse_const_u64(&abi_src, "HARD_MAX_BRANCHES", "crates/mn-abi/src/lib.rs")?;
+    let max_pixman_ram = parse_const_u64(
+        &vmm_src,
+        "MAX_COMPOSITOR_RAM_MIB",
+        "crates/mn-vmm/src/lib.rs",
+    )?;
+
+    let checks: [(&str, Vec<String>); 7] = [
+        (
+            "specs/abi.md",
+            vec![
+                format!("| `{default_branches}` | `<= {hard_branches}` |"),
+                format!("`<= {max_pixman_ram} MiB`"),
+            ],
+        ),
+        ("design/mandrh.md", vec![format!("<= {max_pixman_ram} MiB")]),
+        (
+            "learn/katas.yaml",
+            vec![
+                format!(
+                    "default {default_branches} (hard cap <= {hard_branches}) and compositor RAM <= {max_pixman_ram} MiB"
+                ),
+                format!("max_branches <= {hard_branches}"),
+                format!("pixman_ram_mib <= {max_pixman_ram}"),
+            ],
+        ),
+        (
+            "learn/katas/03-branch-budget/solution/main.rs",
+            vec![
+                format!("max_branches <= {hard_branches}"),
+                format!("pixman_ram_mib <= {max_pixman_ram}"),
+                format!("budget_valid({default_branches}, {max_pixman_ram})"),
+                format!("budget_valid({hard_branches}, {max_pixman_ram})"),
+            ],
+        ),
+        (
+            "learn/katas/03-branch-budget/starter/main.rs",
+            vec![
+                format!("budget_valid({default_branches}, {max_pixman_ram})"),
+                format!("budget_valid({hard_branches}, {max_pixman_ram})"),
+                format!("budget_valid({}, {max_pixman_ram})", hard_branches + 1),
+                format!("budget_valid({hard_branches}, {})", max_pixman_ram + 1),
+            ],
+        ),
+        (
+            "crates/mn-site/src/lib.rs",
+            vec![
+                format!(
+                    "16 GiB default is {default_branches} branch (hard cap <= {hard_branches}) and pixman caps RAM at <= {max_pixman_ram} MiB"
+                ),
+                format!(
+                    "default {default_branches} branch (hard cap <= {hard_branches}) and <= {max_pixman_ram} MiB pixman RAM"
+                ),
+            ],
+        ),
+        (
+            "crates/mn-arcade/src/lib.rs",
+            vec![format!(
+                "Default {default_branches} branch (cap <={hard_branches}), <={max_pixman_ram} MiB pixman"
+            )],
+        ),
+    ];
+
+    for (rel, needles) in checks {
+        let content = fs::read_to_string(repo_root.join(rel))
+            .map_err(|e| format!("Failed reading {rel}: {e}"))?;
+        for needle in needles {
+            if !content.contains(&needle) {
+                return Err(format!(
+                    "Limit drift in {rel}: expected canonical substring '{needle}'."
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -1198,6 +1310,24 @@ mod tests {
         assert!(check_commit_msg(&msg_link).is_err());
 
         let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn canonical_limits_match_repo_and_detect_drift() -> Result<(), String> {
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(|| "missing repo root".to_owned())?;
+        check_canonical_limits(repo_root)?;
+
+        let parsed = parse_const_u64(
+            "pub const HARD_MAX_BRANCHES: u8 = 4;",
+            "HARD_MAX_BRANCHES",
+            "t",
+        );
+        assert_eq!(parsed, Ok(4));
+        assert!(parse_const_u64("pub const OTHER: u8 = 1;", "HARD_MAX_BRANCHES", "t").is_err());
         Ok(())
     }
 }

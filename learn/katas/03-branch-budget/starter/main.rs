@@ -4,8 +4,9 @@ pub fn budget_valid(max_branches: u8, pixman_ram_mib: u16) -> bool {
 
 #[test]
 fn enforces_16gib_branch_and_pixman_caps() {
-    assert!(budget_valid(4, 64));
-    assert!(!budget_valid(0, 64));
-    assert!(!budget_valid(5, 64));
-    assert!(!budget_valid(4, 128));
+    assert!(budget_valid(1, 256));
+    assert!(budget_valid(4, 256));
+    assert!(!budget_valid(0, 256));
+    assert!(!budget_valid(5, 256));
+    assert!(!budget_valid(4, 257));
 }

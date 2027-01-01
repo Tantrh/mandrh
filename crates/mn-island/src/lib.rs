@@ -442,7 +442,7 @@ impl CompartmentStudio {
         }
         caps.use_llvmpipe = get_bool(kv, "use_llvmpipe", false);
 
-        let budget_ok = budget.validate() && budget.max_branches <= 4;
+        let budget_ok = budget.validate();
         let pixman_ok = caps.validate();
         let all_ok = budget_ok && pixman_ok;
         let out = format!(

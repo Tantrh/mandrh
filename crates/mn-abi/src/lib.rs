@@ -164,10 +164,16 @@ pub struct BranchBudget {
 }
 
 impl BranchBudget {
+    /// Conservative active branch default for a `16 GiB` host running local LLM inference.
+    pub const DEFAULT_16GIB_MAX_BRANCHES: u8 = 1;
+
+    /// Hard upper ceiling for concurrent speculative branches on a `16 GiB` host.
+    pub const HARD_MAX_BRANCHES: u8 = 4;
+
     /// Returns conservative default caps for a `16 GiB` host running local LLM inference.
     pub const fn laptop_16gib_default() -> Self {
         Self {
-            max_branches: 1,
+            max_branches: Self::DEFAULT_16GIB_MAX_BRANCHES,
             max_depth: 1,
             max_decode_tokens: 16_384,
             max_usd_micros: 100_000,
@@ -177,9 +183,10 @@ impl BranchBudget {
         }
     }
 
-    /// Returns `true` when all required budget limits are strictly positive.
+    /// Returns `true` when all required budget limits are strictly positive and within hard caps.
     pub const fn validate(&self) -> bool {
         self.max_branches > 0
+            && self.max_branches <= Self::HARD_MAX_BRANCHES
             && self.max_depth > 0
             && self.max_dirty_ram_mib > 0
             && self.max_dirty_disk_mib > 0
@@ -396,6 +403,20 @@ mod tests {
         assert!(
             !(BranchBudget {
                 max_branches: 0,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(
+            !(BranchBudget {
+                max_branches: BranchBudget::HARD_MAX_BRANCHES + 1,
+                ..ok
+            })
+            .validate()
+        );
+        assert!(
+            (BranchBudget {
+                max_branches: BranchBudget::HARD_MAX_BRANCHES,
                 ..ok
             })
             .validate()

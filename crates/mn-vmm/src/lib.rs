@@ -65,14 +65,25 @@ pub struct PixmanWaylandCaps {
 }
 
 impl PixmanWaylandCaps {
+    /// Maximum framebuffer width in pixels.
+    pub const MAX_WIDTH: u16 = 1280;
+    /// Maximum framebuffer height in pixels.
+    pub const MAX_HEIGHT: u16 = 720;
+    /// Maximum active frame rate in frames per second.
+    pub const MAX_ACTIVE_FPS: u8 = 15;
+    /// Required idle frame rate in frames per second.
+    pub const IDLE_FPS: u8 = 0;
+    /// Hard upper ceiling for pure-CPU `pixman` compositor RAM in MiB.
+    pub const MAX_COMPOSITOR_RAM_MIB: u16 = 256;
+
     /// Returns the normative Mandrh defaults for quarantined legacy GUI guests.
     pub const fn quarantined_default() -> Self {
         Self {
-            max_width: 1280,
-            max_height: 720,
-            max_active_fps: 15,
-            idle_fps: 0,
-            max_compositor_ram_mib: 256,
+            max_width: Self::MAX_WIDTH,
+            max_height: Self::MAX_HEIGHT,
+            max_active_fps: Self::MAX_ACTIVE_FPS,
+            idle_fps: Self::IDLE_FPS,
+            max_compositor_ram_mib: Self::MAX_COMPOSITOR_RAM_MIB,
             isolated_xwayland_per_app: true,
             use_llvmpipe: false,
         }
@@ -80,11 +91,11 @@ impl PixmanWaylandCaps {
 
     /// Validates hard compositor bounds.
     pub const fn validate(self) -> bool {
-        self.max_width <= 1280
-            && self.max_height <= 720
-            && self.max_active_fps <= 15
-            && self.idle_fps == 0
-            && self.max_compositor_ram_mib <= 256
+        self.max_width <= Self::MAX_WIDTH
+            && self.max_height <= Self::MAX_HEIGHT
+            && self.max_active_fps <= Self::MAX_ACTIVE_FPS
+            && self.idle_fps == Self::IDLE_FPS
+            && self.max_compositor_ram_mib <= Self::MAX_COMPOSITOR_RAM_MIB
             && self.isolated_xwayland_per_app
             && !self.use_llvmpipe
     }

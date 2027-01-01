@@ -27,3 +27,14 @@ No POSIX file descriptors, `ioctl` calls, or `errno` values appear in `mn-abi-v1
 ## Ring 1: `mandrh:abi@0.1.0-preview`
 
 Higher services (intent scene graphs, storage snapshots, attestation, and inference requests) negotiate over additive `N-1` `ext_bytes` TLV envelopes. Full `1.0.0` freeze waits until at least two non-Linux substrates pass `mn-sim` conformance.
+
+## Speculative Branch and Compositor Limits
+
+`mn-abi` (`BranchBudget`) and `mn-vmm` (`PixmanWaylandCaps`) define one canonical set of limits. Defaults stay conservative for a `16 GiB` host running local LLM inference, while hard ceilings cap operator overrides.
+
+| Limit | Default (`16 GiB` Host) | Hard Maximum | Source Constant |
+| :--- | :--- | :--- | :--- |
+| Concurrent branches (`max_branches`) | `1` | `<= 4` | `BranchBudget::DEFAULT_16GIB_MAX_BRANCHES` / `HARD_MAX_BRANCHES` |
+| Headless `pixman` compositor RAM | `256 MiB` | `<= 256 MiB` | `PixmanWaylandCaps::MAX_COMPOSITOR_RAM_MIB` |
+| Headless `pixman` resolution | `1280x720` | `<= 1280x720` | `PixmanWaylandCaps::MAX_WIDTH` / `MAX_HEIGHT` |
+| Headless `pixman` frame rate | `15 FPS` active, `0 FPS` idle | `<= 15 FPS` active, `0 FPS` idle | `PixmanWaylandCaps::MAX_ACTIVE_FPS` / `IDLE_FPS` |
