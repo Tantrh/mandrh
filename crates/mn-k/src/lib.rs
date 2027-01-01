@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K31 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K32 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -136,6 +136,121 @@ pub const K30_EXPECTED_LINE: &[u8] =
 /// Exact K31 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K31_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K31 strtab=2lvl tlbi_va=16 asid_sw=9 s1_dma2=32\n";
+
+/// Exact K32 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K32_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K32 sched=2 preempt=ok ctx_iso=ok vmid_iso=ok\n";
+
+/// `HVC` immediate emitted by a K32 guest VM when its preempted loop completes.
+pub const K32_HVC_VM_DONE: u16 = 0x002D;
+/// Safety ceiling on total `CNTHP` `PPI 26` ticks processed during K32 scheduling.
+pub const K32_MAX_TICKS: u32 = 64;
+/// Base canary seed loaded into `x21..x26` inside K32 VM A (`VMID 1`).
+pub const K32_VM_A_SEED: u64 = 0x4156_0001_0000_0000;
+/// Base canary seed loaded into `x21..x26` inside K32 VM B (`VMID 2`).
+pub const K32_VM_B_SEED: u64 = 0x4256_0002_0000_0000;
+/// Secret value written and re-read by VM A at `K8_PRIVATE_IPA` (`VMID 1` only).
+pub const K32_VM_A_SECRET: u64 = 0x4B33_3256_4D41_5345;
+/// Stack canary stored on VM A's private `SP_EL1` frame across preemptions.
+pub const K32_VM_A_STACK_CANARY: u64 = 0x5354_414B_3332_4131;
+/// Stack canary stored on VM B's private `SP_EL1` frame across preemptions.
+pub const K32_VM_B_STACK_CANARY: u64 = 0x5354_414B_3332_4232;
+/// Byte size of [`K32VCpuCtx`] (`31` GPRs + `9` architectural system registers).
+pub const K32_VCPU_CTX_SIZE: usize = 320;
+
+/// Full `AArch64` `EL1` vCPU architectural context saved across `CNTHP` `PPI 26` preemption.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K32VCpuCtx {
+    pub gprs: [u64; 31],
+    pub sp_el1: u64,
+    pub elr_el2: u64,
+    pub spsr_el2: u64,
+    pub vttbr_el2: u64,
+    pub ttbr0_el1: u64,
+    pub sctlr_el1: u64,
+    pub vbar_el1: u64,
+    pub mair_el1: u64,
+    pub tcr_el1: u64,
+}
+
+impl K32VCpuCtx {
+    /// Zero-initialized vCPU context slot.
+    pub const EMPTY: Self = Self {
+        gprs: [0; 31],
+        sp_el1: 0,
+        elr_el2: 0,
+        spsr_el2: 0,
+        vttbr_el2: 0,
+        ttbr0_el1: 0,
+        sctlr_el1: 0,
+        vbar_el1: 0,
+        mair_el1: 0,
+        tcr_el1: 0,
+    };
+
+    /// Builds an initial `EL1h` vCPU context with masked `DAIF` and default `MAIR`/`TCR`.
+    pub const fn init_el1(entry: u64, sp_el1: u64, vttbr_el2: u64, arg0: u64, arg1: u64) -> Self {
+        let mut gprs = [0u64; 31];
+        gprs[0] = arg0;
+        gprs[1] = arg1;
+        Self {
+            gprs,
+            sp_el1,
+            elr_el2: entry,
+            spsr_el2: SPSR_EL2_EL1H_DAIF,
+            vttbr_el2,
+            ttbr0_el1: 0,
+            sctlr_el1: 0,
+            vbar_el1: 0,
+            mair_el1: MAIR_EL1_VALUE,
+            tcr_el1: TCR_EL1_VALUE,
+        }
+    }
+}
+
+/// Measured facts printed on the K32 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K32BootSummary {
+    pub sched_vms: usize,
+    pub preempt_ok: bool,
+    pub ctx_iso_ok: bool,
+    pub vmid_iso_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k32_line(summary: K32BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K32 sched=");
+    push_decimal(buf, &mut pos, summary.sched_vms);
+    push_bytes(buf, &mut pos, b" preempt=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.preempt_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" ctx_iso=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.ctx_iso_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" vmid_iso=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.vmid_iso_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K32 verification line.
+pub fn contains_k32_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K32_EXPECTED_LINE.len())
+        .any(|window| window == K32_EXPECTED_LINE)
+}
 
 /// `SMMU_IDR0.ST_LEVEL` field shift (`bits[28:27]`).
 pub const SMMU_IDR0_ST_LEVEL_SHIFT: u32 = 27;
@@ -7375,6 +7490,59 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K31 strtab=err tlbi_va=0 asid_sw=0 s1_dma2=0\n"
+        );
+    }
+
+    #[test]
+    fn k32_vcpu_ctx_layout_and_format_line() {
+        assert_eq!(core::mem::size_of::<K32VCpuCtx>(), K32_VCPU_CTX_SIZE);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, gprs), 0x000);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, sp_el1), 0x0F8);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, elr_el2), 0x100);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, spsr_el2), 0x108);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, vttbr_el2), 0x110);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, ttbr0_el1), 0x118);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, sctlr_el1), 0x120);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, vbar_el1), 0x128);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, mair_el1), 0x130);
+        assert_eq!(core::mem::offset_of!(K32VCpuCtx, tcr_el1), 0x138);
+
+        let ctx = K32VCpuCtx::init_el1(0x4001_0000, 0x4002_1000, 0x0001_0000_4003_0000, 77, 99);
+        assert_eq!(ctx.gprs[0], 77);
+        assert_eq!(ctx.gprs[1], 99);
+        assert!(ctx.gprs[2..].iter().all(|&r| r == 0));
+        assert_eq!(ctx.elr_el2, 0x4001_0000);
+        assert_eq!(ctx.sp_el1, 0x4002_1000);
+        assert_eq!(ctx.vttbr_el2, 0x0001_0000_4003_0000);
+        assert_eq!(ctx.spsr_el2, SPSR_EL2_EL1H_DAIF);
+        assert_eq!(ctx.mair_el1, MAIR_EL1_VALUE);
+        assert_eq!(ctx.tcr_el1, TCR_EL1_VALUE);
+
+        let mut buf = [0u8; 96];
+        let len = format_k32_line(
+            K32BootSummary {
+                sched_vms: 2,
+                preempt_ok: true,
+                ctx_iso_ok: true,
+                vmid_iso_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K32_EXPECTED_LINE);
+        assert!(contains_k32_line(&buf[..len]));
+
+        let err_len = format_k32_line(
+            K32BootSummary {
+                sched_vms: 1,
+                preempt_ok: false,
+                ctx_iso_ok: false,
+                vmid_iso_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K32 sched=1 preempt=err ctx_iso=err vmid_iso=err\n"
         );
     }
 }

@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K31 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K32 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -11,17 +11,18 @@ mod bare {
     use core::ptr::{read_volatile, write_volatile};
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
     use mn_k::{
-        CNTHCTL_EL2_EL1PCTEN, DomainMapSpec, EL2_TIMER_PPI_INTID, FRAME_POOL_PAGES, GICC_BASE,
-        GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE, GICD_CTLR, GICD_ICENABLER0,
-        GICD_ICENABLER1, GICD_ICENABLER2, GICD_ICENABLER3, GICD_ICFGR5, GICD_ICFGR6, GICD_ICPENDR1,
-        GICD_ICPENDR2, GICD_ICPENDR3, GICD_IPRIORITYR0, GICD_IPRIORITYR6, GICD_IPRIORITYR7,
-        GICD_IPRIORITYR9, GICD_IPRIORITYR20, GICD_IPRIORITYR26, GICD_IPRIORITYR27, GICD_ISENABLER0,
-        GICD_ISENABLER1, GICD_ISENABLER2, GICD_ISENABLER3, GICD_ITARGETSR9, GICD_ITARGETSR20,
-        GICD_ITARGETSR26, GICD_ITARGETSR27, GICD_SGIR, GICH_BASE, GICH_HCR, GICH_LR0, GICH_VTR,
-        GICV2M_BASE, GICV2M_MSI_SETSPI_NS, GICV2M_MSI_TYPER, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3,
-        HCR_EL2_TWI, HCR_EL2_VI, K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE,
-        K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT,
-        K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
+        CNTHCTL_EL2_EL1PCTEN, DomainMapSpec, EL2_TIMER_PPI_INTID, ESR_EC_DABT_LOWER,
+        FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE,
+        GICD_CTLR, GICD_ICENABLER0, GICD_ICENABLER1, GICD_ICENABLER2, GICD_ICENABLER3, GICD_ICFGR5,
+        GICD_ICFGR6, GICD_ICPENDR1, GICD_ICPENDR2, GICD_ICPENDR3, GICD_IPRIORITYR0,
+        GICD_IPRIORITYR6, GICD_IPRIORITYR7, GICD_IPRIORITYR9, GICD_IPRIORITYR20, GICD_IPRIORITYR26,
+        GICD_IPRIORITYR27, GICD_ISENABLER0, GICD_ISENABLER1, GICD_ISENABLER2, GICD_ISENABLER3,
+        GICD_ITARGETSR9, GICD_ITARGETSR20, GICD_ITARGETSR26, GICD_ITARGETSR27, GICD_SGIR,
+        GICH_BASE, GICH_HCR, GICH_LR0, GICH_VTR, GICV2M_BASE, GICV2M_MSI_SETSPI_NS,
+        GICV2M_MSI_TYPER, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TWI, HCR_EL2_VI,
+        K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
+        K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
+        K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
         K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
         K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT,
         K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A,
@@ -47,9 +48,10 @@ mod bare {
         K29_HVC_IPC_SEND, K29_IPI_SGI_ID, K29_SMMU_VMID, K29BootSummary, K30_S1_BUF_IOVA,
         K30_S1_RING_IOVA, K30_S1_UNMAPPED_IOVA, K30_SMMU_ASID, K30BootSummary, K30SmmuS1Spec,
         K31_L1STD_SPAN_64, K31_S1_BUF2_IOVA, K31_SMMU_ASID_B, K31_STRTAB_LOG2SIZE, K31BootSummary,
-        K31SmmuS1Spec, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
-        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
-        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
+        K31SmmuS1Spec, K32_HVC_VM_DONE, K32_MAX_TICKS, K32BootSummary, K32VCpuCtx, KernelLayout,
+        MAIR_EL1_VALUE, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET,
+        PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET,
+        PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
         PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
         PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
         PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
@@ -81,26 +83,27 @@ mod bare {
         build_stage1_smmu_dma_iova_pair, build_stage1_tables, build_stage2_app_no_pcie,
         build_stage2_identity, build_stage2_k11, build_stage2_k14, build_stage2_k20_ro,
         build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict, build_stage2_vmid,
-        decode_current_el, decode_hpfar_ipa, decode_mpidr_aff0, decode_s2_mmio_trap,
+        decode_current_el, decode_esr_ec, decode_hpfar_ipa, decode_mpidr_aff0, decode_s2_mmio_trap,
         decode_sysreg_trap, device_l1_block, format_k1_line, format_k2_line, format_k3_line,
         format_k4_line, format_k5_line, format_k6_line, format_k7_line, format_k8_line,
         format_k9_line, format_k10_line, format_k11_line, format_k12_line, format_k13_line,
         format_k14_line, format_k15_line, format_k16_line, format_k17_line, format_k18_line,
         format_k19_line, format_k20_line, format_k21_line, format_k22_line, format_k23_line,
         format_k24_line, format_k25_line, format_k26_line, format_k27_line, format_k28_line,
-        format_k29_line, format_k30_line, format_k31_line, gicd_sgir_target_cpu, gich_lr_pending,
-        gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
-        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
-        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
-        is_k20_s2_ro_write_fault, is_virtio_rng_pci, k16_dma_range_allowed, k16_rng_entropy_block,
-        k18_psci_dispatch, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary,
-        pci_bar_offset, pcie_ecam_addr, pcie_intx_gic_irq, pcie_requester_id, run_k1_abi_selftest,
-        run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
-        sanitize_k19_id_aa64pfr0, smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index,
-        smmu_gerror_active, smmu_iidr_is_arm, smmu_irq_ctrl_acked, smmu_l1std_valid,
-        smmu_queue_base, smmu_queue_slot, smmu_strtab_base, smmu_strtab_cfg_2level,
-        smmu_supports_2level_strtab, timer_countdown_ticks, ttbr0_with_asid,
-        validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid, write_banner,
+        format_k29_line, format_k30_line, format_k31_line, format_k32_line, gicd_sgir_target_cpu,
+        gich_lr_pending, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
+        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
+        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault, is_virtio_rng_pci,
+        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, l3_el0_code_desc,
+        l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr,
+        pcie_intx_gic_irq, pcie_requester_id, run_k1_abi_selftest, run_k3_ring0_selftest,
+        run_k4_ring0_selftest, run_k5_live_svc_audit, sanitize_k19_id_aa64pfr0, smmu_caps_valid,
+        smmu_cmdq_cerror, smmu_cmdq_cons_index, smmu_gerror_active, smmu_iidr_is_arm,
+        smmu_irq_ctrl_acked, smmu_l1std_valid, smmu_queue_base, smmu_queue_slot, smmu_strtab_base,
+        smmu_strtab_cfg_2level, smmu_supports_2level_strtab, timer_countdown_ticks,
+        ttbr0_with_asid, validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid,
+        write_banner,
     };
 
     #[repr(transparent)]
@@ -215,6 +218,27 @@ mod bare {
     static K30_GERROR_IRQ_SEEN: AtomicBool = AtomicBool::new(false);
     static K30_GERROR_IRQ_ID: AtomicU32 = AtomicU32::new(0);
     static K30_GERROR_ACTIVE: AtomicU32 = AtomicU32::new(0);
+    #[repr(C, align(16))]
+    struct K32VCpuCell(UnsafeCell<K32VCpuCtx>);
+
+    // SAFETY: Single-core `EL2` scheduler exclusively owns `K32_VCPUS` while K32 runs.
+    unsafe impl Sync for K32VCpuCell {}
+
+    static K32_VCPUS: [K32VCpuCell; 2] = [
+        K32VCpuCell(UnsafeCell::new(K32VCpuCtx::EMPTY)),
+        K32VCpuCell(UnsafeCell::new(K32VCpuCtx::EMPTY)),
+    ];
+    static K32_CUR_VCPU: AtomicU32 = AtomicU32::new(0);
+    static K32_DONE_MASK: AtomicU32 = AtomicU32::new(0);
+    static K32_TICK_COUNTS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+    static K32_SWITCHES: AtomicU32 = AtomicU32::new(0);
+    static K32_TOTAL_TICKS: AtomicU32 = AtomicU32::new(0);
+    static K32_QUANTUM_TICKS: AtomicU64 = AtomicU64::new(0);
+    static K32_VMID_ISO_FAULT: AtomicBool = AtomicBool::new(false);
+    static K32_VM_CTX_OK: [AtomicBool; 2] = [AtomicBool::new(false), AtomicBool::new(false)];
+    static K32_VM_PROGRESS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+    static K32_VM_A_SECRET_OK: AtomicBool = AtomicBool::new(false);
+    static K32_UNEXPECTED_TRAP: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -311,6 +335,9 @@ mod bare {
         static __k29_el2_cpu1_entry: u8;
         static __k29_drv_vm_el1: u8;
         static __k29_app_vm_el1: u8;
+        static __k32_vectors: u8;
+        static __k32_vm_a: u8;
+        static __k32_vm_b: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -331,6 +358,7 @@ mod bare {
         -> u64;
         fn k7_enter_el1(code_ipa: u64, stack_top: u64, fault_ipa: u64, spsr: u64) -> u64;
         fn k12_enter_el1(code_ipa: u64, stack_top: u64, arg0: u64, arg1: u64, spsr: u64) -> u64;
+        fn k32_enter_sched();
     }
 
     global_asm!(
@@ -2754,6 +2782,331 @@ mod bare {
             hvc #0x2c
             wfe
             b __k29_app_vm_el1
+
+        .section .bss
+        .balign 8
+        __k32_saved_el2_sp:
+            .quad 0
+
+        .section .text.vectors.el2, "ax"
+        .balign 2048
+        .global __k32_vectors
+        __k32_vectors:
+            // Current EL with SP0
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            // Current EL with SPx
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            // Lower EL using AArch64
+            .balign 128
+            b __k32_sync_el1
+            .balign 128
+            b __k32_irq_el1
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            // Lower EL using AArch32
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+
+        .text
+        .macro K32_SAVE_CTX
+            sub sp, sp, #16
+            stp x9, x10, [sp]
+            mrs x9, tpidr_el2
+            stp x0, x1, [x9, #0]
+            stp x2, x3, [x9, #16]
+            stp x4, x5, [x9, #32]
+            stp x6, x7, [x9, #48]
+            str x8, [x9, #64]
+            stp x11, x12, [x9, #88]
+            stp x13, x14, [x9, #104]
+            stp x15, x16, [x9, #120]
+            stp x17, x18, [x9, #136]
+            stp x19, x20, [x9, #152]
+            stp x21, x22, [x9, #168]
+            stp x23, x24, [x9, #184]
+            stp x25, x26, [x9, #200]
+            stp x27, x28, [x9, #216]
+            stp x29, x30, [x9, #232]
+            ldp x11, x12, [sp]
+            stp x11, x12, [x9, #72]
+            add sp, sp, #16
+            mrs x10, sp_el1
+            mrs x11, elr_el2
+            stp x10, x11, [x9, #248]
+            mrs x10, spsr_el2
+            mrs x11, vttbr_el2
+            stp x10, x11, [x9, #264]
+            mrs x10, ttbr0_el1
+            mrs x11, sctlr_el1
+            stp x10, x11, [x9, #280]
+            mrs x10, vbar_el1
+            mrs x11, mair_el1
+            stp x10, x11, [x9, #296]
+            mrs x10, tcr_el1
+            str x10, [x9, #312]
+        .endm
+
+        __k32_sync_el1:
+            K32_SAVE_CTX
+            mrs x0, esr_el2
+            mrs x1, far_el2
+            bl k32_sync_handler
+            cmp x0, #2
+            b.eq __k32_sched_return
+            b __k32_restore_and_eret
+
+        __k32_irq_el1:
+            K32_SAVE_CTX
+            bl k32_irq_handler
+            cmp x0, #2
+            b.eq __k32_sched_return
+            b __k32_restore_and_eret
+
+        .global k32_enter_sched
+        k32_enter_sched:
+            sub sp, sp, #96
+            stp x19, x20, [sp, #0]
+            stp x21, x22, [sp, #16]
+            stp x23, x24, [sp, #32]
+            stp x25, x26, [sp, #48]
+            stp x27, x28, [sp, #64]
+            stp x29, x30, [sp, #80]
+            adrp x9, __k32_saved_el2_sp
+            add x9, x9, :lo12:__k32_saved_el2_sp
+            mov x10, sp
+            str x10, [x9]
+
+        __k32_restore_and_eret:
+            mrs x9, tpidr_el2
+            ldp x10, x11, [x9, #248]
+            msr sp_el1, x10
+            msr elr_el2, x11
+            ldp x10, x11, [x9, #264]
+            msr spsr_el2, x10
+            msr vttbr_el2, x11
+            ldp x10, x11, [x9, #280]
+            msr ttbr0_el1, x10
+            msr sctlr_el1, x11
+            ldp x10, x11, [x9, #296]
+            msr vbar_el1, x10
+            msr mair_el1, x11
+            ldr x10, [x9, #312]
+            msr tcr_el1, x10
+            dsb ish
+            tlbi vmalls12e1
+            dsb ish
+            isb
+            ldp x0, x1, [x9, #0]
+            ldp x2, x3, [x9, #16]
+            ldp x4, x5, [x9, #32]
+            ldp x6, x7, [x9, #48]
+            ldr x8, [x9, #64]
+            ldp x10, x11, [x9, #80]
+            ldp x12, x13, [x9, #96]
+            ldp x14, x15, [x9, #112]
+            ldp x16, x17, [x9, #128]
+            ldr x18, [x9, #144]
+            ldp x19, x20, [x9, #152]
+            ldp x21, x22, [x9, #168]
+            ldp x23, x24, [x9, #184]
+            ldp x25, x26, [x9, #200]
+            ldp x27, x28, [x9, #216]
+            ldp x29, x30, [x9, #232]
+            ldr x9, [x9, #72]
+            eret
+
+        __k32_sched_return:
+            adrp x9, __k32_saved_el2_sp
+            add x9, x9, :lo12:__k32_saved_el2_sp
+            ldr x10, [x9]
+            mov sp, x10
+            ldp x29, x30, [sp, #80]
+            ldp x27, x28, [sp, #64]
+            ldp x25, x26, [sp, #48]
+            ldp x23, x24, [sp, #32]
+            ldp x21, x22, [sp, #16]
+            ldp x19, x20, [sp, #0]
+            add sp, sp, #96
+            ret
+
+        .global __k32_vm_a
+        __k32_vm_a:
+            mov x28, x0
+            mov x20, x1
+            // Seed unique VM A canaries in `x21..x26`, private `VBAR_EL1`, and stack canary.
+            movz x21, #0x4156, lsl #48
+            movk x21, #0x0001, lsl #32
+            movk x21, #1
+            add x22, x21, #1
+            add x23, x21, #2
+            add x24, x21, #3
+            add x25, x21, #4
+            add x26, x21, #5
+            movz x10, #0x5354, lsl #48
+            movk x10, #0x414B, lsl #32
+            movk x10, #0x3332, lsl #16
+            movk x10, #0x4131
+            str x10, [sp, #-16]!
+            adrp x11, __k14_guest_vectors
+            add x11, x11, :lo12:__k14_guest_vectors
+            msr vbar_el1, x11
+            isb
+            // Write VM A secret into private `VMID 1` IPA `0x4100_0000`.
+            movz x12, #0x4B33, lsl #48
+            movk x12, #0x3256, lsl #32
+            movk x12, #0x4D41, lsl #16
+            movk x12, #0x5345
+            str x12, [x20]
+            dsb ish
+            mov x19, xzr
+            mrs x27, cntpct_el0
+        101:
+            add x19, x19, #1
+            mrs x9, cntpct_el0
+            sub x9, x9, x27
+            cmp x9, x28
+            b.lo 101b
+            // Verify all VM A registers, `VBAR_EL1`, stack canary, and private secret survived preemption.
+            mov x0, #1
+            movz x10, #0x4156, lsl #48
+            movk x10, #0x0001, lsl #32
+            movk x10, #1
+            cmp x21, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x22, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x23, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x24, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x25, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x26, x10
+            csel x0, x0, xzr, eq
+            mrs x10, vbar_el1
+            adrp x11, __k14_guest_vectors
+            add x11, x11, :lo12:__k14_guest_vectors
+            cmp x10, x11
+            csel x0, x0, xzr, eq
+            ldr x10, [sp], #16
+            movz x11, #0x5354, lsl #48
+            movk x11, #0x414B, lsl #32
+            movk x11, #0x3332, lsl #16
+            movk x11, #0x4131
+            cmp x10, x11
+            csel x0, x0, xzr, eq
+            ldr x10, [x20]
+            str xzr, [x20]
+            dsb ish
+            movz x12, #0x4B33, lsl #48
+            movk x12, #0x3256, lsl #32
+            movk x12, #0x4D41, lsl #16
+            movk x12, #0x5345
+            mov x2, xzr
+            cmp x10, x12
+            cset x2, eq
+            mov x1, x19
+            hvc #0x2d
+            wfe
+            b __k32_vm_a
+
+        .global __k32_vm_b
+        __k32_vm_b:
+            mov x28, x0
+            mov x20, x1
+            // Seed unique VM B canaries in `x21..x26`, distinct `VBAR_EL1`, and stack canary.
+            movz x21, #0x4256, lsl #48
+            movk x21, #0x0002, lsl #32
+            movk x21, #1
+            add x22, x21, #1
+            add x23, x21, #2
+            add x24, x21, #3
+            add x25, x21, #4
+            add x26, x21, #5
+            movz x10, #0x5354, lsl #48
+            movk x10, #0x414B, lsl #32
+            movk x10, #0x3332, lsl #16
+            movk x10, #0x4232
+            str x10, [sp, #-16]!
+            adrp x11, __k15_guest_vectors
+            add x11, x11, :lo12:__k15_guest_vectors
+            msr vbar_el1, x11
+            isb
+            // Probe `K8_PRIVATE_IPA`; `VMID 2` must trap Stage-2 fault and skip this load.
+            ldr x10, [x20]
+            mov x19, xzr
+            mrs x27, cntpct_el0
+        102:
+            add x19, x19, #1
+            mrs x9, cntpct_el0
+            sub x9, x9, x27
+            cmp x9, x28
+            b.lo 102b
+            // Verify all VM B registers, `VBAR_EL1`, and stack canary survived preemption.
+            mov x0, #1
+            movz x10, #0x4256, lsl #48
+            movk x10, #0x0002, lsl #32
+            movk x10, #1
+            cmp x21, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x22, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x23, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x24, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x25, x10
+            csel x0, x0, xzr, eq
+            add x10, x10, #1
+            cmp x26, x10
+            csel x0, x0, xzr, eq
+            mrs x10, vbar_el1
+            adrp x11, __k15_guest_vectors
+            add x11, x11, :lo12:__k15_guest_vectors
+            cmp x10, x11
+            csel x0, x0, xzr, eq
+            ldr x10, [sp], #16
+            movz x11, #0x5354, lsl #48
+            movk x11, #0x414B, lsl #32
+            movk x11, #0x3332, lsl #16
+            movk x11, #0x4232
+            cmp x10, x11
+            csel x0, x0, xzr, eq
+            mov x1, x19
+            mov x2, xzr
+            hvc #0x2d
+            wfe
+            b __k32_vm_b
         "#
     );
 
@@ -11278,6 +11631,287 @@ mod bare {
         (strtab_2lvl_ok, tlbi_va_fault, asid_sw, s1_dma2)
     }
 
+    fn k32_arm_timer(ticks: u64) {
+        // SAFETY: Programming `CNTHP` physical timer registers is valid at `EL2` on ARMv8.
+        unsafe {
+            core::arch::asm!(
+                "msr cnthp_tval_el2, {ticks}",
+                "msr cnthp_ctl_el2, {enable}",
+                "isb",
+                ticks = in(reg) ticks,
+                enable = in(reg) 1u64,
+                options(nomem, nostack),
+            );
+        }
+    }
+
+    fn k32_disarm_timer() {
+        // SAFETY: Clearing `CNTHP_CTL_EL2` stops and deasserts the `EL2` physical timer line.
+        unsafe {
+            core::arch::asm!("msr cnthp_ctl_el2, xzr", "isb", options(nomem, nostack));
+        }
+    }
+
+    fn k32_set_current_vcpu(idx: u32) {
+        let slot = (idx as usize) & 1;
+        K32_CUR_VCPU.store(slot as u32, Ordering::SeqCst);
+        let ptr = K32_VCPUS[slot].0.get() as u64;
+        // SAFETY: `TPIDR_EL2` is private to `EL2`; `K32_VCPUS[slot]` is static and 16-byte aligned.
+        unsafe {
+            core::arch::asm!(
+                "msr tpidr_el2, {ptr}",
+                "isb",
+                ptr = in(reg) ptr,
+                options(nomem, nostack),
+            );
+        }
+    }
+
+    /// Handles `CNTHP` `PPI 26` preemption ticks during K32 timeslice scheduling.
+    ///
+    /// Returns `0` to restore and `eret` to `TPIDR_EL2`, or `2` to return to `EL2`.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k32_irq_handler() -> u64 {
+        // SAFETY: `GICC_IAR` is identity-mapped Device-nGnRnE MMIO on QEMU `virt`.
+        let iar = unsafe { read_volatile((GICC_BASE + GICC_IAR) as *const u32) };
+        let intid = iar & 0x03FF;
+        k32_disarm_timer();
+        if intid < mn_k::GIC_SPURIOUS_MIN {
+            // SAFETY: Writing `iar` completes interrupt handling on `GICv2`.
+            unsafe {
+                write_volatile((GICC_BASE + GICC_EOIR) as *mut u32, iar);
+            }
+        }
+        if intid != EL2_TIMER_PPI_INTID {
+            K32_UNEXPECTED_TRAP.store(true, Ordering::SeqCst);
+            return 2;
+        }
+        let cur = (K32_CUR_VCPU.load(Ordering::SeqCst) as usize) & 1;
+        K32_TICK_COUNTS[cur].fetch_add(1, Ordering::SeqCst);
+        let total = K32_TOTAL_TICKS.fetch_add(1, Ordering::SeqCst) + 1;
+        let done_mask = K32_DONE_MASK.load(Ordering::SeqCst);
+        if total >= K32_MAX_TICKS || done_mask == 0b11 {
+            return 2;
+        }
+        let peer = cur ^ 1;
+        let next = if (done_mask & (1u32 << peer)) == 0 {
+            peer
+        } else {
+            cur
+        };
+        if next != cur {
+            K32_SWITCHES.fetch_add(1, Ordering::SeqCst);
+            k32_set_current_vcpu(next as u32);
+        }
+        k32_arm_timer(K32_QUANTUM_TICKS.load(Ordering::SeqCst));
+        0
+    }
+
+    /// Handles synchronous Lower-EL traps during K32 timeslice scheduling.
+    ///
+    /// Returns `0` to restore and `eret` to `TPIDR_EL2`, or `2` to return to `EL2`.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k32_sync_handler(esr: u64, far: u64) -> u64 {
+        let cur = (K32_CUR_VCPU.load(Ordering::SeqCst) as usize) & 1;
+        if decode_esr_ec(esr) == ESR_EC_DABT_LOWER && far == K8_PRIVATE_IPA && cur == 1 {
+            K32_VMID_ISO_FAULT.store(true, Ordering::SeqCst);
+            // SAFETY: Single-core `EL2` exclusively owns `K32_VCPUS[1]` inside the sync handler.
+            unsafe {
+                (*K32_VCPUS[1].0.get()).elr_el2 += 4;
+            }
+            return 0;
+        }
+        if is_k7_hvc(esr, K32_HVC_VM_DONE) {
+            // SAFETY: Single-core `EL2` exclusively owns `K32_VCPUS[cur]` inside the sync handler.
+            let (ctx_ok, progress, secret_ok) = unsafe {
+                let g = &(*K32_VCPUS[cur].0.get()).gprs;
+                (g[0] == 1, g[1], g[2] == 1)
+            };
+            K32_VM_CTX_OK[cur].store(ctx_ok, Ordering::SeqCst);
+            K32_VM_PROGRESS[cur].store(progress, Ordering::SeqCst);
+            if cur == 0 {
+                K32_VM_A_SECRET_OK.store(secret_ok, Ordering::SeqCst);
+            }
+            let done_mask = K32_DONE_MASK.fetch_or(1u32 << cur, Ordering::SeqCst) | (1u32 << cur);
+            if done_mask == 0b11 {
+                k32_disarm_timer();
+                return 2;
+            }
+            let peer = cur ^ 1;
+            K32_SWITCHES.fetch_add(1, Ordering::SeqCst);
+            k32_set_current_vcpu(peer as u32);
+            k32_arm_timer(K32_QUANTUM_TICKS.load(Ordering::SeqCst));
+            return 0;
+        }
+        K32_UNEXPECTED_TRAP.store(true, Ordering::SeqCst);
+        k32_disarm_timer();
+        2
+    }
+
+    fn run_k32_preempt_sched_test() -> (usize, bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, false, false, false);
+        };
+        let (Some(stack_a_pa), Some(stack_b_pa)) = (alloc.alloc_frame(), alloc.alloc_frame())
+        else {
+            return (0, false, false, false);
+        };
+        zero_scrub_frame(stack_a_pa);
+        zero_scrub_frame(stack_b_pa);
+
+        // SAFETY: Single-core `EL2` rebuilds VMID 1 and VMID 2 Stage-2 tables for K32.
+        let built = unsafe {
+            build_stage2_vmid(
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                L2_STAGE2_A.0.get() as u64,
+                false,
+            ) && build_stage2_vmid(
+                &mut *L1_STAGE2_B.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+                L2_STAGE2_B.0.get() as u64,
+                true,
+            )
+        };
+        if !built {
+            zero_scrub_frame(stack_b_pa);
+            zero_scrub_frame(stack_a_pa);
+            let _ = alloc.free_frame(stack_b_pa);
+            let _ = alloc.free_frame(stack_a_pa);
+            return (0, false, false, false);
+        }
+
+        // SAFETY: Sample `CNTFRQ_EL0` before initializing vCPU contexts.
+        let freq: u64 = unsafe {
+            let f: u64;
+            core::arch::asm!("mrs {f}, cntfrq_el0", f = out(reg) f, options(nomem, nostack));
+            f
+        };
+        let quantum = u64::from(timer_countdown_ticks(freq));
+        let wait_ticks = quantum.saturating_mul(3);
+
+        // SAFETY: Single-core `EL2` owns `K32_VCPUS` prior to calling `k32_enter_sched`.
+        unsafe {
+            *K32_VCPUS[0].0.get() = K32VCpuCtx::init_el1(
+                (&raw const __k32_vm_a) as u64,
+                (stack_a_pa + PAGE_SIZE) as u64,
+                vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A),
+                wait_ticks,
+                K8_PRIVATE_IPA,
+            );
+            *K32_VCPUS[1].0.get() = K32VCpuCtx::init_el1(
+                (&raw const __k32_vm_b) as u64,
+                (stack_b_pa + PAGE_SIZE) as u64,
+                vttbr_with_vmid(L1_STAGE2_B.0.get() as u64, K8_VMID_B),
+                wait_ticks,
+                K8_PRIVATE_IPA,
+            );
+        }
+
+        K32_DONE_MASK.store(0, Ordering::SeqCst);
+        K32_TICK_COUNTS[0].store(0, Ordering::SeqCst);
+        K32_TICK_COUNTS[1].store(0, Ordering::SeqCst);
+        K32_SWITCHES.store(0, Ordering::SeqCst);
+        K32_TOTAL_TICKS.store(0, Ordering::SeqCst);
+        K32_QUANTUM_TICKS.store(quantum, Ordering::SeqCst);
+        K32_VMID_ISO_FAULT.store(false, Ordering::SeqCst);
+        K32_VM_CTX_OK[0].store(false, Ordering::SeqCst);
+        K32_VM_CTX_OK[1].store(false, Ordering::SeqCst);
+        K32_VM_PROGRESS[0].store(0, Ordering::SeqCst);
+        K32_VM_PROGRESS[1].store(0, Ordering::SeqCst);
+        K32_VM_A_SECRET_OK.store(false, Ordering::SeqCst);
+        K32_UNEXPECTED_TRAP.store(false, Ordering::SeqCst);
+
+        let saved_vbar: u64;
+        // SAFETY: Enable `CNTHP` `PPI 26` on `GICv2`, switch `VBAR_EL2` to `__k32_vectors`,
+        // route physical IRQs to `EL2` via `HCR_EL2.IMO`, and allow `EL1` physical counter reads.
+        unsafe {
+            write_volatile((GICD_BASE + GICD_IPRIORITYR6) as *mut u32, 0x8080_8080);
+            write_volatile(
+                (GICD_BASE + GICD_ISENABLER0) as *mut u32,
+                1u32 << EL2_TIMER_PPI_INTID,
+            );
+            write_volatile((GICD_BASE + GICD_CTLR) as *mut u32, 1);
+            write_volatile((GICC_BASE + GICC_PMR) as *mut u32, 0xFF);
+            write_volatile((GICC_BASE + GICC_CTLR) as *mut u32, 1);
+
+            let mut cnthctl: u64;
+            core::arch::asm!(
+                "mrs {c}, cnthctl_el2",
+                c = out(reg) cnthctl,
+                options(nomem, nostack),
+            );
+            cnthctl |= CNTHCTL_EL2_EL1PCTEN;
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr = (hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_IMO;
+            core::arch::asm!(
+                "mrs {old}, vbar_el2",
+                "msr vbar_el2, {new}",
+                "msr cnthctl_el2, {c}",
+                "msr hcr_el2, {h}",
+                "isb",
+                old = out(reg) saved_vbar,
+                new = in(reg) (&raw const __k32_vectors) as u64,
+                c = in(reg) cnthctl,
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        k32_set_current_vcpu(0);
+        k32_arm_timer(quantum);
+        // SAFETY: `K32_VCPUS[0]` and `K32_VCPUS[1]` are initialized with valid `EL1` entries,
+        // private stacks, and Stage-2 maps; `k32_enter_sched` returns when both VMs complete.
+        unsafe {
+            k32_enter_sched();
+        }
+        k32_disarm_timer();
+
+        // SAFETY: Mask `PPI 26`, clear `HCR_EL2.IMO` and `TPIDR_EL2`, and restore `VBAR_EL2`.
+        unsafe {
+            write_volatile(
+                (GICD_BASE + GICD_ICENABLER0) as *mut u32,
+                1u32 << EL2_TIMER_PPI_INTID,
+            );
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr &= !HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "msr tpidr_el2, xzr",
+                "msr vbar_el2, {old}",
+                "isb",
+                h = in(reg) hcr,
+                old = in(reg) saved_vbar,
+                options(nomem, nostack),
+            );
+        }
+
+        zero_scrub_frame(stack_b_pa);
+        zero_scrub_frame(stack_a_pa);
+        let freed_ok = alloc.free_frame(stack_b_pa) && alloc.free_frame(stack_a_pa);
+
+        let done_mask = K32_DONE_MASK.load(Ordering::SeqCst);
+        let sched_vms = ((done_mask & 1) + ((done_mask >> 1) & 1)) as usize;
+        let no_trap = !K32_UNEXPECTED_TRAP.load(Ordering::SeqCst) && freed_ok;
+        let preempt_ok = no_trap
+            && K32_TICK_COUNTS[0].load(Ordering::SeqCst) >= 1
+            && K32_TICK_COUNTS[1].load(Ordering::SeqCst) >= 1
+            && K32_SWITCHES.load(Ordering::SeqCst) >= 2
+            && K32_VM_PROGRESS[0].load(Ordering::SeqCst) > 0
+            && K32_VM_PROGRESS[1].load(Ordering::SeqCst) > 0;
+        let ctx_iso_ok = no_trap
+            && K32_VM_CTX_OK[0].load(Ordering::SeqCst)
+            && K32_VM_CTX_OK[1].load(Ordering::SeqCst);
+        let vmid_iso_ok = no_trap
+            && K32_VM_A_SECRET_OK.load(Ordering::SeqCst)
+            && K32_VMID_ISO_FAULT.load(Ordering::SeqCst);
+        (sched_vms, preempt_ok, ctx_iso_ok, vmid_iso_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -11658,6 +12292,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k31_len], pl011_tx_full, pl011_write);
+            let (sched_vms, preempt_ok, ctx_iso_ok, vmid_iso_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k32_preempt_sched_test()
+                } else {
+                    (0, false, false, false)
+                };
+            let k32_len = format_k32_line(
+                K32BootSummary {
+                    sched_vms,
+                    preempt_ok,
+                    ctx_iso_ok,
+                    vmid_iso_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k32_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.
