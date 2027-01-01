@@ -11,16 +11,209 @@ use crate::{
     MIN_FIRECRACKER_VERSION, MicroVmLaunchSpec, PixmanWaylandCaps, VirtioTransport, VmmError,
 };
 use std::env;
-use std::fs;
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// Seconds to wait for guest serial after Firecracker starts.
 const GUEST_READY_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_SERIAL_CAPTURE_BYTES: usize = 256 * 1024;
+static NEXT_SCRATCH_SEQ: AtomicU64 = AtomicU64::new(0);
+
+struct ScratchDirGuard {
+    path: PathBuf,
+}
+
+impl Drop for ScratchDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+fn is_invisible_or_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}'
+    )
+}
+
+fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn reject_symlink_ancestors(dir: &Path) -> Result<(), FcLaunchError> {
+    for ancestor in dir.ancestors() {
+        if ancestor.as_os_str().is_empty()
+            || ancestor.parent().is_none()
+            || is_system_root_symlink(ancestor)
+        {
+            continue;
+        }
+        match fs::symlink_metadata(ancestor) {
+            Ok(meta) => {
+                if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
+                    return Err(FcLaunchError::InvalidPath);
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(FcLaunchError::InvalidPath),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> Option<i32> {
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        )
+    ))]
+    {
+        Some(0o100000)
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "x86_64",
+            target_arch = "x86",
+            target_arch = "riscv64",
+            target_arch = "riscv32",
+            target_arch = "loongarch64",
+            target_arch = "s390x"
+        )
+    ))]
+    {
+        Some(0x2_0000)
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        Some(0x0100)
+    }
+    #[cfg(not(any(
+        all(
+            target_os = "linux",
+            any(
+                target_arch = "aarch64",
+                target_arch = "arm",
+                target_arch = "powerpc",
+                target_arch = "powerpc64",
+                target_arch = "x86_64",
+                target_arch = "x86",
+                target_arch = "riscv64",
+                target_arch = "riscv32",
+                target_arch = "loongarch64",
+                target_arch = "s390x"
+            )
+        ),
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )))]
+    {
+        None
+    }
+}
+
+#[cfg(unix)]
+const fn unix_o_nonblock() -> Option<i32> {
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "x86_64",
+            target_arch = "x86",
+            target_arch = "aarch64",
+            target_arch = "arm",
+            target_arch = "riscv64",
+            target_arch = "riscv32",
+            target_arch = "loongarch64",
+            target_arch = "s390x",
+            target_arch = "powerpc",
+            target_arch = "powerpc64"
+        )
+    ))]
+    {
+        Some(0x0800)
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        Some(0x0004)
+    }
+    #[cfg(not(any(
+        all(
+            target_os = "linux",
+            any(
+                target_arch = "x86_64",
+                target_arch = "x86",
+                target_arch = "aarch64",
+                target_arch = "arm",
+                target_arch = "riscv64",
+                target_arch = "riscv32",
+                target_arch = "loongarch64",
+                target_arch = "s390x",
+                target_arch = "powerpc",
+                target_arch = "powerpc64"
+            )
+        ),
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )))]
+    {
+        None
+    }
+}
 
 /// Host Firecracker launch probe and fail-closed guard report.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,17 +282,32 @@ fn read_firecracker_version() -> Result<(u16, u16, u16), FcLaunchError> {
 }
 
 fn validate_existing_image(path: &Path) -> Result<(), FcLaunchError> {
-    let raw = path.to_string_lossy();
+    let raw = path.to_str().ok_or(FcLaunchError::InvalidPath)?;
     if raw.is_empty()
-        || raw.contains("..")
-        || raw.bytes().any(|b| b.is_ascii_control() || b == b'"')
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || raw.contains('"')
+        || raw.contains('\\')
+        || raw
+            .chars()
+            .any(|c| c.is_control() || is_invisible_or_bidi(c))
     {
         return Err(FcLaunchError::InvalidPath);
     }
-    if !path.is_file() {
-        return Err(FcLaunchError::ImageMissing);
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        reject_symlink_ancestors(parent)?;
     }
-    Ok(())
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+                return Err(FcLaunchError::InvalidPath);
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Err(FcLaunchError::ImageMissing),
+        Err(_) => Err(FcLaunchError::InvalidPath),
+    }
 }
 
 /// Probes whether this host can run Tier A Firecracker with `userfaultfd`.
@@ -144,7 +352,11 @@ fn drain_pipe(pipe: Option<impl Read + Send + 'static>) -> Arc<Mutex<Vec<u8>>> {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         if let Ok(mut guard) = out.lock() {
-                            guard.extend_from_slice(&chunk[..n]);
+                            if guard.len() < MAX_SERIAL_CAPTURE_BYTES {
+                                let room = MAX_SERIAL_CAPTURE_BYTES - guard.len();
+                                let take = n.min(room);
+                                guard.extend_from_slice(&chunk[..take]);
+                            }
                         } else {
                             break;
                         }
@@ -178,14 +390,49 @@ fn wait_for_guest_ready(child: &mut std::process::Child, serial: &Arc<Mutex<Vec<
     guest_serial_ready(&serial_text(serial))
 }
 
-fn scratch_dir() -> Result<PathBuf, FcLaunchError> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| FcLaunchError::SpawnFailed)?
-        .as_nanos();
-    let dir = env::temp_dir().join(format!("mn-fc-{}-{nanos}", std::process::id()));
-    fs::create_dir_all(&dir).map_err(|_| FcLaunchError::SpawnFailed)?;
-    Ok(dir)
+fn scratch_dir() -> Result<ScratchDirGuard, FcLaunchError> {
+    let base = env::temp_dir();
+    reject_symlink_ancestors(&base)?;
+    let pid = std::process::id();
+    for _ in 0..64u32 {
+        let seq = NEXT_SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = base.join(format!("mn-fc-{pid}-{seq}"));
+        let mut builder = DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            builder.mode(0o700);
+        }
+        match builder.create(&dir) {
+            Ok(()) => {
+                let meta = fs::symlink_metadata(&dir).map_err(|_| FcLaunchError::SpawnFailed)?;
+                if is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
+                    return Err(FcLaunchError::SpawnFailed);
+                }
+                return Ok(ScratchDirGuard { path: dir });
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err(FcLaunchError::SpawnFailed),
+        }
+    }
+    Err(FcLaunchError::SpawnFailed)
+}
+
+fn write_config_private_nofollow(path: &Path, json: &str) -> Result<(), FcLaunchError> {
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let (Some(nofollow), Some(nonblock)) = (unix_o_nofollow(), unix_o_nonblock()) else {
+            return Err(FcLaunchError::SpawnFailed);
+        };
+        opts.mode(0o600).custom_flags(nofollow | nonblock);
+    }
+    let mut file = opts.open(path).map_err(|_| FcLaunchError::SpawnFailed)?;
+    file.write_all(json.as_bytes())
+        .map_err(|_| FcLaunchError::SpawnFailed)?;
+    file.sync_all().map_err(|_| FcLaunchError::SpawnFailed)
 }
 
 fn default_spec() -> MicroVmLaunchSpec {
@@ -238,9 +485,9 @@ pub fn run_fc_launch(
     validate_existing_image(rootfs)?;
 
     let dir = scratch_dir()?;
-    let vsock = dir.join("vsock.sock");
-    let config_path = dir.join("fc.json");
-    let api_sock = dir.join("api.sock");
+    let vsock = dir.path.join("vsock.sock");
+    let config_path = dir.path.join("fc.json");
+    let api_sock = dir.path.join("api.sock");
     let plan: FirecrackerVmPlan = build_firecracker_config(
         &default_spec(),
         &kernel.to_string_lossy(),
@@ -249,7 +496,7 @@ pub fn run_fc_launch(
         3,
     )
     .map_err(FcLaunchError::Plan)?;
-    fs::write(&config_path, plan.render_json()).map_err(|_| FcLaunchError::SpawnFailed)?;
+    write_config_private_nofollow(&config_path, &plan.render_json())?;
 
     let mut child = Command::new("firecracker")
         .arg("--api-sock")
@@ -270,7 +517,7 @@ pub fn run_fc_launch(
         || guest_serial_ready(&serial_text(&serial));
     let _ = child.kill();
     let _ = child.wait();
-    let _ = fs::remove_dir_all(&dir);
+    drop(dir);
 
     report.launched = launched;
     report.guest_ready = guest_ready;
@@ -348,5 +595,54 @@ mod tests {
                 Err(FcLaunchError::InvalidPath)
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validate_existing_image_rejects_symlinks_parents_and_bidi() -> Result<(), FcLaunchError> {
+        use std::os::unix::fs::symlink;
+
+        let dir = scratch_dir()?;
+        let real = dir.path.join("img.bin");
+        write_config_private_nofollow(&real, "ok")?;
+        validate_existing_image(&real)?;
+
+        let link = dir.path.join("img.link");
+        symlink(&real, &link).map_err(|_| FcLaunchError::SpawnFailed)?;
+        assert_eq!(
+            validate_existing_image(&link),
+            Err(FcLaunchError::InvalidPath)
+        );
+        assert_eq!(
+            validate_existing_image(Path::new("/tmp/a\u{202E}b")),
+            Err(FcLaunchError::InvalidPath)
+        );
+        assert_eq!(
+            validate_existing_image(Path::new("/tmp/../vmlinux")),
+            Err(FcLaunchError::InvalidPath)
+        );
+        assert_eq!(
+            validate_existing_image(&dir.path.join("missing.bin")),
+            Err(FcLaunchError::ImageMissing)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn drain_pipe_caps_captured_bytes_and_drains_to_eof() {
+        let data = vec![b'A'; MAX_SERIAL_CAPTURE_BYTES + 4096];
+        let buf = drain_pipe(Some(io::Cursor::new(data)));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if buf
+                .lock()
+                .is_ok_and(|g| g.len() == MAX_SERIAL_CAPTURE_BYTES)
+            {
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let len = buf.lock().map(|g| g.len()).unwrap_or(0);
+        assert_eq!(len, MAX_SERIAL_CAPTURE_BYTES);
     }
 }
