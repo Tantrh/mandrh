@@ -1,5 +1,6 @@
 //! Pure-Rust zero-JS static site generator for `mandrh.dev` and `tantrh.github.io/mandrh`.
 
+pub mod cli;
 pub mod error;
 #[allow(dead_code)]
 #[path = "icons/file_icons.rs"]
