@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if [ -x "$HOME/.local/bin/mn-xtask" ]; then
+  exec "$HOME/.local/bin/mn-xtask" hook pre-push "$@"
+fi
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${SRX_STATE_ROOT:-$HOME/.local/state/srx}/tools-target/mandrh}"
+exec cargo xtask hook pre-push "$@"

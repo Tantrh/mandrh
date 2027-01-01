@@ -1,7 +1,5 @@
----
-description: "Start a detached Mandrh worktree from origin/main and run baseline checks."
----
-
+description = "Start a detached Mandrh worktree from origin/main and run baseline checks."
+prompt = """
 1. Create a detached worktree from `origin/main`. Do not create a branch.
    ```sh
    git worktree add --detach "${SRX_WORKTREE_ROOT:-$HOME/Knowledge/worktrees}/mandrh-<slug>" origin/main
@@ -13,5 +11,4 @@ description: "Start a detached Mandrh worktree from origin/main and run baseline
 5. Keep `gpg.format=ssh` and `commit.gpgsign=true`.
 6. Run `cargo xtask docs check` and `cargo xtask gates check` before edits.
 7. Read [learn/quickstart.md](./learn/quickstart.md) for offline smoke checks.
-
-<!-- mn:door:generated -->
+"""

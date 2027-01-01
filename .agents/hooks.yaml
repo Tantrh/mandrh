@@ -1,6 +1,7 @@
-# Canonical Mandrh hooks manifest.
-version: 1
-pre_commit:
-  - cargo xtask hook pre-commit
-commit_msg:
-  - cargo xtask hook commit-msg
+mandrh-flow:
+  PreToolUse:
+    - matcher: "run_command|write_file|edit_file"
+      hooks:
+        - type: command
+          command: "srx-flow hook-guard --runtime antigravity"
+          timeout: 15

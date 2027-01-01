@@ -38,11 +38,10 @@
 * Keep `crates/mn-xtask` and `crates/mn-site` pure Rust `std`-only with zero external dependencies.
 * Edit agent rules and front-doors only under `.agents/`.
 * Run `cargo xtask agents render` after each `.agents/` edit.
-* Keep Grok CLI commands in `.grok/commands/` and Grok Build commands in `.cursor/commands/`.
-* Keep shared Grok skills in `.agents/skills/`.
-* Keep short Grok pointers in `.grok/rules/mandrh.md` and `.cursor/rules/mandrh.mdc`.
+* Use the front-doors in `.agents/README.md`. `agents render` projects them to all seven agent runtimes.
 * Trust the repository folder before a Grok session loads project rules, skills, and commands.
-* Run `cargo xtask docs check`, `cargo xtask gates check`, `cargo xtask plan check`, `cargo xtask agents check`, `cargo xtask site check`, `cargo xtask uki-check`, and `cargo xtask k0`.
+* Add one `CHANGELOG.d/<YYYYMMDD>-<slug>.md` fragment for each change. Do not edit `CHANGELOG.md` directly.
+* Run `cargo xtask docs check`, `cargo xtask gates check`, `cargo xtask plan check`, `cargo xtask agents check`, `cargo xtask changelog check`, `cargo xtask site check`, and `cargo xtask uki-check`. If you changed `crates/mn-k/`, also run `cargo xtask k0`.
 * Install hooks with `cargo xtask install-hooks` (sets `git config core.hooksPath .githooks`).
 
 ## 5. Git and Worktree Rules

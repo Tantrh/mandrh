@@ -14,4 +14,4 @@ description: "Start a detached Mandrh worktree from origin/main and run baseline
 6. Run `cargo xtask docs check` and `cargo xtask gates check` before edits.
 7. Read [learn/quickstart.md](./learn/quickstart.md) for offline smoke checks.
 
-<!-- mn:door:generated -->
+<!-- srx:door:generated -->

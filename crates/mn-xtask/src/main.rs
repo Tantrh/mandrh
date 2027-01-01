@@ -1,10 +1,13 @@
 //! Pure-Rust zero-dependency task runner for `Tantrh/mandrh`.
 
 mod agents;
+mod agents_core;
+mod changelog;
 mod deny;
 mod flow;
 mod fsio;
 mod gates;
+mod hook;
 mod k0;
 mod learn;
 mod learn_core;
@@ -89,6 +92,8 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "plan" && b == "check" => check_file_header(repo_root, "plan/README.md"),
         [a, b] if a == "agents" && b == "check" => agents::check(repo_root),
         [a, b] if a == "agents" && b == "render" => agents::render(repo_root),
+        [a, b] if a == "changelog" && b == "check" => changelog::check(repo_root),
+        [a, b] if a == "changelog" && b == "fold" => changelog::fold(repo_root),
         [a, b] if a == "site" && b == "check" => check_site(repo_root),
         [a, b, rest @ ..] if a == "site" && b == "sync" => sync_site(repo_root, rest),
         [a, rest @ ..] if a == "learn" => learn::run(repo_root, rest),
@@ -110,8 +115,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         [a, b, rest @ ..] if a == "hook" && (b == "pre-commit" || b == "commit-msg") => {
             if b == "pre-commit" {
-                check_docs(repo_root)?;
-                gates::check(repo_root)?;
+                run_pre_commit(repo_root)?;
             } else if let Some(msg_path) = rest.first() {
                 check_commit_msg(Path::new(msg_path))?;
             } else {
@@ -119,9 +123,11 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
+        [a, b, ..] if a == "hook" && b == "pre-push" => hook::pre_push(repo_root),
+        [a, b] if a == "hook" && b == "pre-tool" => Ok(()),
         [a, rest @ ..] if a == "flow" => flow::run(repo_root, rest),
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | deny | gates check | plan check | agents check | agents render | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] [--baseline <file>] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | deny | gates check | plan check | agents check | agents render | changelog check | changelog fold | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] [--baseline <file>] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | hook <pre-commit|commit-msg|pre-push|pre-tool> | install-hooks>".to_owned()),
     }
 }
 
@@ -1221,6 +1227,43 @@ fn sync_site(repo_root: &Path, args: &[String]) -> Result<(), String> {
     } else {
         println!("OK: site sync updated dist/website and dist/gh-pages.");
     }
+    Ok(())
+}
+
+/// Run the checks that every Mandrh commit must pass.
+fn run_pre_commit(repo_root: &Path) -> Result<(), String> {
+    check_docs(repo_root)?;
+    gates::check(repo_root)?;
+    check_file_header(repo_root, "plan/README.md")?;
+    agents::check(repo_root)?;
+    changelog::check(repo_root)?;
+    for args in [
+        &["fmt", "--all", "--", "--check"][..],
+        &[
+            "fmt",
+            "--manifest-path",
+            "crates/mn-xtask/Cargo.toml",
+            "--",
+            "--check",
+        ],
+        &[
+            "fmt",
+            "--manifest-path",
+            "crates/mn-site/Cargo.toml",
+            "--",
+            "--check",
+        ],
+    ] {
+        let status = Command::new("cargo")
+            .args(args)
+            .current_dir(repo_root)
+            .status()
+            .map_err(|e| format!("Failed running cargo fmt: {e}"))?;
+        if !status.success() {
+            return Err(format!("cargo {} failed.", args.join(" ")));
+        }
+    }
+    println!("OK: pre-commit checks passed.");
     Ok(())
 }
 

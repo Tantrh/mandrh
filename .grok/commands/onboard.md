@@ -23,4 +23,4 @@ This command is read-only. Do NOT edit files, create worktrees, or run `git comm
    - `/start <slug>` when ready to create a detached worktree and edit repository files.
    - `/land` to rebase onto `origin/main` and fast-forward `origin/main`. Do not create a branch.
 
-<!-- mn:door:generated -->
+<!-- srx:door:generated -->

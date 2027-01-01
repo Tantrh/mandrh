@@ -39,3 +39,6 @@ rustc-ice-*.txt
 
 # Local generated rust-analyzer external target directory (never commit host paths)
 .vscode/settings.json
+
+# Local agent run notes (never commit)
+.srx/runs/

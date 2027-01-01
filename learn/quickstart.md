@@ -40,11 +40,12 @@ See [katas.yaml](./katas.yaml), [cookbook-mn0.md](./cookbook-mn0.md), [cookbook-
 
 ## 4. AI-Assisted Contributors {#ai-assisted-contributors}
 
-Open this repository in Grok CLI or Grok Build and use the canonical front-doors:
+Open this repository in any supported agent runtime and use the canonical front-doors:
 
 * `/onboard` ([.agents/doors/onboard.md](../.agents/doors/onboard.md)) — read-only repository and kata tour.
 * `/start <slug>` ([.agents/doors/start.md](../.agents/doors/start.md)) — detached worktree setup from `origin/main`.
 * `/land` ([.agents/doors/land.md](../.agents/doors/land.md)) — checks, DCO 1.1 commit as `sarvex`, fast-forward `main`, and push.
 
+See [.agents/README.md](../.agents/README.md) for all fifteen front-doors and supported runtimes.
 Trust the repository folder so Grok loads project rules, skills, and commands.
 Edit `.agents/` and run `cargo xtask agents render` after each agent-instruction change.
