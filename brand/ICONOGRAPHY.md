@@ -31,16 +31,16 @@ Mandrh derives its name and visual anchor from **Mount Mandara** (*Mandar Parvat
 <!-- srx:brand:start:inventory_assets -->
 | Path | Size | Bytes | SHA-256 |
 | :--- | :--- | ---: | :--- |
-| `brand/assets/apple-touch-icon.png` | 180x180 | 24839 | `191f168b10f1` |
-| `brand/assets/favicon-32x32.png` | 32x32 | 1644 | `262364992b3a` |
-| `brand/assets/favicon.ico` | 32x32 | 1666 | `223d58b79369` |
-| `brand/assets/foundry-hero.jpg` | 1344x756 | 65270 | `59848aba6efe` |
-| `brand/assets/icon.jpg` | 512x512 | 31128 | `2902048bda48` |
+| `brand/assets/apple-touch-icon.png` | 180x180 | 28672 | `93455b085e86` |
+| `brand/assets/favicon-32x32.png` | 32x32 | 1744 | `345aeccfa64c` |
+| `brand/assets/favicon.ico` | 32x32 | 1766 | `ef9174dd6313` |
+| `brand/assets/foundry-hero.jpg` | 1344x756 | 78116 | `0825a85b70b5` |
+| `brand/assets/icon.jpg` | 512x512 | 38418 | `f6903b75ee2a` |
 | `brand/assets/lockup-dark.svg` | vector | 21107 | `c62c498710db` |
 | `brand/assets/lockup-light.svg` | vector | 21108 | `1cb423fa4eea` |
 | `brand/assets/mark-light.svg` | vector | 861 | `47efef7cc827` |
 | `brand/assets/mark.svg` | vector | 861 | `9f458f1d2318` |
 | `brand/assets/mono.svg` | vector | 506 | `46b59db067b5` |
-| `brand/assets/social-banner.jpg` | 1200x630 | 61783 | `cc0ed766e544` |
-| `brand/assets/social-preview.png` | 1280x640 | 142246 | `e875a772fbc4` |
+| `brand/assets/social-banner.jpg` | 1200x630 | 67714 | `6ba15e975278` |
+| `brand/assets/social-preview.png` | 1280x640 | 152196 | `6ad883592073` |
 <!-- srx:brand:end:inventory_assets -->

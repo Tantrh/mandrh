@@ -6,36 +6,36 @@ pillar: mandrh
 zone: zone2
 spec_sha256: "3028260f09c6b66fbb55fb9a88b76796e6f7a7c89fefe7c8e5482a6782fd8fbb"
 masters:
-  - { path: brand/masters/foundry-subject.png, width: 2560, height: 2560, bytes: 1936004, sha256: "e0cf656507caf1a8678a9fd7862b2e295c0a3da84304d2bf6a06552c694db5b5" }
+  - { path: brand/masters/foundry-subject.png, width: 2560, height: 2560, bytes: 2682743, sha256: "c1e392f61203b84b3a0548782716ce6a0a45277bb72dc8e27a52204ebdc5d359" }
   - { path: brand/plates/emblem-full.svg, width: 0, height: 0, bytes: 1029, sha256: "c4a3eb1abbc333f8029aa999bb44284cdbd1ccfcff5c89703f905e2694302882" }
   - { path: brand/plates/emblem-mono.svg, width: 0, height: 0, bytes: 506, sha256: "46b59db067b5457b442941381db630ede8dd01125cc1e7ad393f99db3e5dfe0b" }
   - { path: brand/plates/lockup-dark.svg, width: 0, height: 0, bytes: 21367, sha256: "88d669b0119bba5953c932d5097ae2e1513e96acc4560d222cf0b741e70a20ca" }
   - { path: brand/plates/lockup-light.svg, width: 0, height: 0, bytes: 21372, sha256: "2a420daed83ce83370ab1700a990cea9a6de2bc9410dbc0cd2878d07ff8866fb" }
   - { path: brand/plates/lockup-overlay.png, width: 789, height: 264, bytes: 11989, sha256: "fd72bfa48139c60d351827e2fdb390248a754eb51252d9c18d8e22ecb8eaa176" }
 generated:
-  - { path: brand/assets/apple-touch-icon.png, width: 180, height: 180, bytes: 24839, sha256: "191f168b10f16745da286ed848ca9c254393d069b9c69794f24f9c24bb2d7090" }
-  - { path: brand/assets/favicon-32x32.png, width: 32, height: 32, bytes: 1644, sha256: "262364992b3aa8a85701b1104163afb25ac9d687e6dddb4b1e22e287d58acd07" }
-  - { path: brand/assets/favicon.ico, width: 32, height: 32, bytes: 1666, sha256: "223d58b79369ac8315a7da3d5d0edabf9891e5eb14c7c28a356e1fdcd05a5267" }
-  - { path: brand/assets/foundry-hero.jpg, width: 1344, height: 756, bytes: 65270, sha256: "59848aba6efee453ff19314723bb75937ba18ff86313463d8b1ab09055a544da" }
-  - { path: brand/assets/icon.jpg, width: 512, height: 512, bytes: 31128, sha256: "2902048bda482659be43591a853752f3b654e5bff79f43554f71157b8864f108" }
+  - { path: brand/assets/apple-touch-icon.png, width: 180, height: 180, bytes: 28672, sha256: "93455b085e8634256f4e064c3bec83a9be0451ba3cf972012ef34fc973894bbb" }
+  - { path: brand/assets/favicon-32x32.png, width: 32, height: 32, bytes: 1744, sha256: "345aeccfa64ce7f4583d2da19d54b388b80efdafd7e0fffc82a734a81668eb37" }
+  - { path: brand/assets/favicon.ico, width: 32, height: 32, bytes: 1766, sha256: "ef9174dd6313aa532ab98b933682f861722847d2aea5a8f6f7f0f31af84578b3" }
+  - { path: brand/assets/foundry-hero.jpg, width: 1344, height: 756, bytes: 78116, sha256: "0825a85b70b5e422b7307a51a11f960541203bfc02d7b9d1cb468e4b305aa49f" }
+  - { path: brand/assets/icon.jpg, width: 512, height: 512, bytes: 38418, sha256: "f6903b75ee2a5f7def112818bdc6c73d6a54e4f23d604d740786d9eff647b411" }
   - { path: brand/assets/lockup-dark.svg, width: null, height: null, bytes: 21107, sha256: "c62c498710dbba95965fdb31301a00b97683ca7eca7d5ca56249cd06ec31ceeb" }
   - { path: brand/assets/lockup-light.svg, width: null, height: null, bytes: 21108, sha256: "1cb423fa4eea312d57110d61ade82db1dd9d0c78e25119c1c8537172836fdf93" }
   - { path: brand/assets/mark-light.svg, width: null, height: null, bytes: 861, sha256: "47efef7cc827c8a44b85959e8f0e47e1c864c400a9d31c629a400f13c6abca07" }
   - { path: brand/assets/mark.svg, width: null, height: null, bytes: 861, sha256: "9f458f1d231841e7e2c6d9f578d1b2e5b44c024b3456d886fb15465302ad5ff8" }
   - { path: brand/assets/mono.svg, width: null, height: null, bytes: 506, sha256: "46b59db067b5457b442941381db630ede8dd01125cc1e7ad393f99db3e5dfe0b" }
-  - { path: brand/assets/social-banner.jpg, width: 1200, height: 630, bytes: 61783, sha256: "cc0ed766e5442fb835b50d05af0ae592e382ba2f172b153258b3177cfca3d65f" }
-  - { path: brand/assets/social-preview.png, width: 1280, height: 640, bytes: 142246, sha256: "e875a772fbc4b84da8566a12498031b30b99261e612350e08dfb9750917c4bf3" }
+  - { path: brand/assets/social-banner.jpg, width: 1200, height: 630, bytes: 67714, sha256: "6ba15e97527837f462b3a3d1d2f6b63f8271ce84300b295117336b6fc7ddd6d7" }
+  - { path: brand/assets/social-preview.png, width: 1280, height: 640, bytes: 152196, sha256: "6ad88359207361adb2af4c36a55b504d1fab41458dfa86a9f35866df0381799f" }
   - { path: brand/print/mark-dark.svg, width: null, height: null, bytes: 503, sha256: "1eb30579244991a6c3a0e930021d8d3a21c0722899e3f39f4ba2e8bf1c282550" }
   - { path: brand/print/mark-light.svg, width: null, height: null, bytes: 504, sha256: "f71bfcb64c3065ce12335d9eb16f0e92cfde5d9383cd987da8c66cba927f69e6" }
   - { path: brand/print/sticker-diecut.svg, width: null, height: null, bytes: 772, sha256: "c220288364e8ef3fd8107b711e54b92c65e66599002590e8769f87fbb4fd30a5" }
-  - { path: brand/social/avatar-mark-512.png, width: 512, height: 512, bytes: 124645, sha256: "3d652d11775404ddc77e95fd2eb41a969f588ce5589fb587268a72d84c85169c" }
-  - { path: brand/social/linkedin-banner-foundry.jpg, width: 1584, height: 396, bytes: 51608, sha256: "7aedc661702804ca88d669ba212bcd9822de638c54685b441115a19ee4663638" }
-  - { path: brand/social/og-foundry-1200x630.jpg, width: 1200, height: 630, bytes: 70016, sha256: "6e542253b4ae1a7f42153db57d95c537fad992bacf033ef5e48b9aafc9373030" }
-  - { path: brand/social/x-header-foundry.jpg, width: 1500, height: 500, bytes: 66982, sha256: "930f6309dc8d25578439af95737d26074a97d5976ad6b69b2407a34ca2dfe286" }
-  - { path: brand/social/youtube-banner-foundry.jpg, width: 2560, height: 1440, bytes: 154376, sha256: "e03401266d7616b4874d6adae770ff63807c7e2cfc12158d160cf45ea7150dbf" }
-  - { path: brand/wallpapers/desktop-mandrh-foundry-2560x1440.jpg, width: 2560, height: 1440, bytes: 187502, sha256: "3f11738caa49c8490fad6dfe6285c3523311c64e00caf6804026fa1ca01e1926" }
-  - { path: brand/wallpapers/mobile-mandrh-foundry-1290x2796.jpg, width: 1290, height: 2796, bytes: 173985, sha256: "4eca37fb5be699ed46ad061b960089205f553dd9086350dd6b09979186809afc" }
-  - { path: brand/wallpapers/ultrawide-mandrh-foundry-3440x1440.jpg, width: 3440, height: 1440, bytes: 223010, sha256: "05f96fc44a04d68b87ca86d1386062b1c0979391a88d62184c82bdb6115352a7" }
+  - { path: brand/social/avatar-mark-512.png, width: 512, height: 512, bytes: 142336, sha256: "de3701d246abe2d7ec80697845d8ee63db1ac60b9dfa996acf092312f1ca8aeb" }
+  - { path: brand/social/linkedin-banner-foundry.jpg, width: 1584, height: 396, bytes: 56552, sha256: "c7141171289c8f788a2aa036226bf1a187619e39e2a5276c09d31019918faf79" }
+  - { path: brand/social/og-foundry-1200x630.jpg, width: 1200, height: 630, bytes: 75907, sha256: "8f7b4a45d2908d83bc37c795ef61d1b6bef57a3ceb8aacf364f9601b4906761b" }
+  - { path: brand/social/x-header-foundry.jpg, width: 1500, height: 500, bytes: 74394, sha256: "19c792cde94129c6b9153573073a36312e1fa16284580993fa2e3c53f5291422" }
+  - { path: brand/social/youtube-banner-foundry.jpg, width: 2560, height: 1440, bytes: 160284, sha256: "ab25a4d4f06c14d496797e7eaa41b448fbc80e80105d19894e81328443dea901" }
+  - { path: brand/wallpapers/desktop-mandrh-foundry-2560x1440.jpg, width: 2560, height: 1440, bytes: 224752, sha256: "86c1b259947dc8a17805414256c7afdc861f71a79ad270c53157cb98767154b0" }
+  - { path: brand/wallpapers/mobile-mandrh-foundry-1290x2796.jpg, width: 1290, height: 2796, bytes: 206003, sha256: "24c160f5478daddd4a0790247354cdccbeda9720c882a982be99b617bb6e4279" }
+  - { path: brand/wallpapers/ultrawide-mandrh-foundry-3440x1440.jpg, width: 3440, height: 1440, bytes: 260237, sha256: "74a913b7cab001ea232d2232f05420defb22e4fd63ff830042510288d4200d93" }
 curated:
   - { path: brand/wallpapers/desktop-mandrh-alpenglow-2560x1440.jpg, width: 2560, height: 1440, bytes: 154238, sha256: "92f29865fae4bbd4db3cea2cea9d616e3a94e60f14ea97664dc4d01c18dac5eb", source_master: null }
   - { path: brand/wallpapers/desktop-mandrh-obsidian-ridge-2560x1440.jpg, width: 2560, height: 1440, bytes: 158659, sha256: "6c9e6bf560034305ba44447140cdf7201b5889903c79989ebeda2fd3a6603335", source_master: null }
