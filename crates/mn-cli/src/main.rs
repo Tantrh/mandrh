@@ -3341,20 +3341,24 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 let code = if report.all_passed { 0 } else { 1 };
                 let out = if json {
                     format!(
-                        "{{\"hkdf_domain_separation_ok\":{},\"aead_roundtrip_and_tamper_rejected\":{},\"wrong_kind_aad_rejected\":{},\"epoch_rollback_and_replay_rejected\":{},\"all_passed\":{}}}",
+                        "{{\"hkdf_domain_separation_ok\":{},\"aead_roundtrip_and_tamper_rejected\":{},\"wrong_kind_aad_rejected\":{},\"epoch_rollback_and_replay_rejected\":{},\"fork_reseed_and_nonce_uniqueness_ok\":{},\"legacy_v1_rejected\":{},\"all_passed\":{}}}",
                         report.hkdf_domain_separation_ok,
                         report.aead_roundtrip_and_tamper_rejected,
                         report.wrong_kind_aad_rejected,
                         report.epoch_rollback_and_replay_rejected,
+                        report.fork_reseed_and_nonce_uniqueness_ok,
+                        report.legacy_v1_rejected,
                         report.all_passed
                     )
                 } else {
                     format!(
-                        "OK: mn state-check | hkdf={} | aead_rt={} | aad={} | epoch_replay={} | all_passed={}",
+                        "OK: mn state-check | hkdf={} | aead_rt={} | aad={} | epoch_replay={} | fork_nonce={} | v1_rejected={} | all_passed={}",
                         report.hkdf_domain_separation_ok,
                         report.aead_roundtrip_and_tamper_rejected,
                         report.wrong_kind_aad_rejected,
                         report.epoch_rollback_and_replay_rejected,
+                        report.fork_reseed_and_nonce_uniqueness_ok,
+                        report.legacy_v1_rejected,
                         report.all_passed
                     )
                 };
@@ -4841,6 +4845,8 @@ mod tests {
         assert!(st_out.contains("\"all_passed\":true"));
         assert!(st_out.contains("\"epoch_rollback_and_replay_rejected\":true"));
         assert!(st_out.contains("\"wrong_kind_aad_rejected\":true"));
+        assert!(st_out.contains("\"fork_reseed_and_nonce_uniqueness_ok\":true"));
+        assert!(st_out.contains("\"legacy_v1_rejected\":true"));
 
         let (nv_code, nv_out) = run_cli(&args(&["state-nv-live-check", "--json"]));
         assert_eq!(nv_code, 0);

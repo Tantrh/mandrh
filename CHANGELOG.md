@@ -27,3 +27,4 @@
 * Synced stale `K0`–`K8` receipts to the measured `K0`–`K31` QEMU boot. Primary gate `MN-3` stays `planned`.
 * Added a pinned Firecracker hello guest boot path for the KVM lane. `mn fc-launch --execute` waits for guest serial and stays fail-closed without images. Primary gate `MN-1` stays `scaffold`.
 * Recorded the KVM lane `guest_boot` receipt. The receipt reports `guest_ready=true` on the `hardware` backend. Added `guest_boot` to `.srx/mn1-live.baseline`. Primary gate `MN-1` stays `scaffold`.
+* Replaced the custom `STATE` keystream in `mn-init` with `XChaCha20-Poly1305` (`v2`) behind `mn_crypto::Aead24` per `ADR-0006`, with `draft-irtf-cfrg-xchacha` test vectors and fork/snapshot nonce reseed enforcement.

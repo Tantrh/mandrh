@@ -1,6 +1,6 @@
 use mn_crypto::{
-    Blake3, Ed25519, Hash32, HkdfSha256, HmacSha256, Kdf32, Mac32, Sha256, Sha256Hasher,
-    Verify25519, sha512,
+    Aead24, AeadError, Blake3, Ed25519, Hash32, HkdfSha256, HmacSha256, Kdf32, Mac32, Sha256,
+    Sha256Hasher, Verify25519, XChaCha20Poly1305, sha512,
 };
 
 fn hex(bytes: &[u8]) -> String {
@@ -183,4 +183,64 @@ fn sha512_matches_the_nist_abc_vector() {
         "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
          2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
     );
+}
+
+#[test]
+fn xchacha20poly1305_matches_draft_irtf_cfrg_xchacha_vector() -> Result<(), AeadError> {
+    // draft-irtf-cfrg-xchacha-03 Appendix A.3.1
+    let key: [u8; 32] = array("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f");
+    let nonce: [u8; 24] = array("404142434445464748494a4b4c4d4e4f5051525354555657");
+    let aad = bytes("50515253c0c1c2c3c4c5c6c7");
+    let plaintext = b"Ladies and Gentlemen of the class of '99: \
+If I could offer you only one tip for the future, sunscreen would be it.";
+    let expected_ct = bytes(
+        "bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb\
+         731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b452\
+         2f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff9\
+         21f9664c97637da9768812f615c68b13b52e",
+    );
+    let expected_tag: [u8; 16] = array("c0875924c1c7987947deafd8780acf49");
+
+    let mut buf = plaintext.to_vec();
+    let tag = XChaCha20Poly1305::seal_in_place(&key, &nonce, &aad, &mut buf)?;
+    assert_eq!(buf, expected_ct);
+    assert_eq!(tag, expected_tag);
+
+    let mut bad_aad = aad.clone();
+    bad_aad[0] ^= 1;
+    let mut untouched = buf.clone();
+    assert_eq!(
+        XChaCha20Poly1305::open_in_place(&key, &nonce, &bad_aad, &mut untouched, &tag),
+        Err(AeadError)
+    );
+    assert_eq!(untouched, expected_ct);
+
+    let mut bad_tag = tag;
+    bad_tag[15] ^= 1;
+    assert_eq!(
+        XChaCha20Poly1305::open_in_place(&key, &nonce, &aad, &mut untouched, &bad_tag),
+        Err(AeadError)
+    );
+
+    let mut bad_nonce = nonce;
+    bad_nonce[23] ^= 1;
+    assert_eq!(
+        XChaCha20Poly1305::open_in_place(&key, &bad_nonce, &aad, &mut untouched, &tag),
+        Err(AeadError)
+    );
+
+    let mut bad_key = key;
+    bad_key[0] ^= 1;
+    assert_eq!(
+        XChaCha20Poly1305::open_in_place(&bad_key, &nonce, &aad, &mut untouched, &tag),
+        Err(AeadError)
+    );
+
+    XChaCha20Poly1305::open_in_place(&key, &nonce, &aad, &mut buf, &tag)?;
+    assert_eq!(buf, plaintext);
+
+    let mut empty = [];
+    let empty_tag = XChaCha20Poly1305::seal_in_place(&key, &nonce, &aad, &mut empty)?;
+    XChaCha20Poly1305::open_in_place(&key, &nonce, &aad, &mut empty, &empty_tag)?;
+    Ok(())
 }

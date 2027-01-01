@@ -30,7 +30,7 @@ This receipt records the software-model verification results for Mandrh sub-gate
 * `mn uki-plan --json` emits `zero_python=true`, `slot=SlotB`, `tries_left=3`, and steps `mkfs.erofs`, `veritysetup`, and `sbsign` from `.srx/uki-recipe.yaml`.
 * `mn verity-check --json` verifies deterministic salted `SHA-256` `dm-verity` Merkle proofs, odd block counts, and single-bit tamper rejection.
 * `mn erofs-check --json` verifies Linux `EROFS` superblock `CRC32C`, `4 KiB` layout, zero build timestamps, and `dm-verity` pairing.
-* `mn state-check --json` verifies `HKDF-SHA256` key separation, Encrypt-then-MAC `STATE` AAD checks, replay rejection, and `TPM` NV epoch rollback rejection.
+* `mn state-check --json` verifies `HKDF-SHA256` epoch key separation, `XChaCha20-Poly1305` `v2` `STATE` AEAD checks, fork reseed nonces, `v1` rejection, replay rejection, and `TPM` NV epoch rollback rejection.
 * `mn tpm-log-check --json`: `round_trip_and_replay_ok=true`, `pcr_mismatch_rejected=true`, `core_separators_enforced=true`, `pcr11_lock_before_srxd_enforced=true`, `malformed_and_missing_sha256_rejected=true`, `all_passed=true`.
 * `mn pe-uki-check --json`: `assemble_and_verify_round_trip_ok=true`, `authenticode_ignores_checksum_and_detects_tamper=true`, `wx_section_rejected=true`, `forbidden_debug_cmdline_rejected=true`, `missing_mandatory_section_rejected=true`, `all_passed=true`.
 * `mn boot-check --json`: `filename_codec_round_trip_ok=true`, `trial_exhaustion_falls_back_to_blessed_slot=true`, `bless_strips_trial_counter_ok=true`, `hardened_loader_conf_enforced=true`, `traversal_and_editor_yes_rejected=true`, `all_passed=true`.

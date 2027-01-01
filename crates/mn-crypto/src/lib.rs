@@ -122,3 +122,60 @@ impl Verify25519 for Ed25519 {
         key.verify_strict(message, &signature).is_ok()
     }
 }
+
+/// Error returned when authenticated encryption or tag verification fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AeadError;
+
+/// Authenticated encryption with a 32-byte key, 24-byte nonce, and 16-byte tag.
+pub trait Aead24 {
+    /// Encrypts `buffer` in place and returns its 16-byte authentication tag.
+    fn seal_in_place(
+        key: &[u8; 32],
+        nonce: &[u8; 24],
+        aad: &[u8],
+        buffer: &mut [u8],
+    ) -> Result<[u8; 16], AeadError>;
+
+    /// Verifies `tag` before decrypting `buffer` in place.
+    fn open_in_place(
+        key: &[u8; 32],
+        nonce: &[u8; 24],
+        aad: &[u8],
+        buffer: &mut [u8],
+        tag: &[u8; 16],
+    ) -> Result<(), AeadError>;
+}
+
+/// `draft-irtf-cfrg-xchacha` XChaCha20-Poly1305 AEAD.
+pub struct XChaCha20Poly1305;
+
+impl Aead24 for XChaCha20Poly1305 {
+    fn seal_in_place(
+        key: &[u8; 32],
+        nonce: &[u8; 24],
+        aad: &[u8],
+        buffer: &mut [u8],
+    ) -> Result<[u8; 16], AeadError> {
+        use chacha20poly1305::aead::{AeadInOut, KeyInit};
+        let cipher = chacha20poly1305::XChaCha20Poly1305::new(key.into());
+        let tag = cipher
+            .encrypt_inout_detached(nonce.into(), aad, buffer.into())
+            .map_err(|_| AeadError)?;
+        Ok(tag.into())
+    }
+
+    fn open_in_place(
+        key: &[u8; 32],
+        nonce: &[u8; 24],
+        aad: &[u8],
+        buffer: &mut [u8],
+        tag: &[u8; 16],
+    ) -> Result<(), AeadError> {
+        use chacha20poly1305::aead::{AeadInOut, KeyInit};
+        let cipher = chacha20poly1305::XChaCha20Poly1305::new(key.into());
+        cipher
+            .decrypt_inout_detached(nonce.into(), aad, buffer.into(), tag.into())
+            .map_err(|_| AeadError)
+    }
+}

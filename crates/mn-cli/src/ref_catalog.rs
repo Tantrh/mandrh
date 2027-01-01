@@ -623,7 +623,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "state-check",
         "mn-state-check",
         "--json",
-        "Verify HKDF-SHA256 STATE AEAD envelopes, AAD binding, and epoch rollback guards.",
+        "Verify XChaCha20-Poly1305 STATE AEAD v2 envelopes, fork reseed barriers, and epoch rollback guards.",
     ),
     (
         "mn",
