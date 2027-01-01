@@ -35,6 +35,7 @@ The project does not require an audit of the exact version in use. On 2026-12-30
 | `ECDSA P-256` and `P-384` | `p256`, `p384` | None found | `Wycheproof` | Issue 27 |
 | `RSA` verification | `rsa` `0.10` or later | None found | `Wycheproof` | Issue 27 |
 | `DER` and `X.509` parsing | `der`, `x509-cert` | None found | Vendor `TPM` chain | Issue 27 |
+| Operating system entropy | `getrandom` | Not checked | None. Failure-path tests | Issue 52 |
 
 `rsa` versions before `0.10.0` have the `RUSTSEC-2023-0071` advisory. Do not use them.
 

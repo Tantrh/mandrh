@@ -10,6 +10,7 @@ description = "Tier1MicroVm policy, two-tier fork_world(), AirgapLocal IntentPat
 
 [dependencies]
 mn-abi = { path = "../mn-abi", version = "0.0.1" }
+mn-crypto = { path = "../mn-crypto", version = "0.0.1" }
 
 [lints]
 workspace = true

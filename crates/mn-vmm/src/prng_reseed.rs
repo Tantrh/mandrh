@@ -13,6 +13,7 @@ use crate::watchdog::{
     RESEED_ALL_REQUIRED, RESEED_GLIBC, RESEED_MUSL, RESEED_OPENSSL_DRBG, RESEED_THREAD_RNG,
     VmGenIdGuard,
 };
+use mn_crypto::{Entropy32, OsEntropy};
 
 /// Live PRNG reseed report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,36 +90,11 @@ impl UserspacePrngPools {
     }
 }
 
-#[cfg(unix)]
 fn read_host_entropy() -> Option<[u8; 32]> {
-    use std::fs::File;
-    use std::io::Read;
-    let mut buf = [0u8; 32];
-    let mut file = File::open("/dev/urandom").ok()?;
-    file.read_exact(&mut buf).ok()?;
-    if buf == [0u8; 32] {
-        return None;
-    }
-    Some(buf)
+    OsEntropy::seed()
 }
 
-#[cfg(not(unix))]
-fn read_host_entropy() -> Option<[u8; 32]> {
-    use std::collections::hash_map::RandomState;
-    use std::hash::{BuildHasher, Hasher};
-    let mut buf = [0u8; 32];
-    for (idx, chunk) in buf.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write_usize(idx);
-        chunk.copy_from_slice(&hasher.finish().to_le_bytes());
-    }
-    if buf == [0u8; 32] {
-        return None;
-    }
-    Some(buf)
-}
-
-/// Runs the live host reseed barrier against `virtio-rng`, `VmGenIdGuard`, and `/dev/urandom`.
+/// Runs the live host reseed barrier against `virtio-rng`, `VmGenIdGuard`, and the operating system generator.
 pub fn run_prng_reseed_conformance() -> PrngReseedReport {
     let Some(seed_a) = read_host_entropy() else {
         return PrngReseedReport::failed(false);

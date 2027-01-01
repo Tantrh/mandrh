@@ -3,7 +3,9 @@
 #![no_std]
 
 mod cert;
+mod entropy;
 pub use cert::{CertSignature, CertSignatureAlgorithm, VerifyCertSignature};
+pub use entropy::{Entropy32, OsEntropy};
 
 use hmac::{KeyInit, Mac};
 use sha2::Digest;

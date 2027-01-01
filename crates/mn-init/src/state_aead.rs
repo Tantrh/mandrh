@@ -5,7 +5,7 @@
 //! fail closed with no migration path because `0.0.1` shipped no persistent
 //! `STATE` data.
 
-use mn_crypto::{Aead24, HkdfSha256, Kdf32, XChaCha20Poly1305};
+use mn_crypto::{Aead24, Entropy32, HkdfSha256, Kdf32, OsEntropy, XChaCha20Poly1305};
 
 use crate::sha256::ct_eq_32;
 
@@ -92,39 +92,12 @@ fn derive_epoch_key(master_key: &[u8], epoch: u64) -> [u8; 32] {
     hkdf_sha256_expand_32(&prk, b"MN-STATE-XCHACHA20POLY1305-V2")
 }
 
-#[cfg(unix)]
-fn read_os_entropy() -> Result<[u8; 32], StateAeadError> {
-    use std::fs::File;
-    use std::io::Read;
-    let mut buf = [0u8; 32];
-    let mut file = File::open("/dev/urandom").map_err(|_| StateAeadError::EntropyUnavailable)?;
-    file.read_exact(&mut buf)
-        .map_err(|_| StateAeadError::EntropyUnavailable)?;
-    if buf == [0u8; 32] {
-        return Err(StateAeadError::EntropyUnavailable);
-    }
-    Ok(buf)
+fn read_entropy<E: Entropy32>() -> Result<[u8; 32], StateAeadError> {
+    E::seed().ok_or(StateAeadError::EntropyUnavailable)
 }
 
-#[cfg(all(not(unix), not(target_arch = "wasm32")))]
 fn read_os_entropy() -> Result<[u8; 32], StateAeadError> {
-    use std::collections::hash_map::RandomState;
-    use std::hash::{BuildHasher, Hasher};
-    let mut buf = [0u8; 32];
-    for (idx, chunk) in buf.as_chunks_mut::<8>().0.iter_mut().enumerate() {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write_usize(idx);
-        chunk.copy_from_slice(&hasher.finish().to_le_bytes());
-    }
-    if buf == [0u8; 32] {
-        return Err(StateAeadError::EntropyUnavailable);
-    }
-    Ok(buf)
-}
-
-#[cfg(target_arch = "wasm32")]
-fn read_os_entropy() -> Result<[u8; 32], StateAeadError> {
-    Err(StateAeadError::EntropyUnavailable)
+    read_entropy::<OsEntropy>()
 }
 
 /// Returns the 24-byte nonce stored in a valid `v2` envelope header.
@@ -518,6 +491,22 @@ pub fn run_state_aead_conformance() -> Result<StateAeadReport, StateAeadError> {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    struct NoEntropy;
+
+    impl Entropy32 for NoEntropy {
+        fn fill(_: &mut [u8; 32]) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn a_failed_entropy_source_is_refused() {
+        assert_eq!(
+            read_entropy::<NoEntropy>(),
+            Err(StateAeadError::EntropyUnavailable)
+        );
+    }
 
     fn to_hex_32(bytes: &[u8; 32]) -> String {
         let mut out = String::with_capacity(64);
