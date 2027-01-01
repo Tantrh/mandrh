@@ -1297,7 +1297,7 @@ fn write_route(
     } else {
         opts.out.join(page.route.trim_matches('/'))
     };
-    fs::create_dir_all(&dir)?;
+    fsio::ensure_safe_dir_nofollow(&dir)?;
     let html = render_page(
         opts,
         data,
@@ -1307,7 +1307,7 @@ fn write_route(
         page.desc,
         page.body_html,
     );
-    fs::write(dir.join("index.html"), html)?;
+    fsio::write_regular_atomic_nofollow(&dir.join("index.html"), html.as_bytes())?;
     routes.push(page.route.to_owned());
     Ok(())
 }
@@ -2116,23 +2116,101 @@ fn render_search_directory(base: &str, data: &RepoData) -> String {
     s
 }
 
+const MAX_STAGED_ASSET_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_SITE_SCAN_DEPTH: usize = 32;
+const MAX_SITE_SCAN_ENTRIES: usize = 32_768;
+
+fn read_utf8_capped(path: &Path, max_bytes: u64, label: &str) -> Result<String, SiteError> {
+    let bytes = fsio::read_regular_file_capped(path, max_bytes, label)?;
+    let safe_path = terminal::sanitize_terminal_text(&path.display().to_string());
+    String::from_utf8(bytes).map_err(|_| {
+        SiteError::SecurityViolation(format!("{label} '{safe_path}' is not valid UTF-8."))
+    })
+}
+
+fn prepare_clean_output_dir(out_dir: &Path) -> Result<(), SiteError> {
+    fsio::reject_symlink_ancestors(out_dir)?;
+    match fs::symlink_metadata(out_dir) {
+        Ok(meta) => {
+            if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
+                let safe_path = terminal::sanitize_terminal_text(&out_dir.display().to_string());
+                return Err(SiteError::SecurityViolation(format!(
+                    "Refusing to remove symlink or non-directory output path '{safe_path}'."
+                )));
+            }
+            fs::remove_dir_all(out_dir)?;
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(SiteError::Io(err)),
+    }
+    fsio::ensure_safe_dir_nofollow(out_dir)
+}
+
+fn is_real_file_nofollow(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .is_ok_and(|m| !fsio::is_symlink_or_reparse(&m) && m.file_type().is_file())
+}
+
+fn read_dir_checked_nofollow(
+    dir: &Path,
+    depth: usize,
+    visited: &mut usize,
+) -> Result<Vec<(PathBuf, fs::Metadata)>, SiteError> {
+    if depth > MAX_SITE_SCAN_DEPTH {
+        let safe_path = terminal::sanitize_terminal_text(&dir.display().to_string());
+        return Err(SiteError::BudgetExceeded(format!(
+            "Directory walk exceeded {MAX_SITE_SCAN_DEPTH} levels at '{safe_path}'."
+        )));
+    }
+    let dir_meta = fs::symlink_metadata(dir)?;
+    if fsio::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
+        let safe_path = terminal::sanitize_terminal_text(&dir.display().to_string());
+        return Err(SiteError::SecurityViolation(format!(
+            "Refusing symlink or non-directory '{safe_path}'."
+        )));
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        if *visited >= MAX_SITE_SCAN_ENTRIES {
+            let safe_path = terminal::sanitize_terminal_text(&dir.display().to_string());
+            return Err(SiteError::BudgetExceeded(format!(
+                "Directory walk exceeded {MAX_SITE_SCAN_ENTRIES} entries at '{safe_path}'."
+            )));
+        }
+        *visited += 1;
+        let path = entry?.path();
+        let meta = fs::symlink_metadata(&path)?;
+        if fsio::is_symlink_or_reparse(&meta)
+            || (!meta.file_type().is_dir() && !meta.file_type().is_file())
+        {
+            let safe_path = terminal::sanitize_terminal_text(&path.display().to_string());
+            return Err(SiteError::SecurityViolation(format!(
+                "Refusing symlink or special entry '{safe_path}'."
+            )));
+        }
+        out.push((path, meta));
+    }
+    Ok(out)
+}
+
 /// Builds the deterministic `0 B` JS / `0 B` WASM static output tree.
 pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
-    if opts.out.exists() {
-        fs::remove_dir_all(&opts.out)?;
-    }
+    prepare_clean_output_dir(&opts.out)?;
     let assets_dir = opts.out.join("assets");
-    fs::create_dir_all(&assets_dir)?;
+    fsio::ensure_safe_dir_nofollow(&assets_dir)?;
 
     let css = combined_base_site_css();
     let final_css_hash = site_css_version_hash_for(&css);
     let final_css_rel = format!("assets/site.{final_css_hash}.css");
-    fs::write(assets_dir.join(format!("site.{final_css_hash}.css")), &css)?;
+    fsio::write_regular_atomic_nofollow(
+        &assets_dir.join(format!("site.{final_css_hash}.css")),
+        css.as_bytes(),
+    )?;
 
     let mut studio_css = strip_css_comments_and_blank_lines(STUDIO_CSS);
     let base_studio_hash = site_css_version_hash_for(&studio_css);
     let base_studio_path = assets_dir.join(format!("studio.{base_studio_hash}.css"));
-    fs::write(&base_studio_path, &studio_css)?;
+    fsio::write_regular_atomic_nofollow(&base_studio_path, studio_css.as_bytes())?;
     let final_studio_hash = if let Some(ref fdir) = opts.fonts_dir {
         let (_emitted, font_css) = webfont::stage_webfonts(fdir, &assets_dir)?;
         let font_css_min = strip_css_comments_and_blank_lines(&font_css);
@@ -2140,9 +2218,9 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         let new_hash = site_css_version_hash_for(&studio_css);
         if new_hash != base_studio_hash {
             let _ = fs::remove_file(&base_studio_path);
-            fs::write(
-                assets_dir.join(format!("studio.{new_hash}.css")),
-                &studio_css,
+            fsio::write_regular_atomic_nofollow(
+                &assets_dir.join(format!("studio.{new_hash}.css")),
+                studio_css.as_bytes(),
             )?;
         }
         new_hash
@@ -2153,14 +2231,14 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
 
     let nx_hash = nx_css_version_hash();
     let nx_rel = format!("assets/nx.{nx_hash}.css");
-    fs::write(
-        assets_dir.join(format!("nx.{nx_hash}.css")),
+    fsio::write_regular_atomic_nofollow(
+        &assets_dir.join(format!("nx.{nx_hash}.css")),
         NX_CSS.as_bytes(),
     )?;
     let interactive_hash = interactive_css_version_hash();
     let interactive_rel = format!("assets/interactive.{interactive_hash}.css");
-    fs::write(
-        assets_dir.join(format!("interactive.{interactive_hash}.css")),
+    fsio::write_regular_atomic_nofollow(
+        &assets_dir.join(format!("interactive.{interactive_hash}.css")),
         INTERACTIVE_CSS.as_bytes(),
     )?;
 
@@ -2172,47 +2250,52 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
         "lockup-light.svg",
     ] {
         let src = opts.repo.join("brand/assets").join(asset);
-        let bytes = fs::read(&src)?;
-        fs::write(assets_dir.join(asset), bytes)?;
+        let bytes = fsio::read_regular_file_capped(&src, MAX_STAGED_ASSET_BYTES, "Brand asset")?;
+        fsio::write_regular_atomic_nofollow(&assets_dir.join(asset), &bytes)?;
     }
 
     let social_src = opts.repo.join("brand/assets/social-preview.png");
-    if social_src.is_file() {
-        fs::write(assets_dir.join("social-preview.png"), fs::read(social_src)?)?;
+    if is_real_file_nofollow(&social_src) {
+        let bytes =
+            fsio::read_regular_file_capped(&social_src, MAX_STAGED_ASSET_BYTES, "Social preview")?;
+        fsio::write_regular_atomic_nofollow(&assets_dir.join("social-preview.png"), &bytes)?;
     }
 
     let print_dst = assets_dir.join("print");
-    fs::create_dir_all(&print_dst)?;
+    fsio::ensure_safe_dir_nofollow(&print_dst)?;
     for pfile in ["mark-dark.svg", "mark-light.svg", "sticker-diecut.svg"] {
         let src = opts.repo.join("brand/print").join(pfile);
-        let bytes = fs::read(&src)?;
-        fs::write(print_dst.join(pfile), bytes)?;
+        let bytes = fsio::read_regular_file_capped(&src, MAX_STAGED_ASSET_BYTES, "Print asset")?;
+        fsio::write_regular_atomic_nofollow(&print_dst.join(pfile), &bytes)?;
     }
 
     let brand_dst = assets_dir.join("brand");
-    fs::create_dir_all(&brand_dst)?;
+    fsio::ensure_safe_dir_nofollow(&brand_dst)?;
     for bfile in ["foundry-hero.jpg", "icon.jpg"] {
         let src = opts.repo.join("brand/assets").join(bfile);
-        if bfile != "icon.jpg" || src.is_file() {
-            let bytes = fs::read(&src)?;
-            fs::write(brand_dst.join(bfile), bytes)?;
+        if bfile != "icon.jpg" || is_real_file_nofollow(&src) {
+            let bytes =
+                fsio::read_regular_file_capped(&src, MAX_STAGED_ASSET_BYTES, "Brand image")?;
+            fsio::write_regular_atomic_nofollow(&brand_dst.join(bfile), &bytes)?;
         }
     }
     for sfile in ["avatar-mark-512.png", "og-foundry-1200x630.jpg"] {
         let src = opts.repo.join("brand/social").join(sfile);
-        if src.is_file() {
-            fs::write(brand_dst.join(sfile), fs::read(src)?)?;
+        if is_real_file_nofollow(&src) {
+            let bytes =
+                fsio::read_regular_file_capped(&src, MAX_STAGED_ASSET_BYTES, "Social image")?;
+            fsio::write_regular_atomic_nofollow(&brand_dst.join(sfile), &bytes)?;
         }
     }
 
     let data = load_repo_data(&opts.repo)?;
     if !data.wallpapers.is_empty() {
         let wp_dst = assets_dir.join("wallpapers");
-        fs::create_dir_all(&wp_dst)?;
+        fsio::ensure_safe_dir_nofollow(&wp_dst)?;
         for wp in &data.wallpapers {
             let src = opts.repo.join("brand/wallpapers").join(&wp.filename);
-            let bytes = fs::read(&src)?;
-            fs::write(wp_dst.join(&wp.filename), bytes)?;
+            let bytes = fsio::read_regular_file_capped(&src, MAX_STAGED_ASSET_BYTES, "Wallpaper")?;
+            fsio::write_regular_atomic_nofollow(&wp_dst.join(&wp.filename), &bytes)?;
         }
     }
     og::write_route_og_cards(&opts.out, &data.version)?;
@@ -2426,24 +2509,32 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     if matches!(opts.target, SiteTarget::Website)
         && let Some(dir) = &opts.island_dir
     {
-        let wasm_bytes = fs::read(dir.join("mn_island.wasm"))?;
-        if wasm_bytes.len() > MAX_ISLAND_WASM_BYTES || !wasm_bytes.starts_with(b"\0asm") {
+        let wasm_bytes = fsio::read_regular_file_capped(
+            &dir.join("mn_island.wasm"),
+            MAX_ISLAND_WASM_BYTES as u64,
+            "mn_island.wasm",
+        )?;
+        if !wasm_bytes.starts_with(b"\0asm") {
             return Err(SiteError::SecurityViolation(format!(
                 "Invalid or oversized mn_island.wasm ({} B).",
                 wasm_bytes.len()
             )));
         }
-        let boot_bytes = fs::read(dir.join("boot.js"))?;
-        if boot_bytes.is_empty() || boot_bytes.len() > MAX_ISLAND_BOOT_JS_BYTES {
+        let boot_bytes = fsio::read_regular_file_capped(
+            &dir.join("boot.js"),
+            MAX_ISLAND_BOOT_JS_BYTES as u64,
+            "island boot.js",
+        )?;
+        if boot_bytes.is_empty() {
             return Err(SiteError::BudgetExceeded(format!(
                 "Invalid or oversized island boot.js ({} B).",
                 boot_bytes.len()
             )));
         }
         let island_dst = assets_dir.join("island");
-        fs::create_dir_all(&island_dst)?;
-        fs::write(island_dst.join("mn_island.wasm"), &wasm_bytes)?;
-        fs::write(island_dst.join("boot.js"), &boot_bytes)?;
+        fsio::ensure_safe_dir_nofollow(&island_dst)?;
+        fsio::write_regular_atomic_nofollow(&island_dst.join("mn_island.wasm"), &wasm_bytes)?;
+        fsio::write_regular_atomic_nofollow(&island_dst.join("boot.js"), &boot_bytes)?;
         let wasm_sri = format!("sha256-{}", base64_encode(&sha256_digest(&wasm_bytes)));
         let boot_sri = format!("sha256-{}", base64_encode(&sha256_digest(&boot_bytes)));
         island_wasm_bytes = wasm_bytes.len();
@@ -2471,24 +2562,32 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     if matches!(opts.target, SiteTarget::Website)
         && let Some(dir) = &opts.arcade_dir
     {
-        let wasm_bytes = fs::read(dir.join("mn_arcade.wasm"))?;
-        if wasm_bytes.len() > MAX_ARCADE_WASM_BYTES || !wasm_bytes.starts_with(b"\0asm") {
+        let wasm_bytes = fsio::read_regular_file_capped(
+            &dir.join("mn_arcade.wasm"),
+            MAX_ARCADE_WASM_BYTES as u64,
+            "mn_arcade.wasm",
+        )?;
+        if !wasm_bytes.starts_with(b"\0asm") {
             return Err(SiteError::SecurityViolation(format!(
                 "Invalid or oversized mn_arcade.wasm ({} B).",
                 wasm_bytes.len()
             )));
         }
-        let boot_bytes = fs::read(dir.join("boot.js"))?;
-        if boot_bytes.is_empty() || boot_bytes.len() > MAX_ARCADE_BOOT_JS_BYTES {
+        let boot_bytes = fsio::read_regular_file_capped(
+            &dir.join("boot.js"),
+            MAX_ARCADE_BOOT_JS_BYTES as u64,
+            "arcade boot.js",
+        )?;
+        if boot_bytes.is_empty() {
             return Err(SiteError::BudgetExceeded(format!(
                 "Invalid or oversized arcade boot.js ({} B).",
                 boot_bytes.len()
             )));
         }
         let arcade_dst = assets_dir.join("arcade");
-        fs::create_dir_all(&arcade_dst)?;
-        fs::write(arcade_dst.join("mn_arcade.wasm"), &wasm_bytes)?;
-        fs::write(arcade_dst.join("boot.js"), &boot_bytes)?;
+        fsio::ensure_safe_dir_nofollow(&arcade_dst)?;
+        fsio::write_regular_atomic_nofollow(&arcade_dst.join("mn_arcade.wasm"), &wasm_bytes)?;
+        fsio::write_regular_atomic_nofollow(&arcade_dst.join("boot.js"), &boot_bytes)?;
         let wasm_sri = format!("sha256-{}", base64_encode(&sha256_digest(&wasm_bytes)));
         let boot_sri = format!("sha256-{}", base64_encode(&sha256_digest(&boot_bytes)));
         arcade_wasm_bytes = wasm_bytes.len();
@@ -2514,24 +2613,32 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     if matches!(opts.target, SiteTarget::Website)
         && let Some(dir) = &opts.flagship_dir
     {
-        let wasm_bytes = fs::read(dir.join("mn_flagship.wasm"))?;
-        if wasm_bytes.len() > MAX_FLAGSHIP_WASM_BYTES || !wasm_bytes.starts_with(b"\0asm") {
+        let wasm_bytes = fsio::read_regular_file_capped(
+            &dir.join("mn_flagship.wasm"),
+            MAX_FLAGSHIP_WASM_BYTES as u64,
+            "mn_flagship.wasm",
+        )?;
+        if !wasm_bytes.starts_with(b"\0asm") {
             return Err(SiteError::SecurityViolation(format!(
                 "Invalid or oversized mn_flagship.wasm ({} B).",
                 wasm_bytes.len()
             )));
         }
-        let boot_bytes = fs::read(dir.join("boot.js"))?;
-        if boot_bytes.is_empty() || boot_bytes.len() > MAX_FLAGSHIP_BOOT_JS_BYTES {
+        let boot_bytes = fsio::read_regular_file_capped(
+            &dir.join("boot.js"),
+            MAX_FLAGSHIP_BOOT_JS_BYTES as u64,
+            "flagship boot.js",
+        )?;
+        if boot_bytes.is_empty() {
             return Err(SiteError::BudgetExceeded(format!(
                 "Invalid or oversized flagship boot.js ({} B).",
                 boot_bytes.len()
             )));
         }
         let flagship_dst = assets_dir.join("flagship");
-        fs::create_dir_all(&flagship_dst)?;
-        fs::write(flagship_dst.join("mn_flagship.wasm"), &wasm_bytes)?;
-        fs::write(flagship_dst.join("boot.js"), &boot_bytes)?;
+        fsio::ensure_safe_dir_nofollow(&flagship_dst)?;
+        fsio::write_regular_atomic_nofollow(&flagship_dst.join("mn_flagship.wasm"), &wasm_bytes)?;
+        fsio::write_regular_atomic_nofollow(&flagship_dst.join("boot.js"), &boot_bytes)?;
         let wasm_sri = format!("sha256-{}", base64_encode(&sha256_digest(&wasm_bytes)));
         let boot_sri = format!("sha256-{}", base64_encode(&sha256_digest(&boot_bytes)));
         flagship_wasm_bytes = wasm_bytes.len();
@@ -2619,7 +2726,7 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     } else {
         format!("User-agent: *\nAllow: /\nSitemap: {canonical_origin}/sitemap.xml\n")
     };
-    fs::write(opts.out.join("robots.txt"), robots_txt)?;
+    fsio::write_regular_atomic_nofollow(&opts.out.join("robots.txt"), robots_txt.as_bytes())?;
     let (lastmod, lastmod_source) = resolve_lastmod(&opts.repo);
     let mut sitemap = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
@@ -2645,10 +2752,10 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
 - [Mandrh (mandrh.dev)](https://mandrh.dev/) — Capability-isolated Agentic OS substrate (`mn`)\n\
 - [ADR-0033 (Ecosystem Boundary)](https://sharbh.dev/docs/adr/0033-mandrh/)\n",
     );
-    fs::write(opts.out.join("sitemap.xml"), &sitemap)?;
+    fsio::write_regular_atomic_nofollow(&opts.out.join("sitemap.xml"), sitemap.as_bytes())?;
     let rss = render_rss(&opts.repo, canonical_origin, &data.version)?;
-    fs::write(opts.out.join("rss.xml"), &rss)?;
-    fs::write(opts.out.join("llms.txt"), llms)?;
+    fsio::write_regular_atomic_nofollow(&opts.out.join("rss.xml"), rss.as_bytes())?;
+    fsio::write_regular_atomic_nofollow(&opts.out.join("llms.txt"), llms.as_bytes())?;
     let site_css_gzip_bytes = gzip_len(css.as_bytes())?;
     let site_css_headroom_bytes = SITE_CSS_GZIP_HARD_CAP as isize - site_css_gzip_bytes as isize;
     let nx_css_sha256 = sha256_hex(NX_CSS.as_bytes());
@@ -2697,8 +2804,8 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
     } else {
         0
     };
-    fs::write(
-        opts.out.join("build-manifest.json"),
+    fsio::write_regular_atomic_nofollow(
+        &opts.out.join("build-manifest.json"),
         format!(
             "{{\"schema_version\":2,\"name\":\"mandrh\",\"version\":\"{}\",\"git_sha\":\"{}\",\"design_system_version\":\"editorial-v3\",\"webfont_mode\":\"editorial-system\",\"webfont_total_bytes\":0,\"route_count\":{},\"cli_commands\":{},\"diagnostics\":{},\"js_bytes\":{},\"tier1_js_bytes\":{},\"wasm_bytes\":{},\"island_wasm_bytes\":{},\"arcade_wasm_bytes\":{},\"flagship_wasm_bytes\":{},\"site_css_gzip_bytes\":{},\"site_css_headroom_bytes\":{},\"nx_css_sha256\":\"{}\",\"css_assets\":{},\"json_ld_block_count\":{},\"json_ld_bytes_total\":{},\"sitemap_url_count\":{},\"lastmod_source\":\"{}\",\"noindex_page_count\":{}}}\n",
             data.version,
@@ -2723,7 +2830,8 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
             routes.len(),
             lastmod_source,
             noindex_page_count
-        ),
+        )
+        .as_bytes(),
     )?;
 
     match opts.target {
@@ -2751,30 +2859,40 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
                     );
                 }
             }
-            fs::write(opts.out.join("_headers"), headers)?;
-            fs::write(opts.out.join("_redirects"), CF_REDIRECTS)?;
+            fsio::write_regular_atomic_nofollow(&opts.out.join("_headers"), headers.as_bytes())?;
+            fsio::write_regular_atomic_nofollow(
+                &opts.out.join("_redirects"),
+                CF_REDIRECTS.as_bytes(),
+            )?;
         }
         SiteTarget::GhPages => {
-            fs::write(opts.out.join(".nojekyll"), "")?;
+            fsio::write_regular_atomic_nofollow(&opts.out.join(".nojekyll"), b"")?;
         }
     }
     if final_studio_hash != base_studio_hash {
         let from = format!("assets/studio.{base_studio_hash}.css");
         let to = format!("assets/studio.{final_studio_hash}.css");
-        rewrite_css_hash_in_html(&opts.out, &from, &to)?;
+        let mut visited = 0usize;
+        rewrite_css_hash_in_html(&opts.out, &from, &to, 0, &mut visited)?;
     }
     Ok(())
 }
 
-fn rewrite_css_hash_in_html(dir: &Path, from: &str, to: &str) -> Result<(), SiteError> {
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            rewrite_css_hash_in_html(&path, from, to)?;
+fn rewrite_css_hash_in_html(
+    dir: &Path,
+    from: &str,
+    to: &str,
+    depth: usize,
+    visited: &mut usize,
+) -> Result<(), SiteError> {
+    for (path, meta) in read_dir_checked_nofollow(dir, depth, visited)? {
+        if meta.file_type().is_dir() {
+            rewrite_css_hash_in_html(&path, from, to, depth + 1, visited)?;
         } else if path.extension().and_then(|e| e.to_str()) == Some("html") {
-            let html = fs::read_to_string(&path)?;
+            let html =
+                read_utf8_capped(&path, HTML_RAW_HARD_CAP.max(MAX_STAGED_ASSET_BYTES), "HTML")?;
             if html.contains(from) {
-                fs::write(&path, html.replace(from, to))?;
+                fsio::write_regular_atomic_nofollow(&path, html.replace(from, to).as_bytes())?;
             }
         }
     }
@@ -2807,7 +2925,12 @@ fn is_iso_date(s: &str) -> bool {
 }
 
 fn latest_changelog_date(repo: &Path) -> Option<String> {
-    let text = fs::read_to_string(repo.join("CHANGELOG.md")).ok()?;
+    let text = read_utf8_capped(
+        &repo.join("CHANGELOG.md"),
+        MAX_STAGED_ASSET_BYTES,
+        "CHANGELOG.md",
+    )
+    .ok()?;
     let mut best: Option<String> = None;
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("## ") {
@@ -2862,7 +2985,12 @@ fn xml_escape(input: &str) -> String {
 }
 
 fn render_rss(repo: &Path, origin: &str, version: &str) -> Result<String, SiteError> {
-    let changelog = fs::read_to_string(repo.join("CHANGELOG.md")).unwrap_or_default();
+    let changelog_path = repo.join("CHANGELOG.md");
+    let changelog = if is_real_file_nofollow(&changelog_path) {
+        read_utf8_capped(&changelog_path, MAX_STAGED_ASSET_BYTES, "CHANGELOG.md")?
+    } else {
+        String::new()
+    };
     let mut items: Vec<(String, String, String)> = Vec::new();
     let mut cur_ver = String::new();
     let mut cur_date = String::new();
@@ -3226,16 +3354,25 @@ pub fn strip_and_verify_json_ld(html: &str) -> Result<(String, usize, usize), Si
 }
 
 fn count_json_ld_stats(dir: &Path) -> Result<(usize, usize), SiteError> {
+    let mut visited = 0usize;
+    count_json_ld_stats_inner(dir, 0, &mut visited)
+}
+
+fn count_json_ld_stats_inner(
+    dir: &Path,
+    depth: usize,
+    visited: &mut usize,
+) -> Result<(usize, usize), SiteError> {
     let mut count = 0usize;
     let mut bytes = 0usize;
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            let (c, b) = count_json_ld_stats(&path)?;
+    for (path, meta) in read_dir_checked_nofollow(dir, depth, visited)? {
+        if meta.file_type().is_dir() {
+            let (c, b) = count_json_ld_stats_inner(&path, depth + 1, visited)?;
             count += c;
             bytes += b;
         } else if path.extension().and_then(|e| e.to_str()) == Some("html") {
-            let html = fs::read_to_string(&path)?;
+            let html =
+                read_utf8_capped(&path, HTML_RAW_HARD_CAP.max(MAX_STAGED_ASSET_BYTES), "HTML")?;
             let (_stripped, c, b) = strip_and_verify_json_ld(&html)?;
             count += c;
             bytes += b;
@@ -3334,6 +3471,27 @@ fn verify_tree(
     arcade_sris: Option<(&str, &str)>,
     flagship_sris: Option<(&str, &str)>,
 ) -> Result<(), SiteError> {
+    let mut visited = 0usize;
+    verify_tree_inner(
+        root,
+        dir,
+        island_sris,
+        arcade_sris,
+        flagship_sris,
+        0,
+        &mut visited,
+    )
+}
+
+fn verify_tree_inner(
+    root: &Path,
+    dir: &Path,
+    island_sris: Option<(&str, &str)>,
+    arcade_sris: Option<(&str, &str)>,
+    flagship_sris: Option<(&str, &str)>,
+    depth: usize,
+    visited: &mut usize,
+) -> Result<(), SiteError> {
     let allowed_island_js = root.join("assets").join("island").join("boot.js");
     let allowed_island_wasm = root.join("assets").join("island").join("mn_island.wasm");
     let allowed_arcade_js = root.join("assets").join("arcade").join("boot.js");
@@ -3344,32 +3502,38 @@ fn verify_tree(
         .join("flagship")
         .join("mn_flagship.wasm");
     let studio_html = root.join("play").join("studio").join("index.html");
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            verify_tree(root, &path, island_sris, arcade_sris, flagship_sris)?;
+    for (path, meta) in read_dir_checked_nofollow(dir, depth, visited)? {
+        if meta.file_type().is_dir() {
+            verify_tree_inner(
+                root,
+                &path,
+                island_sris,
+                arcade_sris,
+                flagship_sris,
+                depth + 1,
+                visited,
+            )?;
             continue;
         }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         if ext == "wasm" {
             let ok_island = island_sris.is_some()
                 && path == allowed_island_wasm
-                && fs::metadata(&path)?.len() <= MAX_ISLAND_WASM_BYTES as u64;
+                && meta.len() <= MAX_ISLAND_WASM_BYTES as u64;
             let ok_arcade = arcade_sris.is_some()
                 && path == allowed_arcade_wasm
-                && fs::metadata(&path)?.len() <= MAX_ARCADE_WASM_BYTES as u64;
+                && meta.len() <= MAX_ARCADE_WASM_BYTES as u64;
             let ok_flagship = flagship_sris.is_some()
                 && path == allowed_flagship_wasm
-                && fs::metadata(&path)?.len() <= MAX_FLAGSHIP_WASM_BYTES as u64;
+                && meta.len() <= MAX_FLAGSHIP_WASM_BYTES as u64;
             if !ok_island && !ok_arcade && !ok_flagship {
                 return Err(SiteError::SecurityViolation(format!(
                     "Unexpected wasm artifact: {}",
-                    path.display()
+                    terminal::sanitize_terminal_text(&path.display().to_string())
                 )));
             }
         }
         if ext == "js" {
-            let meta = fs::metadata(&path)?;
             let is_island_boot = island_sris.is_some()
                 && path == allowed_island_js
                 && meta.len() <= MAX_ISLAND_BOOT_JS_BYTES as u64;
@@ -3382,23 +3546,22 @@ fn verify_tree(
             if !is_island_boot && !is_arcade_boot && !is_flagship_boot {
                 return Err(SiteError::SecurityViolation(format!(
                     "Unauthorized or tampered script artifact: {}",
-                    path.display()
+                    terminal::sanitize_terminal_text(&path.display().to_string())
                 )));
             }
         }
         if matches!(ext, "xml" | "txt" | "svg") {
-            let text = fs::read_to_string(&path)?;
+            let text = read_utf8_capped(&path, MAX_STAGED_ASSET_BYTES, "Site text artifact")?;
             verify_no_legacy_org_refs(&path, &text)?;
         }
         if ext == "html" {
-            let meta = fs::metadata(&path)?;
             if meta.len() > HTML_RAW_HARD_CAP {
                 return Err(SiteError::BudgetExceeded(format!(
                     "Page exceeds 128 KiB cap: {}",
-                    path.display()
+                    terminal::sanitize_terminal_text(&path.display().to_string())
                 )));
             }
-            let html = fs::read_to_string(&path)?;
+            let html = read_utf8_capped(&path, HTML_RAW_HARD_CAP, "HTML page")?;
             verify_no_legacy_org_refs(&path, &html)?;
             let (mut stripped, _cnt, _bytes) = strip_and_verify_json_ld(&html)?;
             if path == studio_html
@@ -3462,9 +3625,17 @@ pub fn verify_output_with_bundles(
     expect_flagship: bool,
 ) -> Result<(), SiteError> {
     let island_owned = if expect_island {
-        let boot_bytes = fs::read(out.join("assets/island/boot.js"))?;
-        let wasm_bytes = fs::read(out.join("assets/island/mn_island.wasm"))?;
-        if !wasm_bytes.starts_with(b"\0asm") || wasm_bytes.len() > MAX_ISLAND_WASM_BYTES {
+        let boot_bytes = fsio::read_regular_file_capped(
+            &out.join("assets/island/boot.js"),
+            MAX_ISLAND_BOOT_JS_BYTES as u64,
+            "island boot.js",
+        )?;
+        let wasm_bytes = fsio::read_regular_file_capped(
+            &out.join("assets/island/mn_island.wasm"),
+            MAX_ISLAND_WASM_BYTES as u64,
+            "mn_island.wasm",
+        )?;
+        if !wasm_bytes.starts_with(b"\0asm") {
             return Err(SiteError::SecurityViolation(
                 "Invalid or oversized assets/island/mn_island.wasm.".to_owned(),
             ));
@@ -3481,9 +3652,17 @@ pub fn verify_output_with_bundles(
         None
     };
     let arcade_owned = if expect_arcade {
-        let boot_bytes = fs::read(out.join("assets/arcade/boot.js"))?;
-        let wasm_bytes = fs::read(out.join("assets/arcade/mn_arcade.wasm"))?;
-        if !wasm_bytes.starts_with(b"\0asm") || wasm_bytes.len() > MAX_ARCADE_WASM_BYTES {
+        let boot_bytes = fsio::read_regular_file_capped(
+            &out.join("assets/arcade/boot.js"),
+            MAX_ARCADE_BOOT_JS_BYTES as u64,
+            "arcade boot.js",
+        )?;
+        let wasm_bytes = fsio::read_regular_file_capped(
+            &out.join("assets/arcade/mn_arcade.wasm"),
+            MAX_ARCADE_WASM_BYTES as u64,
+            "mn_arcade.wasm",
+        )?;
+        if !wasm_bytes.starts_with(b"\0asm") {
             return Err(SiteError::SecurityViolation(
                 "Invalid or oversized assets/arcade/mn_arcade.wasm.".to_owned(),
             ));
@@ -3501,9 +3680,17 @@ pub fn verify_output_with_bundles(
         None
     };
     let flagship_owned = if expect_flagship {
-        let boot_bytes = fs::read(out.join("assets/flagship/boot.js"))?;
-        let wasm_bytes = fs::read(out.join("assets/flagship/mn_flagship.wasm"))?;
-        if !wasm_bytes.starts_with(b"\0asm") || wasm_bytes.len() > MAX_FLAGSHIP_WASM_BYTES {
+        let boot_bytes = fsio::read_regular_file_capped(
+            &out.join("assets/flagship/boot.js"),
+            MAX_FLAGSHIP_BOOT_JS_BYTES as u64,
+            "flagship boot.js",
+        )?;
+        let wasm_bytes = fsio::read_regular_file_capped(
+            &out.join("assets/flagship/mn_flagship.wasm"),
+            MAX_FLAGSHIP_WASM_BYTES as u64,
+            "mn_flagship.wasm",
+        )?;
+        if !wasm_bytes.starts_with(b"\0asm") {
             return Err(SiteError::SecurityViolation(
                 "Invalid or oversized assets/flagship/mn_flagship.wasm.".to_owned(),
             ));
@@ -3527,8 +3714,8 @@ pub fn verify_output_with_bundles(
         .map(|(b, w)| (b.as_str(), w.as_str()));
     verify_tree(out, out, island_sris, arcade_sris, flagship_sris)?;
     let headers_path = out.join("_headers");
-    if headers_path.is_file() {
-        let headers_text = fs::read_to_string(&headers_path)?;
+    if is_real_file_nofollow(&headers_path) {
+        let headers_text = read_utf8_capped(&headers_path, MAX_STAGED_ASSET_BYTES, "_headers")?;
         let global_section = headers_text.split("\n/").next().unwrap_or("");
         for req in [
             "script-src 'none'",
@@ -3549,12 +3736,13 @@ pub fn verify_output_with_bundles(
         }
     }
     verify_redirects_no_shadowing(out)?;
-    let index_html_bytes = fs::read(out.join("index.html"))?;
+    let index_html_bytes =
+        fsio::read_regular_file_capped(&out.join("index.html"), HTML_RAW_HARD_CAP, "index.html")?;
     verify_index_html_gzip_cap(&index_html_bytes)?;
     let assets_dir = out.join("assets");
     let mut css_files = Vec::new();
-    for entry in fs::read_dir(&assets_dir)? {
-        let path = entry?.path();
+    let mut assets_visited = 0usize;
+    for (path, _meta) in read_dir_checked_nofollow(&assets_dir, 0, &mut assets_visited)? {
         if path.extension().and_then(|e| e.to_str()) == Some("css") {
             let fname = path
                 .file_name()
@@ -3584,13 +3772,14 @@ pub fn verify_output_with_bundles(
                 "Unhashed CSS artifact forbidden: assets/{fname}"
             )));
         }
-        let meta = fs::metadata(path)?;
-        if !meta.is_file() || meta.len() == 0 {
+        let meta = fs::symlink_metadata(path)?;
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() || meta.len() == 0 {
             return Err(SiteError::SecurityViolation(format!(
                 "CSS artifact missing or empty: assets/{fname}"
             )));
         }
-        let css_bytes = fs::read(path)?;
+        let css_bytes =
+            fsio::read_regular_file_capped(path, MAX_STAGED_ASSET_BYTES, "CSS artifact")?;
         let css_text = std::str::from_utf8(&css_bytes).map_err(|_| {
             SiteError::SecurityViolation(format!("assets/{fname} is not valid UTF-8."))
         })?;
@@ -3739,7 +3928,8 @@ pub fn verify_output_with_bundles(
             "Expected exactly 1 assets/nx.<sha12>.css file, found {nx_css_count}."
         )));
     }
-    let home_html_check = fs::read_to_string(out.join("index.html"))?;
+    let home_html_check =
+        read_utf8_capped(&out.join("index.html"), HTML_RAW_HARD_CAP, "index.html")?;
     let home_bands = home_html_check.matches("class=\"home-band").count();
     if !(5..=6).contains(&home_bands) {
         return Err(SiteError::SecurityViolation(format!(
@@ -3834,10 +4024,10 @@ pub fn verify_output_with_bundles(
         "assets/wallpapers/mobile-mandrh-crescent-peak-1290x2796.jpg",
     ] {
         let path = out.join(rel);
-        let meta = fs::metadata(&path).map_err(|_| {
+        let meta = fs::symlink_metadata(&path).map_err(|_| {
             SiteError::SecurityViolation(format!("Required site artifact missing: {rel}"))
         })?;
-        if !meta.is_file() || meta.len() == 0 {
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() || meta.len() == 0 {
             return Err(SiteError::SecurityViolation(format!(
                 "Required site artifact missing or empty: {rel}"
             )));
@@ -3848,7 +4038,8 @@ pub fn verify_output_with_bundles(
         "assets/favicon-32x32.png",
         "assets/apple-touch-icon.png",
     ] {
-        let bytes = fs::read(out.join(rel))?;
+        let bytes =
+            fsio::read_regular_file_capped(&out.join(rel), og::FAVICON_HARD_CAP as u64, rel)?;
         if bytes.is_empty() || bytes.len() > og::FAVICON_HARD_CAP {
             return Err(SiteError::BudgetExceeded(format!(
                 "Favicon '{rel}' size {} B out of range (1..={} B).",
@@ -3874,12 +4065,12 @@ pub fn verify_output_with_bundles(
     for &slug in og::ROUTE_OG_SLUGS {
         let rel = format!("assets/og/{slug}.png");
         let path = out.join(&rel);
-        if !path.is_file() {
+        if !is_real_file_nofollow(&path) {
             return Err(SiteError::SecurityViolation(format!(
                 "Required OG card missing: {rel}"
             )));
         }
-        let bytes = fs::read(&path)?;
+        let bytes = fsio::read_regular_file_capped(&path, og::OG_CARD_HARD_CAP as u64, &rel)?;
         if bytes.is_empty() || bytes.len() > og::OG_CARD_HARD_CAP {
             return Err(SiteError::BudgetExceeded(format!(
                 "OG card '{rel}' size {} B out of range (1..={} B).",
@@ -3897,10 +4088,20 @@ pub fn verify_output_with_bundles(
 }
 
 fn collect_html_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<(), SiteError> {
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            collect_html_files(root, &path, out)?;
+    let mut visited = 0usize;
+    collect_html_files_inner(root, dir, out, 0, &mut visited)
+}
+
+fn collect_html_files_inner(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<String>,
+    depth: usize,
+    visited: &mut usize,
+) -> Result<(), SiteError> {
+    for (path, meta) in read_dir_checked_nofollow(dir, depth, visited)? {
+        if meta.file_type().is_dir() {
+            collect_html_files_inner(root, &path, out, depth + 1, visited)?;
         } else if path.extension().and_then(|e| e.to_str()) == Some("html")
             && let Ok(rel) = path.strip_prefix(root)
         {
@@ -3912,8 +4113,15 @@ fn collect_html_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<
 
 fn verify_redirects_no_shadowing(out: &Path) -> Result<(), SiteError> {
     let redirects_path = out.join("_redirects");
-    let text = match fs::read_to_string(&redirects_path) {
-        Ok(content) => content,
+    let text = match fs::symlink_metadata(&redirects_path) {
+        Ok(meta) => {
+            if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+                return Err(SiteError::SecurityViolation(
+                    "_redirects must be a regular non-symlink file.".to_owned(),
+                ));
+            }
+            read_utf8_capped(&redirects_path, MAX_STAGED_ASSET_BYTES, "_redirects")?
+        }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(err) => return Err(err.into()),
     };
@@ -5149,6 +5357,54 @@ mod tests {
         let _ = fs::remove_dir_all(&out);
         let _ = fs::remove_dir_all(&fonts_dir);
         let _ = fs::remove_dir_all(&out_fonts);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prepare_clean_output_dir_and_verify_reject_symlinks() -> Result<(), SiteError> {
+        use std::os::unix::fs::symlink;
+
+        let base = tmp_dir("sym-out");
+        let real = base.join("real");
+        let link = base.join("link");
+        fs::create_dir_all(&real)?;
+        let keep = real.join("keep.txt");
+        fs::write(&keep, b"keep")?;
+        symlink(&real, &link)?;
+
+        assert!(matches!(
+            prepare_clean_output_dir(&link),
+            Err(SiteError::SecurityViolation(_))
+        ));
+        assert!(matches!(
+            prepare_clean_output_dir(&link.join("nested")),
+            Err(SiteError::SecurityViolation(_))
+        ));
+        assert_eq!(fs::read(&keep)?, b"keep");
+
+        let built = base.join("built");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: built.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "symv".to_owned(),
+            island_dir: None,
+            arcade_dir: None,
+            flagship_dir: None,
+            fonts_dir: None,
+        })?;
+        verify_output_with_bundles(&built, false, false, false)?;
+        symlink(&keep, built.join("leak.txt"))?;
+        assert!(matches!(
+            verify_output_with_bundles(&built, false, false, false),
+            Err(SiteError::SecurityViolation(_))
+        ));
+
+        let _ = fs::remove_dir_all(&base);
         Ok(())
     }
 }
