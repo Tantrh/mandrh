@@ -1435,10 +1435,41 @@ pub fn validate_socket_path(path: &Path) -> Result<(), HostRpcError> {
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err(HostRpcError::InvalidRequest);
     }
-    if let Some(s) = path.to_str()
-        && s.bytes()
-            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+    let Some(s) = path.to_str() else {
+        return Err(HostRpcError::InvalidRequest);
+    };
+    if s.chars()
+        .any(|c| c.is_control() || c.is_whitespace() || crate::terminal::is_invisible_or_bidi(c))
     {
+        return Err(HostRpcError::InvalidRequest);
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn reject_symlink_socket_ancestors(socket_path: &Path) -> Result<(), HostRpcError> {
+    if let Some(parent) = socket_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        crate::fsio::reject_symlink_ancestors(parent).map_err(|_| HostRpcError::InvalidRequest)?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn remove_socket_if_socket(socket_path: &Path) {
+    use std::os::unix::fs::FileTypeExt;
+    if let Ok(meta) = std::fs::symlink_metadata(socket_path)
+        && !crate::fsio::is_symlink_or_reparse(&meta)
+        && meta.file_type().is_socket()
+    {
+        let _ = std::fs::remove_file(socket_path);
+    }
+}
+
+#[cfg(unix)]
+fn verify_existing_real_socket(socket_path: &Path) -> Result<(), HostRpcError> {
+    use std::os::unix::fs::FileTypeExt;
+    let meta = std::fs::symlink_metadata(socket_path).map_err(|_| HostRpcError::InvalidRequest)?;
+    if crate::fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_socket() {
         return Err(HostRpcError::InvalidRequest);
     }
     Ok(())
@@ -1455,9 +1486,10 @@ pub fn bind_unix_socket(
     use std::os::unix::net::UnixListener;
 
     validate_socket_path(socket_path)?;
+    reject_symlink_socket_ancestors(socket_path)?;
     match fs::symlink_metadata(socket_path) {
         Ok(meta) => {
-            if !meta.file_type().is_socket() {
+            if crate::fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_socket() {
                 return Err(HostRpcError::InvalidRequest);
             }
             fs::remove_file(socket_path).map_err(|_| HostRpcError::IoError)?;
@@ -1467,6 +1499,7 @@ pub fn bind_unix_socket(
     }
 
     let listener = UnixListener::bind(socket_path).map_err(|_| HostRpcError::IoError)?;
+    verify_existing_real_socket(socket_path)?;
     fs::set_permissions(socket_path, fs::Permissions::from_mode(0o600))
         .map_err(|_| HostRpcError::IoError)?;
     Ok(listener)
@@ -1534,7 +1567,7 @@ pub fn serve_unix_socket(socket_path: &Path, max_requests: usize) -> Result<usiz
     let listener = bind_unix_socket(socket_path)?;
     let result = serve_unix_listener(listener, max_requests);
     if max_requests > 0 {
-        let _ = std::fs::remove_file(socket_path);
+        remove_socket_if_socket(socket_path);
     }
     result
 }
@@ -1549,7 +1582,7 @@ pub fn serve_unix_socket_with_peer(
     let listener = bind_unix_socket(socket_path)?;
     let res = serve_unix_listener_with_peer(listener, max_requests, peer_id);
     if max_requests > 0 {
-        let _ = std::fs::remove_file(socket_path);
+        remove_socket_if_socket(socket_path);
     }
     res
 }
@@ -1565,6 +1598,8 @@ pub fn call_unix_socket(
     use std::time::Duration;
 
     validate_socket_path(socket_path)?;
+    reject_symlink_socket_ancestors(socket_path)?;
+    verify_existing_real_socket(socket_path)?;
     let mut stream = UnixStream::connect(socket_path).map_err(|_| HostRpcError::IoError)?;
     let timeout = Some(Duration::from_secs(5));
     stream
@@ -2257,7 +2292,7 @@ pub fn serve_viewport_unix_socket(
     let result =
         serve_viewport_unix_listener(listener, egress_allowlist, min_attest_tier, max_requests);
     if max_requests > 0 {
-        let _ = std::fs::remove_file(socket_path);
+        remove_socket_if_socket(socket_path);
     }
     result
 }
@@ -2273,6 +2308,8 @@ pub fn call_viewport_unix_socket(
     use std::time::Duration;
 
     validate_socket_path(socket_path)?;
+    reject_symlink_socket_ancestors(socket_path)?;
+    verify_existing_real_socket(socket_path)?;
     let mut stream = UnixStream::connect(socket_path).map_err(|_| HostRpcError::IoError)?;
     let timeout = Some(Duration::from_secs(5));
     stream
@@ -3088,6 +3125,50 @@ mod tests {
             }),
             Err(HostRpcError::PrngReseedRequired)
         );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn socket_helpers_reject_bidi_and_symlinks() -> Result<(), HostRpcError> {
+        use std::os::unix::fs::symlink;
+
+        assert!(validate_socket_path(Path::new("/tmp/a\u{202E}b.s")).is_err());
+        assert!(validate_socket_path(Path::new("/tmp/a\u{200B}b.s")).is_err());
+        assert!(validate_socket_path(Path::new("/tmp/a\u{0085}b.s")).is_err());
+
+        let base = std::env::temp_dir().join(format!("mn-r{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let real = base.join("r");
+        let link_dir = base.join("l");
+        std::fs::create_dir_all(&real).map_err(|_| HostRpcError::IoError)?;
+        symlink(&real, &link_dir).map_err(|_| HostRpcError::IoError)?;
+        assert_eq!(
+            bind_unix_socket(&link_dir.join("a.s")).err(),
+            Some(HostRpcError::InvalidRequest)
+        );
+
+        let sock = real.join("a.s");
+        let link_sock = real.join("l.s");
+        let _listener = bind_unix_socket(&sock)?;
+        symlink(&sock, &link_sock).map_err(|_| HostRpcError::IoError)?;
+        assert_eq!(
+            call_unix_socket(&link_sock, 1, &HostRpcRequest::HostStatus).err(),
+            Some(HostRpcError::InvalidRequest)
+        );
+        assert_eq!(
+            call_viewport_unix_socket(
+                &link_sock,
+                1,
+                &ViewportRpcRequest::SessionClose {
+                    session_id: "s".to_owned(),
+                },
+            )
+            .err(),
+            Some(HostRpcError::InvalidRequest)
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
         Ok(())
     }
 }
