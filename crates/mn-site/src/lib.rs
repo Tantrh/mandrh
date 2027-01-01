@@ -43,7 +43,7 @@ pub const SITE_CSS_GZIP_HARD_CAP: usize = 20_480;
 pub const NX_CSS_GZIP_HARD_CAP: usize = 10_240;
 /// Locked SHA-256 hex digest of canonical `pn_web::NX_COMPONENTS_CSS`.
 pub const EXPECTED_NX_CSS_SHA256: &str =
-    "aa513e8a40e37b284da2c1f066db0352e49ad332b9244db097719f343c0de74e";
+    "d7f3e5af898cfd7d6af5b146f7e68eaa565b8b5f05fa52b26f6d89c88c27e668";
 /// Hard raw byte cap for any emitted HTML page (`128 KiB`).
 pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 /// Hard gzip byte cap for landing page `index.html` (`150 KiB`).
