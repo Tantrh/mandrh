@@ -1,5 +1,7 @@
 //! Validates `.srx/gates.yaml`, `.srx/uki-recipe.yaml`, and the zero-entitlement boundary.
 
+use crate::fsio;
+use crate::terminal::sanitize_terminal_text;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -23,8 +25,11 @@ const PROHIBITED_ENTITLEMENT_TOKENS: &[&str] = &[
 ];
 
 pub fn check(repo_root: &Path) -> Result<(), String> {
-    let gates_raw = fs::read_to_string(repo_root.join(".srx/gates.yaml"))
-        .map_err(|e| format!("Failed reading .srx/gates.yaml: {e}"))?;
+    let gates_raw = fsio::read_regular_utf8_capped(
+        &repo_root.join(".srx/gates.yaml"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        ".srx/gates.yaml",
+    )?;
     let (primary_gates, sub_gates) = parse_gates(&gates_raw);
     let (primary, sub) = (primary_gates.len(), sub_gates.len());
     if primary != EXPECTED_PRIMARY_GATES || sub != EXPECTED_SUB_GATES {
@@ -35,15 +40,17 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     for gate in primary_gates.iter().chain(&sub_gates) {
         validate_gate(gate)?;
         let path = repo_root.join(&gate.evidence);
-        if !path.is_file() {
+        let is_regular = fs::symlink_metadata(&path)
+            .is_ok_and(|meta| !fsio::is_symlink_or_reparse(&meta) && meta.file_type().is_file());
+        if !is_regular {
             return Err(format!(
                 ".srx/gates.yaml references missing evidence '{}'.",
                 gate.evidence
             ));
         }
         if gate.status == "measured" && LIVE_BACKENDS.contains(&gate.backend.as_str()) {
-            let receipt = fs::read_to_string(&path)
-                .map_err(|e| format!("Failed reading receipt '{}': {e}", gate.evidence))?;
+            let receipt =
+                fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, &gate.evidence)?;
             validate_receipt(&gate.id, &receipt)?;
         }
     }
@@ -89,7 +96,7 @@ pub fn check_assurance_liveness_wiring(repo_root: &Path) -> Result<(), String> {
 
     for (rel, needles) in REQUIREMENTS {
         let path = repo_root.join(rel);
-        let text = fs::read_to_string(&path)
+        let text = fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, rel)
             .map_err(|e| format!("DetectorInert: MN-ASSURE-06 missing or unreadable {rel}: {e}"))?;
         for needle in *needles {
             if !text.contains(needle) {
@@ -103,8 +110,11 @@ pub fn check_assurance_liveness_wiring(repo_root: &Path) -> Result<(), String> {
 }
 
 pub fn check_allowed_signers(repo_root: &Path) -> Result<(), String> {
-    let raw = fs::read_to_string(repo_root.join(".srx/allowed_signers"))
-        .map_err(|e| format!("Failed reading .srx/allowed_signers: {e}"))?;
+    let raw = fsio::read_regular_utf8_capped(
+        &repo_root.join(".srx/allowed_signers"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        ".srx/allowed_signers",
+    )?;
     validate_allowed_signers_text(&raw)
 }
 
@@ -174,8 +184,11 @@ fn validate_allowed_signers_text(raw: &str) -> Result<(), String> {
 }
 
 pub fn check_sharbh_binaries_lock(repo_root: &Path) -> Result<(), String> {
-    let raw = fs::read_to_string(repo_root.join("sharbh-binaries.lock"))
-        .map_err(|e| format!("Failed reading sharbh-binaries.lock: {e}"))?;
+    let raw = fsio::read_regular_utf8_capped(
+        &repo_root.join("sharbh-binaries.lock"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "sharbh-binaries.lock",
+    )?;
     validate_lockfile_text(&raw)?;
     check_lock_signature(repo_root)
 }
@@ -184,8 +197,11 @@ pub fn check_sharbh_binaries_lock(repo_root: &Path) -> Result<(), String> {
 ///
 /// `ssh-keygen` is a second verifier beside the one in `mn-init`; `mn-xtask` has no crates.
 fn check_lock_signature(repo_root: &Path) -> Result<(), String> {
-    let lock = fs::File::open(repo_root.join("sharbh-binaries.lock"))
-        .map_err(|e| format!("Failed reading sharbh-binaries.lock: {e}"))?;
+    let (lock, _) = fsio::open_regular_nofollow(
+        &repo_root.join("sharbh-binaries.lock"),
+        Some(fsio::MAX_XTASK_FILE_BYTES),
+        "sharbh-binaries.lock",
+    )?;
     let out = std::process::Command::new("ssh-keygen")
         .args(["-Y", "verify", "-f", ".srx/allowed_signers"])
         .args(["-I", "sarvex@mandrh", "-n", "file"])
@@ -195,9 +211,9 @@ fn check_lock_signature(repo_root: &Path) -> Result<(), String> {
         .output()
         .map_err(|e| format!("Failed running ssh-keygen: {e}"))?;
     if !out.status.success() {
+        let safe_err = sanitize_terminal_text(String::from_utf8_lossy(&out.stderr).trim());
         return Err(format!(
-            "sharbh-binaries.lock.sig does not match sharbh-binaries.lock: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
+            "sharbh-binaries.lock.sig does not match sharbh-binaries.lock: {safe_err}"
         ));
     }
     Ok(())
@@ -268,15 +284,23 @@ pub fn check_uki_recipe(repo_root: &Path) -> Result<(), String> {
 pub fn check_zero_entitlement_boundary(repo_root: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     let root_manifest = repo_root.join("Cargo.toml");
-    if root_manifest.is_file()
-        && let Ok(text) = fs::read_to_string(&root_manifest)
-        && text.contains("sharbh-enterprise")
-    {
-        errors.push("Prohibited reference to 'sharbh-enterprise' in Cargo.toml.".to_owned());
+    if let Ok(meta) = fs::symlink_metadata(&root_manifest) {
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+            errors.push("Cargo.toml must be a regular non-symlink file.".to_owned());
+        } else if let Ok(text) =
+            fsio::read_regular_utf8_capped(&root_manifest, fsio::MAX_XTASK_FILE_BYTES, "Cargo.toml")
+            && text.contains("sharbh-enterprise")
+        {
+            errors.push("Prohibited reference to 'sharbh-enterprise' in Cargo.toml.".to_owned());
+        }
     }
     let crates_dir = repo_root.join("crates");
-    if crates_dir.is_dir() {
-        walk_zero_entitlement_rs(repo_root, &crates_dir, 0, &mut errors);
+    if let Ok(meta) = fs::symlink_metadata(&crates_dir) {
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
+            errors.push("crates directory must not be a symlink.".to_owned());
+        } else {
+            walk_zero_entitlement_rs(repo_root, &crates_dir, 0, &mut errors);
+        }
     }
     if !errors.is_empty() {
         return Err(errors.join("\n"));
@@ -377,13 +401,21 @@ fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: 
     };
     for entry in entries.flatten() {
         let path: PathBuf = entry.path();
-        if path.is_dir() {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if fsio::is_symlink_or_reparse(&meta) {
+            continue;
+        }
+        if meta.file_type().is_dir() {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if name == "target" || name == ".git" {
                 continue;
             }
             walk_zero_entitlement_rs(repo_root, &path, depth + 1, errors);
-        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+        } else if meta.file_type().is_file()
+            && path.extension().and_then(|e| e.to_str()) == Some("rs")
+        {
             let rel = path
                 .strip_prefix(repo_root)
                 .unwrap_or(&path)
@@ -392,7 +424,9 @@ fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: 
             if rel == "crates/mn-xtask/src/gates.rs" {
                 continue;
             }
-            if let Ok(text) = fs::read_to_string(&path) {
+            if let Ok(text) =
+                fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, &rel)
+            {
                 for token in PROHIBITED_ENTITLEMENT_TOKENS {
                     if text.contains(token) {
                         errors.push(format!(

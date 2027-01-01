@@ -1,5 +1,6 @@
 //! Project canonical `.agents/` rules and front-doors onto Grok and related surfaces.
 
+use crate::fsio;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,7 +52,12 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     let mut drift = Vec::new();
 
     for (rel, want) in &projections {
-        match fs::read_to_string(repo_root.join(rel)) {
+        let rel_s = rel.display().to_string();
+        match fsio::read_regular_utf8_capped(
+            &repo_root.join(rel),
+            fsio::MAX_XTASK_FILE_BYTES,
+            &rel_s,
+        ) {
             Ok(actual) if actual == *want => {}
             Ok(_) => drift.push(format!("{} (content drift)", rel.display())),
             Err(_) => drift.push(format!("{} (missing or unreadable)", rel.display())),
@@ -144,6 +150,7 @@ fn build_projections(repo_root: &Path) -> Result<Vec<(PathBuf, String)>, String>
 
 fn load_doors(repo_root: &Path) -> Result<Vec<Door>, String> {
     let dir = repo_root.join(".agents/doors");
+    fsio::verify_existing_real_dir(&dir)?;
     let entries = fs::read_dir(&dir).map_err(|e| format!("Failed reading .agents/doors: {e}"))?;
     let mut doors = Vec::new();
     for entry in entries.flatten() {
@@ -159,8 +166,12 @@ fn load_doors(repo_root: &Path) -> Result<Vec<Door>, String> {
         if !is_valid_slug(&slug) {
             return Err(format!("Invalid door slug '{slug}'."));
         }
-        let raw = fs::read_to_string(&path)
-            .map_err(|e| format!("Failed reading '{}': {e}", path.display()))?;
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("Failed inspecting '{}': {e}", path.display()))?;
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+            return Err(format!("Door '{slug}' must be a regular non-symlink file."));
+        }
+        let raw = fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, &slug)?;
         doors.push(parse_door(&slug, &normalize(&raw))?);
     }
     doors.sort_by(|a, b| a.slug.cmp(&b.slug));
@@ -209,20 +220,39 @@ fn collect_stale(
     drift: &mut Vec<String>,
 ) -> Result<(), String> {
     let dir = repo_root.join(dir_rel);
+    let Ok(dir_meta) = fs::symlink_metadata(&dir) else {
+        return Ok(());
+    };
+    if fsio::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
+        drift.push(format!("{dir_rel} (symlink or non-directory)"));
+        return Ok(());
+    }
     let Ok(entries) = fs::read_dir(&dir) else {
         return Ok(());
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if fsio::is_symlink_or_reparse(&meta) {
+            let rel = PathBuf::from(dir_rel).join(entry.file_name());
+            drift.push(format!("{} (symlink)", rel.display()));
+            continue;
+        }
+        if meta.file_type().is_dir() {
             let skill = PathBuf::from(dir_rel)
                 .join(entry.file_name())
                 .join("SKILL.md");
             if expected.contains(&skill) {
                 continue;
             }
-            if let Ok(content) = fs::read_to_string(repo_root.join(&skill))
-                && content.contains(GENERATED_MARKER)
+            let skill_s = skill.display().to_string();
+            if let Ok(content) = fsio::read_regular_utf8_capped(
+                &repo_root.join(&skill),
+                fsio::MAX_XTASK_FILE_BYTES,
+                &skill_s,
+            ) && content.contains(GENERATED_MARKER)
             {
                 drift.push(format!("{} (stale generated door)", skill.display()));
             }
@@ -232,7 +262,9 @@ fn collect_stale(
         if expected.contains(&rel) {
             continue;
         }
-        if let Ok(content) = fs::read_to_string(&path)
+        let rel_s = rel.display().to_string();
+        if let Ok(content) =
+            fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, &rel_s)
             && content.contains(GENERATED_MARKER)
         {
             drift.push(format!("{} (stale generated door)", rel.display()));
@@ -242,16 +274,11 @@ fn collect_stale(
 }
 
 fn read_required(repo_root: &Path, rel: &str) -> Result<String, String> {
-    fs::read_to_string(repo_root.join(rel)).map_err(|e| format!("Failed reading {rel}: {e}"))
+    fsio::read_regular_utf8_capped(&repo_root.join(rel), fsio::MAX_XTASK_FILE_BYTES, rel)
 }
 
 fn write_file(path: &Path, content: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed creating '{}': {e}", parent.display()))?;
-    }
-    fs::write(path, content.as_bytes())
-        .map_err(|e| format!("Failed writing '{}': {e}", path.display()))
+    fsio::write_regular_atomic_nofollow(path, content.as_bytes())
 }
 
 fn normalize(raw: &str) -> String {
@@ -336,6 +363,28 @@ mod tests {
         assert!(dir.join(".agents/skills/start/SKILL.md").is_file());
         assert!(dir.join(".cursor/rules/mandrh.mdc").is_file());
         assert!(dir.join(".cursor/commands/land.md").is_file());
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_doors_and_stale_projection_symlinks() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = temp_repo()?;
+        let outside = dir.join("outside.md");
+        fs::write(&outside, "---\ndescription: x.\n---\n\nbody.\n").map_err(|e| e.to_string())?;
+        let door_link = dir.join(".agents/doors/evil.md");
+        symlink(&outside, &door_link).map_err(|e| e.to_string())?;
+        assert!(render(&dir).is_err());
+        let _ = fs::remove_file(&door_link);
+
+        render(&dir)?;
+        let stale_link = dir.join(".grok/commands/stale.md");
+        symlink(&outside, &stale_link).map_err(|e| e.to_string())?;
+        assert!(check(&dir).is_err());
+
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }

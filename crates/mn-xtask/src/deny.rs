@@ -1,29 +1,51 @@
 //! Runs `cargo deny` on the workspace and on each crate that the workspace excludes.
 
-use std::fs;
+use crate::fsio;
+use crate::terminal::sanitize_terminal_text;
+use std::path::Component;
 use std::path::Path;
 use std::process::Command;
 
 pub fn run(repo_root: &Path) -> Result<(), String> {
-    let root = fs::read_to_string(repo_root.join("Cargo.toml"))
-        .map_err(|e| format!("Failed reading Cargo.toml: {e}"))?;
+    let root = fsio::read_regular_utf8_capped(
+        &repo_root.join("Cargo.toml"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "Cargo.toml",
+    )?;
     let manifests = manifests(&root)?;
     let mut failed = Vec::new();
     for manifest in &manifests {
-        println!("cargo deny check: {manifest}");
+        println!("cargo deny check: {}", sanitize_terminal_text(manifest));
         let status = Command::new("cargo")
             .args(["deny", "--locked", "--manifest-path", manifest, "check"])
             .current_dir(repo_root)
             .status()
             .map_err(|e| format!("Failed running cargo deny: {e}"))?;
         if !status.success() {
-            failed.push(manifest.as_str());
+            failed.push(sanitize_terminal_text(manifest));
         }
     }
     if !failed.is_empty() {
         return Err(format!("cargo deny failed for: {}", failed.join(", ")));
     }
     println!("OK: cargo deny passed for {} manifests.", manifests.len());
+    Ok(())
+}
+
+fn validate_excluded_dir(dir: &str) -> Result<(), String> {
+    let safe = sanitize_terminal_text(dir);
+    if dir.is_empty()
+        || dir.starts_with('/')
+        || dir.contains('\\')
+        || dir.contains('\0')
+        || Path::new(dir)
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Err(format!(
+            "Cargo.toml workspace `exclude` entry is unsafe: '{safe}'."
+        ));
+    }
     Ok(())
 }
 
@@ -37,8 +59,10 @@ fn manifests(root_manifest: &str) -> Result<Vec<String>, String> {
     let mut manifests = vec!["Cargo.toml".to_owned()];
     for line in list.lines() {
         let code = line.split('#').next().unwrap_or_default();
-        let dirs = code.split('"').skip(1).step_by(2);
-        manifests.extend(dirs.map(|dir| format!("{dir}/Cargo.toml")));
+        for dir in code.split('"').skip(1).step_by(2) {
+            validate_excluded_dir(dir)?;
+            manifests.push(format!("{dir}/Cargo.toml"));
+        }
     }
     Ok(manifests)
 }
@@ -65,6 +89,21 @@ mod tests {
     fn a_missing_or_unclosed_exclude_list_is_an_error() {
         assert!(manifests("[workspace]\nmembers = []\n").is_err());
         assert!(manifests("[workspace]\nexclude = [\n    \"crates/x\",\n").is_err());
+    }
+
+    #[test]
+    fn rejects_traversal_absolute_and_backslash_exclude_entries() {
+        for bad in [
+            "",
+            "../evil",
+            "crates/../evil",
+            "/etc/evil",
+            "crates\\evil",
+            ".",
+        ] {
+            let raw = format!("[workspace]\nexclude = [\"{bad}\"]\n");
+            assert!(manifests(&raw).is_err(), "expected error for {bad:?}");
+        }
     }
 
     #[test]
