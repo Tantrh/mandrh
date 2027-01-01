@@ -189,7 +189,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "breakglass-check",
         "mn-breakglass-check",
         "--json",
-        "Check the break-glass transcript and TTL with a test verifier. ML-DSA-65 break-glass is planned for MN-2.",
+        "Check the break-glass transcript and TTL guards. Break-glass stays off until ML-DSA-65 arrives in MN-2.",
     ),
     (
         "mn",

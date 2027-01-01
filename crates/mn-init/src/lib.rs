@@ -101,6 +101,7 @@ pub enum InitError {
     InvalidBreakGlassDeviceId,
     InvalidBreakGlassAlgorithm,
     InvalidBreakGlassSignature,
+    BreakGlassDisabled,
     RevokedKeyEpoch,
     InvalidBreakGlassTtl,
 }

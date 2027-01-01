@@ -27,7 +27,7 @@ cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 J
 cmd: mn|balloon-check|mn-balloon-check|shipped|--json|Verify VirtIO 1.2 virtio-balloon safe RAM floor, deflate guards, and VMGenID hint fencing.
 cmd: mn|blk-check|mn-blk-check|shipped|--json|Verify VirtIO 1.2 virtio-blk request codec, read-only rootfs guard, and CoW sector budget.
 cmd: mn|boot-check|mn-boot-check|shipped|--json|Verify systemd-boot A/B assessment filenames, fallback selection, and hardened loader.conf.
-cmd: mn|breakglass-check|mn-breakglass-check|shipped|--json|Check the break-glass transcript and TTL with a test verifier. ML-DSA-65 break-glass is planned for MN-2.
+cmd: mn|breakglass-check|mn-breakglass-check|shipped|--json|Check the break-glass transcript and TTL guards. Break-glass stays off until ML-DSA-65 arrives in MN-2.
 cmd: mn|cap-audit-check|mn-cap-audit-check|shipped|--json|Verify #![no_std] zero-alloc MNCA capability syscall SHA-256 audit ring, wrap anchors, and seal.
 cmd: mn|cap-check|mn-cap-check|shipped|--json|Verify #![no_std] zero-alloc MNCT generational capability table, attenuation, and cascade revoke.
 cmd: mn|cert-check|mn-cert-check|shipped|--json|Check path length and revocation in the Mandrh certificate chain model.

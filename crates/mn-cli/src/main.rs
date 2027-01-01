@@ -3115,24 +3115,22 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 let code = if report.all_passed { 0 } else { 1 };
                 let out = if json {
                     format!(
-                        "{{\"algorithm_enforced\":{},\"replay_rejected\":{},\"revoked_epoch_rejected\":{},\"ttl_enforced\":{},\"tampered_sig_rejected\":{},\"valid_scope_accepted\":{},\"all_passed\":{}}}",
+                        "{{\"algorithm_enforced\":{},\"replay_rejected\":{},\"revoked_epoch_rejected\":{},\"ttl_enforced\":{},\"disabled_without_verifier\":{},\"all_passed\":{}}}",
                         report.algorithm_enforced,
                         report.replay_rejected,
                         report.revoked_epoch_rejected,
                         report.ttl_enforced,
-                        report.tampered_sig_rejected,
-                        report.valid_scope_accepted,
+                        report.disabled_without_verifier,
                         report.all_passed
                     )
                 } else {
                     format!(
-                        "OK: mn breakglass-check | alg={} | replay={} | epoch={} | ttl={} | sig={} | scope={} | all_passed={}",
+                        "OK: mn breakglass-check | alg={} | replay={} | epoch={} | ttl={} | disabled_without_verifier={} | all_passed={}",
                         report.algorithm_enforced,
                         report.replay_rejected,
                         report.revoked_epoch_rejected,
                         report.ttl_enforced,
-                        report.tampered_sig_rejected,
-                        report.valid_scope_accepted,
+                        report.disabled_without_verifier,
                         report.all_passed
                     )
                 };
@@ -4919,6 +4917,7 @@ mod tests {
         assert!(out.contains("\"replay_rejected\":true"));
         assert!(out.contains("\"revoked_epoch_rejected\":true"));
         assert!(out.contains("\"ttl_enforced\":true"));
+        assert!(out.contains("\"disabled_without_verifier\":true"));
     }
 
     #[test]
