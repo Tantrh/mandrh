@@ -14,6 +14,7 @@ pub mod cycle;
 pub mod dash;
 pub mod defend;
 pub mod dig;
+pub mod dive;
 pub mod green;
 pub mod heli;
 pub mod hop;
@@ -59,6 +60,7 @@ use cycle::CycleGame;
 use dash::DashGame;
 use defend::DefendGame;
 use dig::DigGame;
+use dive::DiveGame;
 use green::GreenGame;
 use heli::HeliGame;
 use hop::HopGame;
@@ -77,11 +79,11 @@ use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BLITZ, GAME_ID_BOMBER, GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_BURST, GAME_ID_CLIMB,
     GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_DASH, GAME_ID_DEFEND, GAME_ID_DIG,
-    GAME_ID_GREEN, GAME_ID_HELI, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER,
-    GAME_ID_LATCH, GAME_ID_LIFT, GAME_ID_LODE, GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE,
-    GAME_ID_RAID, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL,
-    GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT,
-    GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER,
+    GAME_ID_DIVE, GAME_ID_GREEN, GAME_ID_HELI, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST,
+    GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_LIFT, GAME_ID_LODE, GAME_ID_MAZE, GAME_ID_METEOR,
+    GAME_ID_MISSILE, GAME_ID_RAID, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER,
+    GAME_ID_SENTINEL, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK,
+    GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER,
     HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
     IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
     OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
@@ -122,7 +124,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 40] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 41] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -1041,6 +1043,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 40] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_DIVE,
+        slug: "dive",
+        title: "Summit Dive",
+        genre: "Abyss Rescue (3D)",
+        eyebrow: "TANTRH ABYSS RESCUE QUARTET · NEON ABYSS RESCUE (3D)",
+        card_desc: "3D deep-sea submarine rescue with oxygen surfacing, divers, sharks, patrol subs, Aegis Sonar, and Fork-Undo.",
+        lead: "Board stranded divers, surface before O2 depletes, fire torpedoes, and activate Aegis Sonar or Fork-Undo.",
+        controls_hint: "Keys: A/D swim, W/S/2 dive or surface, Space/1 torpedo, 3 Aegis Sonar, U Fork-Undo, R Restart.",
+        hud_labels: ["Crew", "O2", "Score", "Sector", "Aegis", "Undo", "State"],
+        hud_defaults: ["0/6", "100%", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Fire", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Fire", 4),
+            ("[2] Up", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1207,6 +1231,7 @@ enum GameState {
     Rover(Box<RoverGame>),
     Heli(Box<HeliGame>),
     Lift(Box<LiftGame>),
+    Dive(Box<DiveGame>),
 }
 
 impl GameState {
@@ -1252,6 +1277,7 @@ impl GameState {
             GAME_ID_ROVER => Ok(Self::Rover(Box::new(RoverGame::new(utc_day)))),
             GAME_ID_HELI => Ok(Self::Heli(Box::new(HeliGame::new(utc_day)))),
             GAME_ID_LIFT => Ok(Self::Lift(Box::new(LiftGame::new(utc_day)))),
+            GAME_ID_DIVE => Ok(Self::Dive(Box::new(DiveGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1411,6 +1437,7 @@ impl FlagshipEngine {
             GameState::Rover(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Heli(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Lift(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Dive(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1522,6 +1549,7 @@ impl FlagshipEngine {
             GameState::Rover(g) => g.render(&mut ctx),
             GameState::Heli(g) => g.render(&mut ctx),
             GameState::Lift(g) => g.render(&mut ctx),
+            GameState::Dive(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1602,7 +1630,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(41, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(42, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

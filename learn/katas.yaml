@@ -80,3 +80,5 @@ kata: 39-rescue-quota-tier|developer|beginner|rustc_test|main.rs|scores_airlift_
 hint: 39-rescue-quota-tier|Return 0 early when delivered == 0, compute bonus conditionally, then chain saturating_mul and saturating_add.
 kata: 40-heist-floor-bonus|developer|beginner|rustc_test|main.rs|scores_tower_heist_extraction_bonus|Score Tower Heist Extraction Bonus|Return 0 when docs == 0, else docs * base_pts + bonus (saturating) where bonus is 750 when stealth_clear is true.
 hint: 40-heist-floor-bonus|Return 0 early when docs == 0, pick 750 or 0 for bonus, and chain saturating_mul and saturating_add.
+kata: 41-full-crew-surface-bonus|developer|beginner|rustc_test|main.rs|scores_surface_diver_delivery_with_full_hull_bonus|Score Full-Crew Surface Delivery|Return 0 when divers == 0, else divers * base_pts + bonus (saturating) where bonus is base_pts * 2 when full_hull > 0 and divers >= full_hull.
+hint: 41-full-crew-surface-bonus|Return 0 early when divers == 0, compute bonus with saturating_mul(2), then chain saturating_mul and saturating_add.

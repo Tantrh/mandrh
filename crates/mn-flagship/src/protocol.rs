@@ -94,6 +94,8 @@ pub const GAME_ID_ROVER: u32 = 38;
 pub const GAME_ID_HELI: u32 = 39;
 /// Game ID for `Summit Lift` (3D multi-floor skyscraper spy heist).
 pub const GAME_ID_LIFT: u32 = 40;
+/// Game ID for `Summit Dive` (3D deep-sea submarine rescue).
+pub const GAME_ID_DIVE: u32 = 41;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
