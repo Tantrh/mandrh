@@ -1,5 +1,8 @@
 //! MN-1 live host harness: vacuum, Firecracker probe, TPM, swtpm, dm-crypt, dm-integrity, and PRNG reseed.
 
+use crate::fsio;
+use crate::terminal::{is_invisible_or_bidi, sanitize_terminal_text};
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -152,7 +155,7 @@ fn version_line(output: &str) -> String {
         .find(|line| !line.is_empty())
         .unwrap_or("absent")
         .chars()
-        .filter(|c| !c.is_control() && *c != '"' && *c != '\\')
+        .filter(|c| !c.is_control() && !is_invisible_or_bidi(*c) && *c != '"' && *c != '\\')
         .collect();
     line
 }
@@ -187,7 +190,11 @@ fn tool_versions_json() -> String {
 fn guest_image_paths(repo_root: &Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
     let kernel = repo_root.join(".mn-cache/fc-guest/hello-vmlinux.bin");
     let rootfs = repo_root.join(".mn-cache/fc-guest/hello-rootfs.ext4");
-    if kernel.is_file() && rootfs.is_file() {
+    let is_regular = |p: &Path| {
+        fs::symlink_metadata(p)
+            .is_ok_and(|m| !fsio::is_symlink_or_reparse(&m) && m.file_type().is_file())
+    };
+    if is_regular(&kernel) && is_regular(&rootfs) {
         Some((kernel, rootfs))
     } else {
         None
@@ -289,8 +296,7 @@ pub fn run(repo_root: &Path, json: bool, baseline: Option<&str>) -> Result<(), S
         );
     }
     if let Some(path) = baseline {
-        let listed = std::fs::read_to_string(repo_root.join(path))
-            .map_err(|e| format!("Failed reading {path}: {e}"))?;
+        let listed = read_baseline_file(repo_root, path)?;
         let mut observed = vec![
             ("vacuum_live", vacuum_live),
             ("swtpm_live", swtpm_live),
@@ -311,6 +317,14 @@ pub fn run(repo_root: &Path, json: bool, baseline: Option<&str>) -> Result<(), S
     Ok(())
 }
 
+fn read_baseline_file(repo_root: &Path, path: &str) -> Result<String, String> {
+    fsio::read_regular_utf8_capped(
+        &repo_root.join(path),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "MN-1 baseline",
+    )
+}
+
 fn run_mn(repo_root: &Path, subcmd: &str) -> Result<String, String> {
     run_mn_args(repo_root, &[subcmd])
 }
@@ -328,7 +342,11 @@ fn run_mn_args(repo_root: &Path, args: &[&str]) -> Result<String, String> {
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("mn {subcmd} failed: {stdout}{stderr}"));
+        return Err(format!(
+            "mn {subcmd} failed: {}{}",
+            sanitize_terminal_text(&stdout),
+            sanitize_terminal_text(&stderr)
+        ));
     }
     Ok(stdout)
 }
@@ -337,7 +355,10 @@ fn require_token(stdout: &str, token: &str, subcmd: &str) -> Result<(), String> 
     if stdout.contains(token) {
         Ok(())
     } else {
-        Err(format!("mn {subcmd} output missing '{token}': {stdout}"))
+        Err(format!(
+            "mn {subcmd} output missing '{token}': {}",
+            sanitize_terminal_text(stdout)
+        ))
     }
 }
 
@@ -460,8 +481,28 @@ mod tests {
     #[test]
     fn a_tool_version_is_the_first_output_line_and_safe_for_json() {
         assert_eq!(version_line("sqlite 3.45\n2024\n"), "sqlite 3.45");
-        assert_eq!(version_line("a \"b\" \\c\u{7}\n"), "a b c");
+        assert_eq!(version_line("a \"b\" \\c\u{7}\u{202E}\u{200B}\n"), "a b c");
         assert_eq!(version_line("\n  \n"), "absent");
         assert_eq!(tool_version("mn-no-such-tool", &["--version"]), "absent");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_baseline_file_rejects_symlink() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = std::env::temp_dir().join(format!("mn-xtask-mn1-sym-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let target = dir.join("real.txt");
+        let link = dir.join("baseline.txt");
+        std::fs::write(&target, "swtpm_live\n").map_err(|e| e.to_string())?;
+        symlink(&target, &link).map_err(|e| e.to_string())?;
+
+        assert!(super::read_baseline_file(&dir, "baseline.txt").is_err());
+        assert_eq!(super::read_baseline_file(&dir, "real.txt")?, "swtpm_live\n");
+
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

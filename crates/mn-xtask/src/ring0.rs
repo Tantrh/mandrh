@@ -1,5 +1,6 @@
 //! Static `#![no_std]` stable-Rust Ring-0 and zero-Track-A boundary verifier (`MN-3.1`).
 
+use crate::fsio;
 use std::fs;
 use std::path::Path;
 
@@ -16,10 +17,17 @@ pub fn check_ring0_boundary(repo_root: &Path) -> Result<(), String> {
     check_workspace_root_manifest(repo_root, &mut errors);
 
     let crates_dir = repo_root.join("crates");
-    if crates_dir.is_dir() {
-        scan_crates_dir(repo_root, &crates_dir, 0, &mut errors);
-    } else {
-        errors.push("Missing crates/ directory.".to_owned());
+    match fs::symlink_metadata(&crates_dir) {
+        Ok(meta) => {
+            if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
+                errors.push("crates/ must be a real non-symlink directory.".to_owned());
+            } else {
+                scan_crates_dir(repo_root, &crates_dir, 0, &mut errors);
+            }
+        }
+        Err(_) => {
+            errors.push("Missing crates/ directory.".to_owned());
+        }
     }
 
     if !errors.is_empty() {
@@ -33,7 +41,7 @@ pub fn check_ring0_boundary(repo_root: &Path) -> Result<(), String> {
 
 fn check_no_std_source(repo_root: &Path, rel: &str, errors: &mut Vec<String>) {
     let path = repo_root.join(rel);
-    let Ok(raw) = fs::read_to_string(&path) else {
+    let Ok(raw) = fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, rel) else {
         errors.push(format!("Missing required #![no_std] crate file '{rel}'."));
         return;
     };
@@ -49,7 +57,11 @@ fn check_no_std_source(repo_root: &Path, rel: &str, errors: &mut Vec<String>) {
 }
 
 fn check_ring0_manifests(repo_root: &Path, errors: &mut Vec<String>) {
-    if let Ok(abi_toml) = fs::read_to_string(repo_root.join("crates/mn-abi/Cargo.toml")) {
+    if let Ok(abi_toml) = fsio::read_regular_utf8_capped(
+        &repo_root.join("crates/mn-abi/Cargo.toml"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "crates/mn-abi/Cargo.toml",
+    ) {
         let deps = extract_dependency_lines(&abi_toml);
         if !deps.is_empty() {
             errors.push("crates/mn-abi/Cargo.toml must have zero dependencies.".to_owned());
@@ -58,7 +70,11 @@ fn check_ring0_manifests(repo_root: &Path, errors: &mut Vec<String>) {
         errors.push("Missing crates/mn-abi/Cargo.toml.".to_owned());
     }
 
-    if let Ok(sim_toml) = fs::read_to_string(repo_root.join("crates/mn-sim/Cargo.toml")) {
+    if let Ok(sim_toml) = fsio::read_regular_utf8_capped(
+        &repo_root.join("crates/mn-sim/Cargo.toml"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "crates/mn-sim/Cargo.toml",
+    ) {
         let deps = extract_dependency_lines(&sim_toml);
         for dep in deps {
             if !dep.starts_with("mn-abi") {
@@ -73,7 +89,11 @@ fn check_ring0_manifests(repo_root: &Path, errors: &mut Vec<String>) {
 }
 
 fn check_workspace_root_manifest(repo_root: &Path, errors: &mut Vec<String>) {
-    let Ok(raw) = fs::read_to_string(repo_root.join("Cargo.toml")) else {
+    let Ok(raw) = fsio::read_regular_utf8_capped(
+        &repo_root.join("Cargo.toml"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "Cargo.toml",
+    ) else {
         errors.push("Missing root Cargo.toml.".to_owned());
         return;
     };
@@ -97,11 +117,7 @@ fn scan_crates_dir(root: &Path, dir: &Path, depth: usize, errors: &mut Vec<Strin
     for entry in entries.flatten() {
         let path = entry.path();
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if path.is_dir() {
-            if name == "target" || name == ".git" {
-                continue;
-            }
-            scan_crates_dir(root, &path, depth + 1, errors);
+        if name == "target" || name == ".git" {
             continue;
         }
         let rel = path
@@ -109,6 +125,20 @@ fn scan_crates_dir(root: &Path, dir: &Path, depth: usize, errors: &mut Vec<Strin
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if fsio::is_symlink_or_reparse(&meta) {
+            errors.push(format!("Refusing symlink under crates/: '{rel}'."));
+            continue;
+        }
+        if meta.file_type().is_dir() {
+            scan_crates_dir(root, &path, depth + 1, errors);
+            continue;
+        }
+        if !meta.file_type().is_file() {
+            continue;
+        }
         if path.extension().and_then(|e| e.to_str()) == Some("sn") {
             errors.push(format!(
                 "Forbidden Shulni source '{rel}' under crates/ (ADR-0009 Decision #1)."
@@ -116,13 +146,13 @@ fn scan_crates_dir(root: &Path, dir: &Path, depth: usize, errors: &mut Vec<Strin
             continue;
         }
         if name == "Cargo.toml"
-            && let Ok(raw) = fs::read_to_string(&path)
+            && let Ok(raw) = fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, &rel)
         {
             check_manifest_deps(&rel, &raw, errors);
             continue;
         }
         if path.extension().and_then(|e| e.to_str()) == Some("rs")
-            && let Ok(raw) = fs::read_to_string(&path)
+            && let Ok(raw) = fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, &rel)
         {
             for (idx, line) in raw.lines().enumerate() {
                 if line.trim_start().starts_with(nightly_attr) {
@@ -302,5 +332,50 @@ mod tests {
         );
         assert_eq!(vmm_bad.len(), 1);
         assert!(vmm_bad[0].contains("prangri"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_ring0_boundary_rejects_symlinks() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let root = tmp_root("sym");
+        fs::create_dir_all(root.join("crates/mn-abi/src")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(root.join("crates/mn-sim/src")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(root.join("crates/mn-k/src")).map_err(|e| e.to_string())?;
+        fs::write(
+            root.join("Cargo.toml"),
+            "[workspace.package]\nlicense = \"Apache-2.0\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            root.join("crates/mn-abi/Cargo.toml"),
+            "[package]\nname = \"mn-abi\"\n",
+        )
+        .map_err(|e| e.to_string())?;
+        fs::write(
+            root.join("crates/mn-sim/Cargo.toml"),
+            "[package]\nname = \"mn-sim\"\n[dependencies]\nmn-abi = { path = \"../mn-abi\" }\n",
+        )
+        .map_err(|e| e.to_string())?;
+        let real_lib = root.join("real_lib.rs");
+        fs::write(&real_lib, "#![no_std]\n").map_err(|e| e.to_string())?;
+        symlink(&real_lib, root.join("crates/mn-abi/src/lib.rs")).map_err(|e| e.to_string())?;
+        fs::write(root.join("crates/mn-sim/src/lib.rs"), "#![no_std]\n")
+            .map_err(|e| e.to_string())?;
+        fs::write(root.join("crates/mn-k/src/lib.rs"), "#![no_std]\n")
+            .map_err(|e| e.to_string())?;
+        assert!(check_ring0_boundary(&root).is_err());
+
+        let sym_root = tmp_root("sym-dir");
+        fs::create_dir_all(&sym_root).map_err(|e| e.to_string())?;
+        fs::copy(root.join("Cargo.toml"), sym_root.join("Cargo.toml"))
+            .map_err(|e| e.to_string())?;
+        symlink(root.join("crates"), sym_root.join("crates")).map_err(|e| e.to_string())?;
+        assert!(check_ring0_boundary(&sym_root).is_err());
+
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&sym_root);
+        Ok(())
     }
 }

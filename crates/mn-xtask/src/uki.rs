@@ -1,5 +1,7 @@
 //! Pure-Rust UKI recipe validator and dry-run assembly planner (`MN-1.3`).
 
+use crate::fsio;
+use crate::terminal::sanitize_terminal_text;
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
@@ -230,8 +232,11 @@ pub fn validate_uki_recipe(recipe: &UkiRecipe) -> Result<(), String> {
 }
 
 pub fn load_and_validate_recipe(repo_root: &Path) -> Result<UkiRecipe, String> {
-    let raw = fs::read_to_string(repo_root.join(".srx/uki-recipe.yaml"))
-        .map_err(|e| format!("Failed reading .srx/uki-recipe.yaml: {e}"))?;
+    let raw = fsio::read_regular_utf8_capped(
+        &repo_root.join(".srx/uki-recipe.yaml"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        ".srx/uki-recipe.yaml",
+    )?;
     let recipe = parse_uki_recipe(&raw)?;
     validate_uki_recipe(&recipe)?;
     Ok(recipe)
@@ -248,10 +253,13 @@ fn tool_in_path(name: &str) -> bool {
 /// Dry-run or execute the zero-Python UKI assembly plan into gitignored `.mn-cache/`.
 pub fn assemble(repo_root: &Path, execute: bool, json: bool) -> Result<(), String> {
     let recipe = load_and_validate_recipe(repo_root)?;
-    let version = fs::read_to_string(repo_root.join("VERSION"))
-        .map_err(|e| format!("Failed reading VERSION: {e}"))?
-        .trim()
-        .to_owned();
+    let version = fsio::read_regular_utf8_capped(
+        &repo_root.join("VERSION"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "VERSION",
+    )?
+    .trim()
+    .to_owned();
     let plan = build_plan(&recipe, &version, "SlotB");
     if !execute {
         if json {
@@ -283,20 +291,25 @@ pub fn assemble(repo_root: &Path, execute: bool, json: bool) -> Result<(), Strin
         .map_err(|e| format!("Failed running mn uki-pe-assemble: {e}"))?;
     let pe_stdout = String::from_utf8_lossy(&pe.stdout);
     if !pe.status.success() || !pe_stdout.contains("\"unsigned_uki_ok\":true") {
-        return Err(format!("mn uki-pe-assemble failed: {pe_stdout}"));
+        return Err(format!(
+            "mn uki-pe-assemble failed: {}",
+            sanitize_terminal_text(&pe_stdout)
+        ));
     }
     let signed_ok = pe_stdout.contains("\"signed_ok\":true");
     let sbsign_pending = !signed_ok;
 
     let rootfs_dir = repo_root.join(".mn-cache/rootfs");
     let out_dir = repo_root.join(".mn-cache/uki");
-    fs::create_dir_all(&out_dir).map_err(|e| format!("Failed creating .mn-cache/uki: {e}"))?;
+    fsio::ensure_safe_dir_nofollow(&out_dir)?;
     let slot_slug = "slotb";
     let rootfs_img = out_dir.join(format!("mandrh-{version}-{slot_slug}.erofs"));
     let verity_img = out_dir.join(format!("mandrh-{version}-{slot_slug}.verity"));
     let mut rootfs_built = false;
     let mut verity_built = false;
-    if tool_in_path("mkfs.erofs") && rootfs_dir.is_dir() {
+    let rootfs_is_real_dir = fs::symlink_metadata(&rootfs_dir)
+        .is_ok_and(|meta| !fsio::is_symlink_or_reparse(&meta) && meta.file_type().is_dir());
+    if tool_in_path("mkfs.erofs") && rootfs_is_real_dir {
         let mkfs = Command::new("mkfs.erofs")
             .args(["-zlz4hc", "--all-root"])
             .arg(&rootfs_img)
@@ -322,10 +335,10 @@ pub fn assemble(repo_root: &Path, execute: bool, json: bool) -> Result<(), Strin
         }
     }
     if json {
+        let rootfs_esc = json_escape(&rootfs_img.display().to_string());
+        let verity_esc = json_escape(&verity_img.display().to_string());
         println!(
-            "{{\"executed\":true,\"zero_python\":true,\"unsigned_uki_ok\":true,\"rootfs_built\":{rootfs_built},\"verity_built\":{verity_built},\"rootfs\":\"{}\",\"verity\":\"{}\",\"signed_ok\":{signed_ok},\"sbsign_pending\":{sbsign_pending}}}",
-            rootfs_img.display(),
-            verity_img.display()
+            "{{\"executed\":true,\"zero_python\":true,\"unsigned_uki_ok\":true,\"rootfs_built\":{rootfs_built},\"verity_built\":{verity_built},\"rootfs\":\"{rootfs_esc}\",\"verity\":\"{verity_esc}\",\"signed_ok\":{signed_ok},\"sbsign_pending\":{sbsign_pending}}}"
         );
     } else {
         println!(
@@ -361,11 +374,20 @@ fn scan_forbidden_artifacts(root: &Path, dir: &Path, depth: usize, errors: &mut 
     for entry in entries.flatten() {
         let path = entry.path();
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if path.is_dir() {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if fsio::is_symlink_or_reparse(&meta) {
+            continue;
+        }
+        if meta.file_type().is_dir() {
             if name == ".git" || name == "target" || name == "dist" || name == ".mn-cache" {
                 continue;
             }
             scan_forbidden_artifacts(root, &path, depth + 1, errors);
+            continue;
+        }
+        if !meta.file_type().is_file() {
             continue;
         }
         let ext = path
@@ -388,6 +410,18 @@ fn scan_forbidden_artifacts(root: &Path, dir: &Path, depth: usize, errors: &mut 
 
 fn scan_workflows_for_python_uki(repo_root: &Path, errors: &mut Vec<String>) {
     let wf_dir = repo_root.join(".github/workflows");
+    let wf_meta = match fs::symlink_metadata(&wf_dir) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+        Err(err) => {
+            errors.push(format!("Failed inspecting .github/workflows: {err}"));
+            return;
+        }
+    };
+    if fsio::is_symlink_or_reparse(&wf_meta) || !wf_meta.file_type().is_dir() {
+        errors.push(".github/workflows must be a real non-symlink directory.".to_owned());
+        return;
+    }
     let Ok(entries) = fs::read_dir(&wf_dir) else {
         return;
     };
@@ -400,14 +434,24 @@ fn scan_workflows_for_python_uki(repo_root: &Path, errors: &mut Vec<String>) {
         if ext != "yml" && ext != "yaml" {
             continue;
         }
-        let Ok(raw) = fs::read_to_string(&path) else {
-            continue;
-        };
         let rel = path
             .strip_prefix(repo_root)
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+            errors.push(format!(
+                "Workflow '{rel}' must be a regular non-symlink file."
+            ));
+            continue;
+        }
+        let Ok(raw) = fsio::read_regular_utf8_capped(&path, fsio::MAX_XTASK_FILE_BYTES, &rel)
+        else {
+            continue;
+        };
         for (line_idx, line) in raw.lines().enumerate() {
             let trimmed = line.trim();
             if trimmed.starts_with('#') {
@@ -611,6 +655,37 @@ ab_rollback: "systemd-boot tries-left=3 + vacuum-into-slot-a-db"
         assert!(json.contains("\"mkfs.erofs\""));
         assert!(json.contains("\"veritysetup\""));
         assert!(json.contains("\"sbsign\""));
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_uki_recipe_rejects_symlinks_and_skips_dir_cycles() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = env::temp_dir().join(format!("mn-xtask-uki-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".srx")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(dir.join(".github/workflows")).map_err(|e| e.to_string())?;
+        let real_recipe = dir.join("real-recipe.yaml");
+        fs::write(&real_recipe, SAMPLE_RECIPE).map_err(|e| e.to_string())?;
+        let recipe_path = dir.join(".srx/uki-recipe.yaml");
+        symlink(&real_recipe, &recipe_path).map_err(|e| e.to_string())?;
+        assert!(check_uki_recipe(&dir).is_err());
+
+        fs::remove_file(&recipe_path).map_err(|e| e.to_string())?;
+        fs::write(&recipe_path, SAMPLE_RECIPE).map_err(|e| e.to_string())?;
+        let real_wf = dir.join("real.yml");
+        fs::write(&real_wf, "name: ok\n").map_err(|e| e.to_string())?;
+        let wf_link = dir.join(".github/workflows/ci.yml");
+        symlink(&real_wf, &wf_link).map_err(|e| e.to_string())?;
+        assert!(check_uki_recipe(&dir).is_err());
+
+        fs::remove_file(&wf_link).map_err(|e| e.to_string())?;
+        symlink(&dir, dir.join("loop")).map_err(|e| e.to_string())?;
+        check_uki_recipe(&dir)?;
+
+        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 }
