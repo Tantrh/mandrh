@@ -96,9 +96,58 @@ use mn_vmm::{
     watchdog::run_watchdog_conformance,
 };
 use std::env;
+use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
+
+const MAX_CLI_ARGS: usize = 64;
+const MAX_CLI_ARG_BYTES: usize = 4_096;
+
+fn parse_args_os(raw_args: impl IntoIterator<Item = OsString>) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    for raw in raw_args {
+        if args.len() >= MAX_CLI_ARGS {
+            return Err(format!(
+                "Too many command-line arguments (max {MAX_CLI_ARGS})."
+            ));
+        }
+        let s = raw
+            .into_string()
+            .map_err(|_| "Command-line argument must be valid UTF-8.".to_owned())?;
+        if s.len() > MAX_CLI_ARG_BYTES {
+            return Err(format!(
+                "Command-line argument exceeds {MAX_CLI_ARG_BYTES} bytes."
+            ));
+        }
+        if s.chars()
+            .any(|c| c.is_control() || mn_cli::terminal::is_invisible_or_bidi(c))
+        {
+            return Err(
+                "Command-line argument contains forbidden control or invisible characters."
+                    .to_owned(),
+            );
+        }
+        args.push(s);
+    }
+    Ok(args)
+}
+
+fn json_escape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() || mn_cli::terminal::is_invisible_or_bidi(c) => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
 
 struct DoctorReport {
     ok: bool,
@@ -558,23 +607,42 @@ fn tool_in_path(name: &str) -> bool {
     env::split_paths(&path_var).any(|dir| dir.join(name).is_file())
 }
 
-fn resolve_allowed_signers_path(lock_path: &Path, allowed_signers: &str) -> PathBuf {
+fn resolve_allowed_signers_path(
+    lock_path: &Path,
+    allowed_signers: &str,
+) -> Result<PathBuf, String> {
+    if allowed_signers.is_empty()
+        || allowed_signers.contains('\\')
+        || allowed_signers
+            .chars()
+            .any(|c| c.is_control() || mn_cli::terminal::is_invisible_or_bidi(c))
+    {
+        return Err("allowed_signers path contains unsafe characters.".to_owned());
+    }
     let rel = Path::new(allowed_signers);
     if rel.is_absolute() {
-        return rel.to_path_buf();
+        return Err("allowed_signers path must be relative.".to_owned());
+    }
+    if rel.components().any(|c| {
+        matches!(
+            c,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
+        return Err("allowed_signers path must not traverse directories.".to_owned());
     }
     if let Some(parent) = lock_path.parent() {
         let candidate = parent.join(rel);
-        if candidate.is_file() {
-            return candidate;
+        if mn_cli::fsio::is_real_file(&candidate) {
+            return Ok(candidate);
         }
     }
-    if rel.is_file() {
-        return rel.to_path_buf();
+    if mn_cli::fsio::is_real_file(rel) {
+        return Ok(rel.to_path_buf());
     }
-    Path::new(env!("CARGO_MANIFEST_DIR"))
+    Ok(Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
-        .join(rel)
+        .join(rel))
 }
 
 pub fn run_cli(args: &[String]) -> (i32, String) {
@@ -2412,16 +2480,38 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let explicit_path = flag_value(args, "--path").map(PathBuf::from);
             let lock_path = match explicit_path {
                 Some(p) => p,
-                None if Path::new("sharbh-binaries.lock").is_file() => {
+                None if mn_cli::fsio::is_real_file(Path::new("sharbh-binaries.lock")) => {
                     PathBuf::from("sharbh-binaries.lock")
                 }
                 None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sharbh-binaries.lock"),
             };
             let mut signature_path = lock_path.clone().into_os_string();
             signature_path.push(".sig");
-            // An unreadable signature counts as a missing one.
-            let signature = fs::read_to_string(signature_path).ok();
-            match fs::read_to_string(&lock_path) {
+            let sig_path = PathBuf::from(signature_path);
+            let signature = match fs::symlink_metadata(&sig_path) {
+                Ok(meta) => {
+                    if mn_cli::fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+                        return (
+                            1,
+                            "ERR: sharbh-binaries.lock.sig must be a regular non-symlink file."
+                                .to_owned(),
+                        );
+                    }
+                    mn_cli::fsio::read_regular_utf8_capped(
+                        &sig_path,
+                        mn_cli::fsio::MAX_CLI_FILE_BYTES,
+                        "sharbh-binaries.lock.sig",
+                    )
+                    .ok()
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => None,
+            };
+            match mn_cli::fsio::read_regular_utf8_capped(
+                &lock_path,
+                mn_cli::fsio::MAX_CLI_FILE_BYTES,
+                "sharbh-binaries.lock",
+            ) {
                 Ok(raw) => match parse_signed_lockfile(&raw, signature.as_deref()) {
                     Ok(lock) => {
                         let (total, pending, pinned) = lockfile_summary(&lock);
@@ -2434,27 +2524,31 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                                     verify_binary_bytes(&lock, &p.name, b"probe")
                                         == Err(LockError::PendingBinaryBlocked)
                                 });
-                        let signers_path =
-                            resolve_allowed_signers_path(&lock_path, &lock.allowed_signers);
                         let (allowed_signers_ok, signers_count, signers_err) =
-                            match fs::read_to_string(&signers_path) {
-                                Ok(signers_raw) => {
-                                    match parse_and_validate_allowed_signers(&signers_raw) {
-                                        Ok(list) => (true, list.len(), None),
-                                        Err(err) => (
-                                            false,
-                                            0,
-                                            Some(format!("ERR: invalid allowed_signers: {err:?}")),
-                                        ),
+                            match resolve_allowed_signers_path(&lock_path, &lock.allowed_signers) {
+                                Ok(signers_path) => match mn_cli::fsio::read_regular_utf8_capped(
+                                    &signers_path,
+                                    mn_cli::fsio::MAX_CLI_FILE_BYTES,
+                                    "allowed_signers",
+                                ) {
+                                    Ok(signers_raw) => {
+                                        match parse_and_validate_allowed_signers(&signers_raw) {
+                                            Ok(list) => (true, list.len(), None),
+                                            Err(err) => (
+                                                false,
+                                                0,
+                                                Some(format!(
+                                                    "ERR: invalid allowed_signers: {err:?}"
+                                                )),
+                                            ),
+                                        }
                                     }
-                                }
+                                    Err(err) => (false, 0, Some(format!("ERR: {err}"))),
+                                },
                                 Err(err) => (
                                     false,
                                     0,
-                                    Some(format!(
-                                        "ERR: failed reading {}: {err}",
-                                        signers_path.display()
-                                    )),
+                                    Some(format!("ERR: invalid allowed_signers path: {err}")),
                                 ),
                             };
                         let ok = fail_closed_pending && allowed_signers_ok;
@@ -2474,10 +2568,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     }
                     Err(err) => (1, format!("ERR: invalid sharbh-binaries.lock: {err:?}")),
                 },
-                Err(err) => (
-                    1,
-                    format!("ERR: failed reading {}: {err}", lock_path.display()),
-                ),
+                Err(err) => (1, format!("ERR: {err}")),
             }
         }
         "rpc-serve" => {
@@ -2508,9 +2599,11 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             match serve_res {
                 Ok(served) => {
                     let out = if json {
-                        format!("{{\"ok\":true,\"socket\":\"{socket}\",\"served\":{served}}}")
+                        let sock_esc = json_escape(socket);
+                        format!("{{\"ok\":true,\"socket\":\"{sock_esc}\",\"served\":{served}}}")
                     } else {
-                        format!("OK: mn rpc-serve | socket={socket} | served={served}")
+                        let sock_safe = mn_cli::terminal::sanitize_terminal_text(socket);
+                        format!("OK: mn rpc-serve | socket={sock_safe} | served={served}")
                     };
                     (0, out)
                 }
@@ -3623,9 +3716,11 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             match serve_viewport_unix_socket(Path::new(socket), allowlist, min_tier, max_requests) {
                 Ok(served) => {
                     let out = if json {
-                        format!("{{\"ok\":true,\"socket\":\"{socket}\",\"served\":{served}}}")
+                        let sock_esc = json_escape(socket);
+                        format!("{{\"ok\":true,\"socket\":\"{sock_esc}\",\"served\":{served}}}")
                     } else {
-                        format!("OK: mn viewport-serve | socket={socket} | served={served}")
+                        let sock_safe = mn_cli::terminal::sanitize_terminal_text(socket);
+                        format!("OK: mn viewport-serve | socket={sock_safe} | served={served}")
                     };
                     (0, out)
                 }
@@ -4120,7 +4215,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let explicit_path = flag_value(args, "--path").map(PathBuf::from);
             let recipe_path = match explicit_path {
                 Some(p) => p,
-                None if Path::new(".srx/uki-recipe.yaml").is_file() => {
+                None if mn_cli::fsio::is_real_file(Path::new(".srx/uki-recipe.yaml")) => {
                     PathBuf::from(".srx/uki-recipe.yaml")
                 }
                 None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.srx/uki-recipe.yaml"),
@@ -4130,15 +4225,20 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     "slota" | "slot-a" | "a" => UkSlot::SlotA,
                     "slotb" | "slot-b" | "b" => UkSlot::SlotB,
                     other => {
+                        let safe = mn_cli::terminal::sanitize_terminal_text(other);
                         return (
                             2,
-                            format!("ERR: invalid --slot value '{other}'; use SlotA or SlotB."),
+                            format!("ERR: invalid --slot value '{safe}'; use SlotA or SlotB."),
                         );
                     }
                 },
                 None => UkSlot::SlotB,
             };
-            match fs::read_to_string(&recipe_path) {
+            match mn_cli::fsio::read_regular_utf8_capped(
+                &recipe_path,
+                mn_cli::fsio::MAX_CLI_FILE_BYTES,
+                ".srx/uki-recipe.yaml",
+            ) {
                 Ok(raw) => match parse_and_validate_uki_recipe(&raw) {
                     Ok(recipe) => {
                         let plan = build_uki_plan(&recipe, "0.0.1", slot);
@@ -4168,14 +4268,11 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                     }
                     Err(err) => (1, format!("ERR: invalid .srx/uki-recipe.yaml: {err:?}")),
                 },
-                Err(err) => (
-                    1,
-                    format!("ERR: failed reading {}: {err}", recipe_path.display()),
-                ),
+                Err(err) => (1, format!("ERR: {err}")),
             }
         }
         "uki-pe-assemble" => {
-            let repo_root = if Path::new("VERSION").is_file() {
+            let repo_root = if mn_cli::fsio::is_real_file(Path::new("VERSION")) {
                 PathBuf::from(".")
             } else {
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -4227,10 +4324,14 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 return (2, "ERR: --seed requires a mandrh-seed.yaml path.".to_owned());
             }
             if let Some(seed_file) = seed_path {
-                let raw = match fs::read_to_string(seed_file) {
+                let raw = match mn_cli::fsio::read_regular_utf8_capped(
+                    Path::new(seed_file),
+                    mn_cli::fsio::MAX_CLI_FILE_BYTES,
+                    "seed",
+                ) {
                     Ok(content) => content,
                     Err(err) => {
-                        return (2, format!("ERR: failed reading seed {seed_file}: {err}"));
+                        return (2, format!("ERR: {err}"));
                     }
                 };
                 if let Err(err) = validate_seed_yaml(&raw) {
@@ -4249,12 +4350,14 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
                 }
                 if dry_run {
                     let out = if json {
+                        let disk_esc = json_escape(disk);
                         format!(
-                            "{{\"ok\":true,\"dry_run\":true,\"disk\":\"{disk}\",\"seed_validated\":true,\"zero_silent_wipe\":true}}"
+                            "{{\"ok\":true,\"dry_run\":true,\"disk\":\"{disk_esc}\",\"seed_validated\":true,\"zero_silent_wipe\":true}}"
                         )
                     } else {
+                        let disk_safe = mn_cli::terminal::sanitize_terminal_text(disk);
                         format!(
-                            "DRY-RUN: validated disk={disk} and mandrh-seed.yaml policy (zero silent SSD wipe)."
+                            "DRY-RUN: validated disk={disk_safe} and mandrh-seed.yaml policy (zero silent SSD wipe)."
                         )
                     };
                     (0, out)
@@ -4285,18 +4388,30 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | envelope-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | state-nv-live-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-call [--json] --socket <path> [--op <open|pull|input|takeover|resume|close>] [--seq <u32>] [--session <id>] [--url <url>] [--width <u16>] [--height <u16>] [--fps <u8>] [--guest-port <u32>] [--tier <measured|tee>] [--actor <agent|human>] [--kind <click|move|scroll|key|text|navigate>] [--payload <str>] [--accept] [--now-ns <u64>] | viewport-check [--json] | viewport-serve [--json] --socket <path> [--allowlist <hosts>] [--min-tier <measured|tee>] [--max-requests <N>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | uki-pe-assemble [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json] | swtpm-check [--json] | dm-live-check [--json] | prng-reseed-check [--json] | mesh-live-check [--json]>"
                 .to_owned(),
         ),
-        other => (2, format!("ERR: unknown mn subcommand '{other}'.")),
+        other => (
+            2,
+            format!(
+                "ERR: unknown mn subcommand '{}'.",
+                mn_cli::terminal::sanitize_terminal_text(other)
+            ),
+        ),
     }
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let args = match parse_args_os(env::args_os().skip(1)) {
+        Ok(args) => args,
+        Err(err) => {
+            eprintln!("ERR: {}", mn_cli::terminal::sanitize_terminal_text(&err));
+            return ExitCode::from(2);
+        }
+    };
     let (code, output) = run_cli(&args);
     if code == 0 {
         println!("{output}");
         ExitCode::SUCCESS
     } else {
-        eprintln!("{output}");
+        eprintln!("{}", mn_cli::terminal::sanitize_terminal_text(&output));
         ExitCode::from(code as u8)
     }
 }
@@ -5678,5 +5793,97 @@ mod tests {
             assert_eq!(code, 0);
             assert_eq!(out, format!("mn {}", env!("CARGO_PKG_VERSION")));
         }
+    }
+
+    #[test]
+    fn parse_args_os_enforces_utf8_bounds_and_controls() -> Result<(), String> {
+        use std::ffi::OsString;
+
+        let ok = super::parse_args_os([OsString::from("status"), OsString::from("--json")])?;
+        assert_eq!(ok, ["status", "--json"]);
+
+        let too_many: Vec<OsString> = (0..=super::MAX_CLI_ARGS)
+            .map(|i| OsString::from(format!("a{i}")))
+            .collect();
+        assert!(super::parse_args_os(too_many).is_err());
+
+        let too_long = OsString::from("x".repeat(super::MAX_CLI_ARG_BYTES + 1));
+        assert!(super::parse_args_os([too_long]).is_err());
+
+        for bad in ["\x1b[31mhi", "hi\u{202E}", "hi\u{200B}", "hi\u{0085}"] {
+            assert!(
+                super::parse_args_os([OsString::from(bad)]).is_err(),
+                "{bad:?}"
+            );
+        }
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            let invalid = OsString::from_vec(vec![0x66, 0x80, 0x6f]);
+            assert!(super::parse_args_os([invalid]).is_err());
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cli_file_commands_reject_symlinks() -> std::io::Result<()> {
+        use std::fs;
+        use std::os::unix::fs::symlink;
+        use std::path::Path;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = std::env::temp_dir().join(format!("mn-cli-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir)?;
+
+        let real_lock = root.join("sharbh-binaries.lock");
+        let real_sig = root.join("sharbh-binaries.lock.sig");
+        let lock_link = dir.join("lock.yaml");
+        symlink(&real_lock, &lock_link)?;
+        let (code, _) = run_cli(&args(&[
+            "lock-check",
+            "--path",
+            &lock_link.to_string_lossy(),
+        ]));
+        assert_ne!(code, 0);
+
+        let lock_copy = dir.join("copy.lock");
+        let sig_link = dir.join("copy.lock.sig");
+        fs::copy(&real_lock, &lock_copy)?;
+        symlink(&real_sig, &sig_link)?;
+        let (code, _) = run_cli(&args(&[
+            "lock-check",
+            "--path",
+            &lock_copy.to_string_lossy(),
+        ]));
+        assert_ne!(code, 0);
+
+        let recipe_link = dir.join("recipe.yaml");
+        symlink(root.join(".srx/uki-recipe.yaml"), &recipe_link)?;
+        let (code, _) = run_cli(&args(&[
+            "uki-plan",
+            "--path",
+            &recipe_link.to_string_lossy(),
+        ]));
+        assert_ne!(code, 0);
+
+        let seed_real = dir.join("real-seed.yaml");
+        let seed_link = dir.join("seed.yaml");
+        fs::write(&seed_real, "schema_version: 1\n")?;
+        symlink(&seed_real, &seed_link)?;
+        let (code, _) = run_cli(&args(&[
+            "flash",
+            "--dry-run",
+            "--confirm-disk",
+            "/dev/nvme0n1",
+            "--seed",
+            &seed_link.to_string_lossy(),
+        ]));
+        assert_ne!(code, 0);
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
