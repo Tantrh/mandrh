@@ -96,6 +96,8 @@ pub const GAME_ID_HELI: u32 = 39;
 pub const GAME_ID_LIFT: u32 = 40;
 /// Game ID for `Summit Dive` (3D deep-sea submarine rescue).
 pub const GAME_ID_DIVE: u32 = 41;
+/// Game ID for `Summit Dome` (3D orbital ring siege).
+pub const GAME_ID_DOME: u32 = 42;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
