@@ -3,6 +3,7 @@
 mod agents;
 mod deny;
 mod flow;
+mod fsio;
 mod gates;
 mod k0;
 mod learn;
@@ -13,15 +14,20 @@ mod refcheck_core;
 mod release;
 mod ring0;
 mod sha256;
+mod terminal;
 
 #[cfg(unix)]
 pub use learn_core::{unix_o_nofollow, unix_o_nonblock};
 mod uki;
 
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+
+const MAX_CLI_ARGS: usize = 64;
+const MAX_CLI_ARG_BYTES: usize = 4_096;
 
 const BANNED_HYPE: &[&str] = &[
     "next-gen",
@@ -32,14 +38,44 @@ const BANNED_HYPE: &[&str] = &[
     "effortlessly",
 ];
 
+fn parse_args_os(raw_args: impl IntoIterator<Item = OsString>) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    for raw in raw_args {
+        if args.len() >= MAX_CLI_ARGS {
+            return Err(format!(
+                "Too many command-line arguments (max {MAX_CLI_ARGS})."
+            ));
+        }
+        let s = raw
+            .into_string()
+            .map_err(|_| "Command-line argument must be valid UTF-8.".to_owned())?;
+        if s.len() > MAX_CLI_ARG_BYTES {
+            return Err(format!(
+                "Command-line argument exceeds {MAX_CLI_ARG_BYTES} bytes."
+            ));
+        }
+        if s.chars()
+            .any(|c| c.is_control() || terminal::is_invisible_or_bidi(c))
+        {
+            return Err(
+                "Command-line argument contains forbidden control or invisible characters."
+                    .to_owned(),
+            );
+        }
+        args.push(s);
+    }
+    Ok(args)
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
-    let repo_root = find_repo_root().unwrap_or_else(|_| PathBuf::from("."));
-    let result = dispatch(&repo_root, &args);
+    let result = parse_args_os(env::args_os().skip(1)).and_then(|args| {
+        let repo_root = find_repo_root().unwrap_or_else(|_| PathBuf::from("."));
+        dispatch(&repo_root, &args)
+    });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("ERR: {err}");
+            eprintln!("ERR: {}", terminal::sanitize_terminal_text(&err));
             ExitCode::FAILURE
         }
     }
@@ -97,17 +133,23 @@ fn run_mn1_live(repo_root: &Path, options: &[String]) -> Result<(), String> {
         match option.as_str() {
             "--json" => json = true,
             "--baseline" => baseline = Some(options.next().ok_or("--baseline needs a file")?),
-            other => return Err(format!("Unknown mn1-live option: {other}")),
+            other => {
+                let safe = terminal::sanitize_terminal_text(other);
+                return Err(format!("Unknown mn1-live option: {safe}"));
+            }
         }
     }
     mn1_live::run(repo_root, json, baseline.map(String::as_str))
 }
 
 fn print_uki_plan(repo_root: &Path, json: bool) -> Result<(), String> {
-    let version = fs::read_to_string(repo_root.join("VERSION"))
-        .map_err(|e| format!("Failed reading VERSION: {e}"))?
-        .trim()
-        .to_owned();
+    let version = fsio::read_regular_utf8_capped(
+        &repo_root.join("VERSION"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "VERSION",
+    )?
+    .trim()
+    .to_owned();
     let recipe = uki::load_and_validate_recipe(repo_root)?;
     let plan = uki::build_plan(&recipe, &version, "SlotB");
     if json {
@@ -150,12 +192,15 @@ fn run_mn_json_check(repo_root: &Path, subcmd: &str, required: &[&str]) -> Resul
         .output()
         .map_err(|e| format!("Failed running mn {subcmd}: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
+    let safe_stdout = terminal::sanitize_terminal_text(&stdout);
     if !out.status.success() {
-        return Err(format!("mn {subcmd} failed: {stdout}"));
+        return Err(format!("mn {subcmd} failed: {safe_stdout}"));
     }
     for token in required {
         if !stdout.contains(token) {
-            return Err(format!("mn {subcmd} output missing '{token}': {stdout}"));
+            return Err(format!(
+                "mn {subcmd} output missing '{token}': {safe_stdout}"
+            ));
         }
     }
     Ok(())
@@ -526,7 +571,8 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         || !ring0_stdout.contains("\"all_passed\":true")
         || !ring0_stdout.contains("\"no_std_core_verified\":true")
     {
-        return Err(format!("MN-3 ring0-sim check failed: {ring0_stdout}"));
+        let safe = terminal::sanitize_terminal_text(&ring0_stdout);
+        return Err(format!("MN-3 ring0-sim check failed: {safe}"));
     }
     let doc_out = Command::new("cargo")
         .env("CARGO_TARGET_DIR", shared_tools_target_dir())
@@ -539,7 +585,8 @@ fn run_mn3_gate(repo_root: &Path) -> Result<(), String> {
         || !doc_stdout.contains("\"ok\":true")
         || !doc_stdout.contains("\"ring0_sim_ok\":true")
     {
-        return Err(format!("MN-3 doctor check failed: {doc_stdout}"));
+        let safe = terminal::sanitize_terminal_text(&doc_stdout);
+        return Err(format!("MN-3 doctor check failed: {safe}"));
     }
     ring0::check_ring0_boundary(repo_root)?;
     run_mn_json_check(
@@ -818,10 +865,13 @@ fn find_repo_root() -> Result<PathBuf, String> {
 }
 
 fn check_docs(repo_root: &Path) -> Result<(), String> {
-    let version = fs::read_to_string(repo_root.join("VERSION"))
-        .map_err(|e| format!("Failed reading VERSION: {e}"))?
-        .trim()
-        .to_owned();
+    let version = fsio::read_regular_utf8_capped(
+        &repo_root.join("VERSION"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "VERSION",
+    )?
+    .trim()
+    .to_owned();
     let dirs = [
         "design",
         "specs",
@@ -835,6 +885,7 @@ fn check_docs(repo_root: &Path) -> Result<(), String> {
     ];
     for dir in dirs {
         let path = repo_root.join(dir);
+        fsio::verify_existing_real_dir(&path)?;
         let entries = fs::read_dir(&path).map_err(|e| format!("Failed reading {dir}: {e}"))?;
         for entry in entries.flatten() {
             let file = entry.path();
@@ -844,9 +895,9 @@ fn check_docs(repo_root: &Path) -> Result<(), String> {
             let rel = file
                 .strip_prefix(repo_root)
                 .unwrap_or(&file)
-                .to_string_lossy();
-            let text =
-                fs::read_to_string(&file).map_err(|e| format!("Failed reading {rel}: {e}"))?;
+                .to_string_lossy()
+                .into_owned();
+            let text = fsio::read_regular_utf8_capped(&file, fsio::MAX_XTASK_FILE_BYTES, &rel)?;
             let body = strip_front_matter(&text);
             let top: String = body.lines().take(20).collect::<Vec<_>>().join("\n");
             if !top.contains("ASD-STE100 Issue 9") {
@@ -863,8 +914,20 @@ fn check_docs(repo_root: &Path) -> Result<(), String> {
             }
         }
     }
-    if repo_root.join(".srx/reference-facts.yaml").is_file() {
-        refcheck::check(repo_root).map_err(|errs| errs.join("\n"))?;
+    let ref_facts = repo_root.join(".srx/reference-facts.yaml");
+    match fs::symlink_metadata(&ref_facts) {
+        Ok(meta) => {
+            if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+                return Err(
+                    ".srx/reference-facts.yaml must be a regular non-symlink file.".to_owned(),
+                );
+            }
+            refcheck::check(repo_root).map_err(|errs| errs.join("\n"))?;
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => {
+            return Err(format!("Failed checking .srx/reference-facts.yaml: {err}"));
+        }
     }
     println!(
         "OK: docs check passed (VERSION `{version}`, ASD-STE100 headers, refcheck, zero banned terms)."
@@ -889,8 +952,7 @@ fn strip_front_matter(md: &str) -> &str {
 }
 
 fn check_commit_msg(path: &Path) -> Result<(), String> {
-    let raw = fs::read_to_string(path)
-        .map_err(|e| format!("Failed reading commit message '{}': {e}", path.display()))?;
+    let raw = fsio::read_regular_utf8_capped(path, fsio::MAX_XTASK_FILE_BYTES, "commit message")?;
     let has_dco = raw.lines().any(|line| {
         let t = line.trim();
         if let Some(after) = t.strip_prefix("Signed-off-by:") {
@@ -917,8 +979,8 @@ fn check_commit_msg(path: &Path) -> Result<(), String> {
 }
 
 fn check_file_header(repo_root: &Path, rel: &str) -> Result<(), String> {
-    let text = fs::read_to_string(repo_root.join(rel))
-        .map_err(|e| format!("Failed reading {rel}: {e}"))?;
+    let text =
+        fsio::read_regular_utf8_capped(&repo_root.join(rel), fsio::MAX_XTASK_FILE_BYTES, rel)?;
     if !text.contains("ASD-STE100 Issue 9") {
         return Err(format!("{rel} missing ASD-STE100 Issue 9 header."));
     }
@@ -934,7 +996,10 @@ fn check_site(repo_root: &Path) -> Result<(), String> {
         "brand/assets/mark.svg",
         "brand/themes/mandrh.toml",
     ] {
-        if !repo_root.join(rel).is_file() {
+        let path = repo_root.join(rel);
+        let ok = fs::symlink_metadata(&path)
+            .is_ok_and(|meta| !fsio::is_symlink_or_reparse(&meta) && meta.file_type().is_file());
+        if !ok {
             return Err(format!("Missing required site asset '{rel}'."));
         }
     }
@@ -981,8 +1046,7 @@ fn sync_site(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let (website_out, gh_pages_out, temp_root) = if action == SiteSyncAction::Check {
         let tmp = env::temp_dir().join(format!("mn-site-sync-check-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&tmp)
-            .map_err(|e| format!("Failed creating temp directory '{}': {e}", tmp.display()))?;
+        fsio::ensure_safe_dir_nofollow(&tmp)?;
         (tmp.join("website"), tmp.join("gh-pages"), Some(tmp))
     } else {
         (
@@ -1083,5 +1147,57 @@ mod tests {
             Ok(SiteSyncAction::Help)
         );
         assert!(parse_site_sync_args(&["--bogus".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn parse_args_os_enforces_utf8_bounds_and_controls() -> Result<(), String> {
+        let ok = parse_args_os([OsString::from("docs"), OsString::from("check")])?;
+        assert_eq!(ok, ["docs", "check"]);
+
+        let too_many: Vec<OsString> = (0..=MAX_CLI_ARGS)
+            .map(|i| OsString::from(format!("a{i}")))
+            .collect();
+        assert!(parse_args_os(too_many).is_err());
+
+        let too_long = OsString::from("x".repeat(MAX_CLI_ARG_BYTES + 1));
+        assert!(parse_args_os([too_long]).is_err());
+
+        for bad in ["\x1b[31mhi", "hi\u{202E}", "hi\u{200B}", "hi\u{0085}"] {
+            assert!(parse_args_os([OsString::from(bad)]).is_err(), "{bad:?}");
+        }
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            let invalid = OsString::from_vec(vec![0x66, 0x80, 0x6f]);
+            assert!(parse_args_os([invalid]).is_err());
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_file_header_and_commit_msg_reject_symlinks() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = env::temp_dir().join(format!("mn-xtask-main-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("plan")).map_err(|e| e.to_string())?;
+        let target = dir.join("target.md");
+        fs::write(
+            &target,
+            "ASD-STE100 Issue 9\n\nSigned-off-by: Test <test@example.com>\n",
+        )
+        .map_err(|e| e.to_string())?;
+        let header_link = dir.join("plan/README.md");
+        let msg_link = dir.join("COMMIT_EDITMSG");
+        symlink(&target, &header_link).map_err(|e| e.to_string())?;
+        symlink(&target, &msg_link).map_err(|e| e.to_string())?;
+
+        assert!(check_file_header(&dir, "plan/README.md").is_err());
+        assert!(check_commit_msg(&msg_link).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
