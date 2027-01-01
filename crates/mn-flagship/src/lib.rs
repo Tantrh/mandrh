@@ -40,6 +40,7 @@ pub mod rink;
 pub mod roll;
 pub mod rover;
 pub mod sentinel;
+pub mod serve;
 pub mod shaders;
 pub mod slice;
 pub mod slide;
@@ -90,12 +91,12 @@ use protocol::{
     GAME_ID_DIG, GAME_ID_DISC, GAME_ID_DIVE, GAME_ID_DOME, GAME_ID_FORT, GAME_ID_GREEN,
     GAME_ID_HELI, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH,
     GAME_ID_LIFT, GAME_ID_LODE, GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RAID,
-    GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL, GAME_ID_SLICE,
-    GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR,
-    GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE,
-    HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY,
-    INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART,
-    RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL, GAME_ID_SERVE,
+    GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT,
+    GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER,
+    HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
+    IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
+    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use raid::RaidGame;
 use ridge::RidgeGame;
@@ -103,6 +104,7 @@ use rink::RinkGame;
 use roll::RollGame;
 use rover::RoverGame;
 use sentinel::SentinelGame;
+use serve::ServeGame;
 use shaders::{FRAG_SRC, VERT_SRC};
 use slice::SliceGame;
 use slide::SlideGame;
@@ -133,7 +135,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 45] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 46] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -1168,6 +1170,30 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 45] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_SERVE,
+        slug: "serve",
+        title: "Summit Serve",
+        genre: "Neon Serve (3D)",
+        eyebrow: "TANTRH NEON SERVE QUARTET · NEON SERVE (3D)",
+        card_desc: "3D parallel-counter synth-bar arcade with advancing patrons, sliding energy mugs, returning empty catches, Aegis Tap, and Fork-Undo.",
+        lead: "Shift across four synth-bar counters, pour mugs to push patrons back, catch returning empties, and trigger Aegis Tap or Fork-Undo.",
+        controls_hint: "Keys: A/D slide, 2 switch bar, Space/1 pour mug, 3 Aegis Tap, U Fork-Undo, R Restart.",
+        hud_labels: [
+            "Served", "Caught", "Score", "Shift", "Aegis", "Undo", "State",
+        ],
+        hud_defaults: ["0/8", "0", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Pour", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Pour", 4),
+            ("[2] Bar", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1339,6 +1365,7 @@ enum GameState {
     Fort(Box<FortGame>),
     Disc(Box<DiscGame>),
     Chef(Box<ChefGame>),
+    Serve(Box<ServeGame>),
 }
 
 impl GameState {
@@ -1389,6 +1416,7 @@ impl GameState {
             GAME_ID_FORT => Ok(Self::Fort(Box::new(FortGame::new(utc_day)))),
             GAME_ID_DISC => Ok(Self::Disc(Box::new(DiscGame::new(utc_day)))),
             GAME_ID_CHEF => Ok(Self::Chef(Box::new(ChefGame::new(utc_day)))),
+            GAME_ID_SERVE => Ok(Self::Serve(Box::new(ServeGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1553,6 +1581,7 @@ impl FlagshipEngine {
             GameState::Fort(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Disc(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Chef(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Serve(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1669,6 +1698,7 @@ impl FlagshipEngine {
             GameState::Fort(g) => g.render(&mut ctx),
             GameState::Disc(g) => g.render(&mut ctx),
             GameState::Chef(g) => g.render(&mut ctx),
+            GameState::Serve(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1749,7 +1779,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(46, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(47, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

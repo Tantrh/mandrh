@@ -509,4 +509,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 45 in Studio",
         "cargo xtask learn start 45-stack-assembly-score"
     ),
+    rec!(
+        "serve",
+        Flagship,
+        "Parallel Tap Rush Guard",
+        "Hardware Isolation",
+        "Models four parallel synth-bar counters with returning mug catches and bounded tap scoring.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Counter shift", "Wrap across four bar lanes"),
+            ("Empty catch", "Guard lane and return bounds"),
+            ("Aegis Tap", "Pushes lines back with auto-catch")
+        ],
+        "play/studio/",
+        "Check kata 46 in Studio",
+        "cargo xtask learn start 46-tap-rush-score"
+    ),
 ];

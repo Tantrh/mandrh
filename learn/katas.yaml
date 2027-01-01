@@ -90,3 +90,5 @@ kata: 44-disc-duel-score|developer|beginner|rustc_test|main.rs|scores_disc_duel_
 hint: 44-disc-duel-score|Chain saturating_mul and saturating_add for hits, bank_bounces, and perfect_parries.
 kata: 45-stack-assembly-score|developer|beginner|rustc_test|main.rs|scores_chef_stack_assembly_and_pepper_reserve|Score Burger Stack Assembly|Score 120 per seated slab, 500 per completed stack, and 100 per pepper left using saturating arithmetic.
 hint: 45-stack-assembly-score|Chain saturating_mul and saturating_add for slabs_seated, stacks_complete, and pepper_left.
+kata: 46-tap-rush-score|developer|beginner|rustc_test|main.rs|scores_tap_service_patrons_mugs_and_tips|Score Tap Service Rush|Score 150 per served patron, 75 per caught empty mug, and 250 per tip using saturating arithmetic.
+hint: 46-tap-rush-score|Chain saturating_mul and saturating_add for served, caught, and tips.
