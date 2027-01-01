@@ -12,6 +12,7 @@ pub mod ingest;
 #[path = "icons/ir.rs"]
 pub(crate) mod ir;
 pub mod markdown;
+pub mod narratives;
 pub mod nx;
 pub mod og;
 pub mod og_card;
@@ -1594,6 +1595,9 @@ fn render_arcade_game_page(
     game: &ArcadeGameSpec,
     arcade_script: Option<&str>,
 ) -> String {
+    let brief = narratives::find_game_narrative(game.slug)
+        .map(|r| narratives::render_game_brief(r, base))
+        .unwrap_or_default();
     let drill = &OS_DRILLS[game.drill_idx];
     let mut siblings = String::new();
     for g in ARCADE_GAMES {
@@ -1658,7 +1662,7 @@ fn render_arcade_game_page(
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
 <p class=\"muted\">Under the hood: <a href=\"{base}{}\">{}</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
-<section class=\"section\"><h2>More Mandrh 3D Arcade Games</h2><p>{siblings}</p></section>{script_html}<!--/email_off-->\n",
+{brief}<section class=\"section\"><h2>More Mandrh 3D Arcade Games</h2><p>{siblings}</p></section>{script_html}<!--/email_off-->\n",
         html_escape(game.title),
         html_escape(game.gate),
         html_escape(game.title),
@@ -1737,6 +1741,9 @@ fn render_flagship_page(
             game.slug, game.slug
         ),
     };
+    let brief = narratives::find_game_narrative(game.slug)
+        .map(|r| narratives::render_game_brief(r, base))
+        .unwrap_or_default();
     let mut hud_html = String::new();
     for i in 0..7 {
         let _ = write!(
@@ -1865,7 +1872,7 @@ fn render_flagship_page(
 <div class=\"arcade-classic\"><article class=\"card drill-card\"><div class=\"eyebrow\">CLASSIC ZERO-JS FALLBACK</div><h3>{}</h3><p>{}</p><div class=\"drill-opts\">{drill_opts}</div><div class=\"drill-fb drill-fb--ok\"><strong>Verified.</strong> {}</div><div class=\"drill-fb drill-fb--bad\"><strong>Fail-closed mismatch.</strong> {}</div></article></div>\n\
 <p class=\"muted\">Under the hood: <strong><a href=\"{base}learn/katas/#{kata_anchor}\">{kata_label}</a></strong> &middot; <a href=\"{base}learn/katas/#kata-01-pcr11-ratchet\">Kata 01</a> &middot; <a href=\"{base}learn/katas/#kata-02-quote-binding\">Kata 02</a> &middot; <a href=\"{base}learn/katas/#kata-03-branch-budget\">Kata 03</a> &middot; <a href=\"{base}learn/katas/#kata-04-ring0-iommu\">Kata 04</a> &middot; <a href=\"{base}learn/katas/#kata-05-kv-ifc-lattice\">Kata 05</a> &middot; <a href=\"{base}learn/katas/#kata-06-vfio-flr-guard\">Kata 06</a> &middot; <a href=\"{base}learn/katas/#kata-07-rpc-cap-gate\">Kata 07</a> &middot; <a href=\"{base}learn/katas/#kata-08-breakglass-ttl\">Kata 08</a> &middot; <a href=\"{base}learn/katas/#kata-09-qoi-tile-caps\">Kata 09</a> &middot; <a href=\"{base}learn/katas/#kata-10-scene-aria-guard\">Kata 10</a> &middot; <a href=\"{base}learn/katas/#kata-11-crl-epoch-monotone\">Kata 11</a> &middot; <a href=\"{base}learn/katas/#kata-12-tpm-log-replay\">Kata 12</a> &middot; <a href=\"{base}learn/katas/#kata-13-vsock-cid-guard\">Kata 13</a> &middot; <a href=\"{base}learn/katas/#kata-14-cap-dag-depth\">Kata 14</a> &middot; <a href=\"{base}learn/katas/#kata-15-fork-rollback-quota\">Kata 15</a> &middot; <a href=\"{base}learn/katas/#kata-16-crossing-raft-lease\">Kata 16</a> &middot; <a href=\"{base}learn/katas/#kata-17-turret-heat-quota\">Kata 17</a> &middot; <a href=\"{base}learn/katas/#kata-18-pyramid-index-guard\">Kata 18</a> &middot; <a href=\"{base}learn/katas/#kata-19-interceptor-quota-guard\">Kata 19</a> &middot; <a href=\"{base}learn/katas/#kata-20-safe-tile-reachability\">Kata 20</a> &middot; <a href=\"{base}learn/katas/#kata-21-saucer-lead-cap\">Kata 21</a> &middot; <a href=\"{base}learn/katas/#kata-22-city-dome-priority\">Kata 22</a> &middot; <a href=\"{base}learn/katas/#kata-23-crosswind-impulse-clamp\">Kata 23</a> &middot; <a href=\"{base}learn/katas/#kata-24-spider-bonus-tier\">Kata 24</a> &middot; <a href=\"{base}learn/katas/#kata-25-web-depth-clamp\">Kata 25</a> &middot; <a href=\"{base}learn/katas/#kata-26-tunnel-carve-bounds\">Kata 26</a> &middot; <a href=\"{base}learn/katas/#kata-27-smart-bomb-radius\">Kata 27</a> &middot; <a href=\"{base}learn/katas/#kata-28-egg-hatch-timer\">Kata 28</a> &middot; <a href=\"{base}learn/katas/#kata-29-hammer-charge-decay\">Kata 29</a> &middot; <a href=\"{base}learn/katas/#kata-30-electrode-safe-spawn\">Kata 30</a> &middot; <a href=\"{base}learn/katas/#kata-31-flood-reach-count\">Kata 31</a> &middot; <a href=\"{base}learn/katas/#kata-32-ceiling-anchor-drop\">Kata 32</a> &middot; <a href=\"{base}learn/katas/#kata-33-crush-zone-check\">Kata 33</a> &middot; <a href=\"{base}learn/katas/#kata-34-wall-stun-mask\">Kata 34</a> &middot; <a href=\"{base}learn/katas/#kata-35-gravity-drop-count\">Kata 35</a> &middot; <a href=\"{base}learn/katas/#kata-36-river-channel-width\">Kata 36</a> &middot; <a href=\"{base}learn/katas/#kata-37-guard-pit-trap\">Kata 37</a> &middot; <a href=\"{base}learn/katas/#kata-38-sector-pace-bonus\">Kata 38</a> &middot; <a href=\"{base}learn/katas/#kata-39-rescue-quota-tier\">Kata 39</a> &middot; <a href=\"{base}learn/katas/#kata-40-heist-floor-bonus\">Kata 40</a> &middot; <a href=\"{base}learn/katas/#kata-41-full-crew-surface-bonus\">Kata 41</a> &middot; <a href=\"{base}learn/katas/#kata-42-core-breach-score\">Kata 42</a> &middot; <a href=\"{base}learn/katas/#kata-43-fortress-run-score\">Kata 43</a> &middot; <a href=\"{base}learn/katas/#kata-44-disc-duel-score\">Kata 44</a> &middot; <a href=\"{base}play/studio/\">Live Compartment Studio</a></p>\n\
 </div></section>\n\
-<section class=\"section\"><h2>Tantrh 3D Flagship Directory (104 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
+{brief}<section class=\"section\"><h2>Tantrh 3D Flagship Directory (104 Games)</h2>\n{}</section>{script_html}<!--/email_off-->\n",
         html_escape(game.title),
         html_escape(game.eyebrow),
         html_escape(game.title),
@@ -2199,8 +2206,13 @@ fn read_dir_checked_nofollow(
     Ok(out)
 }
 
+pub(crate) fn arcade_slugs() -> Vec<&'static str> {
+    ARCADE_GAMES.iter().map(|g| g.slug).collect()
+}
+
 /// Builds the deterministic `0 B` JS / `0 B` WASM static output tree.
 pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
+    narratives::validate_game_narratives(&opts.repo)?;
     prepare_clean_output_dir(&opts.out)?;
     let assets_dir = opts.out.join("assets");
     fsio::ensure_safe_dir_nofollow(&assets_dir)?;
@@ -5411,6 +5423,80 @@ mod tests {
         ));
 
         let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn flagship_and_arcade_pages_render_grounded_briefs_and_pass_verification()
+    -> Result<(), SiteError> {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        narratives::validate_game_narratives(&repo)?;
+        for (target, origin, base_path, base, label) in [
+            (
+                SiteTarget::Website,
+                "https://mandrh.dev",
+                "/",
+                "/",
+                "brief-web",
+            ),
+            (
+                SiteTarget::GhPages,
+                "https://tantrh.github.io",
+                "/mandrh",
+                "/mandrh/",
+                "brief-gh",
+            ),
+        ] {
+            let out = tmp_dir(label);
+            build(&BuildOptions {
+                target,
+                repo: repo.clone(),
+                out: out.clone(),
+                origin: origin.to_owned(),
+                base_path: base_path.to_owned(),
+                git_sha: "brief1".to_owned(),
+                island_dir: None,
+                arcade_dir: None,
+                flagship_dir: None,
+                fonts_dir: None,
+            })?;
+            verify_output_with_bundles(&out, false, false, false)?;
+            for rel in [
+                "play/ridge/index.html",
+                "play/dome/index.html",
+                "play/fort/index.html",
+                "play/ratchet/index.html",
+                "play/iommu/index.html",
+                "play/fork/index.html",
+            ] {
+                let html = fs::read_to_string(out.join(rel))?;
+                assert!(
+                    html.contains("class=\"card game-brief\""),
+                    "{label} {rel} missing game-brief"
+                );
+                assert!(
+                    html.contains("Interactive Concept Trainer &middot; Not a Runtime Benchmark"),
+                    "{label} {rel} missing honesty pill"
+                );
+                assert!(
+                    html.contains(&format!("href=\"{base}docs/")),
+                    "{label} {rel} docs"
+                );
+                assert!(
+                    html.contains(&format!("href=\"{base}specs/")),
+                    "{label} {rel} specs"
+                );
+                assert!(
+                    html.contains(&format!("href=\"{base}adr/")),
+                    "{label} {rel} adr"
+                );
+                assert!(
+                    html.contains(&format!("href=\"{base}play/studio/\"")),
+                    "{label} {rel} studio"
+                );
+            }
+            let _ = fs::remove_dir_all(&out);
+        }
         Ok(())
     }
 }
