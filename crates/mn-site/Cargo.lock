@@ -545,7 +545,6 @@ dependencies = [
  "mn-arcade",
  "mn-flagship",
  "mn-island",
- "pn-web",
  "rustls",
  "rustls-native-certs",
 ]
@@ -633,43 +632,6 @@ checksum = "451913da69c775a56034ea8d9003d27ee8948e12443eae7c038ba100a4f21cb7"
 dependencies = [
  "der",
  "spki",
-]
-
-[[package]]
-name = "pn-core"
-version = "0.0.1"
-source = "git+https://github.com/Tantrh/prangri?rev=717d206ec735e8bf35f72c8785782cee71f47c67#717d206ec735e8bf35f72c8785782cee71f47c67"
-
-[[package]]
-name = "pn-layout"
-version = "0.0.1"
-source = "git+https://github.com/Tantrh/prangri?rev=717d206ec735e8bf35f72c8785782cee71f47c67#717d206ec735e8bf35f72c8785782cee71f47c67"
-dependencies = [
- "pn-core",
-]
-
-[[package]]
-name = "pn-render"
-version = "0.0.1"
-source = "git+https://github.com/Tantrh/prangri?rev=717d206ec735e8bf35f72c8785782cee71f47c67#717d206ec735e8bf35f72c8785782cee71f47c67"
-dependencies = [
- "pn-core",
- "pn-sbc",
-]
-
-[[package]]
-name = "pn-sbc"
-version = "0.0.1"
-source = "git+https://github.com/Tantrh/prangri?rev=717d206ec735e8bf35f72c8785782cee71f47c67#717d206ec735e8bf35f72c8785782cee71f47c67"
-
-[[package]]
-name = "pn-web"
-version = "0.0.1"
-source = "git+https://github.com/Tantrh/prangri?rev=717d206ec735e8bf35f72c8785782cee71f47c67#717d206ec735e8bf35f72c8785782cee71f47c67"
-dependencies = [
- "pn-core",
- "pn-layout",
- "pn-render",
 ]
 
 [[package]]

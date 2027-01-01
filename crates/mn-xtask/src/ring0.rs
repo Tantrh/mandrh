@@ -197,12 +197,6 @@ fn check_manifest_deps(rel: &str, manifest: &str, errors: &mut Vec<String>) {
         let lower = dep.to_ascii_lowercase();
         for &banned in FORBIDDEN_TRACK_DEPS {
             if lower.contains(banned) {
-                if banned == "prangri"
-                    && rel == "crates/mn-site/Cargo.toml"
-                    && lower.contains("pn-web")
-                {
-                    continue;
-                }
                 errors.push(format!(
                     "Forbidden cross-repo dependency edge '{banned}' in '{rel}': {dep}"
                 ));
@@ -303,17 +297,15 @@ mod tests {
     }
 
     #[test]
-    fn allows_prangri_pn_web_only_in_mn_site_manifest() {
-        let mut site_ok = Vec::new();
+    fn rejects_prangri_pn_web_in_mn_site_and_ring0_manifests() {
+        let mut site_bad = Vec::new();
         check_manifest_deps(
             "crates/mn-site/Cargo.toml",
             "[dependencies]\npn-web = { git = \"https://github.com/Tantrh/prangri\", rev = \"47c807a4\" }\n",
-            &mut site_ok,
+            &mut site_bad,
         );
-        assert!(
-            site_ok.is_empty(),
-            "expected site pn-web allowed: {site_ok:?}"
-        );
+        assert_eq!(site_bad.len(), 1);
+        assert!(site_bad[0].contains("prangri"));
 
         let mut site_srx = Vec::new();
         check_manifest_deps(

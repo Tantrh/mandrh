@@ -36,14 +36,14 @@ use std::path::{Path, PathBuf};
 
 const BASE_CSS: &str = include_str!("../assets/base.css");
 const STUDIO_CSS: &str = include_str!("../assets/studio.css");
-const NX_CSS: &str = pn_web::NX_COMPONENTS_CSS;
-const INTERACTIVE_CSS: &str = pn_web::NX_INTERACTIVE_CSS;
+const NX_CSS: &str = crate::nx::NX_COMPONENTS_CSS;
+const INTERACTIVE_CSS: &str = crate::nx::NX_INTERACTIVE_CSS;
 
 /// Hard gzip byte cap for combined `assets/site.<sha12>.css`.
 pub const SITE_CSS_GZIP_HARD_CAP: usize = 20_480;
 /// Hard gzip byte cap for locked `assets/nx.<sha12>.css`.
 pub const NX_CSS_GZIP_HARD_CAP: usize = 10_240;
-/// Locked SHA-256 hex digest of canonical `pn_web::NX_COMPONENTS_CSS`.
+/// Locked SHA-256 hex digest of canonical `crate::nx::NX_COMPONENTS_CSS`.
 pub const EXPECTED_NX_CSS_SHA256: &str =
     "c20f5d79a1bacc744b70174c94b8787dd2842c37dd1f6a40ec7a62d75f858381";
 /// Hard raw byte cap for any emitted HTML page (`128 KiB`).
@@ -701,13 +701,13 @@ fn render_page(
     let desc_esc = html_escape(description);
     let og_alt_esc = html_escape(&format!("{title} — Mandrh Open Graph preview card"));
     let short_sha: String = opts.git_sha.chars().take(7).collect();
-    let state_inputs = pn_web::render_editorial_state_inputs();
-    let header_ctls = pn_web::render_editorial_header_controls(
+    let state_inputs = crate::nx::render_editorial_state_inputs();
+    let header_ctls = crate::nx::render_editorial_header_controls(
         "https://github.com/Tantrh/mandrh",
         "GitHub Repository",
     );
-    let appearance_pop = pn_web::render_appearance_popover();
-    let mobile_ctls = pn_web::render_mobile_appearance_controls();
+    let appearance_pop = crate::nx::render_appearance_popover();
+    let mobile_ctls = crate::nx::render_mobile_appearance_controls();
     let css_hash = site_css_version_hash();
     let studio_hash = studio_css_version_hash();
     let nx_hash = nx_css_version_hash();
@@ -941,32 +941,32 @@ fn render_home(base: &str, data: &RepoData, _crate_proofs_table: &str) -> String
     let abi_href = format!("{base}specs/abi/");
     let mesh_href = format!("{base}specs/mesh/");
     let uki_href = format!("{base}specs/uki/");
-    let stage = pn_web::render_ed_stage(
+    let stage = crate::nx::render_ed_stage(
         "Mandrh isolation architecture",
         "mn · 0 SSH",
         &[
-            pn_web::EdStageTab {
+            crate::nx::EdStageTab {
                 tab_label: "Speculative Fork",
                 title: "Branch agent actions with zero side effects",
                 body: "Every candidate turn runs in a sealed copy-on-write microVM fork. Rejected branches drop cleanly.",
                 code: "fork_id = mn_fork_begin(parent, cap_mask)\n// losing branch discarded · 0 host writes",
                 links: &[(&fork_href, "Fork Membrane ADR")],
             },
-            pn_web::EdStageTab {
+            crate::nx::EdStageTab {
                 tab_label: "12-op ABI",
                 title: "Minimal two-ring capability interface",
                 body: "Guest workloads speak 12 typed capability ops instead of broad POSIX ambient authority.",
                 code: "mn_abi: 12 ops · capability-scoped handles\n// no raw sockets · no ambient filesystem root",
                 links: &[(&abi_href, "ABI Spec")],
             },
-            pn_web::EdStageTab {
+            crate::nx::EdStageTab {
                 tab_label: "virtio-vsock Airlock",
                 title: "Typed host mediation over isolated channels",
                 body: "Cross-boundary frames validate digests and policy before crossing from guest to host services.",
                 code: "vsock_airlock: verify frame digest + cap token\n// ambient network disabled by default",
                 links: &[(&mesh_href, "Mesh Spec")],
             },
-            pn_web::EdStageTab {
+            crate::nx::EdStageTab {
                 tab_label: "dm-verity & Attestation",
                 title: "Bind hardware quotes before guest execution",
                 body: "Measured boot locks root images with dm-verity and rejects tier downgrades automatically.",
