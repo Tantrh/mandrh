@@ -1,10 +1,12 @@
 //! Zero-dependency pure-Rust release pipeline for Mandrh (`dist`, `smoke`, `assemble`, `verify`).
 
+use crate::fsio;
 use crate::sha256::sha256_file;
+use crate::terminal::{is_invisible_or_bidi, sanitize_terminal_text};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs::{self, DirEntry, OpenOptions};
-use std::io::Write;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,6 +17,7 @@ const PENDING: &str = "<SHA256_PENDING>";
 const RELEASE_BINS: &[&str] = &["mn"];
 const MAX_RELEASE_META_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_DIR_ENTRIES: usize = 4096;
+const MAX_WALK_DEPTH: usize = 64;
 
 static NEXT_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -28,18 +31,28 @@ impl Drop for TempDirGuard {
     }
 }
 
-fn read_version(repo_root: &Path) -> Result<String, String> {
-    let raw = fs::read_to_string(repo_root.join("VERSION"))
-        .map_err(|e| format!("Failed reading VERSION: {e}"))?;
+fn validate_version_str(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || !trimmed
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
     {
-        return Err(format!("Invalid VERSION value '{trimmed}'."));
+        return Err(format!(
+            "Invalid VERSION value '{}'.",
+            sanitize_terminal_text(trimmed)
+        ));
     }
     Ok(trimmed.to_owned())
+}
+
+fn read_version(repo_root: &Path) -> Result<String, String> {
+    let raw = fsio::read_regular_utf8_capped(
+        &repo_root.join("VERSION"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "VERSION",
+    )?;
+    validate_version_str(&raw)
 }
 
 fn resolve_tag(version: &str, override_tag: Option<&str>) -> String {
@@ -84,50 +97,7 @@ fn channel_class_suffix(channel: &str) -> &'static str {
 }
 
 fn write_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let parent_meta = fs::symlink_metadata(parent)
-        .map_err(|e| format!("Cannot stat '{}': {e}", parent.display()))?;
-    if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
-        return Err(format!(
-            "Output directory '{}' must be a non-symlink directory.",
-            parent.display()
-        ));
-    }
-    if let Ok(meta) = fs::symlink_metadata(path)
-        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
-    {
-        return Err(format!(
-            "Refusing to overwrite symlink or non-regular file '{}'.",
-            path.display()
-        ));
-    }
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or_else(|| format!("Invalid output file name '{}'.", path.display()))?;
-    let seq = NEXT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(".{name}.tmp.{}.{seq}", std::process::id()));
-    let mut opts = OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::unix_o_nofollow());
-    }
-    let mut file = opts
-        .open(&tmp)
-        .map_err(|e| format!("Cannot create '{}': {e}", tmp.display()))?;
-    if let Err(err) = file.write_all(bytes).and_then(|()| file.flush()) {
-        drop(file);
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("Cannot write '{}': {err}", path.display()));
-    }
-    drop(file);
-    if let Err(err) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("Cannot install '{}': {err}", path.display()));
-    }
-    Ok(())
+    fsio::write_regular_atomic_nofollow(path, bytes)
 }
 
 fn next_val<'a>(args: &'a [String], idx: &mut usize, flag: &str) -> Result<&'a str, String> {
@@ -145,15 +115,15 @@ fn run_checked(cmd: &mut Command, label: &str) -> Result<String, String> {
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         let stdout = String::from_utf8_lossy(&out.stdout);
+        let raw_detail = if !stderr.trim().is_empty() {
+            stderr.trim()
+        } else {
+            stdout.trim()
+        };
         return Err(format!(
-            "{label} failed ({}): {}{}",
+            "{label} failed ({}): {}",
             out.status,
-            stderr.trim(),
-            if stderr.trim().is_empty() && !stdout.trim().is_empty() {
-                stdout.trim()
-            } else {
-                ""
-            }
+            sanitize_terminal_text(raw_detail)
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -166,7 +136,7 @@ fn make_temp_dir(prefix: &str) -> Result<TempDirGuard, String> {
         .unwrap_or(0);
     let seq = NEXT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let path = env::temp_dir().join(format!("{prefix}-{}-{nanos}-{seq}", std::process::id()));
-    fs::create_dir_all(&path).map_err(|e| format!("Cannot create '{}': {e}", path.display()))?;
+    fsio::ensure_safe_dir_nofollow(&path)?;
     Ok(TempDirGuard { path })
 }
 
@@ -180,26 +150,97 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "smoke" => cmd_smoke(repo_root, rest),
         "assemble" => cmd_assemble(repo_root, rest),
         "verify" => cmd_verify(repo_root, rest),
-        other => Err(format!("Unknown release subcommand '{other}'.")),
+        other => Err(format!(
+            "Unknown release subcommand '{}'.",
+            sanitize_terminal_text(other)
+        )),
+    }
+}
+
+fn check_dst_regular_or_missing(dst: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(dst) {
+        Ok(meta) => {
+            if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+                return Err(format!(
+                    "Refusing to overwrite symlink or non-regular file '{}'.",
+                    sanitize_terminal_text(&dst.display().to_string())
+                ));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!(
+            "Cannot stat '{}': {err}",
+            sanitize_terminal_text(&dst.display().to_string())
+        )),
     }
 }
 
 fn copy_regular(src: &Path, dst: &Path) -> Result<(), String> {
-    let meta =
-        fs::symlink_metadata(src).map_err(|e| format!("Cannot stat '{}': {e}", src.display()))?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-        return Err(format!(
-            "Source '{}' must be a regular file.",
-            src.display()
-        ));
+    let (mut src_file, src_meta) = fsio::open_regular_nofollow(src, None, "release artifact")?;
+    let safe_dst = sanitize_terminal_text(&dst.display().to_string());
+    let parent = dst
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fsio::ensure_safe_dir_nofollow(parent)?;
+    check_dst_regular_or_missing(dst)?;
+
+    let name = dst
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| format!("Invalid destination filename '{safe_dst}'."))?;
+    let pid = std::process::id();
+    let mut opened = None;
+    for _ in 0..64u32 {
+        let seq = NEXT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!(".{name}.copy.{pid}.{seq}"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        fsio::apply_unix_nofollow_nonblock(&mut opts)?;
+        match opts.open(&tmp) {
+            Ok(file) => {
+                opened = Some((tmp, file));
+                break;
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(format!("Cannot create temp file for '{safe_dst}': {err}")),
+        }
     }
-    fs::copy(src, dst).map_err(|e| {
-        format!(
-            "Cannot copy '{}' to '{}': {e}",
-            src.display(),
-            dst.display()
-        )
-    })?;
+    let Some((tmp, mut tmp_file)) = opened else {
+        return Err(format!(
+            "Failed allocating unique temp file for '{safe_dst}'."
+        ));
+    };
+    let copy_res = (|| -> io::Result<()> {
+        let meta = tmp_file.metadata()?;
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "temp file is not regular",
+            ));
+        }
+        io::copy(&mut src_file, &mut tmp_file)?;
+        tmp_file.set_permissions(src_meta.permissions())?;
+        tmp_file.sync_all()
+    })();
+    drop(tmp_file);
+    if let Err(err) = copy_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Cannot copy to '{safe_dst}': {err}"));
+    }
+    if let Err(err) = fsio::reject_symlink_ancestors(parent) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = check_dst_regular_or_missing(dst) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, dst) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Cannot install '{safe_dst}': {err}"));
+    }
     Ok(())
 }
 
@@ -279,6 +320,7 @@ fn archive_stage(stage_dir: &Path, archive_path: &Path, is_windows: bool) -> Res
 }
 
 fn write_sha256sums_for_dir(out_dir: &Path) -> Result<BTreeMap<String, String>, String> {
+    fsio::verify_existing_real_dir(out_dir)?;
     let mut entries: Vec<DirEntry> = fs::read_dir(out_dir)
         .map_err(|e| format!("Cannot read '{}': {e}", out_dir.display()))?
         .collect::<Result<Vec<_>, _>>()
@@ -302,7 +344,7 @@ fn write_sha256sums_for_dir(out_dir: &Path) -> Result<BTreeMap<String, String>, 
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)
             .map_err(|e| format!("Cannot stat '{}': {e}", path.display()))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
             continue;
         }
         let digest =
@@ -327,7 +369,10 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
             "--profile" => {
                 let raw = next_val(args, &mut i, "--profile")?;
                 if !matches!(raw, "dist" | "release") {
-                    return Err(format!("Unsupported profile '{raw}'. Use dist or release."));
+                    return Err(format!(
+                        "Unsupported profile '{}'. Use dist or release.",
+                        sanitize_terminal_text(raw)
+                    ));
                 }
                 profile = raw.to_owned();
             }
@@ -339,22 +384,29 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
                     repo_root.join(p)
                 };
             }
-            other => return Err(format!("Unknown release dist argument '{other}'.")),
+            other => {
+                return Err(format!(
+                    "Unknown release dist argument '{}'.",
+                    sanitize_terminal_text(other)
+                ));
+            }
         }
         i += 1;
     }
     if triples.is_empty() {
         return Err("Pass at least one --triple <target>.".to_owned());
     }
-    fs::create_dir_all(&out_dir)
-        .map_err(|e| format!("Cannot create '{}': {e}", out_dir.display()))?;
+    fsio::ensure_safe_dir_nofollow(&out_dir)?;
 
     for triple in &triples {
         if !triple
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
         {
-            return Err(format!("Invalid target triple '{triple}'."));
+            return Err(format!(
+                "Invalid target triple '{}'.",
+                sanitize_terminal_text(triple)
+            ));
         }
         let is_musl = triple.contains("-musl");
         let is_windows = triple.contains("-windows-");
@@ -385,8 +437,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
 
         let stage = make_temp_dir("mn-dist-stage")?;
         let bin_dir = stage.path.join("bin");
-        fs::create_dir_all(&bin_dir)
-            .map_err(|e| format!("Cannot create '{}': {e}", bin_dir.display()))?;
+        fsio::ensure_safe_dir_nofollow(&bin_dir)?;
 
         let target_dir = repo_root.join("target").join(triple).join(&profile);
         for bin in RELEASE_BINS {
@@ -463,21 +514,29 @@ fn cmd_smoke(repo_root: &Path, args: &[String]) -> Result<(), String> {
                     repo_root.join(p)
                 });
             }
-            other => return Err(format!("Unknown release smoke argument '{other}'.")),
+            other => {
+                return Err(format!(
+                    "Unknown release smoke argument '{}'.",
+                    sanitize_terminal_text(other)
+                ));
+            }
         }
         i += 1;
     }
     let archive = archive.ok_or_else(|| "Missing required --archive <path>.".to_owned())?;
     let meta = fs::symlink_metadata(&archive)
         .map_err(|e| format!("Cannot stat '{}': {e}", archive.display()))?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
         return Err("Archive must be a regular non-symlink file.".to_owned());
     }
 
     let tmp = make_temp_dir("mn-smoke")?;
     extract_archive(&archive, &tmp.path)?;
     for doc in ["LICENSE", "NOTICE", "README.md"] {
-        if !tmp.path.join(doc).is_file() {
+        let doc_path = tmp.path.join(doc);
+        let ok = fs::symlink_metadata(&doc_path)
+            .is_ok_and(|m| !fsio::is_symlink_or_reparse(&m) && m.file_type().is_file());
+        if !ok {
             return Err(format!("Archive missing required file '{doc}'."));
         }
     }
@@ -487,7 +546,9 @@ fn cmd_smoke(repo_root: &Path, args: &[String]) -> Result<(), String> {
         .is_some_and(|n| n.ends_with(".zip"));
     let bin_name = if is_windows { "mn.exe" } else { "mn" };
     let bin_path = tmp.path.join("bin").join(bin_name);
-    if !bin_path.is_file() {
+    let bin_ok = fs::symlink_metadata(&bin_path)
+        .is_ok_and(|m| !fsio::is_symlink_or_reparse(&m) && m.file_type().is_file());
+    if !bin_ok {
         return Err(format!("Archive missing 'bin/{bin_name}'."));
     }
 
@@ -496,7 +557,7 @@ fn cmd_smoke(repo_root: &Path, args: &[String]) -> Result<(), String> {
     if !ver_out.trim().contains(&expected) {
         return Err(format!(
             "Unexpected mn --version output: '{}' (expected '{expected}').",
-            ver_out.trim()
+            sanitize_terminal_text(ver_out.trim())
         ));
     }
 
@@ -505,7 +566,10 @@ fn cmd_smoke(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "mn doctor --json",
     )?;
     if !doc_out.contains("\"ok\":true") {
-        return Err(format!("mn doctor --json failed: {}", doc_out.trim()));
+        return Err(format!(
+            "mn doctor --json failed: {}",
+            sanitize_terminal_text(doc_out.trim())
+        ));
     }
 
     println!(
@@ -648,7 +712,9 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--version" => version = next_val(args, &mut i, "--version")?.to_owned(),
+            "--version" => {
+                version = validate_version_str(next_val(args, &mut i, "--version")?)?;
+            }
             "--tag" => tag_override = Some(next_val(args, &mut i, "--tag")?.to_owned()),
             "--out" => {
                 let p = PathBuf::from(next_val(args, &mut i, "--out")?);
@@ -658,7 +724,12 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
                     repo_root.join(p)
                 };
             }
-            other => return Err(format!("Unknown release assemble argument '{other}'.")),
+            other => {
+                return Err(format!(
+                    "Unknown release assemble argument '{}'.",
+                    sanitize_terminal_text(other)
+                ));
+            }
         }
         i += 1;
     }
@@ -685,10 +756,8 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
 
     let hb_dir = out_dir.join("manifests").join("homebrew");
     let sc_dir = out_dir.join("manifests").join("scoop");
-    fs::create_dir_all(&hb_dir)
-        .map_err(|e| format!("Cannot create '{}': {e}", hb_dir.display()))?;
-    fs::create_dir_all(&sc_dir)
-        .map_err(|e| format!("Cannot create '{}': {e}", sc_dir.display()))?;
+    fsio::ensure_safe_dir_nofollow(&hb_dir)?;
+    fsio::ensure_safe_dir_nofollow(&sc_dir)?;
 
     let main_hb = render_homebrew_formula("Mandrh", &version, &tag, &sums);
     let main_sc = render_scoop_manifest(&version, &tag, &sums);
@@ -716,24 +785,52 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
 }
 
 fn check_no_pending(dir: &Path) -> Result<(), String> {
-    if !dir.is_dir() {
-        return Ok(());
+    check_no_pending_depth(dir, 0)
+}
+
+fn check_no_pending_depth(dir: &Path, depth: usize) -> Result<(), String> {
+    if depth > MAX_WALK_DEPTH {
+        return Err("Manifest directory exceeds maximum nesting depth.".to_owned());
+    }
+    let dir_meta = match fs::symlink_metadata(dir) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => {
+            return Err(format!(
+                "Cannot stat '{}': {err}",
+                sanitize_terminal_text(&dir.display().to_string())
+            ));
+        }
+    };
+    if fsio::is_symlink_or_reparse(&dir_meta) || !dir_meta.file_type().is_dir() {
+        return Err(format!(
+            "Manifest directory '{}' must be a real non-symlink directory.",
+            sanitize_terminal_text(&dir.display().to_string())
+        ));
     }
     for entry in fs::read_dir(dir).map_err(|e| format!("Cannot read '{}': {e}", dir.display()))? {
         let entry = entry.map_err(|e| format!("Cannot list '{}': {e}", dir.display()))?;
         let path = entry.path();
-        if path.is_dir() {
-            check_no_pending(&path)?;
-        } else if path.is_file() {
-            let meta = fs::symlink_metadata(&path)
-                .map_err(|e| format!("Cannot stat '{}': {e}", path.display()))?;
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("Cannot stat '{}': {e}", path.display()))?;
+        if fsio::is_symlink_or_reparse(&meta) {
+            return Err(format!(
+                "Refusing symlink or reparse point '{}' under manifests.",
+                sanitize_terminal_text(&path.display().to_string())
+            ));
+        }
+        if meta.file_type().is_dir() {
+            check_no_pending_depth(&path, depth + 1)?;
+        } else if meta.file_type().is_file() {
             if meta.len() > MAX_RELEASE_META_BYTES {
                 continue;
             }
-            let text = fs::read_to_string(&path)
-                .map_err(|e| format!("Cannot read '{}': {e}", path.display()))?;
+            let text = fsio::read_regular_utf8_capped(&path, MAX_RELEASE_META_BYTES, "manifest")?;
             if text.contains(PENDING) {
-                return Err(format!("Manifest '{}' contains {PENDING}.", path.display()));
+                return Err(format!(
+                    "Manifest '{}' contains {PENDING}.",
+                    sanitize_terminal_text(&path.display().to_string())
+                ));
             }
         }
     }
@@ -754,14 +851,19 @@ fn cmd_verify(repo_root: &Path, args: &[String]) -> Result<(), String> {
                     repo_root.join(p)
                 };
             }
-            other => return Err(format!("Unknown release verify argument '{other}'.")),
+            other => {
+                return Err(format!(
+                    "Unknown release verify argument '{}'.",
+                    sanitize_terminal_text(other)
+                ));
+            }
         }
         i += 1;
     }
 
     let sums_path = out_dir.join("SHA256SUMS");
-    let sums_text = fs::read_to_string(&sums_path)
-        .map_err(|e| format!("Cannot read '{}': {e}", sums_path.display()))?;
+    let sums_text =
+        fsio::read_regular_utf8_capped(&sums_path, MAX_RELEASE_META_BYTES, "SHA256SUMS")?;
     let mut count = 0usize;
     for line in sums_text.lines() {
         let trimmed = line.trim();
@@ -769,18 +871,38 @@ fn cmd_verify(repo_root: &Path, args: &[String]) -> Result<(), String> {
             continue;
         }
         let Some((expected, name)) = trimmed.split_once("  ") else {
-            return Err(format!("Malformed SHA256SUMS line: '{trimmed}'."));
+            return Err(format!(
+                "Malformed SHA256SUMS line: '{}'.",
+                sanitize_terminal_text(trimmed)
+            ));
         };
         if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(format!("Invalid digest in SHA256SUMS for '{name}'."));
+            return Err(format!(
+                "Invalid digest in SHA256SUMS for '{}'.",
+                sanitize_terminal_text(name)
+            ));
         }
-        if name.contains('/') || name.contains('\\') || name.contains("..") {
-            return Err(format!("Unsafe filename '{name}' in SHA256SUMS."));
+        if name.is_empty()
+            || name == "."
+            || name.contains('/')
+            || name.contains('\\')
+            || name.contains("..")
+            || name
+                .chars()
+                .any(|c| c.is_control() || is_invisible_or_bidi(c))
+        {
+            return Err(format!(
+                "Unsafe filename '{}' in SHA256SUMS.",
+                sanitize_terminal_text(name)
+            ));
         }
-        let actual =
-            sha256_file(&out_dir.join(name)).map_err(|e| format!("Cannot hash '{name}': {e}"))?;
+        let actual = sha256_file(&out_dir.join(name))
+            .map_err(|e| format!("Cannot hash '{}': {e}", sanitize_terminal_text(name)))?;
         if actual != expected.to_ascii_lowercase() {
-            return Err(format!("SHA-256 mismatch for '{name}'."));
+            return Err(format!(
+                "SHA-256 mismatch for '{}'.",
+                sanitize_terminal_text(name)
+            ));
         }
         count += 1;
     }
@@ -867,5 +989,84 @@ mod tests {
         let _ = fs::write(tmp.path.join("VERSION"), "0.0.1\n");
         let out2 = tmp.path.to_string_lossy().into_owned();
         assert!(cmd_verify(&tmp.path, &["--out".to_owned(), out2]).is_ok());
+    }
+
+    #[test]
+    fn rejects_unsafe_version_and_sha256sums_entries() -> Result<(), String> {
+        for bad in ["", "   ", "../evil", "0.0.1 beta", "0.0.1\x1b[31m"] {
+            assert!(
+                validate_version_str(bad).is_err(),
+                "expected error for {bad:?}"
+            );
+        }
+        assert_eq!(validate_version_str(" 0.0.1-rc.1\n")?, "0.0.1-rc.1");
+
+        let tmp = make_temp_dir("mn-release-unsafe-sums")?;
+        fs::write(tmp.path.join("VERSION"), "0.0.1\n").map_err(|e| e.to_string())?;
+        let digest = fake_hex('b');
+        let out = tmp.path.to_string_lossy().into_owned();
+        for bad_name in ["", ".", "../evil", "sub/file", "a\u{202E}b"] {
+            fs::write(
+                tmp.path.join("SHA256SUMS"),
+                format!("{digest}  {bad_name}\n"),
+            )
+            .map_err(|e| e.to_string())?;
+            assert!(
+                cmd_verify(&tmp.path, &["--out".to_owned(), out.clone()]).is_err(),
+                "expected error for {bad_name:?}"
+            );
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_regular_and_verify_reject_symlinks() -> Result<(), String> {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+
+        let tmp = make_temp_dir("mn-release-sym-test")?;
+        let src = tmp.path.join("mn");
+        let dst = tmp.path.join("out/mn");
+        fs::write(&src, b"#!/bin/sh\necho ok\n").map_err(|e| e.to_string())?;
+        fs::set_permissions(&src, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+
+        copy_regular(&src, &dst)?;
+        let mode = fs::metadata(&dst)
+            .map_err(|e| e.to_string())?
+            .permissions()
+            .mode();
+        assert_ne!(mode & 0o111, 0, "expected executable bit preserved");
+
+        let src_link = tmp.path.join("mn-link");
+        symlink(&src, &src_link).map_err(|e| e.to_string())?;
+        assert!(copy_regular(&src_link, &tmp.path.join("out/from-link")).is_err());
+
+        let dst_link = tmp.path.join("out/dst-link");
+        symlink(&src, &dst_link).map_err(|e| e.to_string())?;
+        assert!(copy_regular(&src, &dst_link).is_err());
+
+        fs::write(tmp.path.join("VERSION"), "0.0.1\n").map_err(|e| e.to_string())?;
+        fs::write(tmp.path.join("mandrh-v0.0.1-test.tar.gz"), b"abc").map_err(|e| e.to_string())?;
+        write_sha256sums_for_dir(&tmp.path)?;
+        let out = tmp.path.to_string_lossy().into_owned();
+        let manifests_dir = tmp.path.join("manifests");
+        fs::create_dir_all(&manifests_dir).map_err(|e| e.to_string())?;
+        let real_manifest = tmp.path.join("real.rb");
+        fs::write(&real_manifest, "class Mandrh; end\n").map_err(|e| e.to_string())?;
+        symlink(&real_manifest, manifests_dir.join("mandrh.rb")).map_err(|e| e.to_string())?;
+        assert!(cmd_verify(&tmp.path, &["--out".to_owned(), out.clone()]).is_err());
+
+        let sums_dir = tmp.path.join("sums-link-dir");
+        fs::create_dir_all(&sums_dir).map_err(|e| e.to_string())?;
+        symlink(tmp.path.join("SHA256SUMS"), sums_dir.join("SHA256SUMS"))
+            .map_err(|e| e.to_string())?;
+        assert!(
+            cmd_verify(
+                &tmp.path,
+                &["--out".to_owned(), sums_dir.to_string_lossy().into_owned()]
+            )
+            .is_err()
+        );
+        Ok(())
     }
 }
