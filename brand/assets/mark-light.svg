@@ -1,11 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Mandrh geometric mark">
-  <rect x="12" y="12" width="232" height="232" rx="54" fill="#F8FAFC" stroke="#F8FAFC" stroke-width="3" />
-  <g>
-    <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" fill="#0B0D14" />
-    <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" fill="#352B47" />
-    <path d="M128 84 L100 128 L128 112 L156 128 Z" fill="#0B0D14" />
-    <path d="M128 112 L149 134 L128 156 L107 134 Z" fill="#F472B6" />
-    <path d="M60 156 C60 184 92 200 128 200 C164 200 196 184 196 156" fill="none" stroke="#F472B6" stroke-width="8" stroke-linecap="round" />
-    <path d="M128 162 L140 176 L128 208 L116 176 Z" fill="#F472B6" stroke="#F472B6" stroke-width="3" />
-  </g>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="#F8FAFC" />
+  <path d="M92 122 L28 84 L48 114 L92 134 Z" fill="#F9A8D4" />
+  <path d="M90 138 L38 114 L56 138 L92 150 Z" fill="#F472B6" />
+  <path d="M94 154 L54 142 L68 160 L98 168 Z" fill="#352B47" />
+  <path d="M164 122 L228 84 L208 114 L164 134 Z" fill="#F9A8D4" />
+  <path d="M166 138 L218 114 L200 138 L164 150 Z" fill="#F472B6" />
+  <path d="M162 154 L202 142 L188 160 L158 168 Z" fill="#352B47" />
+  <path d="M128 64 L182 128 L128 214 L74 128 Z" fill="#352B47" />
+  <path d="M128 82 L166 128 L128 196 L90 128 Z" fill="#2A1C38" />
+  <path d="M128 64 L182 128 L128 214 L74 128 Z" fill="none" stroke="#A7A2B6" stroke-width="2.5" stroke-linejoin="round" />
+  <path d="M98 36 C101 62 113 76 128 76 C143 76 155 62 158 36 C157 68 144 86 128 86 C112 86 99 68 98 36 Z" fill="#0B0D14" />
+  <path d="M128 96 L152 124 L128 152 L104 124 Z" fill="#F472B6" />
+  <path d="M128 96 L142 124 L128 134 L114 124 Z" fill="#F9A8D4" />
+  <path d="M68 152 C68 182 96 198 128 198 C160 198 188 182 188 152" fill="none" stroke="#F472B6" stroke-width="6" stroke-linecap="round" />
+  <path d="M128 156 L148 172 L128 212 L108 172 Z" fill="#2A1C38" />
+  <path d="M128 156 L148 172 L128 212 L108 172 Z" fill="none" stroke="#F472B6" stroke-width="3" stroke-linejoin="round" />
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="none" stroke="#F472B6" stroke-width="4" />
 </svg>

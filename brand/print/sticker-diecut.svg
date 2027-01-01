@@ -1,5 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Die-cut sticker artwork with bleed and cut contour"><g id="artwork"><rect x="10" y="10" width="280" height="280" rx="64" fill="#181021" /><g transform="translate(22 22)"><g fill="#F8FAFC">
-    <path d="M100 40 C103 64 114 78 128 78 C142 78 153 64 156 40 C155 70 143 87 128 87 C113 87 101 70 100 40 Z" />
-    <path d="M54 176 L92 122 L128 84 L164 122 L202 176 L128 216 Z" />
+    <path d="M84 122 L28 84 L48 114 L84 134 Z" />
+    <path d="M82 138 L38 114 L56 138 L84 150 Z" />
+    <path d="M88 154 L54 142 L68 160 L92 168 Z" />
+    <path d="M172 122 L228 84 L208 114 L172 134 Z" />
+    <path d="M174 138 L218 114 L200 138 L172 150 Z" />
+    <path d="M168 154 L202 142 L188 160 L164 168 Z" />
+    <path d="M98 36 C101 62 113 76 128 76 C143 76 155 62 158 36 C157 68 144 86 128 86 C112 86 99 68 98 36 Z" />
+    <path d="M128 96 L152 124 L128 152 L104 124 Z" />
+    <path d="M128 162 L144 174 L128 202 L112 174 Z" />
   </g>
-  <path d="M62 158 C64 186 94 202 128 202 C162 202 192 186 194 158" fill="none" stroke="#F8FAFC" stroke-width="10" stroke-linecap="round" /></g></g><g id="cut-contour"><rect x="22" y="22" width="256" height="256" rx="54" fill="none" stroke="#EC008C" stroke-width="0.5" /></g></svg>
+  <path d="M128 66 L182 128 L128 214 L74 128 Z" fill="none" stroke="#F8FAFC" stroke-width="6" stroke-linejoin="round" />
+  <path d="M68 152 C68 182 96 198 128 198 C160 198 188 182 188 152" fill="none" stroke="#F8FAFC" stroke-width="7" stroke-linecap="round" /></g></g><g id="cut-contour"><rect x="22" y="22" width="256" height="256" rx="54" fill="none" stroke="#EC008C" stroke-width="0.5" /></g></svg>
