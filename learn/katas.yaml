@@ -84,3 +84,5 @@ kata: 41-full-crew-surface-bonus|developer|beginner|rustc_test|main.rs|scores_su
 hint: 41-full-crew-surface-bonus|Return 0 early when divers == 0, compute bonus with saturating_mul(2), then chain saturating_mul and saturating_add.
 kata: 42-core-breach-score|developer|beginner|rustc_test|main.rs|scores_core_breach_with_stage_and_stealth_ring_bonus|Score Core Breach With Ring Bonus|Return 0 when stage == 0, else stage * base_pts + intact_segments * 25 using saturating arithmetic.
 hint: 42-core-breach-score|Return 0 early when stage == 0, then chain saturating_mul and saturating_add.
+kata: 43-fortress-run-score|developer|beginner|rustc_test|main.rs|scores_fortress_assault_silos_turrets_and_fuel_bonus|Score Fortress Assault Run|Score 150 per silo hit, 200 per turret hit, and 10 per clamped fuel percent (max 100) using saturating arithmetic.
+hint: 43-fortress-run-score|Clamp fuel_pct with .min(100) and chain saturating_mul and saturating_add.

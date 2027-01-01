@@ -16,6 +16,7 @@ pub mod defend;
 pub mod dig;
 pub mod dive;
 pub mod dome;
+pub mod fort;
 pub mod green;
 pub mod heli;
 pub mod hop;
@@ -63,6 +64,7 @@ use defend::DefendGame;
 use dig::DigGame;
 use dive::DiveGame;
 use dome::DomeGame;
+use fort::FortGame;
 use green::GreenGame;
 use heli::HeliGame;
 use hop::HopGame;
@@ -81,14 +83,14 @@ use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BLITZ, GAME_ID_BOMBER, GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_BURST, GAME_ID_CLIMB,
     GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_DASH, GAME_ID_DEFEND, GAME_ID_DIG,
-    GAME_ID_DIVE, GAME_ID_DOME, GAME_ID_GREEN, GAME_ID_HELI, GAME_ID_HOP, GAME_ID_INVADE,
-    GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_LIFT, GAME_ID_LODE, GAME_ID_MAZE,
-    GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RAID, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL,
-    GAME_ID_ROVER, GAME_ID_SENTINEL, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT,
-    GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX,
-    HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
-    HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
-    OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_DIVE, GAME_ID_DOME, GAME_ID_FORT, GAME_ID_GREEN, GAME_ID_HELI, GAME_ID_HOP,
+    GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_LIFT, GAME_ID_LODE,
+    GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RAID, GAME_ID_RIDGE, GAME_ID_RINK,
+    GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK,
+    GAME_ID_SUMMIT, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER,
+    GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
+    MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use raid::RaidGame;
 use ridge::RidgeGame;
@@ -126,7 +128,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 42] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 43] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -1089,6 +1091,30 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 42] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_FORT,
+        slug: "fort",
+        title: "Summit Fort",
+        genre: "Fortress (3D)",
+        eyebrow: "TANTRH FORTRESS QUARTET · NEON FORTRESS (3D)",
+        card_desc: "3D isometric fortress trench assault with deck altitude shadow, barrier gates, fuel silos, turrets, Aegis Phase, and Fork-Undo.",
+        lead: "Match deck shadow to clear barrier gate gaps, destroy fuel silos and turrets, and trigger Aegis Phase or Fork-Undo.",
+        controls_hint: "Keys: A/D lane, W/S altitude, Space/1 fire, 3 Aegis Phase, U Fork-Undo, R Restart.",
+        hud_labels: [
+            "Fuel", "Targets", "Score", "Sector", "Aegis", "Undo", "State",
+        ],
+        hud_defaults: ["100%", "0/6", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Fire", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Fire", 4),
+            ("[2] Climb", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1257,6 +1283,7 @@ enum GameState {
     Lift(Box<LiftGame>),
     Dive(Box<DiveGame>),
     Dome(Box<DomeGame>),
+    Fort(Box<FortGame>),
 }
 
 impl GameState {
@@ -1304,6 +1331,7 @@ impl GameState {
             GAME_ID_LIFT => Ok(Self::Lift(Box::new(LiftGame::new(utc_day)))),
             GAME_ID_DIVE => Ok(Self::Dive(Box::new(DiveGame::new(utc_day)))),
             GAME_ID_DOME => Ok(Self::Dome(Box::new(DomeGame::new(utc_day)))),
+            GAME_ID_FORT => Ok(Self::Fort(Box::new(FortGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1465,6 +1493,7 @@ impl FlagshipEngine {
             GameState::Lift(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Dive(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Dome(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Fort(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1578,6 +1607,7 @@ impl FlagshipEngine {
             GameState::Lift(g) => g.render(&mut ctx),
             GameState::Dive(g) => g.render(&mut ctx),
             GameState::Dome(g) => g.render(&mut ctx),
+            GameState::Fort(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1658,7 +1688,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(43, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(44, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
