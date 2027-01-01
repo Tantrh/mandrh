@@ -2,6 +2,9 @@
 
 #![no_std]
 
+mod cert;
+pub use cert::{CertSignature, CertSignatureAlgorithm, VerifyCertSignature};
+
 use hmac::{KeyInit, Mac};
 use sha2::Digest;
 

@@ -7,6 +7,7 @@ pub mod blake3;
 pub mod cert_chain_model;
 pub mod depot;
 pub mod eat_claims;
+pub mod ek_chain;
 pub mod keywrap;
 pub mod kv_pool;
 pub mod mac_envelope;

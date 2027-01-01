@@ -11,6 +11,8 @@ description = "Channel-bound MN-ATTEST-V1 quote binding, monotonic min_hw_tier, 
 [dependencies]
 mn-abi = { path = "../mn-abi", version = "0.0.1" }
 mn-crypto = { path = "../mn-crypto", version = "0.0.1" }
+der = { version = "0.8", default-features = false, features = ["alloc"] }
+x509-cert = { version = "0.3", default-features = false }
 
 [lints]
 workspace = true

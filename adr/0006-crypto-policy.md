@@ -58,11 +58,11 @@ These constructions are first-party code without an external review:
 * The `HMAC` over `BLAKE3` cache lineage key.
 * The `BLAKE3` authentication tags in the attestation token, the MAC envelope and the certificate chain model.
 
-The certificate chain model does not verify vendor signatures. The MAC envelope is not `COSE_Sign1`.
+The certificate chain model does not verify vendor signatures. `mn-attest` module `ek_chain` verifies `TPM` `EK` chains to pinned Intel and Google virtual `TPM` roots. It does not check revocation. The MAC envelope is not `COSE_Sign1`.
 
 ## Consequences
 
 * The core crates now have third-party dependencies. `cargo deny` checks them.
-* `deny.toml` allows `Unicode-3.0` for `unicode-ident` only. `ed25519-dalek` needs that crate to build on `x86_64`.
+* `deny.toml` allows `Unicode-3.0` for `unicode-ident` only. `ed25519-dalek` and `der` need that crate at build time.
 * Hand-written `SHA-256` and `BLAKE3` code leaves `mn-init` and `mn-attest`.
 * A reader must not treat a passed vector test as an audit.
