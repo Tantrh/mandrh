@@ -465,4 +465,48 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 43 in Studio",
         "cargo xtask learn start 43-fortress-run-score"
     ),
+    rec!(
+        "disc",
+        Flagship,
+        "Disc Duel Arena Guard",
+        "Hardware Isolation",
+        "Maps dual-court disc bank shots and parry deflects to bounded compartment duel scoring.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Bank bounce", "Reflect inside arena bounds"),
+            ("Parry deflect", "Bounded counter-velocity window"),
+            ("Aegis Deflect", "Reverses incoming discs cleanly")
+        ],
+        "play/studio/",
+        "Check kata 44 in Studio",
+        "cargo xtask learn start 44-disc-duel-score"
+    ),
+    rec!(
+        "chef",
+        Flagship,
+        "Stack Assembly Kitchen Guard",
+        "Hardware Isolation",
+        "Models multi-floor slab cascades and bounded pepper cloud reserves across service tiers.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Slab trigger", "Drop only when fully stepped"),
+            ("Pepper reserve", "Non-underflowing charge counter"),
+            ("Aegis Pepper", "Stuns drones and drops top slab")
+        ],
+        "play/studio/",
+        "Check kata 45 in Studio",
+        "cargo xtask learn start 45-stack-assembly-score"
+    ),
 ];

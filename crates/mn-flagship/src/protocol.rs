@@ -102,6 +102,8 @@ pub const GAME_ID_DOME: u32 = 42;
 pub const GAME_ID_FORT: u32 = 43;
 /// Game ID for `Summit Disc` (3D dual-court light-disc duel).
 pub const GAME_ID_DISC: u32 = 44;
+/// Game ID for `Summit Chef` (3D multi-floor girder kitchen slab-cascade platformer).
+pub const GAME_ID_CHEF: u32 = 45;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
