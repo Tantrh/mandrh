@@ -1,0 +1,45 @@
+schema_version = 1
+repo = "mandrh"
+aggregation = "dedup_union"
+
+[manifests]
+locked = [
+  "Cargo.toml",
+  "crates/mn-arcade/Cargo.toml",
+  "crates/mn-arcade-sys/Cargo.toml",
+  "crates/mn-flagship/Cargo.toml",
+  "crates/mn-flagship-sys/Cargo.toml",
+  "crates/mn-island/Cargo.toml",
+  "crates/mn-island-sys/Cargo.toml",
+  "crates/mn-k/Cargo.toml",
+  "crates/mn-site/Cargo.toml",
+  "crates/mn-xtask/Cargo.toml",
+]
+unlocked = []
+
+[static_graph.runtime_default]
+transitive_crates = 109
+native_build_crates = 23
+
+[static_graph.optional]
+transitive_crates = 109
+native_build_crates = 23
+
+[dynamic_artifact]
+shipped_binary_kib = 0
+cold_compile_secs = 0
+srxd_idle_rss_mib = 0
+
+[zone2]
+code_paths = []
+
+[exit_class_overrides]
+ring = "Custody"
+rustls = "Custody"
+subtle = "Custody"
+zeroize = "Custody"
+getrandom = "Custody"
+curve25519-dalek = "Custody"
+ed25519-dalek = "Custody"
+libc = "OsAbi"
+windows-sys = "OsAbi"
