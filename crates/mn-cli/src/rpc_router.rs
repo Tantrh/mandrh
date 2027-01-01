@@ -19,6 +19,7 @@ use mn_vmm::viewport_vsock::{
     ViewportInputKind, ViewportSessionOpenSpec, ViewportSessionSummary, ViewportTakeoverState,
     ViewportVsockError, ViewportVsockServer,
 };
+use mn_vmm::watchdog::{RESEED_ALL_REQUIRED, VmGenIdGuard};
 use mn_vmm::{ForkTier, ForkWorldSession, PixmanWaylandCaps, VmmError};
 use std::io::{Cursor, Read, Write};
 use std::path::{Component, Path};
@@ -195,6 +196,7 @@ pub struct HostRpcRouter {
     pub vm_uffd_fault_p99_us: u64,
     pub vm_oom_kills_total: u64,
     pub prng_reseed_verified: bool,
+    pub vmgenid_guard: VmGenIdGuard,
     stderr_tail: Vec<u8>,
 }
 
@@ -211,8 +213,28 @@ impl HostRpcRouter {
             vm_uffd_fault_p99_us: 0,
             vm_oom_kills_total: 0,
             prng_reseed_verified: false,
+            vmgenid_guard: VmGenIdGuard::new(1, RESEED_ALL_REQUIRED),
             stderr_tail: Vec::new(),
         }
+    }
+
+    /// Re-arms the `VMGenID` multi-libc `PRNG` reseed barrier on a `TierA` fork wake.
+    pub fn on_tier_a_fork_wake(&mut self, next_generation: u64) -> Result<(), HostRpcError> {
+        self.vmgenid_guard.on_fork_wake(next_generation)?;
+        self.prng_reseed_verified = false;
+        Ok(())
+    }
+
+    /// Acknowledges guest `PRNG` reseed barrier bits bound to `generation`.
+    pub fn ack_prng_reseed_barrier(
+        &mut self,
+        generation: u64,
+        mask: u8,
+    ) -> Result<bool, HostRpcError> {
+        self.vmgenid_guard
+            .ack_barrier_for_generation(generation, mask)?;
+        self.prng_reseed_verified = self.vmgenid_guard.require_reseeded().is_ok();
+        Ok(self.prng_reseed_verified)
     }
 
     /// Stores the latest host `stderr` tail, capped to `4 KiB` (keeping trailing bytes).
@@ -328,7 +350,10 @@ impl HostRpcRouter {
                     return Err(HostRpcError::InvalidRequest);
                 }
                 // DEF-MN-02: TierA memory fork fails closed unless host PRNG reseed is verified.
-                if fork_tier == 0 && !self.prng_reseed_verified {
+                if fork_tier == 0
+                    && (!self.prng_reseed_verified
+                        || self.vmgenid_guard.require_reseeded().is_err())
+                {
                     return Err(HostRpcError::PrngReseedRequired);
                 }
                 self.session
@@ -2996,6 +3021,73 @@ mod tests {
         let served = server.join().map_err(|_| HostRpcError::IoError)??;
         assert_eq!(served, 6);
         let _ = std::fs::remove_file(&sock);
+        Ok(())
+    }
+
+    #[test]
+    fn tier_a_fork_enforces_epoch_bound_multi_libc_prng_reseed_barrier() -> Result<(), HostRpcError>
+    {
+        use mn_vmm::watchdog::{RESEED_GLIBC, RESEED_MUSL, RESEED_OPENSSL_DRBG, RESEED_THREAD_RNG};
+        let mut router = HostRpcRouter::new(
+            CAP_FLAG_MANDRH_HOST_V1,
+            ForkTier::TierAQuiescedUffd,
+            BranchBudget::laptop_16gib_default(),
+        );
+        // Initial unverified state blocks TierA.
+        assert_eq!(
+            router.dispatch(HostRpcRequest::WorldForkV2 {
+                fork_tier: 0,
+                depth: 1,
+                dirty_ram_mib: 64,
+                dirty_disk_mib: 32,
+            }),
+            Err(HostRpcError::PrngReseedRequired)
+        );
+        // Fork wake to generation 2 re-arms the barrier.
+        router.on_tier_a_fork_wake(2)?;
+        assert_eq!(
+            router.ack_prng_reseed_barrier(1, RESEED_ALL_REQUIRED),
+            Err(HostRpcError::Vmm(VmmError::VmGenIdNotAdvanced))
+        );
+        // Partial 3/4 barrier keeps TierA blocked.
+        assert!(
+            !router.ack_prng_reseed_barrier(2, RESEED_GLIBC | RESEED_MUSL | RESEED_THREAD_RNG)?
+        );
+        assert_eq!(
+            router.dispatch(HostRpcRequest::WorldForkV2 {
+                fork_tier: 0,
+                depth: 1,
+                dirty_ram_mib: 64,
+                dirty_disk_mib: 32,
+            }),
+            Err(HostRpcError::PrngReseedRequired)
+        );
+        // Completing the 4/4 barrier unlocks TierA.
+        assert!(router.ack_prng_reseed_barrier(2, RESEED_OPENSSL_DRBG)?);
+        assert!(matches!(
+            router.dispatch(HostRpcRequest::WorldForkV2 {
+                fork_tier: 0,
+                depth: 1,
+                dirty_ram_mib: 64,
+                dirty_disk_mib: 32,
+            })?,
+            HostRpcReply::WorldForkedV2 {
+                active_branches: 1,
+                fork_tier: 0,
+            }
+        ));
+        // Second wake to generation 3 re-arms and blocks TierA again.
+        router.on_tier_a_fork_wake(3)?;
+        assert!(!router.prng_reseed_verified);
+        assert_eq!(
+            router.dispatch(HostRpcRequest::WorldForkV2 {
+                fork_tier: 0,
+                depth: 1,
+                dirty_ram_mib: 64,
+                dirty_disk_mib: 32,
+            }),
+            Err(HostRpcError::PrngReseedRequired)
+        );
         Ok(())
     }
 }

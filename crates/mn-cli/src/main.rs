@@ -1782,20 +1782,24 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
             let code = if report.all_passed { 0 } else { 1 };
             let out = if json {
                 format!(
-                    "{{\"host_entropy_ok\":{},\"fork_blocks_until_reseed\":{},\"branches_diverge_after_reseed\":{},\"stale_epoch_rejected\":{},\"all_passed\":{}}}",
+                    "{{\"host_entropy_ok\":{},\"fork_blocks_until_reseed\":{},\"branches_diverge_after_reseed\":{},\"stale_epoch_rejected\":{},\"userspace_barriers_enforced\":{},\"identical_snapshot_clone_diverges\":{},\"all_passed\":{}}}",
                     report.host_entropy_ok,
                     report.fork_blocks_until_reseed,
                     report.branches_diverge_after_reseed,
                     report.stale_epoch_rejected,
+                    report.userspace_barriers_enforced,
+                    report.identical_snapshot_clone_diverges,
                     report.all_passed
                 )
             } else {
                 format!(
-                    "OK: mn prng-reseed-check | entropy={} | fork_block={} | diverge={} | stale={} | all_passed={}",
+                    "OK: mn prng-reseed-check | entropy={} | fork_block={} | diverge={} | stale={} | userspace={} | clone_diverge={} | all_passed={}",
                     report.host_entropy_ok,
                     report.fork_blocks_until_reseed,
                     report.branches_diverge_after_reseed,
                     report.stale_epoch_rejected,
+                    report.userspace_barriers_enforced,
+                    report.identical_snapshot_clone_diverges,
                     report.all_passed
                 )
             };

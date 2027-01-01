@@ -33,7 +33,14 @@ pub struct VmGenIdGuard {
 
 impl VmGenIdGuard {
     /// Creates a guard starting at `initial_gen` with `required_barriers`.
+    /// Zero or unknown-only masks normalize to [`RESEED_ALL_REQUIRED`] so callers cannot fail open.
     pub const fn new(initial_gen: u64, required_barriers: u8) -> Self {
+        let normalized = required_barriers & RESEED_ALL_REQUIRED;
+        let required_barriers = if normalized == 0 {
+            RESEED_ALL_REQUIRED
+        } else {
+            normalized
+        };
         Self {
             generation: initial_gen,
             reseed_required: false,
@@ -55,10 +62,25 @@ impl VmGenIdGuard {
 
     /// Records one or more guest `PRNG` reseed barrier acknowledgements.
     pub fn ack_barrier(&mut self, mask: u8) {
-        self.acked_barriers |= mask;
-        if (self.acked_barriers & self.required_barriers) == self.required_barriers {
+        self.acked_barriers |= mask & RESEED_ALL_REQUIRED;
+        if self.required_barriers != 0
+            && (self.acked_barriers & self.required_barriers) == self.required_barriers
+        {
             self.reseed_required = false;
         }
+    }
+
+    /// Records guest `PRNG` reseed barrier acknowledgements only for the active generation.
+    pub fn ack_barrier_for_generation(
+        &mut self,
+        generation: u64,
+        mask: u8,
+    ) -> Result<(), VmmError> {
+        if generation != self.generation {
+            return Err(VmmError::VmGenIdNotAdvanced);
+        }
+        self.ack_barrier(mask);
+        Ok(())
     }
 
     /// Fails closed until every required `PRNG` barrier has acknowledged after fork wake.
@@ -213,6 +235,11 @@ impl SpeculativeForkGuard {
         self.guard.ack_barrier(mask);
     }
 
+    /// Acknowledges guest `PRNG` reseed barriers bound to the active generation.
+    pub fn ack_reseed_for_generation(&mut self, generation: u64, mask: u8) -> Result<(), VmmError> {
+        self.guard.ack_barrier_for_generation(generation, mask)
+    }
+
     /// Permits `IntentPatch` emission only while `AirgapLocal` and fully reseeded.
     pub const fn can_emit_intent_patch(&self) -> Result<(), VmmError> {
         if !matches!(self.posture, ForkNetworkPosture::AirgapLocal) {
@@ -309,6 +336,35 @@ mod tests {
         assert_eq!(guard.require_reseeded(), Err(VmmError::PrngReseedRequired));
         guard.ack_barrier(RESEED_MUSL | RESEED_THREAD_RNG | RESEED_OPENSSL_DRBG);
         assert!(guard.require_reseeded().is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn vmgenid_guard_fail_closed_on_zero_mask_unknown_bits_and_stale_generation()
+    -> Result<(), VmmError> {
+        let mut zero_guard = VmGenIdGuard::new(1, 0);
+        assert_eq!(zero_guard.required_barriers, RESEED_ALL_REQUIRED);
+        zero_guard.on_fork_wake(2)?;
+        zero_guard.ack_barrier(0);
+        assert_eq!(
+            zero_guard.require_reseeded(),
+            Err(VmmError::PrngReseedRequired)
+        );
+        zero_guard.ack_barrier(0xF0);
+        assert_eq!(
+            zero_guard.require_reseeded(),
+            Err(VmmError::PrngReseedRequired)
+        );
+        assert_eq!(
+            zero_guard.ack_barrier_for_generation(1, RESEED_ALL_REQUIRED),
+            Err(VmmError::VmGenIdNotAdvanced)
+        );
+        assert_eq!(
+            zero_guard.require_reseeded(),
+            Err(VmmError::PrngReseedRequired)
+        );
+        zero_guard.ack_barrier_for_generation(2, RESEED_ALL_REQUIRED)?;
+        assert!(zero_guard.require_reseeded().is_ok());
         Ok(())
     }
 
