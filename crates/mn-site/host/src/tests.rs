@@ -121,8 +121,8 @@ fn website_build_is_deterministic_zero_js_and_strict_csp() -> Result<(), SiteErr
     assert!(!home.contains("MN-ATTEST-V1"));
     assert!(!home.contains("PCR 11"));
     let learn_html = fs::read_to_string(out_a.join("learn/index.html"))?;
-    assert!(learn_html.contains("54 local <code>rustc_test</code> katas"));
-    assert!(learn_html.contains("Complete 54 rustc_test katas"));
+    assert!(learn_html.contains("55 local <code>rustc_test</code> katas"));
+    assert!(learn_html.contains("Complete 55 rustc_test katas"));
     let llms = fs::read_to_string(out_a.join("llms.txt"))?;
     for url in [
         "https://tantrh.com/llms.txt",

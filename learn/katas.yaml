@@ -108,3 +108,5 @@ kata: 53-beam-receptor-score|developer|beginner|rustc_test|main.rs|scores_beam_r
 hint: 53-beam-receptor-score|Guard !target_hit early and chain saturating_add, saturating_sub, and saturating_mul.
 kata: 54-tower-sort-score|developer|beginner|rustc_test|main.rs|scores_tower_sort_with_par_and_undo_penalty|Score Tower Sort Run|Return 0 if !solved, else 400 + 40 per move under par - 100 if undo_used using saturating math.
 hint: 54-tower-sort-score|Guard !solved early and chain saturating_add, saturating_sub, and saturating_mul.
+kata: 55-peg-board-score|developer|beginner|rustc_test|main.rs|scores_peg_board_clear_with_par_and_undo_penalty|Score Peg Board Clear|Return 0 if pegs_left != 1, else 400 + 50 per move under par - 100 if undo_used using saturating math.
+hint: 55-peg-board-score|Guard pegs_left != 1 early and chain saturating_add, saturating_sub, and saturating_mul.

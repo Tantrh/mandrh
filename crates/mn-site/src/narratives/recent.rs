@@ -355,4 +355,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 54 in Studio",
         "cargo xtask learn start 54-tower-sort-score"
     ),
+    rec!(
+        "peg",
+        Flagship,
+        "Peg Solitaire Clear Guard",
+        "Two-Ring ABI",
+        "Scores cleared 5x5 peg boards with Aegis Jump, Fork-Undo, and saturating math.",
+        "MN-P04",
+        "architecture",
+        "abi",
+        "0001-two-ring-abi",
+        "crates/mn-abi/src/lib.rs",
+        "https://doi.org/10.1145/3649835",
+        "Cedar (2024)",
+        [
+            ("Bitmask board", "Zero-alloc 25-bit peg grid"),
+            ("Aegis Jump", "Executes one legal capture"),
+            ("Fork-Undo", "Restores prior board snapshot")
+        ],
+        "play/studio/",
+        "Check kata 55 in Studio",
+        "cargo xtask learn start 55-peg-board-score"
+    ),
 ];

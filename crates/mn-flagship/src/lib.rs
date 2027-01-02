@@ -36,6 +36,7 @@ pub mod maze;
 pub mod mesh;
 pub mod meteor;
 pub mod missile;
+pub mod peg;
 pub mod pipe;
 pub mod protocol;
 pub mod push;
@@ -95,6 +96,7 @@ use maze::MazeGame;
 use mesh::all_meshes;
 use meteor::MeteorGame;
 use missile::MissileGame;
+use peg::PegGame;
 use pipe::PipeGame;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
@@ -103,13 +105,13 @@ use protocol::{
     GAME_ID_DEFEND, GAME_ID_DIG, GAME_ID_DISC, GAME_ID_DIVE, GAME_ID_DOME, GAME_ID_FLIP,
     GAME_ID_FORT, GAME_ID_GREEN, GAME_ID_HELI, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST,
     GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_LIFT, GAME_ID_LOCK, GAME_ID_LODE, GAME_ID_MAZE,
-    GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_PIPE, GAME_ID_PUSH, GAME_ID_RAID, GAME_ID_RALLY,
-    GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL, GAME_ID_SERVE,
-    GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_SORT, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_SWEEP,
-    GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX,
-    HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
-    HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
-    OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_PEG, GAME_ID_PIPE, GAME_ID_PUSH, GAME_ID_RAID,
+    GAME_ID_RALLY, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL,
+    GAME_ID_SERVE, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_SORT, GAME_ID_STACK, GAME_ID_SUMMIT,
+    GAME_ID_SWEEP, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER,
+    GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
+    MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use push::PushGame;
 use raid::RaidGame;
@@ -152,7 +154,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 54] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 55] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -1397,6 +1399,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 54] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_PEG,
+        slug: "peg",
+        title: "Summit Peg",
+        genre: "Neon Peg (3D)",
+        eyebrow: "TANTRH NEON PEG QUARTET · NEON PEG (3D)",
+        card_desc: "3D 5x5 peg solitaire jump-capture puzzle with Aegis Jump and Fork-Undo.",
+        lead: "Jump pegs over neighbors until one remains, step via Aegis Jump, or restore via Fork-Undo.",
+        controls_hint: "Keys: A/D X, 2 Y, Space/1 select or jump, 3 Aegis Jump, U Fork-Undo, R Restart.",
+        hud_labels: ["Pegs", "Moves", "Score", "Board", "Aegis", "Undo", "State"],
+        hud_defaults: ["4", "0/3", "0", "P1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Jump", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Pick", 4),
+            ("[2] Down", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1577,6 +1601,7 @@ enum GameState {
     Lock(Box<LockGame>),
     Beam(Box<BeamGame>),
     Sort(Box<SortGame>),
+    Peg(Box<PegGame>),
 }
 
 impl GameState {
@@ -1636,6 +1661,7 @@ impl GameState {
             GAME_ID_LOCK => Ok(Self::Lock(Box::new(LockGame::new(utc_day)))),
             GAME_ID_BEAM => Ok(Self::Beam(Box::new(BeamGame::new(utc_day)))),
             GAME_ID_SORT => Ok(Self::Sort(Box::new(SortGame::new(utc_day)))),
+            GAME_ID_PEG => Ok(Self::Peg(Box::new(PegGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1809,6 +1835,7 @@ impl FlagshipEngine {
             GameState::Lock(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Beam(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Sort(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Peg(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1934,6 +1961,7 @@ impl FlagshipEngine {
             GameState::Lock(g) => g.render(&mut ctx),
             GameState::Beam(g) => g.render(&mut ctx),
             GameState::Sort(g) => g.render(&mut ctx),
+            GameState::Peg(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -2014,7 +2042,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(55, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(56, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
