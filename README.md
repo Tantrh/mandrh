@@ -1,5 +1,17 @@
 <p align="center">
-  <img src="./brand/assets/mark.svg" alt="Mandrh geometric mark: snow-clad mountain peak with Alpenglow Rose sunrise rim and upright crescent" width="96" height="96" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/lockup-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./brand/assets/lockup-light.svg" />
+    <img src="./brand/assets/lockup-dark.svg" width="460" alt="Mandrh horizontal wordmark lockup: winged Mount Mandara crest with MANDRH Capability-Isolated Agentic OS wordmark" />
+  </picture>
+</p>
+
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-DB2777?style=flat-square" alt="License: Apache-2.0" /></a>
+  <a href="./specs/README.md"><img src="https://img.shields.io/badge/ABI-mn--abi--v1_%C2%B7_no__std-181021?style=flat-square" alt="ABI: mn-abi-v1 no_std" /></a>
+  <a href="./VERSION"><img src="https://img.shields.io/badge/Status-v0.0.1_%C2%B7_Pre--GA-352B47?style=flat-square" alt="Status: v0.0.1 Pre-GA" /></a>
+  <a href="https://github.com/Tantrh/mandrh/actions/workflows/ci.yml"><img src="https://github.com/Tantrh/mandrh/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="https://github.com/Tantrh/mandrh/actions/workflows/docs.yml"><img src="https://github.com/Tantrh/mandrh/actions/workflows/docs.yml/badge.svg" alt="Docs status" /></a>
 </p>
 
 # Mandrh
