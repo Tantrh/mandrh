@@ -455,13 +455,6 @@ impl VirtioFsDevice {
             return Err(VirtioFsError::FrameTooLarge);
         }
         self.dispatch_opcode_guard(hdr, epoch)?;
-        let next_dirty = self
-            .dirty_bytes
-            .checked_add(data.len() as u64)
-            .ok_or(VirtioFsError::DirtyBudgetExceeded)?;
-        if next_dirty > self.max_dirty_bytes {
-            return Err(VirtioFsError::DirtyBudgetExceeded);
-        }
         let Some(node) = self.inodes.get_mut(&hdr.nodeid) else {
             return Err(VirtioFsError::UnknownInode);
         };
@@ -473,6 +466,19 @@ impl VirtioFsDevice {
             .ok_or(VirtioFsError::OffsetOutOfBounds)?;
         if end > MAX_FS_IO_BYTES {
             return Err(VirtioFsError::FrameTooLarge);
+        }
+        if data.is_empty() {
+            return Ok(0);
+        }
+        // Charge the payload and any gap that resize fills before the payload.
+        let gap = offset.saturating_sub(node.data.len());
+        let next_dirty = self
+            .dirty_bytes
+            .checked_add(gap as u64)
+            .and_then(|total| total.checked_add(data.len() as u64))
+            .ok_or(VirtioFsError::DirtyBudgetExceeded)?;
+        if next_dirty > self.max_dirty_bytes {
+            return Err(VirtioFsError::DirtyBudgetExceeded);
         }
         if end > node.data.len() {
             node.data.resize(end, 0);
@@ -712,6 +718,61 @@ mod tests {
             dev.read(&fuse_hdr(FUSE_READ, 7, ino), 1, 0, 10),
             Err(VirtioFsError::UnknownInode)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn empty_write_validates_request_without_extending_file() -> Result<(), VirtioFsError> {
+        let mut dev = VirtioFsDevice::new("rw-share", false, 4, 1)?;
+        let ino = dev.seed_file("log", b"")?;
+        dev.init(&fuse_hdr(FUSE_INIT, 1, FUSE_ROOT_INODE), 1)?;
+        let write = fuse_hdr(FUSE_WRITE, 2, ino);
+        assert_eq!(dev.write(&write, 1, 32, b"")?, 0);
+        assert_eq!(
+            dev.write(&write, 1, 32, b""),
+            Err(VirtioFsError::DuplicateRequestId)
+        );
+        assert!(dev.read(&fuse_hdr(FUSE_READ, 3, ino), 1, 0, 64)?.is_empty());
+        assert_eq!(dev.dirty_bytes, 0);
+        assert_eq!(
+            dev.write(&fuse_hdr(FUSE_WRITE, 4, FUSE_ROOT_INODE), 1, 0, b""),
+            Err(VirtioFsError::OffsetOutOfBounds)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn sparse_write_charges_gap_and_preserves_budget_on_failure() -> Result<(), VirtioFsError> {
+        let mut dev = VirtioFsDevice::new("rw-share", false, 4, 1)?;
+        let ino = dev.seed_file("log", b"")?;
+        dev.init(&fuse_hdr(FUSE_INIT, 1, FUSE_ROOT_INODE), 1)?;
+        assert_eq!(
+            dev.write(&fuse_hdr(FUSE_WRITE, 2, ino), 1, 4, b"A"),
+            Err(VirtioFsError::DirtyBudgetExceeded)
+        );
+        assert!(dev.read(&fuse_hdr(FUSE_READ, 3, ino), 1, 0, 64)?.is_empty());
+        assert_eq!(dev.write(&fuse_hdr(FUSE_WRITE, 4, ino), 1, 3, b"A")?, 1);
+        assert_eq!(
+            dev.write(&fuse_hdr(FUSE_WRITE, 5, ino), 1, 0, b"B"),
+            Err(VirtioFsError::DirtyBudgetExceeded)
+        );
+        assert_eq!(
+            dev.read(&fuse_hdr(FUSE_READ, 6, ino), 1, 0, 64)?,
+            b"\0\0\0A"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn overwrites_charge_payload_and_sparse_writes_charge_only_new_gap() -> Result<(), VirtioFsError>
+    {
+        let mut dev = VirtioFsDevice::new("rw-share", false, 3, 1)?;
+        let ino = dev.seed_file("log", b"old")?;
+        dev.init(&fuse_hdr(FUSE_INIT, 1, FUSE_ROOT_INODE), 1)?;
+        assert_eq!(dev.write(&fuse_hdr(FUSE_WRITE, 2, ino), 1, 1, b"d")?, 1);
+        assert_eq!(dev.write(&fuse_hdr(FUSE_WRITE, 3, ino), 1, 4, b"!")?, 1);
+        assert_eq!(dev.dirty_bytes, 3);
+        assert_eq!(dev.read(&fuse_hdr(FUSE_READ, 4, ino), 1, 0, 64)?, b"odd\0!");
         Ok(())
     }
 
