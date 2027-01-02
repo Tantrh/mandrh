@@ -685,4 +685,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 53 in Studio",
         "cargo xtask learn start 53-beam-receptor-score"
     ),
+    rec!(
+        "sort",
+        Flagship,
+        "Tower Disk Sort Guard",
+        "Hardware Isolation",
+        "Scores sorted 3-pillar disk towers with Aegis Lift, Fork-Undo, and saturating math.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Order guard", "Rejects wider disk on narrower"),
+            ("Aegis Lift", "Steps disk 1 along optimal cycle"),
+            ("Fork-Undo", "Restores prior tower snapshot")
+        ],
+        "play/studio/",
+        "Check kata 54 in Studio",
+        "cargo xtask learn start 54-tower-sort-score"
+    ),
 ];

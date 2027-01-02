@@ -120,6 +120,7 @@ pub const GAME_ID_FLIP: u32 = 51;
 pub const GAME_ID_LOCK: u32 = 52;
 /// `Summit Beam` (3D Neon Beam 6x6 laser-mirror routing puzzle).
 pub const GAME_ID_BEAM: u32 = 53;
+pub const GAME_ID_SORT: u32 = 54;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

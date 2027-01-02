@@ -50,6 +50,7 @@ pub mod serve;
 pub mod shaders;
 pub mod slice;
 pub mod slide;
+pub mod sort;
 pub mod stack;
 pub mod summit;
 pub mod sweep;
@@ -104,11 +105,11 @@ use protocol::{
     GAME_ID_LANDER, GAME_ID_LATCH, GAME_ID_LIFT, GAME_ID_LOCK, GAME_ID_LODE, GAME_ID_MAZE,
     GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_PIPE, GAME_ID_PUSH, GAME_ID_RAID, GAME_ID_RALLY,
     GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL, GAME_ID_SERVE,
-    GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_SWEEP, GAME_ID_TANK,
-    GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER,
-    HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
-    IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
-    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_SORT, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_SWEEP,
+    GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX,
+    HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
+    HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
+    OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use push::PushGame;
 use raid::RaidGame;
@@ -122,6 +123,7 @@ use serve::ServeGame;
 use shaders::{FRAG_SRC, VERT_SRC};
 use slice::SliceGame;
 use slide::SlideGame;
+use sort::SortGame;
 use stack::StackGame;
 use summit::SummitGame;
 use sweep::SweepGame;
@@ -150,7 +152,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 53] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 54] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -1371,6 +1373,30 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 53] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_SORT,
+        slug: "sort",
+        title: "Summit Sort",
+        genre: "Neon Sort (3D)",
+        eyebrow: "TANTRH NEON SORT QUARTET · NEON SORT (3D)",
+        card_desc: "3D 3-pillar Tower of Hanoi disk sort puzzle with Aegis Lift and Fork-Undo.",
+        lead: "Move all disks to the target pillar, step via Aegis Lift, or restore via Fork-Undo.",
+        controls_hint: "Keys: A/D pillar, Space/1 pick or drop, 3 Aegis Lift, U Fork-Undo, R Restart.",
+        hud_labels: [
+            "Target", "Moves", "Score", "Tower", "Aegis", "Undo", "State",
+        ],
+        hud_defaults: ["0/3", "0/7", "0", "T1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Pick", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Drop", 4),
+            ("[R] Reset", 128),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1550,6 +1576,7 @@ enum GameState {
     Flip(Box<FlipGame>),
     Lock(Box<LockGame>),
     Beam(Box<BeamGame>),
+    Sort(Box<SortGame>),
 }
 
 impl GameState {
@@ -1608,6 +1635,7 @@ impl GameState {
             GAME_ID_FLIP => Ok(Self::Flip(Box::new(FlipGame::new(utc_day)))),
             GAME_ID_LOCK => Ok(Self::Lock(Box::new(LockGame::new(utc_day)))),
             GAME_ID_BEAM => Ok(Self::Beam(Box::new(BeamGame::new(utc_day)))),
+            GAME_ID_SORT => Ok(Self::Sort(Box::new(SortGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1780,6 +1808,7 @@ impl FlagshipEngine {
             GameState::Flip(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Lock(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Beam(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Sort(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1904,6 +1933,7 @@ impl FlagshipEngine {
             GameState::Flip(g) => g.render(&mut ctx),
             GameState::Lock(g) => g.render(&mut ctx),
             GameState::Beam(g) => g.render(&mut ctx),
+            GameState::Sort(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1984,7 +2014,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(54, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(55, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
