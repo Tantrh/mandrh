@@ -397,12 +397,15 @@ fn scratch_dir() -> Result<ScratchDirGuard, FcLaunchError> {
     for _ in 0..64u32 {
         let seq = NEXT_SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed);
         let dir = base.join(format!("mn-fc-{pid}-{seq}"));
-        let mut builder = DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
             use std::os::unix::fs::DirBuilderExt as _;
-            builder.mode(0o700);
-        }
+            let mut private = DirBuilder::new();
+            private.mode(0o700);
+            private
+        };
+        #[cfg(not(unix))]
+        let builder = DirBuilder::new();
         match builder.create(&dir) {
             Ok(()) => {
                 let meta = fs::symlink_metadata(&dir).map_err(|_| FcLaunchError::SpawnFailed)?;

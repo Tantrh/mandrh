@@ -284,12 +284,15 @@ pub(crate) fn create_private_scratch_dir(prefix: &str) -> Result<PathBuf, String
     for _ in 0..64u32 {
         let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = base.join(format!("{prefix}-{pid}-{seq}"));
-        let mut builder = DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
             use std::os::unix::fs::DirBuilderExt as _;
-            builder.mode(0o700);
-        }
+            let mut private = DirBuilder::new();
+            private.mode(0o700);
+            private
+        };
+        #[cfg(not(unix))]
+        let builder = DirBuilder::new();
         match builder.create(&dir) {
             Ok(()) => {
                 verify_existing_real_dir(&dir)?;

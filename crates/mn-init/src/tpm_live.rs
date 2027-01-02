@@ -31,19 +31,15 @@ fn is_executable_non_world_writable(path: &Path) -> bool {
     let Ok(meta) = fs::metadata(path) else {
         return false;
     };
-    if !meta.file_type().is_file() {
-        return false;
-    }
     #[cfg(unix)]
-    {
+    let mode_is_safe = {
         use std::os::unix::fs::PermissionsExt as _;
         let mode = meta.permissions().mode();
         (mode & 0o111) != 0 && (mode & 0o002) == 0
-    }
+    };
     #[cfg(not(unix))]
-    {
-        true
-    }
+    let mode_is_safe = true;
+    meta.file_type().is_file() && mode_is_safe
 }
 
 fn resolve_tool_in_paths(paths: &OsStr, name: &str) -> Option<PathBuf> {
