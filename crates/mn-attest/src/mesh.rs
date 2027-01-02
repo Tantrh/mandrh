@@ -164,15 +164,16 @@ impl SsiMeshDirectory {
         require_hw_cap: bool,
         now_secs: u64,
     ) -> Result<AttestTier, MeshError> {
-        let Some(node) = self.nodes.get(&binding.peer_iroh_node_id) else {
+        let Some(node) = self.nodes.get_mut(&binding.peer_iroh_node_id) else {
             return Err(MeshError::UnknownNode);
         };
         if node.quarantined {
             return Err(MeshError::NodeQuarantined);
         }
-        let next_tier =
+        let (record, next) =
             self.ledger
-                .verify_and_ratchet(binding, reported_digest, attrs, require_hw_cap)?;
+                .stage_ratchet(binding, reported_digest, attrs, require_hw_cap)?;
+        let next_tier = next.min_hw_tier;
 
         let audit_record = AttestationAuditRecord {
             schema_version: 1,
@@ -188,12 +189,12 @@ impl SsiMeshDirectory {
             audit_record.to_jcs_json(),
         )?;
 
-        if let Some(node_mut) = self.nodes.get_mut(&binding.peer_iroh_node_id) {
-            node_mut.verified = true;
-            node_mut.current_attrs = attrs;
-            node_mut.min_hw_tier = next_tier;
-            node_mut.last_handshake_secs = now_secs;
-        }
+        // Publish both updates only after the audit chain accepts the receipt.
+        *record = next;
+        node.verified = true;
+        node.current_attrs = attrs;
+        node.min_hw_tier = next_tier;
+        node.last_handshake_secs = now_secs;
         Ok(next_tier)
     }
 
@@ -519,6 +520,64 @@ mod tests {
             vfio_gpu_available: vfio,
             pcr11_locked,
         }
+    }
+
+    #[test]
+    fn failed_audit_preserves_peer_history_and_allows_retry() -> Result<(), MeshError> {
+        let mut mesh = SsiMeshDirectory::new()?;
+        let first = desc(1, 2048, false, true);
+        let second = desc(2, 2048, false, true);
+        mesh.register_node(first)?;
+        mesh.register_node(second)?;
+        let verify =
+            |mesh: &mut SsiMeshDirectory, node: MeshNodeDescriptor, nonce, attest, time| {
+                let binding = QuoteBinding {
+                    verifier_nonce: [nonce; 32],
+                    peer_iroh_node_id: node.node_id,
+                    tls_exporter_key: [3; 32],
+                };
+                mesh.verify_peer_handshake(
+                    &binding,
+                    &crate::compute_binding_digest(&binding),
+                    HardwareTrustAttrs {
+                        attest,
+                        mem_safety: MemSafety::None,
+                    },
+                    false,
+                    time,
+                )
+            };
+        verify(&mut mesh, first, 1, AttestTier::MeasuredBoot, 10)?;
+        verify(&mut mesh, second, 2, AttestTier::ConfidentialRam, 12)?;
+        let before = mesh.clone();
+
+        // The new time advances this peer's clock but precedes the other peer's receipt.
+        assert_eq!(
+            verify(&mut mesh, first, 3, AttestTier::ConfidentialRam, 11),
+            Err(MeshError::AuditFailed(
+                AuditChainError::TimestampRegression { prev: 12, next: 11 }
+            ))
+        );
+        assert_eq!(mesh.audit, before.audit);
+        assert_eq!(mesh.nodes, before.nodes);
+        assert_eq!(mesh.ledger.peers, before.ledger.peers);
+
+        verify(&mut mesh, first, 4, AttestTier::MeasuredBoot, 13)?;
+        verify(&mut mesh, first, 5, AttestTier::ConfidentialRam, 14)?;
+        assert_eq!(
+            verify(&mut mesh, first, 6, AttestTier::MeasuredBoot, 15),
+            Err(MeshError::AttestationFailed(
+                AttestError::TierDowngradeRejected
+            ))
+        );
+        assert_eq!(mesh.ledger.peers[&first.node_id].verified_count, 3);
+        assert_eq!(mesh.nodes[&first.node_id].last_handshake_secs, 14);
+        assert_eq!(
+            mesh.ledger.record_for(&second.node_id),
+            before.ledger.record_for(&second.node_id)
+        );
+        assert_eq!(mesh.audit.verify_chain()?, 4);
+        Ok(())
     }
 
     #[test]

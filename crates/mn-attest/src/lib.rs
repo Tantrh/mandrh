@@ -178,6 +178,20 @@ impl PairedPeerLedger {
         attrs: HardwareTrustAttrs,
         require_hw_cap: bool,
     ) -> Result<AttestTier, AttestError> {
+        let (record, next) =
+            self.stage_ratchet(expected_binding, reported_digest, attrs, require_hw_cap)?;
+        *record = next;
+        Ok(next.min_hw_tier)
+    }
+
+    // Keep only this peer borrowed until its caller can commit the verified record.
+    fn stage_ratchet(
+        &mut self,
+        expected_binding: &QuoteBinding,
+        reported_digest: &[u8; 32],
+        attrs: HardwareTrustAttrs,
+        require_hw_cap: bool,
+    ) -> Result<(&mut PairedPeerRecord, PairedPeerRecord), AttestError> {
         let Some(record) = self.peers.get_mut(&expected_binding.peer_iroh_node_id) else {
             return Err(AttestError::UnknownPeer);
         };
@@ -188,11 +202,14 @@ impl PairedPeerLedger {
             record.min_hw_tier,
             require_hw_cap,
         )?;
-        record.min_hw_tier = next_tier;
-        record.last_mem_safety = attrs.mem_safety;
-        record.last_verified_digest = *reported_digest;
-        record.verified_count = record.verified_count.saturating_add(1);
-        Ok(next_tier)
+        let next = PairedPeerRecord {
+            min_hw_tier: next_tier,
+            last_mem_safety: attrs.mem_safety,
+            last_verified_digest: *reported_digest,
+            verified_count: record.verified_count.saturating_add(1),
+            ..*record
+        };
+        Ok((record, next))
     }
 
     /// Returns the persisted minimum attestation tier for `peer_iroh_node_id`.
