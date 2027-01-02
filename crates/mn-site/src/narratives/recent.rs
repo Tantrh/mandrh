@@ -1,4 +1,4 @@
-//! Engineering narratives for Mandrh flagship games 23 through 50 (`lander` .. `push`).
+//! Engineering narratives for Mandrh flagship games 23 through 52 (`lander` .. `lock`).
 
 use super::{GameKind, GameNarrativeRecord};
 
@@ -623,15 +623,15 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "flip",
         Flagship,
         "Relay Matrix Parity Guard",
-        "Hardware Isolation",
+        "Kernel Scheduling",
         "Scores cleared 5x5 Lights-Out relay matrices with Aegis Single, Fork-Undo, and saturating math.",
-        "MN-P01",
-        "architecture",
+        "MN-P02",
+        "workflows",
         "hypervisor",
-        "0001-two-ring-abi",
-        "crates/mn-vmm/src/lib.rs",
-        "https://arxiv.org/abs/2605.18991",
-        "OS Containment (2026)",
+        "0002-fork-world-membrane",
+        "crates/mn-k/src/lib.rs",
+        "https://doi.org/10.1145/3381052.3381315",
+        "Firecracker (2020)",
         [
             ("Cross kernel", "GF(2) orthogonal bitmask toggle"),
             ("Aegis Single", "Precision single-relay override"),
@@ -645,15 +645,15 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "lock",
         Flagship,
         "Coupled Tumbler Vault Guard",
-        "Hardware Isolation",
+        "Init and Hardened UKI",
         "Scores unlocked 4-ring coupled tumbler dials with Aegis Pin, Fork-Undo, and saturating math.",
-        "MN-P01",
+        "MN-P05",
         "architecture",
-        "hypervisor",
-        "0001-two-ring-abi",
-        "crates/mn-vmm/src/lib.rs",
-        "https://arxiv.org/abs/2605.18991",
-        "OS Containment (2026)",
+        "uki",
+        "0003-uki-hardening-and-legal",
+        "crates/mn-init/src/lib.rs",
+        "https://arxiv.org/abs/2503.18813v2",
+        "CaMeL (2025)",
         [
             ("Ring coupling", "Adjacent dial phase propagation"),
             ("Aegis Pin", "Locks active ring at zero"),
