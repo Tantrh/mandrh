@@ -3,11 +3,12 @@
 use crate::fsio;
 use crate::terminal::sanitize_terminal_text;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path};
 
 const EXPECTED_PRIMARY_GATES: usize = 4;
 const EXPECTED_SUB_GATES: usize = 8;
 const MAX_WALK_DEPTH: usize = 64;
+const MAX_WALK_ENTRIES: usize = 16_384;
 const GATE_STATUSES: &[&str] = &["measured", "modelled", "scaffold", "planned"];
 const GATE_BACKENDS: &[&str] = &["native", "model", "firmware", "hardware"];
 const LIVE_BACKENDS: &[&str] = &["firmware", "hardware"];
@@ -24,6 +25,20 @@ const PROHIBITED_ENTITLEMENT_TOKENS: &[&str] = &[
     "RegisterUsage",
 ];
 
+fn is_safe_evidence_rel(rel: &str) -> bool {
+    if rel.is_empty() || rel.contains('\\') {
+        return false;
+    }
+    let mut saw_component = false;
+    for comp in Path::new(rel).components() {
+        match comp {
+            Component::Normal(_) => saw_component = true,
+            _ => return false,
+        }
+    }
+    saw_component
+}
+
 pub fn check(repo_root: &Path) -> Result<(), String> {
     let gates_raw = fsio::read_regular_utf8_capped(
         &repo_root.join(".srx/gates.yaml"),
@@ -39,9 +54,21 @@ pub fn check(repo_root: &Path) -> Result<(), String> {
     }
     for gate in primary_gates.iter().chain(&sub_gates) {
         validate_gate(gate)?;
+        if !is_safe_evidence_rel(&gate.evidence) {
+            return Err(format!(
+                ".srx/gates.yaml references unsafe evidence path '{}'.",
+                gate.evidence
+            ));
+        }
         let path = repo_root.join(&gate.evidence);
-        let is_regular = fs::symlink_metadata(&path)
-            .is_ok_and(|meta| !fsio::is_symlink_or_reparse(&meta) && meta.file_type().is_file());
+        let parent_ok = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .is_none_or(|p| fsio::reject_symlink_ancestors(p).is_ok());
+        let is_regular = parent_ok
+            && fs::symlink_metadata(&path).is_ok_and(|meta| {
+                !fsio::is_symlink_or_reparse(&meta) && meta.file_type().is_file()
+            });
         if !is_regular {
             return Err(format!(
                 ".srx/gates.yaml references missing evidence '{}'.",
@@ -295,11 +322,14 @@ pub fn check_zero_entitlement_boundary(repo_root: &Path) -> Result<(), String> {
         }
     }
     let crates_dir = repo_root.join("crates");
-    if let Ok(meta) = fs::symlink_metadata(&crates_dir) {
+    if let Err(err) = fsio::reject_symlink_ancestors(&crates_dir) {
+        errors.push(err);
+    } else if let Ok(meta) = fs::symlink_metadata(&crates_dir) {
         if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_dir() {
             errors.push("crates directory must not be a symlink.".to_owned());
         } else {
-            walk_zero_entitlement_rs(repo_root, &crates_dir, 0, &mut errors);
+            let mut visited = 0usize;
+            walk_zero_entitlement_rs(repo_root, &crates_dir, 0, &mut visited, &mut errors);
         }
     }
     if !errors.is_empty() {
@@ -392,15 +422,29 @@ fn validate_receipt(id: &str, receipt: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: &mut Vec<String>) {
-    if depth > MAX_WALK_DEPTH {
+fn walk_zero_entitlement_rs(
+    repo_root: &Path,
+    dir: &Path,
+    depth: usize,
+    visited: &mut usize,
+    errors: &mut Vec<String>,
+) {
+    if depth > MAX_WALK_DEPTH || *visited >= MAX_WALK_ENTRIES {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
+    let mut paths = Vec::new();
     for entry in entries.flatten() {
-        let path: PathBuf = entry.path();
+        if *visited >= MAX_WALK_ENTRIES {
+            break;
+        }
+        *visited += 1;
+        paths.push(entry.path());
+    }
+    paths.sort();
+    for path in paths {
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
@@ -412,7 +456,7 @@ fn walk_zero_entitlement_rs(repo_root: &Path, dir: &Path, depth: usize, errors: 
             if name == "target" || name == ".git" {
                 continue;
             }
-            walk_zero_entitlement_rs(repo_root, &path, depth + 1, errors);
+            walk_zero_entitlement_rs(repo_root, &path, depth + 1, visited, errors);
         } else if meta.file_type().is_file()
             && path.extension().and_then(|e| e.to_str()) == Some("rs")
         {
@@ -609,5 +653,42 @@ mod tests {
         fs::remove_file(dir.join("sharbh-binaries.lock.sig")).map_err(io)?;
         assert!(check_lock_signature(&dir).is_err(), "unsigned lock passed");
         fs::remove_dir_all(&dir).map_err(io)
+    }
+
+    #[test]
+    fn is_safe_evidence_rel_accepts_normal_and_rejects_traversal() {
+        assert!(super::is_safe_evidence_rel("plan/MN0_RESULTS.md"));
+        for bad in ["", "/etc/hosts", "../escape.md", "./a.md", "plan\\a.md"] {
+            assert!(
+                !super::is_safe_evidence_rel(bad),
+                "expected reject: {bad:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn zero_entitlement_boundary_rejects_symlinked_crates_or_manifest() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let base = std::env::temp_dir().join(format!("mn-ze-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let real_crates = base.join("real-crates");
+        fs::create_dir_all(&real_crates).map_err(|e| e.to_string())?;
+        let real_toml = base.join("real-Cargo.toml");
+        fs::write(&real_toml, "[workspace]\nmembers = []\n").map_err(|e| e.to_string())?;
+
+        let r1 = base.join("r1");
+        fs::create_dir_all(&r1).map_err(|e| e.to_string())?;
+        symlink(&real_crates, r1.join("crates")).map_err(|e| e.to_string())?;
+        assert!(super::check_zero_entitlement_boundary(&r1).is_err());
+
+        let r2 = base.join("r2");
+        fs::create_dir_all(&r2).map_err(|e| e.to_string())?;
+        symlink(&real_toml, r2.join("Cargo.toml")).map_err(|e| e.to_string())?;
+        assert!(super::check_zero_entitlement_boundary(&r2).is_err());
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
     }
 }

@@ -33,6 +33,7 @@ use std::process::{Command, ExitCode};
 
 const MAX_CLI_ARGS: usize = 64;
 const MAX_CLI_ARG_BYTES: usize = 4_096;
+const MAX_DOCS_DIR_ENTRIES: usize = 4_096;
 
 const BANNED_HYPE: &[&str] = &[
     "next-gen",
@@ -861,10 +862,18 @@ fn run_mn0_gate(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn is_real_file(path: &Path) -> bool {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .is_none_or(|p| fsio::reject_symlink_ancestors(p).is_ok())
+        && fs::symlink_metadata(path)
+            .is_ok_and(|m| !fsio::is_symlink_or_reparse(&m) && m.file_type().is_file())
+}
+
 fn find_repo_root() -> Result<PathBuf, String> {
     let mut cur = env::current_dir().map_err(|e| format!("current_dir failed: {e}"))?;
     loop {
-        if cur.join("VERSION").is_file() && cur.join(".srx/gates.yaml").is_file() {
+        if is_real_file(&cur.join("VERSION")) && is_real_file(&cur.join(".srx/gates.yaml")) {
             return Ok(cur);
         }
         if !cur.pop() {
@@ -895,8 +904,18 @@ fn check_docs(repo_root: &Path) -> Result<(), String> {
     for dir in dirs {
         let path = repo_root.join(dir);
         fsio::verify_existing_real_dir(&path)?;
-        let entries = fs::read_dir(&path).map_err(|e| format!("Failed reading {dir}: {e}"))?;
-        for entry in entries.flatten() {
+        let mut entries = Vec::new();
+        for entry in fs::read_dir(&path).map_err(|e| format!("Failed reading {dir}: {e}"))? {
+            if entries.len() >= MAX_DOCS_DIR_ENTRIES {
+                return Err(format!(
+                    "{dir} exceeds {MAX_DOCS_DIR_ENTRIES} directory entries."
+                ));
+            }
+            let entry = entry.map_err(|e| format!("Failed iterating {dir}: {e}"))?;
+            entries.push(entry);
+        }
+        entries.sort_by_key(fs::DirEntry::file_name);
+        for entry in entries {
             let file = entry.path();
             if file.extension().and_then(|e| e.to_str()) != Some("md") {
                 continue;
@@ -923,6 +942,7 @@ fn check_docs(repo_root: &Path) -> Result<(), String> {
             }
         }
     }
+    fsio::reject_symlink_ancestors(&repo_root.join(".srx"))?;
     let ref_facts = repo_root.join(".srx/reference-facts.yaml");
     match fs::symlink_metadata(&ref_facts) {
         Ok(meta) => {
@@ -969,10 +989,16 @@ fn parse_const_u64(source: &str, const_name: &str, rel: &str) -> Result<u64, Str
 }
 
 fn check_canonical_limits(repo_root: &Path) -> Result<(), String> {
-    let abi_src = fs::read_to_string(repo_root.join("crates/mn-abi/src/lib.rs"))
-        .map_err(|e| format!("Failed reading crates/mn-abi/src/lib.rs: {e}"))?;
-    let vmm_src = fs::read_to_string(repo_root.join("crates/mn-vmm/src/lib.rs"))
-        .map_err(|e| format!("Failed reading crates/mn-vmm/src/lib.rs: {e}"))?;
+    let abi_src = fsio::read_regular_utf8_capped(
+        &repo_root.join("crates/mn-abi/src/lib.rs"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "crates/mn-abi/src/lib.rs",
+    )?;
+    let vmm_src = fsio::read_regular_utf8_capped(
+        &repo_root.join("crates/mn-vmm/src/lib.rs"),
+        fsio::MAX_XTASK_FILE_BYTES,
+        "crates/mn-vmm/src/lib.rs",
+    )?;
 
     let default_branches = parse_const_u64(
         &abi_src,
@@ -1043,8 +1069,8 @@ fn check_canonical_limits(repo_root: &Path) -> Result<(), String> {
     ];
 
     for (rel, needles) in checks {
-        let content = fs::read_to_string(repo_root.join(rel))
-            .map_err(|e| format!("Failed reading {rel}: {e}"))?;
+        let content =
+            fsio::read_regular_utf8_capped(&repo_root.join(rel), fsio::MAX_XTASK_FILE_BYTES, rel)?;
         for needle in needles {
             if !content.contains(&needle) {
                 return Err(format!(
@@ -1153,8 +1179,13 @@ fn check_site(repo_root: &Path) -> Result<(), String> {
         "brand/themes/mandrh.toml",
     ] {
         let path = repo_root.join(rel);
-        let ok = fs::symlink_metadata(&path)
-            .is_ok_and(|meta| !fsio::is_symlink_or_reparse(&meta) && meta.file_type().is_file());
+        let ok = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .is_none_or(|p| fsio::reject_symlink_ancestors(p).is_ok())
+            && fs::symlink_metadata(&path).is_ok_and(|meta| {
+                !fsio::is_symlink_or_reparse(&meta) && meta.file_type().is_file()
+            });
         if !ok {
             return Err(format!("Missing required site asset '{rel}'."));
         }
@@ -1186,6 +1217,34 @@ fn parse_site_sync_args(args: &[String]) -> Result<SiteSyncAction, String> {
     }
 }
 
+fn create_unique_temp_dir(prefix: &str) -> Result<PathBuf, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let base = env::temp_dir();
+    let pid = std::process::id();
+    for _ in 0..64u32 {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let candidate = base.join(format!("{prefix}-{pid}-{nanos}-{seq}"));
+        match fs::create_dir(&candidate) {
+            Ok(()) => {
+                fsio::verify_existing_real_dir(&candidate)?;
+                return Ok(candidate);
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => {
+                return Err(format!("Failed creating temporary directory: {err}"));
+            }
+        }
+    }
+    Err("Failed allocating unique temporary directory.".to_owned())
+}
+
 fn sync_site(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let action = parse_site_sync_args(args)?;
     if action == SiteSyncAction::Help {
@@ -1200,9 +1259,7 @@ fn sync_site(repo_root: &Path, args: &[String]) -> Result<(), String> {
     check_site(repo_root)?;
 
     let (website_out, gh_pages_out, temp_root) = if action == SiteSyncAction::Check {
-        let tmp = env::temp_dir().join(format!("mn-site-sync-check-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&tmp);
-        fsio::ensure_safe_dir_nofollow(&tmp)?;
+        let tmp = create_unique_temp_dir("mn-site-sync-check")?;
         (tmp.join("website"), tmp.join("gh-pages"), Some(tmp))
     } else {
         (
@@ -1305,14 +1362,40 @@ fn run_pre_commit(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn ensure_executable_hook_nofollow(path: &Path, label: &str) -> Result<(), String> {
+    let (file, meta) = fsio::open_regular_nofollow(path, Some(fsio::MAX_XTASK_FILE_BYTES), label)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = meta.permissions().mode();
+        let exec_mode = (mode | 0o111) & 0o777;
+        if exec_mode != (mode & 0o777) {
+            file.set_permissions(fs::Permissions::from_mode(exec_mode))
+                .map_err(|e| format!("Failed setting executable mode on {label}: {e}"))?;
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (file, meta);
+    }
+    Ok(())
+}
+
 fn install_hooks(repo_root: &Path) -> Result<(), String> {
+    let hooks_dir = repo_root.join(".githooks");
+    fsio::verify_existing_real_dir(&hooks_dir)?;
+    for hook_name in ["pre-commit", "commit-msg", "pre-push"] {
+        let hook_path = hooks_dir.join(hook_name);
+        let label = format!(".githooks/{hook_name}");
+        ensure_executable_hook_nofollow(&hook_path, &label)?;
+    }
     let status = Command::new("git")
-        .args(["config", "core.hooksPath", ".githooks"])
+        .args(["config", "--local", "core.hooksPath", ".githooks"])
         .current_dir(repo_root)
         .status()
         .map_err(|e| format!("Failed running git config: {e}"))?;
     if !status.success() {
-        return Err("git config core.hooksPath .githooks failed.".to_owned());
+        return Err("git config --local core.hooksPath .githooks failed.".to_owned());
     }
     println!("OK: installed .githooks.");
     Ok(())
@@ -1426,6 +1509,71 @@ mod tests {
         );
         assert_eq!(parsed, Ok(4));
         assert!(parse_const_u64("pub const OTHER: u8 = 1;", "HARD_MAX_BRANCHES", "t").is_err());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn install_hooks_and_chmod_guard_reject_symlinks_and_set_exec() -> Result<(), String> {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+        let dir = create_unique_temp_dir("mn-hooks-test")?;
+        let real_hook = dir.join("pre-commit");
+        fs::write(&real_hook, "#!/bin/sh\nexit 0\n").map_err(|e| e.to_string())?;
+        fs::set_permissions(&real_hook, fs::Permissions::from_mode(0o644))
+            .map_err(|e| e.to_string())?;
+        ensure_executable_hook_nofollow(&real_hook, "pre-commit")?;
+        let mode = fs::metadata(&real_hook)
+            .map_err(|e| e.to_string())?
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o111, 0o111);
+
+        let sym_hook = dir.join("sym-hook");
+        symlink(&real_hook, &sym_hook).map_err(|e| e.to_string())?;
+        assert!(ensure_executable_hook_nofollow(&sym_hook, "sym-hook").is_err());
+
+        // Missing `.githooks` must fail before touching git config.
+        let empty = dir.join("empty");
+        fs::create_dir(&empty).map_err(|e| e.to_string())?;
+        assert!(install_hooks(&empty).is_err());
+
+        // Symlinked `.githooks` must fail before touching git config.
+        let real_hooks_dir = dir.join("real-hooks");
+        fs::create_dir(&real_hooks_dir).map_err(|e| e.to_string())?;
+        let sym_repo = dir.join("sym-repo");
+        fs::create_dir(&sym_repo).map_err(|e| e.to_string())?;
+        symlink(&real_hooks_dir, sym_repo.join(".githooks")).map_err(|e| e.to_string())?;
+        assert!(install_hooks(&sym_repo).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_site_rejects_symlinked_asset_parent() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = create_unique_temp_dir("mn-site-sym-test")?;
+        let real_site = dir.join("real-site");
+        fs::create_dir_all(real_site.join("assets")).map_err(|e| e.to_string())?;
+        fs::write(real_site.join("Cargo.toml"), "").map_err(|e| e.to_string())?;
+        fs::write(real_site.join("assets/base.css"), "").map_err(|e| e.to_string())?;
+        fs::create_dir_all(real_site.join("src/nx")).map_err(|e| e.to_string())?;
+        fs::write(real_site.join("src/nx/mod.rs"), "").map_err(|e| e.to_string())?;
+
+        let repo = dir.join("repo");
+        fs::create_dir_all(repo.join("crates")).map_err(|e| e.to_string())?;
+        symlink(&real_site, repo.join("crates/mn-site")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(repo.join("brand/assets")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(repo.join("brand/themes")).map_err(|e| e.to_string())?;
+        fs::write(repo.join("brand/assets/mark.svg"), "").map_err(|e| e.to_string())?;
+        fs::write(repo.join("brand/themes/mandrh.toml"), "").map_err(|e| e.to_string())?;
+
+        assert!(check_site(&repo).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 }
