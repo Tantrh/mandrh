@@ -3172,3 +3172,62 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+
+    #[test]
+    fn world_commit_requires_a_fresh_promotion_and_pending_proposal() -> Result<(), HostRpcError> {
+        let mut router = HostRpcRouter::new(
+            CAP_FLAG_MANDRH_HOST_V1,
+            ForkTier::TierBStorageCow,
+            BranchBudget::laptop_16gib_default(),
+        );
+        let fork = HostRpcRequest::WorldForkV2 {
+            fork_tier: 1,
+            depth: 1,
+            dirty_ram_mib: 64,
+            dirty_disk_mib: 32,
+        };
+        let commit = |promote_winner, branch, payload, tree| HostRpcRequest::WorldCommit {
+            promote_winner,
+            patch: IntentPatch {
+                branch_id: [branch; 16],
+                action_kind: 1,
+                expected_tree_oid: Some([7; 32]),
+                etag_digest: None,
+                payload_cas: [payload; 32],
+                trace_ctx: [0; 24],
+            },
+            current_tree_oid: Some([tree; 32]),
+            current_etag: None,
+        };
+        assert!(router.dispatch(commit(true, 1, 2, 7)).is_err());
+        router.dispatch(fork.clone())?;
+        assert_eq!(
+            router.dispatch(commit(true, 1, 2, 0)),
+            Err(HostRpcError::Vmm(VmmError::PreconditionMismatch))
+        );
+        assert!(router.dispatch(commit(false, 1, 2, 7)).is_err());
+        assert!(router.dispatch(commit(true, 3, 2, 7)).is_err());
+        assert!(router.dispatch(commit(true, 1, 4, 7)).is_err());
+        assert_eq!(
+            router.dispatch(commit(true, 1, 2, 7))?,
+            HostRpcReply::WorldCommitted
+        );
+        assert!(router.dispatch(commit(true, 1, 2, 7)).is_err());
+        assert!(router.dispatch(commit(true, 1, 4, 7)).is_err());
+        router.dispatch(HostRpcRequest::WorldAbort {
+            dirty_ram_mib: 64,
+            dirty_disk_mib: 32,
+        })?;
+        router.dispatch(fork)?;
+        assert!(router.dispatch(commit(true, 1, 2, 7)).is_err());
+        assert_eq!(
+            router.dispatch(commit(true, 3, 2, 7))?,
+            HostRpcReply::WorldCommitted
+        );
+        Ok(())
+    }
+}

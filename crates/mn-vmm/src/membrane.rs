@@ -32,7 +32,7 @@ pub enum MembraneError {
 }
 
 /// Enforces `AirgapLocal` sealing and single-replay `IntentPatch` commits.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FourLaneMembrane {
     pub mode: MembraneMode,
     replayed_intents: BTreeSet<([u8; 16], [u8; 32])>,
@@ -46,7 +46,7 @@ impl Default for FourLaneMembrane {
 
 impl FourLaneMembrane {
     /// Creates a new membrane sealed in [`MembraneMode::AirgapLocalSealed`].
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             mode: MembraneMode::AirgapLocalSealed,
             replayed_intents: BTreeSet::new(),
@@ -93,6 +93,16 @@ impl FourLaneMembrane {
         if a11y.is_prompt_injection_risk() {
             return Err(MembraneError::UntrustedAriaInjection);
         }
+        self.replay_patch_once(patch, current_tree_oid, current_etag)
+    }
+
+    /// Shared replay gate for host proposals and checked accessibility events.
+    pub(crate) fn replay_patch_once(
+        &mut self,
+        patch: &IntentPatch,
+        current_tree_oid: Option<[u8; 32]>,
+        current_etag: Option<[u8; 32]>,
+    ) -> Result<(), MembraneError> {
         if !matches!(self.mode, MembraneMode::WinningCommitReplay) {
             return Err(MembraneError::NotPromotedForReplay);
         }

@@ -24,6 +24,7 @@ pub mod virtio_rng;
 pub mod vsock;
 pub mod watchdog;
 
+use membrane::{FourLaneMembrane, MembraneError};
 use mn_abi::{BranchBudget, IntentPatch};
 
 /// Minimum pinned Firecracker version for Tier A `virtio-mmio` defaults (`CVE-2026-5747`).
@@ -119,6 +120,7 @@ pub struct BranchBudgetTracker {
 pub enum VmmError {
     BudgetExceeded(&'static str),
     LiveEgressBlocked,
+    DuplicateIntentReplay,
     PreconditionMismatch,
     FirecrackerTooOld,
     InvalidVersionString,
@@ -343,13 +345,21 @@ impl BranchBudgetTracker {
     }
 }
 
+/// Fork RPCs reserve a proposal before the commit frame supplies its identity.
+#[derive(Debug, PartialEq, Eq)]
+enum PendingProposal {
+    Empty,
+    Reserved,
+    Bound(IntentPatch),
+}
+
 /// Stateful `fork_world()` membrane controller verifying budget and replay invariants.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct ForkWorldSession {
     pub tier: ForkTier,
-    pub mode: MembraneMode,
     pub tracker: BranchBudgetTracker,
-    pub pending_intents: usize,
+    membrane: FourLaneMembrane,
+    pending: PendingProposal,
 }
 
 impl ForkWorldSession {
@@ -357,9 +367,9 @@ impl ForkWorldSession {
     pub const fn new(tier: ForkTier, budget: BranchBudget) -> Self {
         Self {
             tier,
-            mode: MembraneMode::AirgapLocalSealed,
             tracker: BranchBudgetTracker::new(budget),
-            pending_intents: 0,
+            membrane: FourLaneMembrane::new(),
+            pending: PendingProposal::Empty,
         }
     }
 
@@ -371,17 +381,29 @@ impl ForkWorldSession {
         dirty_disk_mib: u32,
     ) -> Result<(), VmmError> {
         self.tracker.record_depth(depth)?;
-        self.tracker.admit_branch(dirty_ram_mib, dirty_disk_mib)
+        self.tracker.admit_branch(dirty_ram_mib, dirty_disk_mib)?;
+        self.membrane.reseal();
+        Ok(())
     }
 
-    /// Queues a declarative `IntentPatch` while keeping live egress sealed.
+    /// Reserves the sole active fork's proposal without replacing a pending patch.
     pub fn emit_sealed_intent(&mut self) {
-        self.pending_intents = self.pending_intents.saturating_add(1);
+        self.membrane.reseal();
+        if self.tracker.active_branches == 1 && self.pending == PendingProposal::Empty {
+            self.pending = PendingProposal::Reserved;
+        }
     }
 
-    /// Promotes the winning branch into `WinningCommitReplay` mode.
+    /// Returns the current membrane state.
+    pub const fn mode(&self) -> MembraneMode {
+        self.membrane.mode
+    }
+
+    /// Authorizes one replay attempt. Fork frames lack IDs, so ambiguous forks stay sealed.
     pub fn promote_winner(&mut self) {
-        self.mode = MembraneMode::WinningCommitReplay;
+        if self.tracker.active_branches == 1 && self.pending != PendingProposal::Empty {
+            self.membrane.promote_winner();
+        }
     }
 
     /// Validates and commits one `IntentPatch` against current OID and ETag preconditions.
@@ -391,16 +413,35 @@ impl ForkWorldSession {
         current_tree_oid: Option<[u8; 32]>,
         current_etag: Option<[u8; 32]>,
     ) -> Result<(), VmmError> {
-        validate_intent_commit(self.mode, patch, current_tree_oid, current_etag)?;
-        self.pending_intents = self.pending_intents.saturating_sub(1);
-        Ok(())
+        let result = match &self.pending {
+            PendingProposal::Empty => Err(VmmError::LiveEgressBlocked),
+            PendingProposal::Bound(expected) if expected != patch => {
+                Err(VmmError::LiveEgressBlocked)
+            }
+            _ => self
+                .membrane
+                .replay_patch_once(patch, current_tree_oid, current_etag)
+                .map_err(|err| match err {
+                    MembraneError::DuplicateIntentReplay => VmmError::DuplicateIntentReplay,
+                    MembraneError::PreconditionMismatch => VmmError::PreconditionMismatch,
+                    _ => VmmError::LiveEgressBlocked,
+                }),
+        };
+        self.membrane.reseal();
+        match result {
+            Ok(()) => self.pending = PendingProposal::Empty,
+            // Only the observed tree and ETag may change on a retry.
+            Err(VmmError::PreconditionMismatch) => self.pending = PendingProposal::Bound(*patch),
+            _ => {}
+        }
+        result
     }
 
     /// Aborts a branch, clears pending intents, re-seals the membrane, and reclaims usage.
     pub fn abort_branch(&mut self, dirty_ram_mib: u32, dirty_disk_mib: u32) {
         self.tracker.release_branch(dirty_ram_mib, dirty_disk_mib);
-        self.pending_intents = 0;
-        self.mode = MembraneMode::AirgapLocalSealed;
+        self.pending = PendingProposal::Empty;
+        self.membrane.reseal();
     }
 }
 
@@ -597,7 +638,7 @@ mod tests {
         );
         assert_eq!(s.fork_branch(1, 512, 256), Ok(()));
         s.emit_sealed_intent();
-        assert_eq!(s.pending_intents, 1);
+        assert_eq!(s.pending, PendingProposal::Reserved);
         assert_eq!(
             s.commit_intent(&patch, Some([7u8; 32]), Some([8u8; 32])),
             Err(VmmError::LiveEgressBlocked)
@@ -607,15 +648,23 @@ mod tests {
             s.commit_intent(&patch, Some([7u8; 32]), Some([0u8; 32])),
             Err(VmmError::PreconditionMismatch)
         );
+        assert_eq!(s.mode(), MembraneMode::AirgapLocalSealed);
+        assert_eq!(s.pending, PendingProposal::Bound(patch));
+        s.promote_winner();
         assert_eq!(
             s.commit_intent(&patch, Some([7u8; 32]), Some([8u8; 32])),
             Ok(())
         );
-        assert_eq!(s.pending_intents, 0);
+        assert_eq!(s.pending, PendingProposal::Empty);
         s.emit_sealed_intent();
+        s.promote_winner();
+        assert_eq!(
+            s.commit_intent(&patch, Some([7u8; 32]), Some([8u8; 32])),
+            Err(VmmError::DuplicateIntentReplay)
+        );
         s.abort_branch(512, 256);
-        assert_eq!(s.mode, MembraneMode::AirgapLocalSealed);
-        assert_eq!(s.pending_intents, 0);
+        assert_eq!(s.mode(), MembraneMode::AirgapLocalSealed);
+        assert_eq!(s.pending, PendingProposal::Empty);
         assert_eq!(s.tracker.active_branches, 0);
     }
 
