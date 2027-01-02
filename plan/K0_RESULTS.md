@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K38` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K39` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -51,6 +51,7 @@ This receipt records the `K0`–`K38` boot results. Primary gate `MN-3` stays `p
 | `K36` | Hardware `CPTR_EL2.TFP` lazy `FP/SIMD` (`Q0..Q31` + `FPCR`/`FPSR`) trap-and-switch, zero-leak cross-VM vector isolation (`VMID 1` <-> `VMID 2`), and integer-only bypass on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K37` | Hardware `EL2` security traps: `HCR_EL2.TSC` rogue `SMC` denial, `MDCR_EL2.TPM`/`TPMCR` `PMCCNTR_EL0` lockdown, `MDCR_EL2.TDA` `MDSCR_EL1` trap, and `HCR_EL2.TVM` `SCTLR_EL1` `WXN` enforcement on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K38` | Hardware `GICv2` `GICH` maintenance IRQ `PPI 25`, multi-LR priority order (`53` -> `54` -> `52`), `GICH_MISR.EOI`/`U` overflow refill via `GICH_EISR0`, and `GICH_ELRSR0` drain on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K39` | Dual-core `SMP` `EL2` cross-core Stage-2 TLB shootdown: `TLBI VMALLS12E1IS` `RW -> RO` permission fault (`0x0F`) and `TLBI IPAS2E1IS` unmapped read fault (`0x07`) on `pCPU 1` with zero stale access on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -96,6 +97,7 @@ This receipt records the `K0`–`K38` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K36 tfp_traps=3 fp_iso=ok zero_leak=ok lazy_skip=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K37 smc_trap=ok pmu_trap=ok dbg_trap=ok tvm_wxn=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K38 maint_irq=25 prio_ord=ok eoi_refill=ok lr_drain=ok`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K39 smp_shoot=2 ro_is=ok ipa_is=ok no_leak=ok`.
 
 ## Reproduce Locally
 

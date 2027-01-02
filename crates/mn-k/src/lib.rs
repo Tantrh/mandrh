@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K38 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K39 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, SMP-Stage2-TLB-Shootdown/TLBI-VMALLS12E1IS/TLBI-IPAS2E1IS/No-Stale-Access, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -166,6 +166,133 @@ pub const K37_EXPECTED_LINE: &[u8] =
 /// Exact K38 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K38_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K38 maint_irq=25 prio_ord=ok eoi_refill=ok lr_drain=ok\n";
+
+/// Exact K39 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K39_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K39 smp_shoot=2 ro_is=ok ipa_is=ok no_leak=ok\n";
+
+/// Target guest `IPA` downgraded from `RW` to `RO` to unmapped during K39 shootdown (`L3[0]`).
+pub const K39_TARGET_IPA: u64 = 0x4020_0000;
+/// Guest private stack `IPA` for `pCPU 1` during K39 (`L3[1]`).
+pub const K39_STACK_IPA: u64 = 0x4020_1000;
+/// Shared `RW+XN` mailbox `IPA` synchronizing `pCPU 0` `EL2` and `pCPU 1` `EL1` (`L3[2]`).
+pub const K39_SYNC_IPA: u64 = 0x4020_2000;
+/// Value written by `pCPU 1` during Phase 1 to prime its local Stage-2 TLB.
+pub const K39_PHASE1_MAGIC: u64 = 0x4B33_3950_4831_4F4B;
+/// Poison pattern attempted during Phase 2 write fault and preloaded before Phase 3 read fault.
+pub const K39_POISON_MAGIC: u64 = 0xDEAD_BEEF_CAFE_0039;
+/// `HVC` immediate emitted by `pCPU 1` after completing all K39 shootdown phases.
+pub const K39_HVC_DONE: u16 = 0x0034;
+/// ARMv8-A Stage-2 Level 3 translation fault `DFSC` code (`0b000111`).
+pub const ESR_DABT_DFSC_TRANS_L3: u32 = 0x07;
+
+/// Frame addresses defining the K39 dual-core Stage-2 TLB shootdown table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K39Stage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub target_pa: u64,
+    pub stack_pa: u64,
+    pub sync_pa: u64,
+}
+
+/// Populates a Stage-2 map with `RO+X` `L2[0]` code and `RW+XN` `L3[0..=2]` shootdown pages.
+pub fn build_stage2_k39_shootdown(
+    spec: K39Stage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    let addrs = [
+        spec.l2_pa,
+        spec.l3_pa,
+        spec.target_pa,
+        spec.stack_pa,
+        spec.sync_pa,
+    ];
+    if addrs
+        .iter()
+        .any(|&a| a == 0 || !a.is_multiple_of(PAGE_SIZE as u64))
+    {
+        return false;
+    }
+    if spec.l2_pa == spec.l3_pa
+        || spec.target_pa == spec.stack_pa
+        || spec.target_pa == spec.sync_pa
+        || spec.stack_pa == spec.sync_pa
+    {
+        return false;
+    }
+    if [spec.target_pa, spec.stack_pa, spec.sync_pa]
+        .iter()
+        .any(|&pa| pa < win_start || pa >= win_end)
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = s2_l2_block_ro(RAM_L2_BASE as u64, true);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[0] = s2_l3_page(spec.target_pa, true, false);
+    l3.0[1] = s2_l3_page(spec.stack_pa, true, false);
+    l3.0[2] = s2_l3_page(spec.sync_pa, true, false);
+    true
+}
+
+/// Encodes `ipa` for ARMv8-A `TLBI IPAS2E1IS` (`bits[35:0] = IPA[47:12]`).
+pub const fn k39_tlbi_ipas2_arg(ipa: u64) -> u64 {
+    (ipa >> 12) & 0x0000_000F_FFFF_FFFF
+}
+
+/// Returns `true` when `esr` describes a lower-EL Stage-2 L3 unmapped read Data Abort.
+pub const fn is_k39_s2_l3_unmap_read_fault(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_DABT_LOWER
+        && (decode_esr_iss(esr) & ESR_DABT_WNR_BIT) == 0
+        && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_TRANS_L3
+}
+
+/// Measured facts printed on the K39 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K39BootSummary {
+    pub smp_shoot: u32,
+    pub ro_is_ok: bool,
+    pub ipa_is_ok: bool,
+    pub no_leak_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k39_line(summary: K39BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K39 smp_shoot=");
+    push_decimal(buf, &mut pos, summary.smp_shoot as usize);
+    push_bytes(buf, &mut pos, b" ro_is=");
+    push_bytes(buf, &mut pos, if summary.ro_is_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" ipa_is=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.ipa_is_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" no_leak=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.no_leak_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K39 verification line.
+pub fn contains_k39_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K39_EXPECTED_LINE.len())
+        .any(|window| window == K39_EXPECTED_LINE)
+}
 
 /// ARMv8 `GICv2` virtual interface maintenance interrupt (`PPI 9`, INTID `25`).
 pub const GIC_MAINT_PPI_INTID: u32 = 25;
@@ -8721,6 +8848,76 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K38 maint_irq=0 prio_ord=err eoi_refill=err lr_drain=err\n"
+        );
+    }
+
+    #[test]
+    fn k39_smp_stage2_tlb_shootdown_and_format_line() {
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let valid = K39Stage2Spec {
+            l2_pa: 0x4000_2000,
+            l3_pa: 0x4000_3000,
+            target_pa: 0x4008_0000,
+            stack_pa: 0x4008_1000,
+            sync_pa: 0x4008_2000,
+        };
+        assert!(build_stage2_k39_shootdown(valid, &mut l1, &mut l2, &mut l3));
+        assert_ne!(l1.0[1], 0);
+        assert_ne!(l2.0[0], 0);
+        assert_ne!(l2.0[1], 0);
+        assert_ne!(l3.0[0], 0);
+        assert_ne!(l3.0[1], 0);
+        assert_ne!(l3.0[2], 0);
+
+        let mut alias = valid;
+        alias.sync_pa = alias.target_pa;
+        assert!(!build_stage2_k39_shootdown(
+            alias, &mut l1, &mut l2, &mut l3
+        ));
+
+        let mut misaligned = valid;
+        misaligned.target_pa += 8;
+        assert!(!build_stage2_k39_shootdown(
+            misaligned, &mut l1, &mut l2, &mut l3
+        ));
+
+        assert_eq!(k39_tlbi_ipas2_arg(K39_TARGET_IPA), 0x4_0200);
+        assert_eq!(k39_tlbi_ipas2_arg(0x0000_FFFF_FFFF_FFFF), 0x000F_FFFF_FFFF);
+
+        let trans_l3_rd = ((ESR_EC_DABT_LOWER as u64) << 26) | (ESR_DABT_DFSC_TRANS_L3 as u64);
+        let trans_l3_wr = trans_l3_rd | (ESR_DABT_WNR_BIT as u64);
+        let perm_l3_rd = ((ESR_EC_DABT_LOWER as u64) << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(is_k39_s2_l3_unmap_read_fault(trans_l3_rd));
+        assert!(!is_k39_s2_l3_unmap_read_fault(trans_l3_wr));
+        assert!(!is_k39_s2_l3_unmap_read_fault(perm_l3_rd));
+
+        let mut buf = [0u8; 96];
+        let len = format_k39_line(
+            K39BootSummary {
+                smp_shoot: 2,
+                ro_is_ok: true,
+                ipa_is_ok: true,
+                no_leak_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K39_EXPECTED_LINE);
+        assert!(contains_k39_line(&buf[..len]));
+
+        let err_len = format_k39_line(
+            K39BootSummary {
+                smp_shoot: 1,
+                ro_is_ok: false,
+                ipa_is_ok: false,
+                no_leak_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K39 smp_shoot=1 ro_is=err ipa_is=err no_leak=err\n"
         );
     }
 }
