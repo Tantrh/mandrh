@@ -191,27 +191,30 @@ jobs:
           cargo xtask guest build --check-reproducible
           cat .mn-cache/guest/out/manifest.sha256 >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Boot the guest and wait for the ready marker
+      - name: Boot the guest with mn fc-launch
         shell: bash
+        run: |
+          cargo run --quiet -p mn-cli -- fc-launch --execute --json \
+            --kernel "$PWD/.mn-cache/guest/out/vmlinux" \
+            --rootfs "$PWD/.mn-cache/guest/out/rootfs.erofs" | tee mn-guest-boot-receipt.json
+          grep -F '"guest_ready":true' mn-guest-boot-receipt.json
+          cat mn-guest-boot-receipt.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show the serial console of a failed boot
+        if: failure()
         run: |
           cargo run --quiet -p mn-cli -- vmm-plan --json \
             --kernel "$PWD/.mn-cache/guest/out/vmlinux" \
             --rootfs "$PWD/.mn-cache/guest/out/rootfs.erofs" \
             --vsock "$RUNNER_TEMP/vsock.sock" > "$RUNNER_TEMP/fc.json"
-          firecracker --no-api --config-file "$RUNNER_TEMP/fc.json" </dev/null >"$RUNNER_TEMP/serial.log" 2>&1 &
-          vm=$!
-          trap 'kill "$vm" 2>/dev/null || true' EXIT
-          for _ in $(seq 60); do
-            if grep -qF 'mandrh-guest: ready' "$RUNNER_TEMP/serial.log"; then
-              grep -F 'mandrh-guest: ready' "$RUNNER_TEMP/serial.log"
-              exit 0
-            fi
-            kill -0 "$vm" 2>/dev/null || break
-            sleep 1
-          done
-          echo 'The guest did not print the ready marker within 60 s. Serial console:'
-          cat "$RUNNER_TEMP/serial.log"
-          exit 1
+          timeout 20 firecracker --no-api --config-file "$RUNNER_TEMP/fc.json" </dev/null || true
+
+      - name: Upload the boot receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mn-guest-boot-receipt
+          path: mn-guest-boot-receipt.json
+          if-no-files-found: error
 
   provenance:
     uses: Tantrh/.github/.github/workflows/reusable-provenance.yml@234992a8031f38b341918fb5d854b13613d9d1d5 # reusable-provenance

@@ -14,7 +14,7 @@ use std::env;
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -223,6 +223,10 @@ pub struct FcLaunchReport {
     pub userfaultfd_present: bool,
     pub firecracker_present: bool,
     pub firecracker_version_ok: bool,
+    /// Version of an accepted `firecracker` binary.
+    pub firecracker_version: Option<(u16, u16, u16)>,
+    /// Time from process start to the guest-ready line, after a live boot.
+    pub boot_ms: Option<u64>,
     pub launch_fail_closed: bool,
     pub launched: bool,
     pub guest_ready: bool,
@@ -254,6 +258,8 @@ pub enum FcLaunchError {
     ImageMissing,
     InvalidPath,
     SpawnFailed,
+    /// The guest did not report ready before the timeout, or the VMM exited first.
+    GuestNotReady,
     Plan(VmmError),
 }
 
@@ -316,7 +322,10 @@ pub fn probe_fc_launch() -> FcLaunchReport {
     let kvm_present = Path::new("/dev/kvm").exists();
     let uffd = userfaultfd_present();
     let firecracker_present = tool_in_path("firecracker");
-    let firecracker_version_ok = firecracker_present && read_firecracker_version().is_ok();
+    let firecracker_version = firecracker_present
+        .then(read_firecracker_version)
+        .and_then(Result::ok);
+    let firecracker_version_ok = firecracker_version.is_some();
     let mn1_kvm_ready =
         os_linux && kvm_present && uffd && firecracker_present && firecracker_version_ok;
     let launch_fail_closed = !mn1_kvm_ready;
@@ -326,6 +335,8 @@ pub fn probe_fc_launch() -> FcLaunchReport {
         userfaultfd_present: uffd,
         firecracker_present,
         firecracker_version_ok,
+        firecracker_version,
+        boot_ms: None,
         launch_fail_closed,
         launched: false,
         guest_ready: false,
@@ -338,7 +349,9 @@ pub fn probe_fc_launch() -> FcLaunchReport {
 
 /// Returns true when guest serial shows a userspace ready token.
 pub fn guest_serial_ready(serial: &str) -> bool {
-    serial.contains("Hello, world!") || serial.contains("login:")
+    serial.contains("mandrh-guest: ready")
+        || serial.contains("Hello, world!")
+        || serial.contains("login:")
 }
 
 fn drain_pipe(pipe: Option<impl Read + Send + 'static>) -> Arc<Mutex<Vec<u8>>> {
@@ -375,8 +388,12 @@ fn serial_text(buf: &Arc<Mutex<Vec<u8>>>) -> String {
         .unwrap_or_default()
 }
 
-fn wait_for_guest_ready(child: &mut std::process::Child, serial: &Arc<Mutex<Vec<u8>>>) -> bool {
-    let deadline = Instant::now() + GUEST_READY_TIMEOUT;
+fn wait_for_guest_ready(
+    child: &mut Child,
+    serial: &Arc<Mutex<Vec<u8>>>,
+    timeout: Duration,
+) -> bool {
+    let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
         if guest_serial_ready(&serial_text(serial)) {
             return true;
@@ -388,6 +405,37 @@ fn wait_for_guest_ready(child: &mut std::process::Child, serial: &Arc<Mutex<Vec<
         }
     }
     guest_serial_ready(&serial_text(serial))
+}
+
+/// Kills and reaps the VMM process on every exit path.
+struct ChildGuard(Child);
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Starts the VMM, waits for the guest-ready line, and stops the VMM.
+///
+/// Returns the boot time. A timeout or an early exit is an error.
+fn supervise(mut command: Command, timeout: Duration) -> Result<Duration, FcLaunchError> {
+    let started = Instant::now();
+    let child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| FcLaunchError::SpawnFailed)?;
+    let mut guard = ChildGuard(child);
+    let serial = drain_pipe(guard.0.stdout.take());
+    let _stderr = drain_pipe(guard.0.stderr.take());
+    if wait_for_guest_ready(&mut guard.0, &serial, timeout) {
+        Ok(started.elapsed())
+    } else {
+        Err(FcLaunchError::GuestNotReady)
+    }
 }
 
 fn scratch_dir() -> Result<ScratchDirGuard, FcLaunchError> {
@@ -501,38 +549,24 @@ pub fn run_fc_launch(
     .map_err(FcLaunchError::Plan)?;
     write_config_private_nofollow(&config_path, &plan.render_json())?;
 
-    let mut child = Command::new("firecracker")
+    let mut firecracker = Command::new("firecracker");
+    firecracker
         .arg("--api-sock")
         .arg(&api_sock)
         .arg("--config-file")
-        .arg(&config_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|_| FcLaunchError::SpawnFailed)?;
-
-    let serial = drain_pipe(child.stdout.take());
-    let _stderr = drain_pipe(child.stderr.take());
-    let guest_ready = wait_for_guest_ready(&mut child, &serial);
-    let launched = guest_ready
-        || matches!(child.try_wait(), Ok(None))
-        || guest_serial_ready(&serial_text(&serial));
-    let _ = child.kill();
-    let _ = child.wait();
+        .arg(&config_path);
+    let boot = supervise(firecracker, GUEST_READY_TIMEOUT)?;
+    // The sockets live in the scratch directory.
     drop(dir);
 
-    report.launched = launched;
-    report.guest_ready = guest_ready;
+    report.boot_ms = Some(u64::try_from(boot.as_millis()).unwrap_or(u64::MAX));
+    report.launched = true;
+    report.guest_ready = true;
     report.uffd_restore_ok = false;
-    report.backend_hardware = guest_ready;
+    report.backend_hardware = true;
     report.launch_fail_closed = false;
-    report.all_passed = guest_ready;
-    if guest_ready {
-        Ok(report)
-    } else {
-        Err(FcLaunchError::SpawnFailed)
-    }
+    report.all_passed = true;
+    Ok(report)
 }
 
 /// Runs the fail-closed Firecracker probe used by `mn fc-launch --json`.
@@ -570,6 +604,7 @@ mod tests {
         assert!(!report.launched);
         assert!(!report.guest_ready);
         assert!(!report.uffd_restore_ok);
+        assert_eq!(report.boot_ms, None);
         assert_eq!(report.backend_name(), "model");
         assert!(guest_serial_ready("Hello, world!\n"));
         assert!(guest_serial_ready("ubuntu login:"));
@@ -647,5 +682,66 @@ mod tests {
         }
         let len = buf.lock().map(|g| g.len()).unwrap_or(0);
         assert_eq!(len, MAX_SERIAL_CAPTURE_BYTES);
+    }
+
+    #[test]
+    fn the_mandrh_guest_marker_counts_as_ready() {
+        assert!(guest_serial_ready(
+            "[    0.41] Run /sbin/init\nmandrh-guest: ready\n"
+        ));
+        assert!(!guest_serial_ready("mandrh-guest: console write failed"));
+    }
+
+    #[cfg(unix)]
+    fn shell(script: &str) -> Command {
+        let mut command = Command::new("/bin/sh");
+        command.arg("-c").arg(script);
+        command
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn supervise_reports_the_boot_time_of_a_ready_guest() -> Result<(), FcLaunchError> {
+        let boot = supervise(
+            shell("sleep 0.2; echo 'mandrh-guest: ready'; exec sleep 30"),
+            Duration::from_secs(10),
+        )?;
+        assert!(boot >= Duration::from_millis(200), "{boot:?}");
+        assert!(boot < Duration::from_secs(10), "{boot:?}");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn supervise_fails_closed_on_timeout_and_on_early_exit() {
+        let started = Instant::now();
+        assert_eq!(
+            supervise(shell("exec sleep 30"), Duration::from_millis(200)),
+            Err(FcLaunchError::GuestNotReady)
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(
+            supervise(shell("echo 'Kernel panic'"), Duration::from_secs(10)),
+            Err(FcLaunchError::GuestNotReady)
+        );
+        assert_eq!(
+            supervise(
+                Command::new("/nonexistent/firecracker"),
+                Duration::from_secs(1)
+            ),
+            Err(FcLaunchError::SpawnFailed)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_child_guard_kills_and_reaps_the_process() -> io::Result<()> {
+        let guard = ChildGuard(shell("exec sleep 30").spawn()?);
+        let pid = guard.0.id().to_string();
+        let alive = || shell(&format!("kill -0 {pid} 2>/dev/null")).status();
+        assert!(alive()?.success());
+        drop(guard);
+        assert!(!alive()?.success());
+        Ok(())
     }
 }

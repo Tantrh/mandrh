@@ -1708,14 +1708,22 @@ fn run_cli_compat(args: &[String]) -> (i32, String) {
             match result {
                 Ok(report) => {
                     let code = if report.all_passed { 0 } else { 1 };
+                    let boot_ms = report.boot_ms.map(|ms| ms.to_string());
+                    let fc_version = report
+                        .firecracker_version
+                        .map(|(major, minor, patch)| format!("{major}.{minor}.{patch}"));
                     let out = if json {
                         format!(
-                            "{{\"os_linux\":{},\"kvm_present\":{},\"userfaultfd_present\":{},\"firecracker_present\":{},\"firecracker_version_ok\":{},\"launch_fail_closed\":{},\"launched\":{},\"guest_ready\":{},\"uffd_restore_ok\":{},\"backend\":\"{}\",\"mn1_kvm_ready\":{},\"all_passed\":{}}}",
+                            "{{\"os_linux\":{},\"kvm_present\":{},\"userfaultfd_present\":{},\"firecracker_present\":{},\"firecracker_version_ok\":{},\"firecracker_version\":{},\"boot_ms\":{},\"launch_fail_closed\":{},\"launched\":{},\"guest_ready\":{},\"uffd_restore_ok\":{},\"backend\":\"{}\",\"mn1_kvm_ready\":{},\"all_passed\":{}}}",
                             report.os_linux,
                             report.kvm_present,
                             report.userfaultfd_present,
                             report.firecracker_present,
                             report.firecracker_version_ok,
+                            fc_version
+                                .as_ref()
+                                .map_or_else(|| "null".to_owned(), |v| format!("\"{v}\"")),
+                            boot_ms.as_deref().unwrap_or("null"),
                             report.launch_fail_closed,
                             report.launched,
                             report.guest_ready,
@@ -1726,12 +1734,14 @@ fn run_cli_compat(args: &[String]) -> (i32, String) {
                         )
                     } else {
                         format!(
-                            "OK: mn fc-launch | linux={} | kvm={} | uffd={} | fc={} | ver={} | fail_closed={} | launched={} | guest_ready={} | kvm_ready={} | all_passed={}",
+                            "OK: mn fc-launch | linux={} | kvm={} | uffd={} | fc={} | ver={} | fc_version={} | boot_ms={} | fail_closed={} | launched={} | guest_ready={} | kvm_ready={} | all_passed={}",
                             report.os_linux,
                             report.kvm_present,
                             report.userfaultfd_present,
                             report.firecracker_present,
                             report.firecracker_version_ok,
+                            fc_version.as_deref().unwrap_or("none"),
+                            boot_ms.as_deref().unwrap_or("none"),
                             report.launch_fail_closed,
                             report.launched,
                             report.guest_ready,
