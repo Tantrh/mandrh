@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K36 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K37 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -24,10 +24,10 @@ mod bare {
         GICD_IPRIORITYR27, GICD_ISENABLER0, GICD_ISENABLER1, GICD_ISENABLER2, GICD_ISENABLER3,
         GICD_ITARGETSR8, GICD_ITARGETSR9, GICD_ITARGETSR20, GICD_ITARGETSR26, GICD_ITARGETSR27,
         GICD_SGIR, GICH_BASE, GICH_HCR, GICH_LR0, GICH_VTR, GICV2M_BASE, GICV2M_MSI_SETSPI_NS,
-        GICV2M_MSI_TYPER, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TWI, HCR_EL2_VI,
-        K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
-        K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
-        K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
+        GICV2M_MSI_TYPER, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TSC, HCR_EL2_TVM,
+        HCR_EL2_TWI, HCR_EL2_VI, K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE,
+        K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT,
+        K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
         K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
         K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT,
         K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A,
@@ -60,25 +60,27 @@ mod bare {
         K35_BASE_WORD0, K35_BASE_WORD1, K35_BRANCH_MUTATION, K35_BUDGET_DENIED_TOKEN,
         K35_BUDGET_IPA, K35_COW_IPA, K35_DIRTY_BUDGET, K35_HVC_PARENT_OK, K35_STACK_IPA,
         K35_TAIL_MARKER, K35BootSummary, K35CowStage2Spec, K36_HVC_DONE, K36_INT_EXPECT,
-        K36_VM_A_Q_BASE, K36_VM_B_Q_BASE, K36BootSummary, K36FpCtx, KernelLayout, MAIR_EL1_VALUE,
-        PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT,
-        PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST,
-        PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT,
-        PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR,
-        PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ,
-        PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR,
-        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
-        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
-        PSCI_VERSION_0_2, PageTable, PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE,
-        SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL,
-        SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD, SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT,
-        SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0, SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK,
-        SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE, SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT,
-        SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT, SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION,
-        SMMU_EVT_F_TRANSLATION, SMMU_GBPA, SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR,
-        SMMU_GERROR_CMDQ_ERR, SMMU_GERROR_ICFGR_EDGE_BIT, SMMU_GERROR_IRQ, SMMU_GERROR_IRQ_BIT,
-        SMMU_GERRORN, SMMU_IDR0, SMMU_IDR5, SMMU_IIDR, SMMU_IRQ_CTRL, SMMU_IRQ_CTRL_MASK,
-        SMMU_IRQ_CTRLACK, SMMU_QUEUE_LOG2SIZE, SMMU_STE_ABORT_W0, SMMU_STE_COUNT, SMMU_STRTAB_BASE,
+        K36_VM_A_Q_BASE, K36_VM_B_Q_BASE, K36BootSummary, K36FpCtx, K37_HVC_DONE,
+        K37_SMC_DENIED_RET, K37BootSummary, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA,
+        MDCR_EL2_TPM, MDCR_EL2_TPMCR, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
+        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
+        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
+        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
+        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
+        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
+        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PciMsixCap,
+        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
+        SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
+        SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
+        SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
+        SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
+        SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION, SMMU_EVT_F_TRANSLATION, SMMU_GBPA,
+        SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR, SMMU_GERROR_CMDQ_ERR,
+        SMMU_GERROR_ICFGR_EDGE_BIT, SMMU_GERROR_IRQ, SMMU_GERROR_IRQ_BIT, SMMU_GERRORN, SMMU_IDR0,
+        SMMU_IDR5, SMMU_IIDR, SMMU_IRQ_CTRL, SMMU_IRQ_CTRL_MASK, SMMU_IRQ_CTRLACK,
+        SMMU_QUEUE_LOG2SIZE, SMMU_STE_ABORT_W0, SMMU_STE_COUNT, SMMU_STRTAB_BASE,
         SMMU_STRTAB_BASE_CFG, SMMU_STRTAB_LOG2SIZE, SMMU_STRTAB_SPLIT_6, SPSR_EL0T_DAIF_MASKED,
         SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF, SmmuCd, SmmuCmd, SmmuEvent, SmmuSte,
         TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN,
@@ -98,20 +100,21 @@ mod bare {
         build_stage2_k33_measured, build_stage2_k35_cow, build_stage2_smmu_l3_msi,
         build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el, decode_esr_ec,
         decode_hpfar_ipa, decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap,
-        device_l1_block, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
-        format_k5_line, format_k6_line, format_k7_line, format_k8_line, format_k9_line,
-        format_k10_line, format_k11_line, format_k12_line, format_k13_line, format_k14_line,
-        format_k15_line, format_k16_line, format_k17_line, format_k18_line, format_k19_line,
-        format_k20_line, format_k21_line, format_k22_line, format_k23_line, format_k24_line,
-        format_k25_line, format_k26_line, format_k27_line, format_k28_line, format_k29_line,
-        format_k30_line, format_k31_line, format_k32_line, format_k33_line, format_k34_line,
-        format_k35_line, format_k36_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state,
-        gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
-        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
-        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
-        is_k20_s2_ro_write_fault, is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap,
-        is_virtio_rng_pci, k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch,
-        k33_ct_eq_32, k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
+        device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line, format_k3_line,
+        format_k4_line, format_k5_line, format_k6_line, format_k7_line, format_k8_line,
+        format_k9_line, format_k10_line, format_k11_line, format_k12_line, format_k13_line,
+        format_k14_line, format_k15_line, format_k16_line, format_k17_line, format_k18_line,
+        format_k19_line, format_k20_line, format_k21_line, format_k22_line, format_k23_line,
+        format_k24_line, format_k25_line, format_k26_line, format_k27_line, format_k28_line,
+        format_k29_line, format_k30_line, format_k31_line, format_k32_line, format_k33_line,
+        format_k34_line, format_k35_line, format_k36_line, format_k37_line, gicd_sgir_target_cpu,
+        gich_lr_pending, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
+        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
+        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
+        is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap, is_k37_smc_trap, is_virtio_rng_pci,
+        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32,
+        k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
         k35_cow_budget_allows, k36_fp_lanes_match, l3_el0_code_desc, l3_el0_data_desc,
         l3_page_desc, parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr, pcie_intx_gic_irq,
         pcie_requester_id, pl031_periph_id_valid, run_k1_abi_selftest, run_k3_ring0_selftest,
@@ -302,6 +305,11 @@ mod bare {
     ];
     static K36_TFP_TRAPS: AtomicU32 = AtomicU32::new(0);
     static K36_UNEXPECTED_TRAP: AtomicBool = AtomicBool::new(false);
+    static K37_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K37_SMC_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K37_PMU_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K37_DBG_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K37_TVM_ENFORCED: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -413,6 +421,7 @@ mod bare {
         static __k36_vm_a_seed_el1: u8;
         static __k36_vm_b_probe_el1: u8;
         static __k36_vm_a_verify_el1: u8;
+        static __k37_trapped_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -3809,6 +3818,38 @@ mod bare {
         1:
             wfe
             b 1b
+
+        .global __k37_trapped_guest_el1
+        __k37_trapped_guest_el1:
+            mov x19, #1
+            // Probe 1 (`HCR_EL2.TSC`): rogue `PSCI_SYSTEM_OFF` `SMC #0` must return `-1`.
+            movz x0, #0x8400, lsl #16
+            movk x0, #0x0008
+            smc #0
+            cmn x0, #1
+            csel x19, x19, xzr, eq
+            // Probe 2 (`MDCR_EL2.TPM`): `PMCCNTR_EL0` read must trap and return `0`.
+            mov x10, #0xDEAD
+            mrs x10, pmccntr_el0
+            cmp x10, xzr
+            csel x19, x19, xzr, eq
+            // Probe 3 (`MDCR_EL2.TDA`): `MDSCR_EL1` read must trap and return `0`.
+            mov x11, #0xBEEF
+            mrs x11, mdscr_el1
+            cmp x11, xzr
+            csel x19, x19, xzr, eq
+            // Probe 4 (`HCR_EL2.TVM`): `SCTLR_EL1` write with `WXN = 0` must receive `WXN = 1`.
+            mov x12, #(1 << 12)
+            msr sctlr_el1, x12
+            isb
+            mrs x13, sctlr_el1
+            tst x13, #(1 << 19)
+            csel x19, x19, xzr, ne
+            mov x0, x19
+            hvc #0x32
+        1:
+            wfe
+            b 1b
         "#
     );
 
@@ -4952,6 +4993,21 @@ mod bare {
             );
             return 2;
         }
+        if is_k7_hvc(esr, K37_HVC_DONE) {
+            return 2;
+        }
+        if K37_ACTIVE.load(Ordering::SeqCst) && is_k37_smc_trap(esr) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; slot `0` is in bounds.
+            let fn_id = unsafe { read_volatile(regs) };
+            if fn_id == PSCI_0_2_FN_SYSTEM_OFF {
+                K37_SMC_TRAPPED.store(true, Ordering::SeqCst);
+            }
+            // SAFETY: Deny rogue `SMC` with `PSCI_RET_NOT_SUPPORTED` (`-1`) and advance `ELR_EL2`.
+            unsafe {
+                write_volatile(regs, K37_SMC_DENIED_RET);
+            }
+            return 1;
+        }
         if is_k7_hvc(esr, K35_HVC_PARENT_OK) {
             // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
             let flag = unsafe { read_volatile(regs) };
@@ -5086,6 +5142,46 @@ mod bare {
             }
             K19_TID3_TRAP_SEEN.store(true, Ordering::SeqCst);
             return 1;
+        }
+        if K37_ACTIVE.load(Ordering::SeqCst)
+            && let Some(trap) = decode_sysreg_trap(esr)
+            && trap.rt < 20
+        {
+            if trap.is_pmccntr_el0_read() {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; `trap.rt < 20` is valid.
+                unsafe {
+                    write_volatile(regs.add(usize::from(trap.rt)), 0);
+                }
+                K37_PMU_TRAPPED.store(true, Ordering::SeqCst);
+                return 1;
+            }
+            if trap.is_mdscr_el1_read() {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; `trap.rt < 20` is valid.
+                unsafe {
+                    write_volatile(regs.add(usize::from(trap.rt)), 0);
+                }
+                K37_DBG_TRAPPED.store(true, Ordering::SeqCst);
+                return 1;
+            }
+            if trap.is_sctlr_el1_write() {
+                // SAFETY: Read guest `SCTLR_EL1` attempt, enforce `SCTLR_WXN`, and write back.
+                let (attempted, hardened) = unsafe {
+                    let req = read_volatile(regs.add(usize::from(trap.rt)));
+                    let enf = enforce_k37_sctlr_wxn(req);
+                    core::arch::asm!(
+                        "msr sctlr_el1, {val}",
+                        "isb",
+                        val = in(reg) enf,
+                        options(nomem, nostack),
+                    );
+                    (req, enf)
+                };
+                K37_TVM_ENFORCED.store(
+                    (attempted & SCTLR_WXN) == 0 && (hardened & SCTLR_WXN) != 0,
+                    Ordering::SeqCst,
+                );
+                return 1;
+            }
         }
         if (K19_VGICD_IPA..K19_VGICD_IPA + K19_VGICD_SIZE).contains(&far)
             && let Some(trap) = decode_s2_mmio_trap(esr)
@@ -13793,6 +13889,102 @@ mod bare {
         (tfp_traps, fp_iso_ok, zero_leak_ok, lazy_skip_ok && no_trap)
     }
 
+    fn run_k37_trap_enforce_test() -> (bool, bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, false, false, false);
+        };
+        let Some(stack_pa) = alloc.alloc_frame() else {
+            return (false, false, false, false);
+        };
+        zero_scrub_frame(stack_pa);
+
+        // SAFETY: Single-core `EL2` rebuilds `VMID 1` Stage-2 table for K37.
+        let built = unsafe {
+            build_stage2_vmid(
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                L2_STAGE2_A.0.get() as u64,
+                false,
+            )
+        };
+        if !built {
+            zero_scrub_frame(stack_pa);
+            let _ = alloc.free_frame(stack_pa);
+            return (false, false, false, false);
+        }
+
+        K37_SMC_TRAPPED.store(false, Ordering::SeqCst);
+        K37_PMU_TRAPPED.store(false, Ordering::SeqCst);
+        K37_DBG_TRAPPED.store(false, Ordering::SeqCst);
+        K37_TVM_ENFORCED.store(false, Ordering::SeqCst);
+        K37_ACTIVE.store(true, Ordering::SeqCst);
+
+        let vttbr = vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A);
+        let saved_hcr: u64;
+        let saved_mdcr: u64;
+        // SAFETY: Enable `HCR_EL2.(TSC | TVM)` and `MDCR_EL2.(TPMCR | TPM | TDA)` before entering
+        // the `VMID 1` probe guest, then restore original control registers after `HVC #0x32`.
+        let ret = unsafe {
+            core::arch::asm!(
+                "mrs {old_h}, hcr_el2",
+                "mrs {old_m}, mdcr_el2",
+                old_h = out(reg) saved_hcr,
+                old_m = out(reg) saved_mdcr,
+                options(nomem, nostack),
+            );
+            let new_hcr =
+                (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7 | HCR_EL2_TSC | HCR_EL2_TVM;
+            let new_mdcr = saved_mdcr | MDCR_EL2_TPMCR | MDCR_EL2_TPM | MDCR_EL2_TDA;
+            core::arch::asm!(
+                "msr vttbr_el2, {v}",
+                "msr hcr_el2, {h}",
+                "msr mdcr_el2, {m}",
+                "dsb ishst",
+                "tlbi vmalls12e1",
+                "dsb ish",
+                "isb",
+                "msr sctlr_el1, xzr",
+                "isb",
+                v = in(reg) vttbr,
+                h = in(reg) new_hcr,
+                m = in(reg) new_mdcr,
+                options(nomem, nostack),
+            );
+            k12_enter_el1(
+                (&raw const __k37_trapped_guest_el1) as u64,
+                (stack_pa + PAGE_SIZE) as u64,
+                0,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+            )
+        };
+        K37_ACTIVE.store(false, Ordering::SeqCst);
+        // SAFETY: Clear guest `SCTLR_EL1` and restore `MDCR_EL2` and `HCR_EL2`.
+        unsafe {
+            core::arch::asm!(
+                "msr sctlr_el1, xzr",
+                "msr mdcr_el2, {old_m}",
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_m = in(reg) saved_mdcr,
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        zero_scrub_frame(stack_pa);
+        let freed_ok = alloc.free_frame(stack_pa);
+        let guest_ok = ret == 1 && freed_ok;
+        (
+            guest_ok && K37_SMC_TRAPPED.load(Ordering::SeqCst),
+            guest_ok && K37_PMU_TRAPPED.load(Ordering::SeqCst),
+            guest_ok && K37_DBG_TRAPPED.load(Ordering::SeqCst),
+            guest_ok && K37_TVM_ENFORCED.load(Ordering::SeqCst),
+        )
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -14254,6 +14446,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k36_len], pl011_tx_full, pl011_write);
+            let (smc_trap_ok, pmu_trap_ok, dbg_trap_ok, tvm_wxn_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k37_trap_enforce_test()
+                } else {
+                    (false, false, false, false)
+                };
+            let k37_len = format_k37_line(
+                K37BootSummary {
+                    smc_trap_ok,
+                    pmu_trap_ok,
+                    dbg_trap_ok,
+                    tvm_wxn_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k37_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K36 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K37 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -158,6 +158,84 @@ pub const K35_EXPECTED_LINE: &[u8] =
 /// Exact K36 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K36_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K36 tfp_traps=3 fp_iso=ok zero_leak=ok lazy_skip=ok\n";
+
+/// Exact K37 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K37_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K37 smc_trap=ok pmu_trap=ok dbg_trap=ok tvm_wxn=ok\n";
+
+/// `HCR_EL2.TSC` bit trapping `EL1` `SMC` instructions to `EL2` (`EC = 0x17`).
+pub const HCR_EL2_TSC: u64 = 1u64 << 19;
+/// `HCR_EL2.TVM` bit trapping `EL1` writes to virtual-memory control registers (`SCTLR_EL1`).
+pub const HCR_EL2_TVM: u64 = 1u64 << 26;
+/// `MDCR_EL2.TPMCR` bit trapping `PMCR_EL0` accesses to `EL2`.
+pub const MDCR_EL2_TPMCR: u64 = 1u64 << 5;
+/// `MDCR_EL2.TPM` bit trapping `PMU` register accesses including `PMCCNTR_EL0` to `EL2`.
+pub const MDCR_EL2_TPM: u64 = 1u64 << 6;
+/// `MDCR_EL2.TDA` bit trapping debug register accesses including `MDSCR_EL1` to `EL2`.
+pub const MDCR_EL2_TDA: u64 = 1u64 << 9;
+/// `ESR_EL2.EC` value for a trapped `AArch64` `SMC` instruction (`0x17`).
+pub const ESR_EC_SMC64: u32 = 0x17;
+/// `PSCI_RET_NOT_SUPPORTED` (`-1`) returned to guests issuing rogue `SMC` calls.
+pub const K37_SMC_DENIED_RET: u64 = u64::MAX;
+/// `HVC` immediate emitted by the K37 guest after completing all four security probes.
+pub const K37_HVC_DONE: u16 = 0x0032;
+
+/// Returns `true` when `esr` describes a trapped `AArch64` `SMC` instruction (`EC = 0x17`).
+pub const fn is_k37_smc_trap(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_SMC64
+}
+
+/// Enforces `SCTLR_WXN` (`bit 19`) on any guest `SCTLR_EL1` write intercepted by `HCR_EL2.TVM`.
+pub const fn enforce_k37_sctlr_wxn(attempted: u64) -> u64 {
+    attempted | SCTLR_WXN
+}
+
+/// Measured facts printed on the K37 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K37BootSummary {
+    pub smc_trap_ok: bool,
+    pub pmu_trap_ok: bool,
+    pub dbg_trap_ok: bool,
+    pub tvm_wxn_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k37_line(summary: K37BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K37 smc_trap=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.smc_trap_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" pmu_trap=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.pmu_trap_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" dbg_trap=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.dbg_trap_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" tvm_wxn=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.tvm_wxn_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K37 verification line.
+pub fn contains_k37_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K37_EXPECTED_LINE.len())
+        .any(|window| window == K37_EXPECTED_LINE)
+}
 
 /// `CPTR_EL2.TFP` bit trapping lower-EL `FP/SIMD` instructions to `EL2` (`HCR_EL2.E2H == 0`).
 pub const CPTR_EL2_TFP: u64 = 1u64 << 10;
@@ -2316,6 +2394,36 @@ impl SysRegTrap {
             && self.op1 == 0
             && self.crn == 0
             && self.crm == 4
+            && self.op2 == 0
+    }
+
+    /// Returns `true` when the trapped instruction is `MRS <Xt>, PMCCNTR_EL0`.
+    pub const fn is_pmccntr_el0_read(&self) -> bool {
+        self.is_read
+            && self.op0 == 3
+            && self.op1 == 3
+            && self.crn == 9
+            && self.crm == 13
+            && self.op2 == 0
+    }
+
+    /// Returns `true` when the trapped instruction is `MRS <Xt>, MDSCR_EL1`.
+    pub const fn is_mdscr_el1_read(&self) -> bool {
+        self.is_read
+            && self.op0 == 2
+            && self.op1 == 0
+            && self.crn == 0
+            && self.crm == 2
+            && self.op2 == 2
+    }
+
+    /// Returns `true` when the trapped instruction is `MSR SCTLR_EL1, <Xt>`.
+    pub const fn is_sctlr_el1_write(&self) -> bool {
+        !self.is_read
+            && self.op0 == 3
+            && self.op1 == 0
+            && self.crn == 1
+            && self.crm == 0
             && self.op2 == 0
     }
 }
@@ -8374,6 +8482,82 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K36 tfp_traps=0 fp_iso=err zero_leak=err lazy_skip=err\n"
+        );
+    }
+
+    #[test]
+    fn k37_smc_pmu_dbg_tvm_traps_and_format_line() {
+        assert!(is_k37_smc_trap((ESR_EC_SMC64 as u64) << 26));
+        assert!(!is_k37_smc_trap((ESR_EC_HVC64 as u64) << 26));
+        assert!(!is_k37_smc_trap((ESR_EC_SYS64 as u64) << 26));
+
+        let mk_sys = |op0: u64, op1: u64, crn: u64, crm: u64, op2: u64, rt: u64, is_rd: u64| {
+            ((ESR_EC_SYS64 as u64) << 26)
+                | (op0 << 20)
+                | (op2 << 17)
+                | (op1 << 14)
+                | (crn << 10)
+                | (rt << 5)
+                | (crm << 1)
+                | is_rd
+        };
+        let Some(pmu) = decode_sysreg_trap(mk_sys(3, 3, 9, 13, 0, 10, 1)) else {
+            panic!("pmccntr_el0 read must decode");
+        };
+        assert!(pmu.is_pmccntr_el0_read());
+        assert_eq!(pmu.rt, 10);
+        let Some(pmu_wr) = decode_sysreg_trap(mk_sys(3, 3, 9, 13, 0, 10, 0)) else {
+            panic!("pmccntr_el0 write must decode");
+        };
+        assert!(!pmu_wr.is_pmccntr_el0_read());
+
+        let Some(dbg) = decode_sysreg_trap(mk_sys(2, 0, 0, 2, 2, 11, 1)) else {
+            panic!("mdscr_el1 read must decode");
+        };
+        assert!(dbg.is_mdscr_el1_read());
+        assert_eq!(dbg.rt, 11);
+        let Some(dbg_wr) = decode_sysreg_trap(mk_sys(2, 0, 0, 2, 2, 11, 0)) else {
+            panic!("mdscr_el1 write must decode");
+        };
+        assert!(!dbg_wr.is_mdscr_el1_read());
+
+        let Some(sctlr) = decode_sysreg_trap(mk_sys(3, 0, 1, 0, 0, 12, 0)) else {
+            panic!("sctlr_el1 write must decode");
+        };
+        assert!(sctlr.is_sctlr_el1_write());
+        assert_eq!(sctlr.rt, 12);
+        let Some(sctlr_rd) = decode_sysreg_trap(mk_sys(3, 0, 1, 0, 0, 12, 1)) else {
+            panic!("sctlr_el1 read must decode");
+        };
+        assert!(!sctlr_rd.is_sctlr_el1_write());
+
+        assert_eq!(enforce_k37_sctlr_wxn(SCTLR_I), SCTLR_I | SCTLR_WXN);
+
+        let mut buf = [0u8; 96];
+        let len = format_k37_line(
+            K37BootSummary {
+                smc_trap_ok: true,
+                pmu_trap_ok: true,
+                dbg_trap_ok: true,
+                tvm_wxn_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K37_EXPECTED_LINE);
+        assert!(contains_k37_line(&buf[..len]));
+
+        let err_len = format_k37_line(
+            K37BootSummary {
+                smc_trap_ok: false,
+                pmu_trap_ok: false,
+                dbg_trap_ok: false,
+                tvm_wxn_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K37 smc_trap=err pmu_trap=err dbg_trap=err tvm_wxn=err\n"
         );
     }
 }
