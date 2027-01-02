@@ -294,12 +294,17 @@ impl SnapshotManifest {
     }
 
     /// Advances `VMGenID` monotonically and records child `PRNG` reseed state before wake.
+    /// The current generation can only complete a pending reseed.
     pub fn prepare_child_wake(
         &mut self,
         next_vmgenid: u64,
         reseed_rng: bool,
     ) -> Result<(), SnapshotError> {
-        if next_vmgenid <= self.vmgenid_before {
+        let completes_reseed =
+            next_vmgenid == self.vmgenid_after && !self.rng_reseeded && reseed_rng;
+        if next_vmgenid <= self.vmgenid_before
+            || (next_vmgenid <= self.vmgenid_after && !completes_reseed)
+        {
             return Err(SnapshotError::VmGenIdNotAdvanced);
         }
         self.vmgenid_after = next_vmgenid;
@@ -620,6 +625,48 @@ mod tests {
             snap.restore_child(&wrong_base),
             Err(SnapshotError::IntegrityMismatch)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn wake_rejects_rollback_before_and_after_reseed() -> Result<(), SnapshotError> {
+        let base = [0; SNAPSHOT_PAGE_BYTES];
+        for reseeded in [false, true] {
+            let mut snap = SnapshotManifest::capture(&base, &base, 10, true, 0)?;
+            snap.prepare_child_wake(15, reseeded)?;
+            let mut decoded = SnapshotManifest::decode_frame(&snap.encode_frame()?)?;
+            for stale in [0, 10, 11, 14] {
+                assert_eq!(
+                    decoded.prepare_child_wake(stale, !reseeded),
+                    Err(SnapshotError::VmGenIdNotAdvanced)
+                );
+                assert_eq!(decoded, snap);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_pending_reseed_can_complete_the_same_generation() -> Result<(), SnapshotError> {
+        let base = [0; SNAPSHOT_PAGE_BYTES];
+        let mut snap = SnapshotManifest::capture(&base, &base, 10, true, 0)?;
+        snap.prepare_child_wake(11, true)?;
+        snap.prepare_child_wake(u64::MAX, false)?;
+        let mut decoded = SnapshotManifest::decode_frame(&snap.encode_frame()?)?;
+        assert_eq!(
+            decoded.restore_child(&base),
+            Err(SnapshotError::RngReseedRequired)
+        );
+        decoded.prepare_child_wake(u64::MAX, true)?;
+        let ready = decoded.clone();
+        for (id, reseed) in [(u64::MAX, true), (u64::MAX, false), (0, true)] {
+            assert_eq!(
+                decoded.prepare_child_wake(id, reseed),
+                Err(SnapshotError::VmGenIdNotAdvanced)
+            );
+            assert_eq!(decoded, ready);
+        }
+        assert_eq!(decoded.restore_child(&base)?, base);
         Ok(())
     }
 
