@@ -766,6 +766,177 @@ pub fn contains_k47_line(haystack: &[u8]) -> bool {
         .any(|window| window == K47_EXPECTED_LINE)
 }
 
+/// Guest `IPA` of the `RW+XN` `4 KiB` Stage-2 `L3[0]` data page checkpointed in K52.
+pub const K52_DATA_IPA: u64 = 0x4020_0000;
+/// Guest `IPA` of the `RW+XN` `4 KiB` Stage-2 `L3[1]` stack page checkpointed in K52.
+pub const K52_STACK_IPA: u64 = 0x4020_1000;
+/// Guest `IPA` of the `RO+XN` `4 KiB` Stage-2 `L3[2]` `VMGENID` page in K52.
+pub const K52_VMGEN_IPA: u64 = 0x4020_2000;
+/// Pre-checkpoint magic written to [`K52_DATA_IPA`] before `hvc #0x48`.
+pub const K52_DATA_PRE: u64 = 0x4B35_3250_5245_3031;
+/// Post-restore magic written to [`K52_DATA_IPA`] inside fresh `VMID 2` frames.
+pub const K52_DATA_POST: u64 = 0x4B35_3250_4F53_5432;
+/// Stack canary pushed before checkpoint and verified after cold restore.
+pub const K52_STACK_CANARY: u64 = 0x534E_4150_4B35_3231;
+/// Base GPR canary seeded across `x22..=x27` before checkpoint.
+pub const K52_GPR_BASE: u64 = 0x4B35_3200_0000_0001;
+/// `HVC` immediate triggering the live `EL2` VM checkpoint in K52.
+pub const K52_HVC_CHECKPOINT: u16 = 0x0048;
+/// `HVC` immediate emitted after cold restore verification in `VMID 2`.
+pub const K52_HVC_DONE: u16 = 0x0049;
+/// Virtual SPI interrupt ID injected on cold restore to notify `VMGENID` epoch bump.
+pub const K52_VMGEN_VSPI: u32 = 63;
+/// Byte length of the portable vCPU context (`31` GPRs + `8` sysregs, excluding `vttbr_el2`).
+pub const K52_PORTABLE_CTX_BYTES: usize = 312;
+/// Exact K52 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K52_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K52 snap_sha=ok tamper_rej=ok restore_vm=2 vmgen_irq=63\n";
+
+/// Frame addresses defining the K52 snapshot/restore Stage-2 page table layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K52Stage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub data_pa: u64,
+    pub stack_pa: u64,
+    pub vmgen_pa: u64,
+}
+
+/// Populates a Stage-2 map with `GICV`, `RO+X` code, `RW+XN` data/stack, and `RO+XN` `VMGENID`.
+pub fn build_stage2_k52_snap(
+    spec: K52Stage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    let addrs = [
+        spec.l2_pa,
+        spec.l3_pa,
+        spec.data_pa,
+        spec.stack_pa,
+        spec.vmgen_pa,
+    ];
+    if addrs
+        .iter()
+        .any(|&a| a == 0 || !a.is_multiple_of(PAGE_SIZE as u64))
+    {
+        return false;
+    }
+    if spec.l2_pa == spec.l3_pa
+        || spec.data_pa == spec.stack_pa
+        || spec.data_pa == spec.vmgen_pa
+        || spec.stack_pa == spec.vmgen_pa
+    {
+        return false;
+    }
+    if [spec.data_pa, spec.stack_pa, spec.vmgen_pa]
+        .iter()
+        .any(|&pa| pa < win_start || pa >= win_end)
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = s2_l2_block_ro(RAM_L2_BASE as u64, true);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[0] = s2_l3_page(spec.data_pa, true, false);
+    l3.0[1] = s2_l3_page(spec.stack_pa, true, false);
+    l3.0[2] = s2_l3_page(spec.vmgen_pa, false, false);
+    true
+}
+
+/// Encodes the 39 portable `u64` words of `ctx` (excluding host-physical `vttbr_el2`).
+pub fn k52_encode_portable_ctx(ctx: &K32VCpuCtx) -> [u8; K52_PORTABLE_CTX_BYTES] {
+    let mut out = [0u8; K52_PORTABLE_CTX_BYTES];
+    let mut off = 0usize;
+    for &reg in &ctx.gprs {
+        out[off..off + 8].copy_from_slice(&reg.to_le_bytes());
+        off += 8;
+    }
+    for sys in [
+        ctx.sp_el1,
+        ctx.elr_el2,
+        ctx.spsr_el2,
+        ctx.ttbr0_el1,
+        ctx.sctlr_el1,
+        ctx.vbar_el1,
+        ctx.mair_el1,
+        ctx.tcr_el1,
+    ] {
+        out[off..off + 8].copy_from_slice(&sys.to_le_bytes());
+        off += 8;
+    }
+    out
+}
+
+/// Computes the chained `SHA-256` Merkle seal over portable vCPU context, data, and stack pages.
+pub fn k52_seal_snapshot(ctx: &K32VCpuCtx, data_page: &[u8], stack_page: &[u8]) -> [u8; 32] {
+    let ctx_bytes = k52_encode_portable_ctx(ctx);
+    let h_ctx = mn_abi::cap_audit::sha256_bytes(&ctx_bytes);
+    let h_data = mn_abi::cap_audit::sha256_bytes(data_page);
+    let h_stack = mn_abi::cap_audit::sha256_bytes(stack_page);
+    let mut leaves = [0u8; 96];
+    leaves[0..32].copy_from_slice(&h_ctx);
+    leaves[32..64].copy_from_slice(&h_data);
+    leaves[64..96].copy_from_slice(&h_stack);
+    mn_abi::cap_audit::sha256_bytes(&leaves)
+}
+
+/// Verifies a snapshot seal in constant time against `expected`.
+pub fn k52_verify_snapshot(
+    ctx: &K32VCpuCtx,
+    data_page: &[u8],
+    stack_page: &[u8],
+    expected: &[u8; 32],
+) -> bool {
+    let got = k52_seal_snapshot(ctx, data_page, stack_page);
+    k33_ct_eq_32(&got, expected)
+}
+
+/// Measured facts printed on the K52 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K52BootSummary {
+    pub snap_sha_ok: bool,
+    pub tamper_rej_ok: bool,
+    pub restore_vmid: u32,
+    pub vmgen_irq: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k52_line(summary: K52BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K52 snap_sha=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.snap_sha_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" tamper_rej=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.tamper_rej_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" restore_vm=");
+    push_decimal(buf, &mut pos, summary.restore_vmid as usize);
+    push_bytes(buf, &mut pos, b" vmgen_irq=");
+    push_decimal(buf, &mut pos, summary.vmgen_irq as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K52 verification line.
+pub fn contains_k52_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K52_EXPECTED_LINE.len())
+        .any(|window| window == K52_EXPECTED_LINE)
+}
+
 /// Unmapped Stage-2 IPA exposing the trapped K51 `VirtIO 1.2` `virtio-console` device.
 pub const K51_VIRTIO_CON_IPA: u64 = 0x0000_0000_8D00_0000;
 /// Register window size of the K51 `VirtIO-MMIO v2` `virtio-console` device (`0x100..=0x10F`).
@@ -13042,6 +13213,95 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K51 con=0 ctrl=err san_drop=0 port_rej=err flood_cap=err\n"
+        );
+    }
+
+    #[test]
+    fn k52_snapshot_seal_tamper_stage2_and_format_line() {
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let valid = K52Stage2Spec {
+            l2_pa: 0x400E_0000,
+            l3_pa: 0x400E_1000,
+            data_pa: 0x400E_2000,
+            stack_pa: 0x400E_3000,
+            vmgen_pa: 0x400E_4000,
+        };
+        assert!(build_stage2_k52_snap(valid, &mut l1, &mut l2, &mut l3));
+        assert_eq!(l3.0[0], s2_l3_page(valid.data_pa, true, false));
+        assert_eq!(l3.0[1], s2_l3_page(valid.stack_pa, true, false));
+        assert_eq!(l3.0[2], s2_l3_page(valid.vmgen_pa, false, false));
+        assert!(!build_stage2_k52_snap(
+            K52Stage2Spec {
+                vmgen_pa: valid.data_pa,
+                ..valid
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k52_snap(
+            K52Stage2Spec {
+                data_pa: 0x4020_0000,
+                ..valid
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let ctx = K32VCpuCtx::init_el1(0x4008_1000, 0x4020_2000, 0x1_0000_0000_0000, 1, 2);
+        let data = [0x11u8; 64];
+        let stack = [0x22u8; 64];
+        let seal = k52_seal_snapshot(&ctx, &data, &stack);
+        assert!(k52_verify_snapshot(&ctx, &data, &stack, &seal));
+
+        let mut rebound = ctx;
+        rebound.vttbr_el2 = 0x2_0000_0000_0000;
+        assert!(k52_verify_snapshot(&rebound, &data, &stack, &seal));
+
+        let mut bad_gpr = ctx;
+        bad_gpr.gprs[22] ^= 1;
+        assert!(!k52_verify_snapshot(&bad_gpr, &data, &stack, &seal));
+
+        let mut bad_elr = ctx;
+        bad_elr.elr_el2 ^= 4;
+        assert!(!k52_verify_snapshot(&bad_elr, &data, &stack, &seal));
+
+        let mut bad_data = data;
+        bad_data[0] ^= 0x80;
+        assert!(!k52_verify_snapshot(&ctx, &bad_data, &stack, &seal));
+
+        let mut bad_stack = stack;
+        bad_stack[63] ^= 1;
+        assert!(!k52_verify_snapshot(&ctx, &data, &bad_stack, &seal));
+
+        let mut buf = [0u8; 96];
+        let len = format_k52_line(
+            K52BootSummary {
+                snap_sha_ok: true,
+                tamper_rej_ok: true,
+                restore_vmid: 2,
+                vmgen_irq: K52_VMGEN_VSPI,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K52_EXPECTED_LINE);
+        assert!(contains_k52_line(&buf[..len]));
+
+        let err_len = format_k52_line(
+            K52BootSummary {
+                snap_sha_ok: false,
+                tamper_rej_ok: false,
+                restore_vmid: 0,
+                vmgen_irq: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K52 snap_sha=err tamper_rej=err restore_vm=0 vmgen_irq=0\n"
         );
     }
 }

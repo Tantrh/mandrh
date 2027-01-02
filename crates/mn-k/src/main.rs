@@ -94,22 +94,23 @@ mod bare {
         K50VirtioFsDev, K51_CLEAN_PAYLOAD, K51_CTRL_HDR_LEN, K51_DIRTY_PAYLOAD, K51_FLOOD_LEN,
         K51_HVC_DONE, K51_MAX_PORTS, K51_VIRTIO_CON_IPA, K51_VIRTIO_CON_IRQ_ID,
         K51_VIRTIO_CON_SIZE, K51_VIRTIO_DEV_CONSOLE, K51_VIRTQ_SIZE, K51BootSummary,
-        K51VirtioConsoleDev, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE,
-        MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE,
-        PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT,
-        PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST,
-        PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT,
-        PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR,
-        PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ,
-        PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR,
-        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
-        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_0_2_FN64_CPU_SUSPEND,
-        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_RET_INVALID_ADDRESS, PSCI_RET_SUCCESS,
-        PSCI_VERSION_0_2, PSCI_VERSION_1_0, PageTable, PciMsixCap, PhysFrameAllocator, RAM_L2_BASE,
-        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE,
-        SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
-        SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
-        SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
+        K51VirtioConsoleDev, K52_DATA_IPA, K52_DATA_POST, K52_HVC_CHECKPOINT, K52_HVC_DONE,
+        K52_STACK_IPA, K52_VMGEN_IPA, K52_VMGEN_VSPI, K52BootSummary, K52Stage2Spec, KernelLayout,
+        MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE,
+        MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
+        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
+        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
+        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
+        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
+        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
+        PSCI_0_2_FN64_CPU_SUSPEND, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
+        PSCI_RET_INVALID_ADDRESS, PSCI_RET_SUCCESS, PSCI_VERSION_0_2, PSCI_VERSION_1_0, PageTable,
+        PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M,
+        SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS,
+        SMMU_CMDQ_PROD, SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT,
+        SMMU_CR0, SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
         SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
         SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION, SMMU_EVT_F_TRANSLATION, SMMU_GBPA,
         SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR, SMMU_GERROR_CMDQ_ERR,
@@ -138,41 +139,42 @@ mod bare {
         build_stage2_app_no_pcie, build_stage2_identity, build_stage2_k11, build_stage2_k14,
         build_stage2_k20_ro, build_stage2_k33_measured, build_stage2_k35_cow,
         build_stage2_k39_shootdown, build_stage2_k40_vmgen, build_stage2_k41_debug,
-        build_stage2_k49_balloon, build_stage2_k50_fs, build_stage2_smmu_l3_msi,
-        build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el,
-        decode_dczid_block_bytes, decode_esr_ec, decode_hpfar_ipa, decode_k41_brk_imm,
-        decode_k44_mmio_trap, decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap,
-        device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line, format_k3_line,
-        format_k4_line, format_k5_line, format_k6_line, format_k7_line, format_k8_line,
-        format_k9_line, format_k10_line, format_k11_line, format_k12_line, format_k13_line,
-        format_k14_line, format_k15_line, format_k16_line, format_k17_line, format_k18_line,
-        format_k19_line, format_k20_line, format_k21_line, format_k22_line, format_k23_line,
-        format_k24_line, format_k25_line, format_k26_line, format_k27_line, format_k28_line,
-        format_k29_line, format_k30_line, format_k31_line, format_k32_line, format_k33_line,
-        format_k34_line, format_k35_line, format_k36_line, format_k37_line, format_k38_line,
-        format_k39_line, format_k40_line, format_k41_line, format_k42_line, format_k43_line,
-        format_k44_line, format_k45_line, format_k46_line, format_k47_line, format_k48_line,
-        format_k49_line, format_k50_line, format_k51_line, gicd_sgir_target_cpu,
-        gich_all_lrs_empty, gich_lr_offset, gich_lr_pending, gich_lr_pending_eoi, gich_lr_state,
-        gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
-        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
-        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
-        is_k20_s2_ro_write_fault, is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap,
-        is_k37_smc_trap, is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap,
-        is_k41_softstep_trap, is_k41_store_watchpoint_trap, is_k43_trapped_wfe,
-        is_k44_isv_zero_dabt, is_virtio_rng_pci, k16_dma_range_allowed, k16_rng_entropy_block,
-        k18_psci_dispatch, k33_ct_eq_32, k33_measure_guest_image, k34_migration_cpus_valid,
-        k34_vmpidr_matches, k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order,
-        k39_tlbi_ipas2_arg, k40_vmgenid_for_epoch, k45_psci_dispatch, k46_route_vgicd_sgir,
-        l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset,
-        pcie_ecam_addr, pcie_intx_gic_irq, pcie_requester_id, pl031_periph_id_valid,
-        run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
-        s2_l3_page, sanitize_k19_id_aa64pfr0, smmu_caps_valid, smmu_cmdq_cerror,
-        smmu_cmdq_cons_index, smmu_gerror_active, smmu_iidr_is_arm, smmu_irq_ctrl_acked,
-        smmu_l1std_valid, smmu_queue_base, smmu_queue_slot, smmu_strtab_base,
-        smmu_strtab_cfg_2level, smmu_supports_2level_strtab, timer_countdown_ticks,
-        ttbr0_with_asid, validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid,
-        write_banner,
+        build_stage2_k49_balloon, build_stage2_k50_fs, build_stage2_k52_snap,
+        build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict, build_stage2_vmid,
+        decode_current_el, decode_dczid_block_bytes, decode_esr_ec, decode_hpfar_ipa,
+        decode_k41_brk_imm, decode_k44_mmio_trap, decode_mpidr_aff0, decode_s2_mmio_trap,
+        decode_sysreg_trap, device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line,
+        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
+        format_k8_line, format_k9_line, format_k10_line, format_k11_line, format_k12_line,
+        format_k13_line, format_k14_line, format_k15_line, format_k16_line, format_k17_line,
+        format_k18_line, format_k19_line, format_k20_line, format_k21_line, format_k22_line,
+        format_k23_line, format_k24_line, format_k25_line, format_k26_line, format_k27_line,
+        format_k28_line, format_k29_line, format_k30_line, format_k31_line, format_k32_line,
+        format_k33_line, format_k34_line, format_k35_line, format_k36_line, format_k37_line,
+        format_k38_line, format_k39_line, format_k40_line, format_k41_line, format_k42_line,
+        format_k43_line, format_k44_line, format_k45_line, format_k46_line, format_k47_line,
+        format_k48_line, format_k49_line, format_k50_line, format_k51_line, format_k52_line,
+        gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset, gich_lr_pending,
+        gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
+        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
+        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
+        is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap, is_k37_smc_trap,
+        is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap, is_k41_softstep_trap,
+        is_k41_store_watchpoint_trap, is_k43_trapped_wfe, is_k44_isv_zero_dabt, is_virtio_rng_pci,
+        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32,
+        k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
+        k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order, k39_tlbi_ipas2_arg,
+        k40_vmgenid_for_epoch, k45_psci_dispatch, k46_route_vgicd_sgir, k52_seal_snapshot,
+        k52_verify_snapshot, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
+        parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr, pcie_intx_gic_irq,
+        pcie_requester_id, pl031_periph_id_valid, run_k1_abi_selftest, run_k3_ring0_selftest,
+        run_k4_ring0_selftest, run_k5_live_svc_audit, s2_l3_page, sanitize_k19_id_aa64pfr0,
+        smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index, smmu_gerror_active,
+        smmu_iidr_is_arm, smmu_irq_ctrl_acked, smmu_l1std_valid, smmu_queue_base, smmu_queue_slot,
+        smmu_strtab_base, smmu_strtab_cfg_2level, smmu_supports_2level_strtab,
+        timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
+        verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
     #[repr(transparent)]
@@ -506,6 +508,10 @@ mod bare {
     static K51_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K51_DEV_ID_SEEN: AtomicU32 = AtomicU32::new(0);
     static K51_DMA_PA: AtomicU64 = AtomicU64::new(0);
+    static K52_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K52_CHECKPOINT_SEEN: AtomicBool = AtomicBool::new(false);
+    static K52_GUEST_OK: AtomicBool = AtomicBool::new(false);
+    static K52_VMGEN_IRQ_SEEN: AtomicU32 = AtomicU32::new(0);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -648,6 +654,7 @@ mod bare {
         fn k49_probe_read_u64(addr: u64) -> u64;
         static __k50_fs_guest_el1: u8;
         static __k51_con_guest_el1: u8;
+        static __k52_snap_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4962,6 +4969,111 @@ mod bare {
             isb
             bl k51_guest_el1_main
             hvc #0x47
+        1:
+            wfe
+            b 1b
+
+        .global __k52_snap_guest_el1
+        __k52_snap_guest_el1:
+            mov x20, x0
+            mov x21, x1
+            // Enable `GICV` virtual CPU interface (`0x0804_0000`).
+            movz x9, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x9, #0x04]
+            mov w10, #1
+            str w10, [x9, #0x00]
+            dsb sy
+            isb
+            adrp x11, __k14_guest_vectors
+            add x11, x11, :lo12:__k14_guest_vectors
+            msr vbar_el1, x11
+            isb
+            // Seed GPR canaries (`x22..=x27`), stack canary, data page, and initial `VMGENID`.
+            movz x22, #0x0001
+            movk x22, #0x3200, lsl #32
+            movk x22, #0x4B35, lsl #48
+            add x23, x22, #1
+            add x24, x22, #2
+            add x25, x22, #3
+            add x26, x22, #4
+            add x27, x22, #5
+            movz x10, #0x3231
+            movk x10, #0x4B35, lsl #16
+            movk x10, #0x4150, lsl #32
+            movk x10, #0x534E, lsl #48
+            str x10, [sp, #-16]!
+            movz x11, #0x3031
+            movk x11, #0x5245, lsl #16
+            movk x11, #0x3250, lsl #32
+            movk x11, #0x4B35, lsl #48
+            str x11, [x20]
+            dsb sy
+            ldp x28, x19, [x21]
+            hvc #0x48
+            // Resumed after cold restore into fresh `VMID 2` frames with `VMGENID` epoch 2.
+            mov x15, #1
+            movz x12, #0x0001
+            movk x12, #0x3200, lsl #32
+            movk x12, #0x4B35, lsl #48
+            cmp x22, x12
+            csel x15, x15, xzr, eq
+            add x12, x12, #1
+            cmp x23, x12
+            csel x15, x15, xzr, eq
+            add x12, x12, #1
+            cmp x24, x12
+            csel x15, x15, xzr, eq
+            add x12, x12, #1
+            cmp x25, x12
+            csel x15, x15, xzr, eq
+            add x12, x12, #1
+            cmp x26, x12
+            csel x15, x15, xzr, eq
+            add x12, x12, #1
+            cmp x27, x12
+            csel x15, x15, xzr, eq
+            ldr x10, [sp], #16
+            movz x12, #0x3231
+            movk x12, #0x4B35, lsl #16
+            movk x12, #0x4150, lsl #32
+            movk x12, #0x534E, lsl #48
+            cmp x10, x12
+            csel x15, x15, xzr, eq
+            ldr x10, [x20]
+            movz x12, #0x3031
+            movk x12, #0x5245, lsl #16
+            movk x12, #0x3250, lsl #32
+            movk x12, #0x4B35, lsl #48
+            cmp x10, x12
+            csel x15, x15, xzr, eq
+            movz x11, #0x5432
+            movk x11, #0x4F53, lsl #16
+            movk x11, #0x3250, lsl #32
+            movk x11, #0x4B35, lsl #48
+            str x11, [x20]
+            dsb sy
+            ldr x10, [x20]
+            cmp x10, x11
+            csel x15, x15, xzr, eq
+            ldp x10, x11, [x21]
+            eor x10, x10, x28
+            eor x11, x11, x19
+            orr x10, x10, x11
+            cmp x10, xzr
+            csel x15, x15, xzr, ne
+            mov x5, xzr
+            msr daifclr, #2
+            isb
+            nop
+            nop
+            msr daifset, #2
+            isb
+            cmp x5, #63
+            csel x15, x15, xzr, eq
+            mov x0, x15
+            mov x1, x5
+            hvc #0x49
         1:
             wfe
             b 1b
@@ -15124,6 +15236,24 @@ mod bare {
             m
         };
         let aff0 = u32::from(decode_mpidr_aff0(mpidr));
+        if K52_ACTIVE.load(Ordering::SeqCst) {
+            if is_k7_hvc(esr, K52_HVC_CHECKPOINT) {
+                K52_CHECKPOINT_SEEN.store(true, Ordering::SeqCst);
+                return 2;
+            }
+            if is_k7_hvc(esr, K52_HVC_DONE) {
+                // SAFETY: `__k34_sync_el1` saved guest `x0..x1` into `K34_MIGRATE_CTX`.
+                let (ok_flag, irq_id) = unsafe {
+                    let ctx = &*K34_MIGRATE_CTX.0.get();
+                    (ctx.gprs[0], ctx.gprs[1])
+                };
+                K52_GUEST_OK.store(ok_flag == 1, Ordering::SeqCst);
+                K52_VMGEN_IRQ_SEEN.store(irq_id as u32, Ordering::SeqCst);
+                return 2;
+            }
+            K52_GUEST_OK.store(false, Ordering::SeqCst);
+            return 2;
+        }
         if is_k7_hvc(esr, K34_HVC_MIGRATED_DONE) {
             // SAFETY: `__k34_sync_el1` saved guest `x0..x4` into `K34_MIGRATE_CTX` before calling.
             let (ctx_flag, vmpidr_before, secret_flag, vmpidr_after, progress) = unsafe {
@@ -19187,6 +19317,252 @@ mod bare {
         (dev_id, ctrl_ok, out_drop, port_rej_ok, flood_cap_ok)
     }
 
+    fn run_k52_snapshot_restore_test() -> (bool, bool, u32, u32) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, false, 0, 0);
+        };
+        let (
+            Some(vm_a_data_pa),
+            Some(vm_a_stack_pa),
+            Some(vmgen_pa),
+            Some(snap_data_pa),
+            Some(snap_stack_pa),
+            Some(vm_b_data_pa),
+            Some(vm_b_stack_pa),
+        ) = (
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+        )
+        else {
+            return (false, false, 0, 0);
+        };
+        let all_frames = [
+            vm_a_data_pa,
+            vm_a_stack_pa,
+            vmgen_pa,
+            snap_data_pa,
+            snap_stack_pa,
+            vm_b_data_pa,
+            vm_b_stack_pa,
+        ];
+        for pa in all_frames {
+            zero_scrub_frame(pa);
+        }
+
+        let gen1 = k40_vmgenid_for_epoch(1);
+        // SAFETY: `vmgen_pa` is an owned `4 KiB` RAM frame mapped `RO+XN` in Stage-2.
+        unsafe {
+            write_volatile(vmgen_pa as *mut u64, gen1[0]);
+            write_volatile((vmgen_pa + 8) as *mut u64, gen1[1]);
+        }
+
+        let spec_a = K52Stage2Spec {
+            l2_pa: L2_STAGE2_A.0.get() as u64,
+            l3_pa: L2_STAGE2_B.0.get() as u64,
+            data_pa: vm_a_data_pa as u64,
+            stack_pa: vm_a_stack_pa as u64,
+            vmgen_pa: vmgen_pa as u64,
+        };
+        // SAFETY: Single-core `EL2` exclusively owns `L1_STAGE2`, `L2_STAGE2_A`, and `L2_STAGE2_B`.
+        let built_a = unsafe {
+            build_stage2_k52_snap(
+                spec_a,
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+            )
+        };
+        if !built_a {
+            for pa in all_frames {
+                let _ = alloc.free_frame(pa);
+            }
+            return (false, false, 0, 0);
+        }
+
+        // SAFETY: Single-core `EL2` owns `K34_MIGRATE_CTX` after K34 completes.
+        unsafe {
+            *K34_MIGRATE_CTX.0.get() = K32VCpuCtx::init_el1(
+                (&raw const __k52_snap_guest_el1) as u64,
+                K52_STACK_IPA + PAGE_SIZE as u64,
+                vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A),
+                K52_DATA_IPA,
+                K52_VMGEN_IPA,
+            );
+        }
+        K52_CHECKPOINT_SEEN.store(false, Ordering::SeqCst);
+        K52_GUEST_OK.store(false, Ordering::SeqCst);
+        K52_VMGEN_IRQ_SEEN.store(0, Ordering::SeqCst);
+        K52_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_vbar: u64;
+        let saved_hcr: u64;
+        let ctx_ptr = K34_MIGRATE_CTX.0.get() as u64;
+        // SAFETY: Install `__k34_vectors`, `TPIDR_EL2`, `GICH`, and `HCR_EL2_K7 | HCR_EL2_IMO`.
+        unsafe {
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, GICH_HCR_EN);
+            core::arch::asm!(
+                "mrs {old_v}, vbar_el2",
+                "mrs {old_h}, hcr_el2",
+                old_v = out(reg) saved_vbar,
+                old_h = out(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7 | HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr vbar_el2, {new_v}",
+                "msr hcr_el2, {h}",
+                "msr tpidr_el2, {p}",
+                "isb",
+                new_v = in(reg) (&raw const __k34_vectors) as u64,
+                h = in(reg) new_hcr,
+                p = in(reg) ctx_ptr,
+                options(nomem, nostack),
+            );
+            // Phase 1: run `VMID 1` until `hvc #0x48` checkpoint trap saves full context.
+            k34_run_vcpu();
+        }
+
+        let ckpt_ok = K52_CHECKPOINT_SEEN.load(Ordering::SeqCst);
+        // SAFETY: Single-core `EL2` reads saved context and copies `VMID 1` pages to snapshot.
+        let (saved_ctx, seal, snap_ok, tamper_rej_ok) = unsafe {
+            let ctx = *K34_MIGRATE_CTX.0.get();
+            core::ptr::copy_nonoverlapping(
+                vm_a_data_pa as *const u8,
+                snap_data_pa as *mut u8,
+                PAGE_SIZE,
+            );
+            core::ptr::copy_nonoverlapping(
+                vm_a_stack_pa as *const u8,
+                snap_stack_pa as *mut u8,
+                PAGE_SIZE,
+            );
+            let snap_d = core::slice::from_raw_parts(snap_data_pa as *const u8, PAGE_SIZE);
+            let snap_s = core::slice::from_raw_parts(snap_stack_pa as *const u8, PAGE_SIZE);
+            let digest = k52_seal_snapshot(&ctx, snap_d, snap_s);
+            let clean_ok = k52_verify_snapshot(&ctx, snap_d, snap_s, &digest);
+            let mut tampered = ctx;
+            tampered.gprs[22] ^= 1;
+            let rej_ok = !k52_verify_snapshot(&tampered, snap_d, snap_s, &digest);
+            (ctx, digest, clean_ok, rej_ok)
+        };
+
+        // Tear down `VMID 1` host frames and clear active context before cold restore.
+        zero_scrub_frame(vm_a_data_pa);
+        zero_scrub_frame(vm_a_stack_pa);
+        // SAFETY: Single-core `EL2` clears `K34_MIGRATE_CTX` between Phase 1 and Phase 3.
+        unsafe {
+            *K34_MIGRATE_CTX.0.get() = K32VCpuCtx::EMPTY;
+        }
+
+        // Phase 3: hydrate fresh `VMID 2` frames, bump `VMGENID`, verify seal, inject `vSPI 63`.
+        let spec_b = K52Stage2Spec {
+            l2_pa: L2_STAGE2_A.0.get() as u64,
+            l3_pa: L2_STAGE2_B.0.get() as u64,
+            data_pa: vm_b_data_pa as u64,
+            stack_pa: vm_b_stack_pa as u64,
+            vmgen_pa: vmgen_pa as u64,
+        };
+        let gen2 = k40_vmgenid_for_epoch(2);
+        // SAFETY: Rebuild Stage-2 for fresh `VMID 2` frames, hydrate snapshot, verify, resume.
+        let restored_and_verified = unsafe {
+            let built_b = build_stage2_k52_snap(
+                spec_b,
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+            );
+            core::ptr::copy_nonoverlapping(
+                snap_data_pa as *const u8,
+                vm_b_data_pa as *mut u8,
+                PAGE_SIZE,
+            );
+            core::ptr::copy_nonoverlapping(
+                snap_stack_pa as *const u8,
+                vm_b_stack_pa as *mut u8,
+                PAGE_SIZE,
+            );
+            write_volatile(vmgen_pa as *mut u64, gen2[0]);
+            write_volatile((vmgen_pa + 8) as *mut u64, gen2[1]);
+            core::arch::asm!("dsb ishst", options(nomem, nostack));
+            let mut restore_ctx = saved_ctx;
+            restore_ctx.vttbr_el2 = vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_B);
+            let vm_b_d = core::slice::from_raw_parts(vm_b_data_pa as *const u8, PAGE_SIZE);
+            let vm_b_s = core::slice::from_raw_parts(vm_b_stack_pa as *const u8, PAGE_SIZE);
+            let pre_ok =
+                built_b && ckpt_ok && k52_verify_snapshot(&restore_ctx, vm_b_d, vm_b_s, &seal);
+            if pre_ok {
+                *K34_MIGRATE_CTX.0.get() = restore_ctx;
+                write_volatile(
+                    (GICH_BASE + GICH_LR0) as *mut u32,
+                    gich_lr_pending(K52_VMGEN_VSPI, 0x10),
+                );
+                k34_run_vcpu();
+            }
+            pre_ok
+        };
+
+        // Restore `EL2` state before reading postconditions.
+        // SAFETY: Restore `TPIDR_EL2`, `VBAR_EL2`, `HCR_EL2`, and disable `GICH`.
+        unsafe {
+            core::arch::asm!(
+                "msr tpidr_el2, xzr",
+                "msr vbar_el2, {old_v}",
+                "msr hcr_el2, {old_h}",
+                "dsb ish",
+                "isb",
+                old_v = in(reg) saved_vbar,
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+        }
+        K52_ACTIVE.store(false, Ordering::SeqCst);
+
+        // SAFETY: Single-core `EL2` verifies postconditions on owned frames before scrubbing.
+        let (vm_a_zero, vm_b_post_ok, snap_immutable) = unsafe {
+            let a_d = core::slice::from_raw_parts(vm_a_data_pa as *const u8, PAGE_SIZE);
+            let a_s = core::slice::from_raw_parts(vm_a_stack_pa as *const u8, PAGE_SIZE);
+            let snap_d = core::slice::from_raw_parts(snap_data_pa as *const u8, PAGE_SIZE);
+            let snap_s = core::slice::from_raw_parts(snap_stack_pa as *const u8, PAGE_SIZE);
+            (
+                a_d.iter().all(|&b| b == 0) && a_s.iter().all(|&b| b == 0),
+                read_volatile(vm_b_data_pa as *const u64) == K52_DATA_POST,
+                k52_verify_snapshot(&saved_ctx, snap_d, snap_s, &seal),
+            )
+        };
+        let distinct_frames = vm_b_data_pa != vm_a_data_pa && vm_b_stack_pa != vm_a_stack_pa;
+        let mut freed_ok = true;
+        for pa in all_frames {
+            zero_scrub_frame(pa);
+            freed_ok &= alloc.free_frame(pa);
+        }
+
+        let all_ok = freed_ok
+            && distinct_frames
+            && vm_a_zero
+            && vm_b_post_ok
+            && snap_immutable
+            && restored_and_verified
+            && K52_GUEST_OK.load(Ordering::SeqCst);
+        let snap_sha_ok = snap_ok && snap_immutable && freed_ok;
+        let restore_vmid = if all_ok { K8_VMID_B as u32 } else { 0 };
+        let vmgen_irq = if all_ok {
+            K52_VMGEN_IRQ_SEEN.load(Ordering::SeqCst)
+        } else {
+            0
+        };
+        (snap_sha_ok, tamper_rej_ok, restore_vmid, vmgen_irq)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -19881,6 +20257,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k51_len], pl011_tx_full, pl011_write);
+            let (snap_sha_ok, tamper_rej_ok, restore_vmid, vmgen_irq) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k52_snapshot_restore_test()
+                } else {
+                    (false, false, 0, 0)
+                };
+            let k52_len = format_k52_line(
+                K52BootSummary {
+                    snap_sha_ok,
+                    tamper_rej_ok,
+                    restore_vmid,
+                    vmgen_irq,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k52_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
         }
         let (vbar_ok, svc_ok) = if el == 1 {
