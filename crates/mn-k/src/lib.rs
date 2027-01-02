@@ -657,6 +657,98 @@ pub fn contains_k46_line(haystack: &[u8]) -> bool {
         .any(|window| window == K46_EXPECTED_LINE)
 }
 
+/// `GICH_VMCR` offset (virtual machine control register shadowing `GICV_PMR` and `GICV_CTLR`).
+pub const GICH_VMCR: usize = 0x008;
+/// `GICH_LRn.State` value for an Active virtual interrupt (`0b10`).
+pub const GICH_LR_STATE_ACTIVE: u32 = 0b10;
+/// Active `vSPI` delivered to `VMID 1` before yielding mid-ISR in K47 (`priority5 = 0x04`).
+pub const K47_VMA_VSPI: u32 = 56;
+/// Isolated `vSPI` delivered to `VMID 2` while `VMID 1`'s `vGIC` context is parked in K47.
+pub const K47_VMB_VSPI: u32 = 57;
+/// Lower-priority `vSPI` masked by restored `GICH_APR` until `vSPI 56` completes EOI in K47.
+pub const K47_VMA_LOWER_VSPI: u32 = 58;
+/// 5-bit priority for `vSPI 56` (`0x04`, 8-bit `0x20`, `GICH_APR` bit `4`).
+pub const K47_VMA_PRIO5: u32 = 0x04;
+/// 5-bit priority for `vSPI 57` (`0x08`, 8-bit `0x40`).
+pub const K47_VMB_PRIO5: u32 = 0x08;
+/// 5-bit priority for `vSPI 58` (`0x10`, 8-bit `0x80`, masked while `vSPI 56` is Active).
+pub const K47_VMA_LOWER_PRIO5: u32 = 0x10;
+/// `GICV_PMR` value configured by `VMID 1` in K47.
+pub const K47_VMA_PMR: u32 = 0xF0;
+/// `GICV_PMR` value configured by `VMID 2` in K47.
+pub const K47_VMB_PMR: u32 = 0xD0;
+/// `HVC` immediate emitted by `VMID 1`'s IRQ handler to yield mid-ISR with `vSPI 56` Active.
+pub const K47_HVC_VMA_YIELD: u16 = 0x0041;
+/// `HVC` immediate emitted by `VMID 2` after verifying isolated `vSPI 57` delivery.
+pub const K47_HVC_VMB_DONE: u16 = 0x0042;
+/// `HVC` immediate emitted by `VMID 1` after EOIing `vSPI 56` and receiving `vSPI 58`.
+pub const K47_HVC_VMA_DONE: u16 = 0x0043;
+/// Exact K47 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K47_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K47 act_save=56 vm2_iso=57 apr_mask=58 vmcr=ok\n";
+
+/// Saved hardware `GICv2` `GICH` virtual interrupt context for one vCPU.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K47VgicCtx {
+    pub vmcr: u32,
+    pub apr: u32,
+    pub lr: [u32; 4],
+}
+
+impl K47VgicCtx {
+    /// Zeroed virtual GIC context.
+    pub const EMPTY: Self = Self {
+        vmcr: 0,
+        apr: 0,
+        lr: [0; 4],
+    };
+
+    /// Returns the active `LR0` virtual interrupt ID when `LR0` is Active and `GICH_APR != 0`.
+    pub const fn active_lr0_id(&self) -> Option<u32> {
+        if gich_lr_state(self.lr[0]) == GICH_LR_STATE_ACTIVE && self.apr != 0 {
+            Some(self.lr[0] & 0x03FF)
+        } else {
+            None
+        }
+    }
+
+    /// Reconstructs the top 5 bits of `GICV_PMR` stored in `GICH_VMCR[31:27]`.
+    pub const fn vmcr_pmr_byte(&self) -> u32 {
+        ((self.vmcr >> 27) & 0x1F) << 3
+    }
+}
+
+/// Measured facts printed on the K47 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K47BootSummary {
+    pub act_save: u32,
+    pub vm2_iso: u32,
+    pub apr_mask: u32,
+    pub vmcr_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k47_line(summary: K47BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K47 act_save=");
+    push_decimal(buf, &mut pos, summary.act_save as usize);
+    push_bytes(buf, &mut pos, b" vm2_iso=");
+    push_decimal(buf, &mut pos, summary.vm2_iso as usize);
+    push_bytes(buf, &mut pos, b" apr_mask=");
+    push_decimal(buf, &mut pos, summary.apr_mask as usize);
+    push_bytes(buf, &mut pos, b" vmcr=");
+    push_bytes(buf, &mut pos, if summary.vmcr_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K47 verification line.
+pub fn contains_k47_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K47_EXPECTED_LINE.len())
+        .any(|window| window == K47_EXPECTED_LINE)
+}
+
 /// `HCR_EL2.TPC` (`TPCP`) bit trapping Point-of-Coherency cache maintenance (`DC CIVAC`, `DC CVAC`).
 pub const HCR_EL2_TPC: u64 = 1u64 << 23;
 /// `HCR_EL2.TPU` bit trapping Point-of-Unification cache maintenance (`IC IALLU`, `DC CVAU`).
@@ -10388,6 +10480,64 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K46 smp_vgic=1 ipi_0to1=0 ipi_1to0=0 bad_tgt=err\n"
+        );
+    }
+
+    #[test]
+    fn k47_vgic_ctx_active_apr_vmcr_and_format_line() {
+        assert_eq!(GICH_VMCR, 0x008);
+        assert_eq!(K47VgicCtx::EMPTY.active_lr0_id(), None);
+
+        let active_ctx = K47VgicCtx {
+            vmcr: ((K47_VMA_PMR >> 3) << 27) | 1,
+            apr: 1u32 << K47_VMA_PRIO5,
+            lr: [
+                (GICH_LR_STATE_ACTIVE << 28) | (K47_VMA_PRIO5 << 23) | K47_VMA_VSPI,
+                0,
+                0,
+                0,
+            ],
+        };
+        assert_eq!(active_ctx.active_lr0_id(), Some(56));
+        assert_eq!(active_ctx.vmcr_pmr_byte(), K47_VMA_PMR);
+
+        let no_apr = K47VgicCtx {
+            apr: 0,
+            ..active_ctx
+        };
+        assert_eq!(no_apr.active_lr0_id(), None);
+
+        let pending_lr = K47VgicCtx {
+            lr: [gich_lr_pending(K47_VMA_VSPI, K47_VMA_PRIO5), 0, 0, 0],
+            ..active_ctx
+        };
+        assert_eq!(pending_lr.active_lr0_id(), None);
+
+        let mut buf = [0u8; 96];
+        let len = format_k47_line(
+            K47BootSummary {
+                act_save: K47_VMA_VSPI,
+                vm2_iso: K47_VMB_VSPI,
+                apr_mask: K47_VMA_LOWER_VSPI,
+                vmcr_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K47_EXPECTED_LINE);
+        assert!(contains_k47_line(&buf[..len]));
+
+        let err_len = format_k47_line(
+            K47BootSummary {
+                act_save: 0,
+                vm2_iso: 0,
+                apr_mask: 0,
+                vmcr_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K47 act_save=0 vm2_iso=0 apr_mask=0 vmcr=err\n"
         );
     }
 }

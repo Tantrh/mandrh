@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K46 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K47 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -25,21 +25,21 @@ mod bare {
         GICD_ISENABLER1, GICD_ISENABLER2, GICD_ISENABLER3, GICD_ITARGETSR8, GICD_ITARGETSR9,
         GICD_ITARGETSR20, GICD_ITARGETSR26, GICD_ITARGETSR27, GICD_SGIR, GICH_APR, GICH_BASE,
         GICH_EISR0, GICH_ELRSR0, GICH_HCR, GICH_HCR_EN, GICH_HCR_UIE, GICH_LR0, GICH_MISR,
-        GICH_MISR_EOI, GICH_MISR_U, GICH_VTR, GICV2M_BASE, GICV2M_MSI_SETSPI_NS, GICV2M_MSI_TYPER,
-        HCR_EL2_AMO, HCR_EL2_FMO, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TACR, HCR_EL2_TDZ, HCR_EL2_TID3,
-        HCR_EL2_TPC, HCR_EL2_TPU, HCR_EL2_TRVM, HCR_EL2_TSC, HCR_EL2_TSW, HCR_EL2_TTLB,
-        HCR_EL2_TVM, HCR_EL2_TWE, HCR_EL2_TWI, HCR_EL2_VF, HCR_EL2_VI, HCR_EL2_VSE, K0_BANNER,
-        K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC,
-        K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A,
-        K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY,
-        K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC, K6_IPC_OK,
-        K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT, K7_HVC_PING,
-        K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A, K8_VMID_B,
-        K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI, K10_VDEV_ACK,
-        K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary, K11_CNTVOFF,
-        K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary, K12_HVC_IPC_RECV,
-        K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT, K13_VM1_MAGIC,
-        K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA,
+        GICH_MISR_EOI, GICH_MISR_U, GICH_VMCR, GICH_VTR, GICV2M_BASE, GICV2M_MSI_SETSPI_NS,
+        GICV2M_MSI_TYPER, HCR_EL2_AMO, HCR_EL2_FMO, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TACR,
+        HCR_EL2_TDZ, HCR_EL2_TID3, HCR_EL2_TPC, HCR_EL2_TPU, HCR_EL2_TRVM, HCR_EL2_TSC,
+        HCR_EL2_TSW, HCR_EL2_TTLB, HCR_EL2_TVM, HCR_EL2_TWE, HCR_EL2_TWI, HCR_EL2_VF, HCR_EL2_VI,
+        HCR_EL2_VSE, K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
+        K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
+        K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
+        K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
+        K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT,
+        K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A,
+        K8_VMID_B, K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI,
+        K10_VDEV_ACK, K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary,
+        K11_CNTVOFF, K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary,
+        K12_HVC_IPC_RECV, K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT,
+        K13_VM1_MAGIC, K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA,
         K14_VGIC_SPI_ID, K14BootSummary, K14GuestTableAddrs, K15_VIRTIO_IRQ_ID,
         K15_VIRTIO_MMIO_IPA, K15_VIRTIO_MMIO_SIZE, K15BootSummary, K15GuestMapSpec,
         K15VirtioMmioDev, K16_RNG_REQ_LEN, K16_RNG_SEED, K16_VIRTIO_MMIO_IPA, K16_VIRTIO_MMIO_SIZE,
@@ -77,21 +77,24 @@ mod bare {
         K44_VMMIO_IPA, K44_VMMIO_SIZE, K44BootSummary, K44MmioBank, K45_HVC_DONE, K45BootSummary,
         K45PsciAction, K46_HVC_DONE, K46_HVC_VCPU1_READY, K46_PHYS_SGI_0TO1, K46_PHYS_SGI_1TO0,
         K46_VGICD_IPA, K46_VGICD_SGIR_OFFSET, K46_VMPIDR_CPU0, K46_VMPIDR_CPU1, K46BootSummary,
-        KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR,
-        MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
-        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
-        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
-        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
-        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
-        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
-        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
-        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
-        PSCI_0_2_FN64_CPU_SUSPEND, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
-        PSCI_RET_INVALID_ADDRESS, PSCI_RET_SUCCESS, PSCI_VERSION_0_2, PSCI_VERSION_1_0, PageTable,
-        PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M,
-        SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS,
-        SMMU_CMDQ_PROD, SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT,
-        SMMU_CR0, SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
+        K47_HVC_VMA_DONE, K47_HVC_VMA_YIELD, K47_HVC_VMB_DONE, K47_VMA_LOWER_PRIO5,
+        K47_VMA_LOWER_VSPI, K47_VMA_PMR, K47_VMA_PRIO5, K47_VMA_VSPI, K47_VMB_PRIO5, K47_VMB_VSPI,
+        K47BootSummary, K47VgicCtx, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE,
+        MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE,
+        PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT,
+        PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST,
+        PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT,
+        PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR,
+        PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ,
+        PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR,
+        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
+        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_0_2_FN64_CPU_SUSPEND,
+        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_RET_INVALID_ADDRESS, PSCI_RET_SUCCESS,
+        PSCI_VERSION_0_2, PSCI_VERSION_1_0, PageTable, PciMsixCap, PhysFrameAllocator, RAM_L2_BASE,
+        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE,
+        SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
+        SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
+        SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
         SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
         SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION, SMMU_EVT_F_TRANSLATION, SMMU_GBPA,
         SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR, SMMU_GERROR_CMDQ_ERR,
@@ -129,7 +132,7 @@ mod bare {
         format_k29_line, format_k30_line, format_k31_line, format_k32_line, format_k33_line,
         format_k34_line, format_k35_line, format_k36_line, format_k37_line, format_k38_line,
         format_k39_line, format_k40_line, format_k41_line, format_k42_line, format_k43_line,
-        format_k44_line, format_k45_line, format_k46_line, gicd_sgir_target_cpu,
+        format_k44_line, format_k45_line, format_k46_line, format_k47_line, gicd_sgir_target_cpu,
         gich_all_lrs_empty, gich_lr_offset, gich_lr_pending, gich_lr_pending_eoi, gich_lr_state,
         gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
         is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
@@ -425,6 +428,21 @@ mod bare {
     static K46_BAD_TGT_REJ: AtomicBool = AtomicBool::new(false);
     static K46_VCPU0_OK: AtomicBool = AtomicBool::new(false);
     static K46_VCPU1_OK: AtomicBool = AtomicBool::new(false);
+    struct K47VgicCell(UnsafeCell<K47VgicCtx>);
+
+    // SAFETY: Single-core `EL2` exclusively owns `K47_VMA_VGIC` while K47 runs.
+    unsafe impl Sync for K47VgicCell {}
+
+    static K47_VMA_VGIC: K47VgicCell = K47VgicCell(UnsafeCell::new(K47VgicCtx::EMPTY));
+    static K47_VMA_YIELDED: AtomicBool = AtomicBool::new(false);
+    static K47_VMA_ELR_EL2: AtomicU64 = AtomicU64::new(0);
+    static K47_VMA_SPSR_EL2: AtomicU64 = AtomicU64::new(0);
+    static K47_VMA_SP_EL1: AtomicU64 = AtomicU64::new(0);
+    static K47_VMA_ELR_EL1: AtomicU64 = AtomicU64::new(0);
+    static K47_VMA_SPSR_EL1: AtomicU64 = AtomicU64::new(0);
+    static K47_VMA_IAR_WORD: AtomicU64 = AtomicU64::new(0);
+    static K47_VMB_RESULT: AtomicU64 = AtomicU64::new(0);
+    static K47_VMA_RESULT: AtomicU64 = AtomicU64::new(0);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -556,6 +574,9 @@ mod bare {
         static __k46_el2_cpu1_entry: u8;
         static __k46_vcpu0_el1: u8;
         static __k46_vcpu1_el1: u8;
+        static __k47_vma_vectors: u8;
+        static __k47_vma_el1: u8;
+        static __k47_vmb_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4646,6 +4667,128 @@ mod bare {
         3:
             wfe
             b 3b
+
+        .balign 2048
+        .global __k47_vma_vectors
+        __k47_vma_vectors:
+            // Current EL with SP0
+            b __k14_guest_hang
+            .balign 128
+            b __k47_vma_irq
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k14_guest_hang
+            // Current EL with SPx
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k47_vma_irq
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k14_guest_hang
+            // Lower EL using AArch64
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k14_guest_hang
+            // Lower EL using AArch32
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k14_guest_hang
+            .balign 128
+            b __k14_guest_hang
+
+        __k47_vma_irq:
+            movz x10, #0x0804, lsl #16
+            ldr w0, [x10, #0x0c]
+            hvc #0x41
+            // Resumed after `VMID 2` ran and `EL2` restored `GICH_VMCR/APR/LR0` + pended `vSPI 58`.
+            movz x10, #0x0804, lsl #16
+            ldr w11, [x10, #0x04]
+            and w11, w11, #0xF8
+            cmp w11, #0xF0
+            cset x12, eq
+            // Read `GICV_IAR` before EOI(56): restored `GICH_APR` must mask `vSPI 58` (`1023`).
+            ldr w13, [x10, #0x0c]
+            and w13, w13, #0x03ff
+            cmp w13, #1023
+            cset x14, eq
+            // Deactivate `vSPI 56` via `GICV_EOIR`: clears `GICH_APR` bit 4 and `LR0` Active.
+            str w0, [x10, #0x10]
+            dsb sy
+            isb
+            // Read `GICV_IAR` after EOI(56): `vSPI 58` must now be delivered immediately.
+            ldr w15, [x10, #0x0c]
+            str w15, [x10, #0x10]
+            dsb sy
+            isb
+            and x15, x15, #0x03ff
+            and x11, x0, #0x03ff
+            orr x11, x11, x15, lsl #16
+            orr x11, x11, x12, lsl #32
+            orr x0, x11, x14, lsl #33
+            hvc #0x43
+        1:
+            wfe
+            b 1b
+
+        .global __k47_vma_el1
+        __k47_vma_el1:
+            movz x9, #0x0804, lsl #16
+            mov w10, #0xF0
+            str w10, [x9, #0x04]
+            mov w10, #1
+            str w10, [x9, #0x00]
+            dsb sy
+            isb
+            msr daifclr, #2
+            isb
+            nop
+            nop
+            nop
+            msr daifset, #2
+            isb
+            mov x0, xzr
+            hvc #0x43
+        1:
+            wfe
+            b 1b
+
+        .global __k47_vmb_el1
+        __k47_vmb_el1:
+            movz x9, #0x0804, lsl #16
+            mov w10, #0xD0
+            str w10, [x9, #0x04]
+            mov w10, #1
+            str w10, [x9, #0x00]
+            dsb sy
+            isb
+            mov x5, xzr
+            msr daifclr, #2
+            isb
+            nop
+            nop
+            nop
+            msr daifset, #2
+            isb
+            ldr w13, [x9, #0x0c]
+            and w13, w13, #0x03ff
+            cmp w13, #1023
+            cset x14, eq
+            orr x0, x5, x14, lsl #32
+            hvc #0x42
+        1:
+            wfe
+            b 1b
         "#
     );
 
@@ -5757,6 +5900,52 @@ mod bare {
                 core::arch::asm!("dsb ish", "sev", options(nomem, nostack));
             }
             return 0;
+        }
+        if is_k7_hvc(esr, K47_HVC_VMA_YIELD) {
+            let ctx = k47_save_vgic();
+            let elr_el2: u64;
+            let spsr_el2: u64;
+            let sp_el1: u64;
+            let elr_el1: u64;
+            let spsr_el1: u64;
+            // SAFETY: Single-core `EL2` saves `K47_VMA_VGIC` and guest `EL1`/`EL2` sysregs.
+            let iar_word = unsafe {
+                *K47_VMA_VGIC.0.get() = ctx;
+                core::arch::asm!(
+                    "mrs {elr2}, elr_el2",
+                    "mrs {spsr2}, spsr_el2",
+                    "mrs {sp1}, sp_el1",
+                    "mrs {elr1}, elr_el1",
+                    "mrs {spsr1}, spsr_el1",
+                    elr2 = out(reg) elr_el2,
+                    spsr2 = out(reg) spsr_el2,
+                    sp1 = out(reg) sp_el1,
+                    elr1 = out(reg) elr_el1,
+                    spsr1 = out(reg) spsr_el1,
+                    options(nomem, nostack),
+                );
+                read_volatile(regs)
+            };
+            K47_VMA_ELR_EL2.store(elr_el2, Ordering::SeqCst);
+            K47_VMA_SPSR_EL2.store(spsr_el2, Ordering::SeqCst);
+            K47_VMA_SP_EL1.store(sp_el1, Ordering::SeqCst);
+            K47_VMA_ELR_EL1.store(elr_el1, Ordering::SeqCst);
+            K47_VMA_SPSR_EL1.store(spsr_el1, Ordering::SeqCst);
+            K47_VMA_IAR_WORD.store(iar_word, Ordering::SeqCst);
+            K47_VMA_YIELDED.store(true, Ordering::SeqCst);
+            return 2;
+        }
+        if is_k7_hvc(esr, K47_HVC_VMB_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let res = unsafe { read_volatile(regs) };
+            K47_VMB_RESULT.store(res, Ordering::SeqCst);
+            return 2;
+        }
+        if is_k7_hvc(esr, K47_HVC_VMA_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let res = unsafe { read_volatile(regs) };
+            K47_VMA_RESULT.store(res, Ordering::SeqCst);
+            return 2;
         }
         if is_k7_hvc(esr, K46_HVC_DONE) {
             let mpidr: u64;
@@ -16915,6 +17104,252 @@ mod bare {
         (smp_vgic, ipi_0to1, ipi_1to0, bad_tgt_rej)
     }
 
+    fn k47_save_vgic() -> K47VgicCtx {
+        // SAFETY: `GICH_*` registers are identity-mapped Device-nGnRnE MMIO on QEMU `virt`.
+        unsafe {
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+            let vmcr = read_volatile((GICH_BASE + GICH_VMCR) as *const u32);
+            let apr = read_volatile((GICH_BASE + GICH_APR) as *const u32);
+            let lr = [
+                read_volatile((GICH_BASE + gich_lr_offset(0)) as *const u32),
+                read_volatile((GICH_BASE + gich_lr_offset(1)) as *const u32),
+                read_volatile((GICH_BASE + gich_lr_offset(2)) as *const u32),
+                read_volatile((GICH_BASE + gich_lr_offset(3)) as *const u32),
+            ];
+            K47VgicCtx { vmcr, apr, lr }
+        }
+    }
+
+    fn k47_restore_vgic(ctx: &K47VgicCtx) {
+        // SAFETY: `GICH_*` registers are identity-mapped Device-nGnRnE MMIO on QEMU `virt`.
+        unsafe {
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_VMCR) as *mut u32, ctx.vmcr);
+            write_volatile((GICH_BASE + GICH_APR) as *mut u32, ctx.apr);
+            for (idx, &lr) in ctx.lr.iter().enumerate() {
+                write_volatile((GICH_BASE + gich_lr_offset(idx)) as *mut u32, lr);
+            }
+            core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+        }
+    }
+
+    fn run_k47_vgic_ctx_switch_test() -> (u32, u32, u32, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, 0, 0, false);
+        };
+        let Some(stack_a_pa) = alloc.alloc_frame() else {
+            return (0, 0, 0, false);
+        };
+        let Some(stack_b_pa) = alloc.alloc_frame() else {
+            let _ = alloc.free_frame(stack_a_pa);
+            return (0, 0, 0, false);
+        };
+        zero_scrub_frame(stack_a_pa);
+        zero_scrub_frame(stack_b_pa);
+
+        // SAFETY: Single-core `EL2` rebuilds VMID 1 and VMID 2 Stage-2 maps for K47.
+        let built = unsafe {
+            build_stage2_vmid(
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                L2_STAGE2_A.0.get() as u64,
+                false,
+            ) && build_stage2_vmid(
+                &mut *L1_STAGE2_B.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+                L2_STAGE2_B.0.get() as u64,
+                true,
+            )
+        };
+        if !built {
+            zero_scrub_frame(stack_b_pa);
+            zero_scrub_frame(stack_a_pa);
+            let _ = alloc.free_frame(stack_b_pa);
+            let _ = alloc.free_frame(stack_a_pa);
+            return (0, 0, 0, false);
+        }
+
+        // SAFETY: Single-core `EL2` resets `K47_VMA_VGIC` before Phase 1.
+        unsafe {
+            *K47_VMA_VGIC.0.get() = K47VgicCtx::EMPTY;
+        }
+        K47_VMA_YIELDED.store(false, Ordering::SeqCst);
+        K47_VMA_ELR_EL2.store(0, Ordering::SeqCst);
+        K47_VMA_SPSR_EL2.store(0, Ordering::SeqCst);
+        K47_VMA_SP_EL1.store(0, Ordering::SeqCst);
+        K47_VMA_ELR_EL1.store(0, Ordering::SeqCst);
+        K47_VMA_SPSR_EL1.store(0, Ordering::SeqCst);
+        K47_VMA_IAR_WORD.store(0, Ordering::SeqCst);
+        K47_VMB_RESULT.store(0, Ordering::SeqCst);
+        K47_VMA_RESULT.store(0, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        // SAFETY: Save `HCR_EL2` and enable `HCR_EL2_K7 | HCR_EL2_IMO` for K47 phases.
+        unsafe {
+            core::arch::asm!("mrs {old_h}, hcr_el2", old_h = out(reg) saved_hcr, options(nomem, nostack));
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7 | HCR_EL2_IMO;
+            core::arch::asm!("msr hcr_el2, {h}", "isb", h = in(reg) new_hcr, options(nomem, nostack));
+        }
+
+        // Phase 1: Enter `VMID 1` with pending `vSPI 56` (`prio5 = 0x04`); yield mid-ISR on `HVC #0x41`.
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+        k47_restore_vgic(&K47VgicCtx::EMPTY);
+        // SAFETY: Configure `VMID 1` vector base, pend `vSPI 56` in `LR0`, and enable `GICH`.
+        unsafe {
+            core::arch::asm!(
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "isb",
+                vbar = in(reg) (&raw const __k47_vma_vectors) as u64,
+                options(nomem, nostack),
+            );
+            write_volatile(
+                (GICH_BASE + gich_lr_offset(0)) as *mut u32,
+                gich_lr_pending(K47_VMA_VSPI, K47_VMA_PRIO5),
+            );
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, GICH_HCR_EN);
+            core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+            let _ = k12_enter_el1(
+                (&raw const __k47_vma_el1) as u64,
+                (stack_a_pa + PAGE_SIZE) as u64,
+                0,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+            );
+        }
+
+        // SAFETY: Single-core `EL2` reads saved `VMID 1` `GICH` snapshot.
+        let saved_vgic = unsafe { *K47_VMA_VGIC.0.get() };
+        let saved_act_id = saved_vgic.active_lr0_id().unwrap_or_default();
+        let saved_vmcr_ok = saved_vgic.vmcr_pmr_byte() == K47_VMA_PMR;
+
+        // Phase 2: Scrub `GICH` and run `VMID 2` with `vSPI 57` (`prio5 = 0x08`).
+        k47_restore_vgic(&K47VgicCtx::EMPTY);
+        install_vttbr(vttbr_with_vmid(L1_STAGE2_B.0.get() as u64, K8_VMID_B));
+        // SAFETY: Configure `VMID 2` vector base, pend `vSPI 57` in `LR0`, and enable `GICH`.
+        let (vmb_apr_after, vmb_lr0_after) = unsafe {
+            core::arch::asm!(
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "isb",
+                vbar = in(reg) (&raw const __k14_guest_vectors) as u64,
+                options(nomem, nostack),
+            );
+            write_volatile(
+                (GICH_BASE + gich_lr_offset(0)) as *mut u32,
+                gich_lr_pending(K47_VMB_VSPI, K47_VMB_PRIO5),
+            );
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, GICH_HCR_EN);
+            core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+            let _ = k12_enter_el1(
+                (&raw const __k47_vmb_el1) as u64,
+                (stack_b_pa + PAGE_SIZE) as u64,
+                0,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+            (
+                read_volatile((GICH_BASE + GICH_APR) as *const u32),
+                read_volatile((GICH_BASE + gich_lr_offset(0)) as *const u32),
+            )
+        };
+
+        // Phase 3: Restore `VMID 1` mid-ISR + `K47_VMA_VGIC` + lower-prio `vSPI 58` in `LR1`.
+        let (vma_apr_after, vma_elrsr_after) = if K47_VMA_YIELDED.load(Ordering::SeqCst) {
+            install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+            k47_restore_vgic(&saved_vgic);
+            // SAFETY: Restore `VMID 1` `EL1` state, pend `vSPI 58` in `LR1`, and resume mid-ISR.
+            unsafe {
+                core::arch::asm!(
+                    "msr vbar_el1, {vbar}",
+                    "msr elr_el1, {elr1}",
+                    "msr spsr_el1, {spsr1}",
+                    "msr sctlr_el1, xzr",
+                    "isb",
+                    vbar = in(reg) (&raw const __k47_vma_vectors) as u64,
+                    elr1 = in(reg) K47_VMA_ELR_EL1.load(Ordering::SeqCst),
+                    spsr1 = in(reg) K47_VMA_SPSR_EL1.load(Ordering::SeqCst),
+                    options(nomem, nostack),
+                );
+                write_volatile(
+                    (GICH_BASE + gich_lr_offset(1)) as *mut u32,
+                    gich_lr_pending(K47_VMA_LOWER_VSPI, K47_VMA_LOWER_PRIO5),
+                );
+                write_volatile((GICH_BASE + GICH_HCR) as *mut u32, GICH_HCR_EN);
+                core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+                let _ = k12_enter_el1(
+                    K47_VMA_ELR_EL2.load(Ordering::SeqCst),
+                    K47_VMA_SP_EL1.load(Ordering::SeqCst),
+                    K47_VMA_IAR_WORD.load(Ordering::SeqCst),
+                    0,
+                    K47_VMA_SPSR_EL2.load(Ordering::SeqCst),
+                );
+                write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+                core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+                (
+                    read_volatile((GICH_BASE + GICH_APR) as *const u32),
+                    read_volatile((GICH_BASE + GICH_ELRSR0) as *const u32),
+                )
+            }
+        } else {
+            (u32::MAX, 0)
+        };
+
+        k47_restore_vgic(&K47VgicCtx::EMPTY);
+        // SAFETY: Restore `HCR_EL2`.
+        unsafe {
+            core::arch::asm!(
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        zero_scrub_frame(stack_b_pa);
+        zero_scrub_frame(stack_a_pa);
+        let freed_ok = alloc.free_frame(stack_b_pa) && alloc.free_frame(stack_a_pa);
+
+        let vmb_res = K47_VMB_RESULT.load(Ordering::SeqCst);
+        let vmb_irq = (vmb_res & 0x03FF) as u32;
+        let vmb_no_leak = ((vmb_res >> 32) & 1) == 1;
+
+        let vma_res = K47_VMA_RESULT.load(Ordering::SeqCst);
+        let vma_first = (vma_res & 0x03FF) as u32;
+        let vma_second = ((vma_res >> 16) & 0x03FF) as u32;
+        let vma_pmr_ok = ((vma_res >> 32) & 1) == 1;
+        let vma_masked_ok = ((vma_res >> 33) & 1) == 1;
+
+        let drained_ok = freed_ok
+            && vmb_apr_after == 0
+            && gich_lr_state(vmb_lr0_after) == 0
+            && vma_apr_after == 0
+            && gich_all_lrs_empty(vma_elrsr_after, 4);
+
+        let act_save = if drained_ok && vma_first == K47_VMA_VSPI {
+            saved_act_id
+        } else {
+            0
+        };
+        let vm2_iso = if drained_ok && vmb_no_leak {
+            vmb_irq
+        } else {
+            0
+        };
+        let apr_mask = if drained_ok && vma_masked_ok {
+            vma_second
+        } else {
+            0
+        };
+        let vmcr_ok = drained_ok && saved_vmcr_ok && vma_pmr_ok;
+        (act_save, vm2_iso, apr_mask, vmcr_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -17536,6 +17971,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k46_len], pl011_tx_full, pl011_write);
+            let (act_save, vm2_iso, apr_mask, vmcr_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k47_vgic_ctx_switch_test()
+                } else {
+                    (0, 0, 0, false)
+                };
+            let k47_len = format_k47_line(
+                K47BootSummary {
+                    act_save,
+                    vm2_iso,
+                    apr_mask,
+                    vmcr_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k47_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

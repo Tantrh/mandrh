@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K46` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K47` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -57,8 +57,9 @@
 * **K44 multi-width sign-extending vMMIO test:** `EL2` emulates `1`, `2`, `4`, and `8`-byte Stage-2 MMIO accesses with `SSE`/`SF` sign extension. It handles `SRT=31` (`XZR`) stores safely and rejects `ISV=0` `STP` aborts without mutation.
 * **K45 PSCI 1.0 CPU_SUSPEND test:** `EL2` handles `PSCI_VERSION` (`1.0`), `PSCI_FEATURES`, and `PSCI_CPU_SUSPEND`. It wakes `Standby` and `Powerdown` modes on `CNTV` `PPI 27` and rejects bad entry addresses.
 * **K46 SMP vGICD virtual IPI relay test:** Two `EL1` vCPUs run together on `pCPU 0` and `pCPU 1`. `EL2` relays `vSGI #6` and `vSGI #7` over `SGI #4` and `SGI #5` and rejects bad targets.
+* **K47 GICH active context save and restore test:** `EL2` saves `GICH_VMCR`, `GICH_APR`, and Active `LR0` (`vSPI 56`) during a `VMID 1` mid-ISR yield. It isolates `VMID 2` (`vSPI 57`), restores `VMID 1`, and proves `GICH_APR` masks `vSPI 58` until EOI.
 
-## K0–K46 Exit Criteria
+## K0–K47 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -110,4 +111,5 @@
 48. Read `Mandrh Substrate-K K44 widths=4 sext=ok xzr=ok isv0_rej=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 49. Read `Mandrh Substrate-K K45 psci=1.0 standby=27 pwrdn=ok bad_ep=rej` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 50. Read `Mandrh Substrate-K K46 smp_vgic=2 ipi_0to1=6 ipi_1to0=7 bad_tgt=rej` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-51. Keep primary gate `MN-3` at `planned`.
+51. Read `Mandrh Substrate-K K47 act_save=56 vm2_iso=57 apr_mask=58 vmcr=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+52. Keep primary gate `MN-3` at `planned`.
