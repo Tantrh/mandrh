@@ -92,3 +92,5 @@ kata: 45-stack-assembly-score|developer|beginner|rustc_test|main.rs|scores_chef_
 hint: 45-stack-assembly-score|Chain saturating_mul and saturating_add for slabs_seated, stacks_complete, and pepper_left.
 kata: 46-tap-rush-score|developer|beginner|rustc_test|main.rs|scores_tap_service_patrons_mugs_and_tips|Score Tap Service Rush|Score 150 per served patron, 75 per caught empty mug, and 250 per tip using saturating arithmetic.
 hint: 46-tap-rush-score|Chain saturating_mul and saturating_add for served, caught, and tips.
+kata: 47-rally-stage-score|developer|beginner|rustc_test|main.rs|scores_rally_stage_flags_fuel_and_stuns|Score Rally Stage Finish|Score 100 per flag, 10 per fuel percent capped at 100, and 200 per stun using saturating arithmetic.
+hint: 47-rally-stage-score|Clamp fuel_left with .min(100) and chain saturating_mul and saturating_add.

@@ -106,6 +106,8 @@ pub const GAME_ID_DISC: u32 = 44;
 pub const GAME_ID_CHEF: u32 = 45;
 /// Game ID for `Summit Serve` (3D parallel-counter synth-bar arcade).
 pub const GAME_ID_SERVE: u32 = 46;
+/// Game ID for `Summit Rally` (3D maze-chase flag-rally arcade).
+pub const GAME_ID_RALLY: u32 = 47;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

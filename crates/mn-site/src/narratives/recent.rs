@@ -531,4 +531,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 46 in Studio",
         "cargo xtask learn start 46-tap-rush-score"
     ),
+    rec!(
+        "rally",
+        Flagship,
+        "Circuit Fuel Rally Guard",
+        "Hardware Isolation",
+        "Models maze-chase flag capture with fuel-bounded smoke clouds and saturating stage scoring.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Smoke spend", "Fail-closed fuel budget check"),
+            ("Flag bonus", "Doubled points after special flag"),
+            ("Aegis Smoke", "Stuns chasers and tops up fuel")
+        ],
+        "play/studio/",
+        "Check kata 47 in Studio",
+        "cargo xtask learn start 47-rally-stage-score"
+    ),
 ];
