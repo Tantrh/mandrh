@@ -15,7 +15,7 @@ Land every finished change on `origin/main`.
 
 * `.agents/doors/onboard.md` (`/onboard`) — Read-only onboarding tour and kata list.
 * `.agents/doors/start.md` (`/start`) — Detached worktree setup from `origin/main` and baseline checks.
-* `.agents/doors/land.md` (`/land`) — Verification, DCO commit as `sarvex`, and fast-forward of `origin/main`.
+* `.agents/doors/land.md` (`/land`) — Verification, DCO commit as `Sarvex ☠ Jatasra`, and fast-forward of `origin/main`.
 
 ## Grok Surfaces
 

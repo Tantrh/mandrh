@@ -58,9 +58,10 @@
 * Push `HEAD` to `origin/main` with a fast-forward.
 * Do not force-push.
 * Do not land through a branch or a pull request.
-* Verify `git config user.name` equals `sarvex` and `git config user.email` equals `sarvex@tantrh.com`.
+* Verify `git config user.name` equals `Sarvex ☠ Jatasra` (preferred) or `sarvex`.
+* Verify `git config user.email` equals `sarvex@tantrh.com`.
 * Keep SSH commit and tag signing enabled (`gpg.format=ssh`, `commit.gpgsign=true`).
-* Use `git commit -s` for the required DCO 1.1 trailer `Signed-off-by: sarvex <sarvex@tantrh.com>`.
+* Use `git commit -s` for the required DCO 1.1 trailer `Signed-off-by: Sarvex ☠ Jatasra <sarvex@tantrh.com>`.
 * Do not add agent trailers to commit messages.
 * Do not pass `--no-gpg-sign` or `--no-verify`.
 * Make atomic signed commits after checks pass.

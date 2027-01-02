@@ -18,7 +18,7 @@ manual: true
    cargo xtask k0
    ```
 3. Stage only owned files. Never run `git add -A`.
-4. Commit as `sarvex <sarvex@tantrh.com>` with `git commit -s -m "<type>(<scope>): <summary>"`.
+4. Commit as `Sarvex ☠ Jatasra <sarvex@tantrh.com>` with `git commit -s -m "<type>(<scope>): <summary>"`.
 5. Do not add agent trailers to the commit message.
 6. Fetch `origin/main` and rebase the detached worktree onto `origin/main`.
 7. Push `HEAD` to `origin/main` without force-push.

@@ -8,7 +8,7 @@ description: "Start a detached Mandrh worktree from origin/main and run baseline
    ```
    Keep `HEAD` detached for the whole task. Land later on `origin/main`.
 2. Install local Git hooks with `cargo xtask install-hooks`.
-3. Verify `git config user.name` equals `sarvex`.
+3. Verify `git config user.name` equals `Sarvex ☠ Jatasra` (preferred) or `sarvex`.
 4. Verify `git config user.email` equals `sarvex@tantrh.com`.
 5. Keep `gpg.format=ssh` and `commit.gpgsign=true`.
 6. Run `cargo xtask docs check` and `cargo xtask gates check` before edits.
