@@ -169,6 +169,7 @@ jobs:
           test -f dist/website/play/beam/index.html
           test -f dist/website/play/sort/index.html
           test -f dist/website/play/peg/index.html
+          test -f dist/website/play/pair/index.html
           test -f dist/website/build-manifest.json
           ls dist/website/assets/fonts/*.woff >/dev/null
           grep -q "script-src 'none'" dist/website/_headers
@@ -231,6 +232,7 @@ jobs:
           grep -q "/play/beam/\*" dist/website/_headers
           grep -q "/play/sort/\*" dist/website/_headers
           grep -q "/play/peg/\*" dist/website/_headers
+          grep -q "/play/pair/\*" dist/website/_headers
           grep -q "! Content-Security-Policy" dist/website/_headers
           grep -q "Strict-Transport-Security: max-age=31536000" dist/website/_headers
           test ! -e dist/website/investors/index.html

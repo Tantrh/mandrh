@@ -377,4 +377,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 55 in Studio",
         "cargo xtask learn start 55-peg-board-score"
     ),
+    rec!(
+        "pair",
+        Flagship,
+        "Memory Pair Clear Guard",
+        "Two-Ring ABI",
+        "Scores matched 4x3 and 4x4 pair matrices with Aegis Scan, Fork-Undo, and saturating math.",
+        "MN-P04",
+        "architecture",
+        "abi",
+        "0001-two-ring-abi",
+        "crates/mn-abi/src/lib.rs",
+        "https://doi.org/10.1145/3649835",
+        "Cedar (2024)",
+        [
+            ("Shuffle seed", "Deterministic 64-bit SplitMix64"),
+            ("Aegis Scan", "Matches one hidden pair"),
+            ("Fork-Undo", "Restores prior matrix snapshot")
+        ],
+        "play/studio/",
+        "Check kata 56 in Studio",
+        "cargo xtask learn start 56-pair-matrix-score"
+    ),
 ];

@@ -122,6 +122,7 @@ pub const GAME_ID_LOCK: u32 = 52;
 pub const GAME_ID_BEAM: u32 = 53;
 pub const GAME_ID_SORT: u32 = 54;
 pub const GAME_ID_PEG: u32 = 55;
+pub const GAME_ID_PAIR: u32 = 56;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

@@ -68,7 +68,7 @@ mod early;
 mod mid;
 mod recent;
 
-pub const EXPECTED_FLAGSHIP_COUNT: usize = 55;
+pub const EXPECTED_FLAGSHIP_COUNT: usize = 56;
 pub const EXPECTED_ARCADE_COUNT: usize = 6;
 
 pub const ARCADE_NARRATIVES: &[GameNarrativeRecord] = &[
