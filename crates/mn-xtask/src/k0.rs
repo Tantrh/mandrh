@@ -1,6 +1,7 @@
 //! Builds the `Substrate-K` K0 boot stub and checks the QEMU UART banner.
 
 use std::env;
+use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -49,13 +50,27 @@ const K35_LINE: &str = "Mandrh Substrate-K K35 cow_fault=1 cow_rw=ok parent_sha=
 const K36_LINE: &str = "Mandrh Substrate-K K36 tfp_traps=3 fp_iso=ok zero_leak=ok lazy_skip=ok";
 const K37_LINE: &str = "Mandrh Substrate-K K37 smc_trap=ok pmu_trap=ok dbg_trap=ok tvm_wxn=ok";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(8);
+const MAX_QEMU_CAPTURE_BYTES: usize = 1024 * 1024;
+
+fn ensure_serial_contains(serial: &str, expected: &str, label: &str) -> Result<(), String> {
+    if serial.contains(expected) {
+        return Ok(());
+    }
+    let clean = crate::terminal::sanitize_terminal_text(serial);
+    Err(format!(
+        "{label} QEMU serial did not contain '{expected}'. Captured: {clean}"
+    ))
+}
 
 /// Builds `mn-k`, runs host tests, and requires the K0 UART banner under QEMU.
 pub fn run(repo_root: &Path) -> Result<(), String> {
     let crate_dir = repo_root.join("crates/mn-k");
-    if !crate_dir.join("Cargo.toml").is_file() {
-        return Err("Missing crates/mn-k/Cargo.toml.".to_owned());
-    }
+    crate::fsio::verify_existing_real_dir(&crate_dir)?;
+    let _ = crate::fsio::open_regular_nofollow(
+        &crate_dir.join("Cargo.toml"),
+        Some(crate::fsio::MAX_XTASK_FILE_BYTES),
+        "crates/mn-k/Cargo.toml",
+    )?;
 
     run_cargo(&crate_dir, &["fmt", "--", "--check"])?;
     run_cargo(
@@ -79,50 +94,20 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
     run_cargo(&crate_dir, &["build", "--release", "--target", TARGET])?;
 
     let elf = elf_path(&crate_dir);
-    if !elf.is_file() {
-        return Err(format!("K0 ELF missing at '{}'.", elf.display()));
-    }
+    let _ = crate::fsio::open_regular_nofollow(&elf, Some(64 * 1024 * 1024), "K0 ELF")?;
 
     let serial = boot_qemu(&elf, "virt", "2", &[])?;
-    if !serial.contains(BANNER) {
-        return Err(format!(
-            "K0 QEMU serial did not contain '{BANNER}'. Captured: {serial}"
-        ));
-    }
-    if !serial.contains(K1_LINE) {
-        return Err(format!(
-            "K1 QEMU serial did not contain '{K1_LINE}'. Captured: {serial}"
-        ));
-    }
-    if !serial.contains(K2_LINE) {
-        return Err(format!(
-            "K2 QEMU serial did not contain '{K2_LINE}'. Captured: {serial}"
-        ));
-    }
-    if !serial.contains(K3_LINE) {
-        return Err(format!(
-            "K3 QEMU serial did not contain '{K3_LINE}'. Captured: {serial}"
-        ));
-    }
-    if !serial.contains(K4_LINE) {
-        return Err(format!(
-            "K4 QEMU serial did not contain '{K4_LINE}'. Captured: {serial}"
-        ));
-    }
-    if !serial.contains(K5_LINE) {
-        return Err(format!(
-            "K5 QEMU serial did not contain '{K5_LINE}'. Captured: {serial}"
-        ));
-    }
-    if !serial.contains(K6_LINE) {
-        return Err(format!(
-            "K6 QEMU serial did not contain '{K6_LINE}'. Captured: {serial}"
-        ));
-    }
-    if !serial.contains(K9_LINE) {
-        return Err(format!(
-            "K9 QEMU serial did not contain '{K9_LINE}'. Captured: {serial}"
-        ));
+    for (label, expected) in [
+        ("K0", BANNER),
+        ("K1", K1_LINE),
+        ("K2", K2_LINE),
+        ("K3", K3_LINE),
+        ("K4", K4_LINE),
+        ("K5", K5_LINE),
+        ("K6", K6_LINE),
+        ("K9", K9_LINE),
+    ] {
+        ensure_serial_contains(&serial, expected, label)?;
     }
 
     let serial_el2 = boot_qemu(
@@ -134,155 +119,39 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
             "virtio-rng-pci,disable-legacy=on,iommu_platform=on",
         ],
     )?;
-    if !serial_el2.contains(K7_LINE) {
-        return Err(format!(
-            "K7 QEMU serial did not contain '{K7_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K8_LINE) {
-        return Err(format!(
-            "K8 QEMU serial did not contain '{K8_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K10_LINE) {
-        return Err(format!(
-            "K10 QEMU serial did not contain '{K10_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K11_LINE) {
-        return Err(format!(
-            "K11 QEMU serial did not contain '{K11_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K12_LINE) {
-        return Err(format!(
-            "K12 QEMU serial did not contain '{K12_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K13_LINE) {
-        return Err(format!(
-            "K13 QEMU serial did not contain '{K13_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K14_LINE) {
-        return Err(format!(
-            "K14 QEMU serial did not contain '{K14_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K15_LINE) {
-        return Err(format!(
-            "K15 QEMU serial did not contain '{K15_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K16_LINE) {
-        return Err(format!(
-            "K16 QEMU serial did not contain '{K16_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K17_LINE) {
-        return Err(format!(
-            "K17 QEMU serial did not contain '{K17_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K18_LINE) {
-        return Err(format!(
-            "K18 QEMU serial did not contain '{K18_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K19_LINE) {
-        return Err(format!(
-            "K19 QEMU serial did not contain '{K19_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K20_LINE) {
-        return Err(format!(
-            "K20 QEMU serial did not contain '{K20_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K21_LINE) {
-        return Err(format!(
-            "K21 QEMU serial did not contain '{K21_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K22_LINE) {
-        return Err(format!(
-            "K22 QEMU serial did not contain '{K22_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K23_LINE) {
-        return Err(format!(
-            "K23 QEMU serial did not contain '{K23_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K24_LINE) {
-        return Err(format!(
-            "K24 QEMU serial did not contain '{K24_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K25_LINE) {
-        return Err(format!(
-            "K25 QEMU serial did not contain '{K25_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K26_LINE) {
-        return Err(format!(
-            "K26 QEMU serial did not contain '{K26_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K27_LINE) {
-        return Err(format!(
-            "K27 QEMU serial did not contain '{K27_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K28_LINE) {
-        return Err(format!(
-            "K28 QEMU serial did not contain '{K28_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K29_LINE) {
-        return Err(format!(
-            "K29 QEMU serial did not contain '{K29_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K30_LINE) {
-        return Err(format!(
-            "K30 QEMU serial did not contain '{K30_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K31_LINE) {
-        return Err(format!(
-            "K31 QEMU serial did not contain '{K31_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K32_LINE) {
-        return Err(format!(
-            "K32 QEMU serial did not contain '{K32_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K33_LINE) {
-        return Err(format!(
-            "K33 QEMU serial did not contain '{K33_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K34_LINE) {
-        return Err(format!(
-            "K34 QEMU serial did not contain '{K34_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K35_LINE) {
-        return Err(format!(
-            "K35 QEMU serial did not contain '{K35_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K36_LINE) {
-        return Err(format!(
-            "K36 QEMU serial did not contain '{K36_LINE}'. Captured: {serial_el2}"
-        ));
-    }
-    if !serial_el2.contains(K37_LINE) {
-        return Err(format!(
-            "K37 QEMU serial did not contain '{K37_LINE}'. Captured: {serial_el2}"
-        ));
+    for (label, expected) in [
+        ("K7", K7_LINE),
+        ("K8", K8_LINE),
+        ("K10", K10_LINE),
+        ("K11", K11_LINE),
+        ("K12", K12_LINE),
+        ("K13", K13_LINE),
+        ("K14", K14_LINE),
+        ("K15", K15_LINE),
+        ("K16", K16_LINE),
+        ("K17", K17_LINE),
+        ("K18", K18_LINE),
+        ("K19", K19_LINE),
+        ("K20", K20_LINE),
+        ("K21", K21_LINE),
+        ("K22", K22_LINE),
+        ("K23", K23_LINE),
+        ("K24", K24_LINE),
+        ("K25", K25_LINE),
+        ("K26", K26_LINE),
+        ("K27", K27_LINE),
+        ("K28", K28_LINE),
+        ("K29", K29_LINE),
+        ("K30", K30_LINE),
+        ("K31", K31_LINE),
+        ("K32", K32_LINE),
+        ("K33", K33_LINE),
+        ("K34", K34_LINE),
+        ("K35", K35_LINE),
+        ("K36", K36_LINE),
+        ("K37", K37_LINE),
+    ] {
+        ensure_serial_contains(&serial_el2, expected, label)?;
     }
 
     println!(
@@ -329,6 +198,25 @@ fn elf_path(crate_dir: &Path) -> PathBuf {
     target_root.join(TARGET).join("release").join("mn-k")
 }
 
+fn read_capped_drain<R: Read>(mut reader: R, cap: usize) -> Vec<u8> {
+    let mut captured = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if captured.len() < cap {
+                    let take = n.min(cap - captured.len());
+                    captured.extend_from_slice(&buf[..take]);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+    captured
+}
+
 fn boot_qemu(elf: &Path, machine: &str, smp: &str, extra_args: &[&str]) -> Result<String, String> {
     let qemu = find_qemu().ok_or_else(|| {
         "qemu-system-aarch64 is required for K0 UART proof. Install QEMU and retry.".to_owned()
@@ -358,23 +246,17 @@ fn boot_qemu(elf: &Path, machine: &str, smp: &str, extra_args: &[&str]) -> Resul
         .spawn()
         .map_err(|e| format!("Failed starting qemu-system-aarch64: {e}"))?;
 
-    let mut stdout = child
+    let stdout = child
         .stdout
         .take()
         .ok_or_else(|| "QEMU stdout pipe missing.".to_owned())?;
-    let mut stderr = child
+    let stderr = child
         .stderr
         .take()
         .ok_or_else(|| "QEMU stderr pipe missing.".to_owned())?;
 
-    let reader = thread::spawn(move || {
-        let mut out = Vec::new();
-        let _ = stdout.read_to_end(&mut out);
-        let mut err = Vec::new();
-        let _ = stderr.read_to_end(&mut err);
-        out.extend_from_slice(&err);
-        String::from_utf8_lossy(&out).into_owned()
-    });
+    let out_reader = thread::spawn(move || read_capped_drain(stdout, MAX_QEMU_CAPTURE_BYTES));
+    let err_reader = thread::spawn(move || read_capped_drain(stderr, MAX_QEMU_CAPTURE_BYTES));
 
     let start = Instant::now();
     loop {
@@ -393,23 +275,63 @@ fn boot_qemu(elf: &Path, machine: &str, smp: &str, extra_args: &[&str]) -> Resul
         }
     }
 
-    reader
+    let mut out = out_reader
         .join()
-        .map_err(|_| "QEMU serial reader thread panicked.".to_owned())
+        .map_err(|_| "QEMU stdout reader thread panicked.".to_owned())?;
+    let err = err_reader
+        .join()
+        .map_err(|_| "QEMU stderr reader thread panicked.".to_owned())?;
+    out.extend_from_slice(&err);
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
+fn validate_qemu_candidate(candidate: &Path, allow_symlink: bool) -> Option<PathBuf> {
+    if candidate.as_os_str().is_empty() {
+        return None;
+    }
+    let raw = candidate.to_string_lossy();
+    if raw.starts_with('-')
+        || raw
+            .chars()
+            .any(|c| c.is_control() || crate::terminal::is_invisible_or_bidi(c))
+    {
+        return None;
+    }
+    let meta = if allow_symlink {
+        fs::metadata(candidate).ok()?
+    } else {
+        let lmeta = fs::symlink_metadata(candidate).ok()?;
+        if crate::fsio::is_symlink_or_reparse(&lmeta) {
+            return None;
+        }
+        lmeta
+    };
+    if !meta.file_type().is_file() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = meta.permissions().mode();
+        let forbidden_write = if allow_symlink { 0o002 } else { 0o022 };
+        if (mode & 0o111) == 0 || (mode & forbidden_write) != 0 {
+            return None;
+        }
+    }
+    Some(candidate.to_path_buf())
 }
 
 fn find_qemu() -> Option<PathBuf> {
-    if let Ok(path) = env::var("QEMU_SYSTEM_AARCH64") {
+    if let Some(path) = env::var_os("QEMU_SYSTEM_AARCH64") {
         let candidate = PathBuf::from(path);
-        if candidate.is_file() {
-            return Some(candidate);
+        if let Some(valid) = validate_qemu_candidate(&candidate, false) {
+            return Some(valid);
         }
     }
     env::var_os("PATH").and_then(|paths| {
-        env::split_paths(&paths).find_map(|dir| {
-            let candidate = dir.join("qemu-system-aarch64");
-            candidate.is_file().then_some(candidate)
-        })
+        env::split_paths(&paths)
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .find_map(|dir| validate_qemu_candidate(&dir.join("qemu-system-aarch64"), true))
     })
 }
 
@@ -533,5 +455,51 @@ mod tests {
             K37_LINE,
             "Mandrh Substrate-K K37 smc_trap=ok pmu_trap=ok dbg_trap=ok tvm_wxn=ok"
         );
+    }
+
+    #[test]
+    fn read_capped_drain_bounds_capture_and_drains_reader() {
+        let payload = vec![b'A'; 10_000];
+        let captured = read_capped_drain(&payload[..], 128);
+        assert_eq!(captured.len(), 128);
+        assert!(captured.iter().all(|&b| b == b'A'));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validate_qemu_candidate_enforces_override_and_path_rules() -> Result<(), String> {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+        assert!(validate_qemu_candidate(Path::new(""), false).is_none());
+        assert!(validate_qemu_candidate(Path::new("-qemu"), false).is_none());
+        assert!(validate_qemu_candidate(Path::new("/tmp/a\u{202E}b"), true).is_none());
+
+        let dir = env::temp_dir().join(format!("mn-k0-qemu-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        crate::fsio::ensure_safe_dir_nofollow(&dir)?;
+
+        let exec = dir.join("qemu-bin");
+        fs::write(&exec, b"#!/bin/sh\n").map_err(|e| e.to_string())?;
+        fs::set_permissions(&exec, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        assert!(validate_qemu_candidate(&exec, false).is_some());
+        assert!(validate_qemu_candidate(&exec, true).is_some());
+
+        let link = dir.join("qemu-link");
+        symlink(&exec, &link).map_err(|e| e.to_string())?;
+        assert!(validate_qemu_candidate(&link, false).is_none());
+        assert!(validate_qemu_candidate(&link, true).is_some());
+
+        let gw = dir.join("qemu-gw");
+        fs::write(&gw, b"#!/bin/sh\n").map_err(|e| e.to_string())?;
+        fs::set_permissions(&gw, fs::Permissions::from_mode(0o775)).map_err(|e| e.to_string())?;
+        assert!(validate_qemu_candidate(&gw, false).is_none());
+
+        let ww = dir.join("qemu-ww");
+        fs::write(&ww, b"#!/bin/sh\n").map_err(|e| e.to_string())?;
+        fs::set_permissions(&ww, fs::Permissions::from_mode(0o777)).map_err(|e| e.to_string())?;
+        assert!(validate_qemu_candidate(&ww, true).is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

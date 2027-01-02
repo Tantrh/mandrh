@@ -44,14 +44,34 @@ pub fn fold(repo_root: &Path) -> Result<(), String> {
     }
     fsio::write_regular_atomic_nofollow(&repo_root.join(CHANGELOG), out.as_bytes())?;
     for (path, _) in &fragments {
-        fs::remove_file(path)
-            .map_err(|e| format!("{CHANGELOG} already holds every fragment, but removal of '{}' failed: {e}. Delete the remaining fragments by hand.", path.display()))?;
+        remove_regular_fragment(path)?;
     }
     println!(
         "OK: changelog fold merged {} fragment(s) into {CHANGELOG}.",
         fragments.len()
     );
     Ok(())
+}
+
+fn remove_regular_fragment(path: &Path) -> Result<(), String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| {
+        format!(
+            "{CHANGELOG} already holds every fragment, but inspecting '{}' failed: {e}.",
+            path.display()
+        )
+    })?;
+    if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+        return Err(format!(
+            "Refusing to remove symlink or non-regular fragment '{}'.",
+            path.display()
+        ));
+    }
+    fs::remove_file(path).map_err(|e| {
+        format!(
+            "{CHANGELOG} already holds every fragment, but removal of '{}' failed: {e}. Delete the remaining fragments by hand.",
+            path.display()
+        )
+    })
 }
 
 fn read(repo_root: &Path, rel: &str) -> Result<String, String> {
@@ -254,5 +274,27 @@ mod tests {
         ] {
             assert!(parse(bad).is_err());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_regular_fragment_rejects_symlink_and_removes_file() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let dir = std::env::temp_dir().join(format!("mn-changelog-rm-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let target = dir.join("target.md");
+        let link = dir.join("link.md");
+        fs::write(&target, b"keep").map_err(|e| e.to_string())?;
+        symlink(&target, &link).map_err(|e| e.to_string())?;
+
+        assert!(super::remove_regular_fragment(&link).is_err());
+        assert_eq!(fs::read(&target).map_err(|e| e.to_string())?, b"keep");
+
+        super::remove_regular_fragment(&target)?;
+        assert!(!target.exists());
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
     }
 }
