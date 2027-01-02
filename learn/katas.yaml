@@ -102,3 +102,5 @@ kata: 50-warehouse-clear-score|developer|beginner|rustc_test|main.rs|scores_ware
 hint: 50-warehouse-clear-score|Guard crates_docked == 0 early and chain saturating_mul, saturating_add, and saturating_sub.
 kata: 51-relay-matrix-score|developer|beginner|rustc_test|main.rs|scores_cleared_relay_matrix_with_par_and_undo_penalty|Score Relay Matrix Clear|Return 0 if lit_remaining > 0, else 400 + 50 per move under par - 100 if undo_used using saturating math.
 hint: 51-relay-matrix-score|Guard lit_remaining > 0 early and chain saturating_add, saturating_sub, and saturating_mul.
+kata: 52-tumbler-unlock-score|developer|beginner|rustc_test|main.rs|scores_unlocked_tumbler_with_par_and_undo_penalty|Score Tumbler Vault Unlock|Return 0 if aligned < 4, else 400 + 50 per move under par - 100 if undo_used using saturating math.
+hint: 52-tumbler-unlock-score|Guard aligned < 4 early and chain saturating_add, saturating_sub, and saturating_mul.

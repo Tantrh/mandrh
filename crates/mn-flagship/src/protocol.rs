@@ -116,6 +116,8 @@ pub const GAME_ID_SWEEP: u32 = 49;
 pub const GAME_ID_PUSH: u32 = 50;
 /// `Summit Flip` (3D Neon Flip 5x5 relay-matrix toggle puzzle).
 pub const GAME_ID_FLIP: u32 = 51;
+/// `Summit Lock` (3D Neon Lock 4-ring coupled tumbler dial puzzle).
+pub const GAME_ID_LOCK: u32 = 52;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

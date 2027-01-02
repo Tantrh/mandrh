@@ -641,4 +641,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 51 in Studio",
         "cargo xtask learn start 51-relay-matrix-score"
     ),
+    rec!(
+        "lock",
+        Flagship,
+        "Coupled Tumbler Vault Guard",
+        "Hardware Isolation",
+        "Scores unlocked 4-ring coupled tumbler dials with Aegis Pin, Fork-Undo, and saturating math.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Ring coupling", "Adjacent dial phase propagation"),
+            ("Aegis Pin", "Locks active ring at zero"),
+            ("Fork-Undo", "Restores prior dial snapshot")
+        ],
+        "play/studio/",
+        "Check kata 52 in Studio",
+        "cargo xtask learn start 52-tumbler-unlock-score"
+    ),
 ];
