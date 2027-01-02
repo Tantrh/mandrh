@@ -92,6 +92,7 @@ pub enum InitError {
     IntegrityTagMismatch,
     StateRollbackDetected { disk: u64, tpm: u64 },
     CounterDesyncAhead { disk: u64, tpm: u64 },
+    CounterExhausted,
     InvalidMagic,
     BackupDigestMismatch,
     ForbiddenSeedField(&'static str),
@@ -357,7 +358,9 @@ impl StateMountGuard {
         hw_tpm_nv_counter: &mut u64,
     ) -> Result<u64, InitError> {
         Self::verify_and_mount(sb, key, *hw_tpm_nv_counter)?;
-        let next = hw_tpm_nv_counter.saturating_add(1);
+        let next = hw_tpm_nv_counter
+            .checked_add(1)
+            .ok_or(InitError::CounterExhausted)?;
         *hw_tpm_nv_counter = next;
         sb.tpm_nv_counter = next;
         sb.seal(key);
@@ -748,6 +751,37 @@ mod tests {
         );
         assert_eq!(r.enter_recovery(), Ok(BootPhase::RecoveryLocked));
         assert_eq!(r.pcr11_value(), before);
+        Ok(())
+    }
+
+    #[test]
+    fn exhausted_epoch_preserves_superblock() -> Result<(), InitError> {
+        let key = b"test-state-key";
+        let mut hw = u64::MAX - 1;
+        let mut sb = StateSuperblock {
+            magic: STATE_SUPERBLOCK_MAGIC,
+            schema_version: 1,
+            tpm_nv_counter: hw,
+            min_breakglass_key_epoch: 1,
+            active_slot: UkSlot::SlotA,
+            slot_a_db_sha256: [0; 32],
+            dm_integrity_tag: [0; 32],
+        };
+        sb.seal(key);
+        assert_eq!(
+            StateMountGuard::commit_state_epoch(&mut sb, key, &mut hw)?,
+            u64::MAX
+        );
+        StateMountGuard::verify_and_mount(&sb, key, hw)?;
+        let before = sb;
+        for _ in 0..2 {
+            assert_eq!(
+                StateMountGuard::commit_state_epoch(&mut sb, key, &mut hw),
+                Err(InitError::CounterExhausted)
+            );
+            assert_eq!(sb, before);
+            assert_eq!(hw, u64::MAX);
+        }
         Ok(())
     }
 

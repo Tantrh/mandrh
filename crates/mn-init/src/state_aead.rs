@@ -63,6 +63,7 @@ pub enum StateAeadError {
         expected: StateRecordKind,
         actual: StateRecordKind,
     },
+    CounterExhausted,
     EpochRollback {
         envelope_epoch: u64,
         active_epoch: u64,
@@ -356,7 +357,10 @@ impl StateAeadVault {
                 active_epoch: self.active_epoch,
             });
         }
-        let next = self.active_epoch.saturating_add(1);
+        let next = self
+            .active_epoch
+            .checked_add(1)
+            .ok_or(StateAeadError::CounterExhausted)?;
         *hw_tpm_nv_counter = next;
         self.active_epoch = next;
         self.next_seq = 1;
@@ -634,6 +638,27 @@ mod tests {
                 active_epoch: 11,
             })
         );
+        Ok(())
+    }
+
+    #[test]
+    fn exhausted_epoch_preserves_sequence_state() -> Result<(), StateAeadError> {
+        let mut hw = u64::MAX - 1;
+        let mut vault = StateAeadVault::new_with_seed(b"test-state-key", hw, [7; 32])?;
+        assert_eq!(vault.advance_epoch(&mut hw)?, u64::MAX);
+        let kind = StateRecordKind::KernelDb;
+        let record = vault.seal(kind, b"data")?;
+        assert_eq!(vault.open(kind, &record)?, b"data");
+        for _ in 0..2 {
+            assert_eq!(
+                vault.advance_epoch(&mut hw),
+                Err(StateAeadError::CounterExhausted)
+            );
+            assert_eq!(hw, u64::MAX);
+            assert_eq!(vault.active_epoch(), u64::MAX);
+            assert_eq!(vault.next_seq, 2);
+            assert_eq!(vault.highest_seen_seq, 1);
+        }
         Ok(())
     }
 
