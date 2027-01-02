@@ -766,6 +766,569 @@ pub fn contains_k47_line(haystack: &[u8]) -> bool {
         .any(|window| window == K47_EXPECTED_LINE)
 }
 
+/// Unmapped Stage-2 IPA exposing the trapped K50 `VirtIO 1.2` `virtio-fs` device.
+pub const K50_VIRTIO_FS_IPA: u64 = 0x0000_0000_8C00_0000;
+/// Register window size of the K50 `VirtIO-MMIO v2` `virtio-fs` device (`0x100..=0x127`).
+pub const K50_VIRTIO_FS_SIZE: u64 = 0x128;
+/// `VirtIO` filesystem device ID (`virtio-fs`, `DeviceID` offset `0x08`).
+pub const K50_VIRTIO_DEV_FS: u32 = 26;
+/// Virtual SPI interrupt ID injected through `GICH_LR0` on K50 `requestq` notify.
+pub const K50_VIRTIO_FS_IRQ_ID: u32 = 61;
+/// Descriptor ring depth for K50 `virtio-fs` queues (`2`-descriptor chained `FUSE` pairs).
+pub const K50_VIRTQ_SIZE: u16 = 8;
+/// Guest `IPA` of the private `4 KiB` Stage-2 `L3[0]` stack page in K50.
+pub const K50_STACK_IPA: u64 = 0x4020_0000;
+/// Guest `IPA` of the `4 KiB` Stage-2 `L3[1]` split-virtqueue DMA page in K50.
+pub const K50_DMA_IPA: u64 = 0x4020_1000;
+/// `virtio-fs` mount tag exposed at config space offsets `0x100..=0x123`.
+pub const K50_FS_TAG: &[u8; 9] = b"mandrh-ws";
+/// Safe read-only file name served by the K50 `FUSE` stub.
+pub const K50_RO_FILE_NAME: &[u8] = b"manifest.txt";
+/// Path-traversal probe rejected with `EACCES` by K50.
+pub const K50_TRAV_FILE_NAME: &[u8] = b"../etc/passwd";
+/// Read-only payload returned for `manifest.txt` (`16` bytes).
+pub const K50_RO_FILE_DATA: &[u8; 16] = b"MANDRH-FS-K50-RO";
+/// Root directory `FUSE` node identifier.
+pub const K50_ROOT_NODEID: u64 = 1;
+/// Read-only `manifest.txt` `FUSE` node identifier.
+pub const K50_RO_NODEID: u64 = 2;
+/// Byte length of `fuse_in_header`.
+pub const K50_FUSE_IN_HDR_LEN: usize = 40;
+/// Byte length of `fuse_out_header`.
+pub const K50_FUSE_OUT_HDR_LEN: usize = 16;
+/// `FUSE` `LOOKUP` opcode (`1`).
+pub const FUSE_OP_LOOKUP: u32 = 1;
+/// `FUSE` `READ` opcode (`15`).
+pub const FUSE_OP_READ: u32 = 15;
+/// `FUSE` `WRITE` opcode (`16`).
+pub const FUSE_OP_WRITE: u32 = 16;
+/// `FUSE` `INIT` opcode (`26`).
+pub const FUSE_OP_INIT: u32 = 26;
+/// POSIX `-ENOENT`.
+pub const FUSE_ERR_ENOENT: i32 = -2;
+/// POSIX `-EACCES`.
+pub const FUSE_ERR_EACCES: i32 = -13;
+/// POSIX `-EINVAL`.
+pub const FUSE_ERR_EINVAL: i32 = -22;
+/// POSIX `-EROFS`.
+pub const FUSE_ERR_EROFS: i32 = -30;
+/// `HVC` immediate emitted by the K50 guest after completing all `virtio-fs` probes.
+pub const K50_HVC_DONE: u16 = 0x0046;
+/// Exact K50 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K50_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K50 fs=26 trav_rej=ok read=16 ro_deny=ok replay_rej=ok\n";
+
+/// Frame addresses defining the K50 `virtio-fs` Stage-2 page table layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K50Stage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub stack_pa: u64,
+    pub dma_pa: u64,
+}
+
+/// Populates a Stage-2 map with Device MMIO (`GICV`), `RO+X` code, and `RW+XN` `L3[0..=1]` pages.
+pub fn build_stage2_k50_fs(
+    spec: K50Stage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    let addrs = [spec.l2_pa, spec.l3_pa, spec.stack_pa, spec.dma_pa];
+    if addrs
+        .iter()
+        .any(|&a| a == 0 || !a.is_multiple_of(PAGE_SIZE as u64))
+    {
+        return false;
+    }
+    if spec.l2_pa == spec.l3_pa || spec.stack_pa == spec.dma_pa {
+        return false;
+    }
+    if [spec.stack_pa, spec.dma_pa]
+        .iter()
+        .any(|&pa| pa < win_start || pa >= win_end)
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = s2_l2_block_ro(RAM_L2_BASE as u64, true);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[0] = s2_l3_page(spec.stack_pa, true, false);
+    l3.0[1] = s2_l3_page(spec.dma_pa, true, false);
+    true
+}
+
+/// `FUSE` 7.31 `fuse_in_header` (`40` bytes little-endian).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FuseInHdr {
+    pub len: u32,
+    pub opcode: u32,
+    pub unique: u64,
+    pub nodeid: u64,
+    pub uid: u32,
+    pub gid: u32,
+    pub pid: u32,
+    pub padding: u32,
+}
+
+impl FuseInHdr {
+    /// Encodes the header into its 40-byte little-endian wire layout.
+    pub const fn encode(&self) -> [u8; K50_FUSE_IN_HDR_LEN] {
+        let mut out = [0u8; K50_FUSE_IN_HDR_LEN];
+        let len = self.len.to_le_bytes();
+        let opcode = self.opcode.to_le_bytes();
+        let unique = self.unique.to_le_bytes();
+        let nodeid = self.nodeid.to_le_bytes();
+        let uid = self.uid.to_le_bytes();
+        let gid = self.gid.to_le_bytes();
+        let pid = self.pid.to_le_bytes();
+        let padding = self.padding.to_le_bytes();
+        let mut i = 0;
+        while i < 4 {
+            out[i] = len[i];
+            out[4 + i] = opcode[i];
+            out[24 + i] = uid[i];
+            out[28 + i] = gid[i];
+            out[32 + i] = pid[i];
+            out[36 + i] = padding[i];
+            i += 1;
+        }
+        let mut j = 0;
+        while j < 8 {
+            out[8 + j] = unique[j];
+            out[16 + j] = nodeid[j];
+            j += 1;
+        }
+        out
+    }
+
+    /// Decodes a 40-byte little-endian buffer into a `FuseInHdr`.
+    pub const fn decode(b: &[u8; K50_FUSE_IN_HDR_LEN]) -> Self {
+        Self {
+            len: u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+            opcode: u32::from_le_bytes([b[4], b[5], b[6], b[7]]),
+            unique: u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]),
+            nodeid: u64::from_le_bytes([b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23]]),
+            uid: u32::from_le_bytes([b[24], b[25], b[26], b[27]]),
+            gid: u32::from_le_bytes([b[28], b[29], b[30], b[31]]),
+            pid: u32::from_le_bytes([b[32], b[33], b[34], b[35]]),
+            padding: u32::from_le_bytes([b[36], b[37], b[38], b[39]]),
+        }
+    }
+}
+
+/// `FUSE` 7.31 `fuse_out_header` (`16` bytes little-endian).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FuseOutHdr {
+    pub len: u32,
+    pub error: i32,
+    pub unique: u64,
+}
+
+impl FuseOutHdr {
+    /// Encodes the header into its 16-byte little-endian wire layout.
+    pub const fn encode(&self) -> [u8; K50_FUSE_OUT_HDR_LEN] {
+        let mut out = [0u8; K50_FUSE_OUT_HDR_LEN];
+        let len = self.len.to_le_bytes();
+        let error = self.error.to_le_bytes();
+        let unique = self.unique.to_le_bytes();
+        let mut i = 0;
+        while i < 4 {
+            out[i] = len[i];
+            out[4 + i] = error[i];
+            i += 1;
+        }
+        let mut j = 0;
+        while j < 8 {
+            out[8 + j] = unique[j];
+            j += 1;
+        }
+        out
+    }
+
+    /// Decodes a 16-byte little-endian buffer into a `FuseOutHdr`.
+    pub const fn decode(b: &[u8; K50_FUSE_OUT_HDR_LEN]) -> Self {
+        Self {
+            len: u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+            error: i32::from_le_bytes([b[4], b[5], b[6], b[7]]),
+            unique: u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]),
+        }
+    }
+}
+
+/// Returns `true` when `name` is a single safe filename component without traversal or BiDi chars.
+pub fn k50_lookup_name_safe(name: &[u8]) -> bool {
+    if name.is_empty() || name == b"." || name == b".." {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < name.len() {
+        let b = name[i];
+        if b == 0 || b == b'/' || b == b'\\' || b < 0x20 || b == 0x7F {
+            return false;
+        }
+        if b == 0xE2 && i + 2 < name.len() {
+            let b1 = name[i + 1];
+            let b2 = name[i + 2];
+            if (b1 == 0x80 && (0xAA..=0xAE).contains(&b2))
+                || (b1 == 0x81 && (0xA6..=0xA9).contains(&b2))
+            {
+                return false;
+            }
+        }
+        i += 1;
+    }
+    !name.windows(2).any(|w| w == b"..")
+}
+
+/// Pure `#![no_std]` `VirtIO 1.2` `virtio-fs` (`DeviceID = 26`) read-only `FUSE` device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K50VirtioFsDev {
+    dma_ipa_base: u64,
+    dma_size: u64,
+    queue_sel: usize,
+    queues: [K48QueueState; 2],
+    status: u32,
+    interrupt_status: u32,
+    initialized: bool,
+    last_unique: u64,
+    trav_rej_count: u32,
+    read_bytes: u32,
+    ro_deny_count: u32,
+    replay_rej_count: u32,
+}
+
+impl K50VirtioFsDev {
+    /// Constructs a reset read-only `virtio-fs` device bounded to `[dma_ipa_base, dma_ipa_base + dma_size)`.
+    pub const fn new(dma_ipa_base: u64, dma_size: u64) -> Self {
+        Self {
+            dma_ipa_base,
+            dma_size,
+            queue_sel: 0,
+            queues: [K48QueueState::EMPTY; 2],
+            status: 0,
+            interrupt_status: 0,
+            initialized: false,
+            last_unique: 0,
+            trav_rej_count: 0,
+            read_bytes: 0,
+            ro_deny_count: 0,
+            replay_rej_count: 0,
+        }
+    }
+
+    /// Reads a 32-bit `VirtIO-MMIO v2` register or `virtio-fs` config word (`tag`, `num_request_queues`).
+    pub fn mmio_read32(&self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(K15_VIRTIO_MAGIC),
+            0x004 => Some(K15_VIRTIO_VERSION),
+            0x008 => Some(K50_VIRTIO_DEV_FS),
+            0x00C => Some(0x554D_4551),
+            0x034 => Some(u32::from(K50_VIRTQ_SIZE)),
+            0x044 => Some(self.queues[self.queue_sel].queue_ready),
+            0x060 => Some(self.interrupt_status),
+            0x070 => Some(self.status),
+            0x100..=0x120 if (offset & 3) == 0 => {
+                let base = (offset - 0x100) as usize;
+                let mut word = [0u8; 4];
+                for (i, slot) in word.iter_mut().enumerate() {
+                    if let Some(&b) = K50_FS_TAG.get(base + i) {
+                        *slot = b;
+                    }
+                }
+                Some(u32::from_le_bytes(word))
+            }
+            0x124 => Some(1),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit `VirtIO-MMIO v2` register; returns `Some(true)` on ready `requestq` notify.
+    pub fn mmio_write32(&mut self, offset: u64, val: u32) -> Option<bool> {
+        match offset {
+            0x028 => Some(false),
+            0x030 => {
+                if val > 1 {
+                    return None;
+                }
+                self.queue_sel = val as usize;
+                Some(false)
+            }
+            0x038 => {
+                if val == 0 || val > u32::from(K50_VIRTQ_SIZE) {
+                    return None;
+                }
+                self.queues[self.queue_sel].queue_num = val;
+                Some(false)
+            }
+            0x044 => {
+                self.queues[self.queue_sel].queue_ready = val & 1;
+                Some(false)
+            }
+            0x050 => {
+                if val == 1
+                    && self.status == K15_VIRTIO_STATUS_READY
+                    && self.queues[1].queue_ready == 1
+                {
+                    Some(true)
+                } else {
+                    Some(false)
+                }
+            }
+            0x064 => {
+                self.interrupt_status &= !val;
+                Some(false)
+            }
+            0x070 => {
+                if val == 0 {
+                    *self = Self::new(self.dma_ipa_base, self.dma_size);
+                } else {
+                    self.status = val;
+                }
+                Some(false)
+            }
+            0x080 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x084 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x090 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x094 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x0A0 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x0A4 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// Processes one `FUSE` 7.31 request and writes reply payload bytes into `out_payload`.
+    pub fn process_fuse_request(
+        &mut self,
+        hdr: FuseInHdr,
+        in_payload: &[u8],
+        out_payload: &mut [u8; 32],
+    ) -> (FuseOutHdr, usize) {
+        let err_hdr = |code: i32| {
+            (
+                FuseOutHdr {
+                    len: K50_FUSE_OUT_HDR_LEN as u32,
+                    error: code,
+                    unique: hdr.unique,
+                },
+                0,
+            )
+        };
+        if hdr.len as usize != K50_FUSE_IN_HDR_LEN.saturating_add(in_payload.len())
+            || hdr.padding != 0
+        {
+            return err_hdr(FUSE_ERR_EINVAL);
+        }
+        if hdr.unique == 0 || hdr.unique <= self.last_unique {
+            self.replay_rej_count = self.replay_rej_count.saturating_add(1);
+            return err_hdr(FUSE_ERR_EINVAL);
+        }
+        self.last_unique = hdr.unique;
+
+        if hdr.opcode == FUSE_OP_INIT {
+            if in_payload.len() < 8 {
+                return err_hdr(FUSE_ERR_EINVAL);
+            }
+            self.initialized = true;
+            out_payload[..4].copy_from_slice(&7u32.to_le_bytes());
+            out_payload[4..8].copy_from_slice(&31u32.to_le_bytes());
+            return (
+                FuseOutHdr {
+                    len: (K50_FUSE_OUT_HDR_LEN + 8) as u32,
+                    error: 0,
+                    unique: hdr.unique,
+                },
+                8,
+            );
+        }
+        if !self.initialized {
+            return err_hdr(FUSE_ERR_EINVAL);
+        }
+
+        match hdr.opcode {
+            FUSE_OP_LOOKUP => {
+                let name = in_payload.strip_suffix(&[0]).unwrap_or(in_payload);
+                if !k50_lookup_name_safe(name) {
+                    self.trav_rej_count = self.trav_rej_count.saturating_add(1);
+                    return err_hdr(FUSE_ERR_EACCES);
+                }
+                if hdr.nodeid == K50_ROOT_NODEID && name == K50_RO_FILE_NAME {
+                    out_payload[..8].copy_from_slice(&K50_RO_NODEID.to_le_bytes());
+                    (
+                        FuseOutHdr {
+                            len: (K50_FUSE_OUT_HDR_LEN + 8) as u32,
+                            error: 0,
+                            unique: hdr.unique,
+                        },
+                        8,
+                    )
+                } else {
+                    err_hdr(FUSE_ERR_ENOENT)
+                }
+            }
+            FUSE_OP_READ => {
+                if in_payload.len() < 20 {
+                    return err_hdr(FUSE_ERR_EINVAL);
+                }
+                let offset = u64::from_le_bytes([
+                    in_payload[8],
+                    in_payload[9],
+                    in_payload[10],
+                    in_payload[11],
+                    in_payload[12],
+                    in_payload[13],
+                    in_payload[14],
+                    in_payload[15],
+                ]);
+                let size = u32::from_le_bytes([
+                    in_payload[16],
+                    in_payload[17],
+                    in_payload[18],
+                    in_payload[19],
+                ]);
+                if hdr.nodeid == K50_RO_NODEID && offset == 0 && size == 16 {
+                    out_payload[..16].copy_from_slice(K50_RO_FILE_DATA);
+                    self.read_bytes = self.read_bytes.saturating_add(16);
+                    (
+                        FuseOutHdr {
+                            len: (K50_FUSE_OUT_HDR_LEN + 16) as u32,
+                            error: 0,
+                            unique: hdr.unique,
+                        },
+                        16,
+                    )
+                } else {
+                    err_hdr(FUSE_ERR_EINVAL)
+                }
+            }
+            FUSE_OP_WRITE => {
+                self.ro_deny_count = self.ro_deny_count.saturating_add(1);
+                err_hdr(FUSE_ERR_EROFS)
+            }
+            _ => err_hdr(FUSE_ERR_EINVAL),
+        }
+    }
+
+    /// Translates a guest DMA `IPA` range inside the configured aperture to a host `PA`.
+    pub const fn dma_ipa_to_pa(&self, ipa: u64, len: u32, dma_pa: u64) -> Option<u64> {
+        if !k16_dma_range_allowed(ipa, len, self.dma_ipa_base, self.dma_size) {
+            return None;
+        }
+        Some(dma_pa + (ipa - self.dma_ipa_base))
+    }
+
+    /// Returns register state for `requestq` (`Queue 1`).
+    pub const fn req_queue(&self) -> K48QueueState {
+        self.queues[1]
+    }
+
+    /// Advances `requestq` `last_avail_idx` by 1 modulo `u16`.
+    pub fn advance_req_avail(&mut self) {
+        self.queues[1].last_avail_idx = self.queues[1].last_avail_idx.wrapping_add(1);
+    }
+
+    /// Latches the `Used Buffer Notification` interrupt bit.
+    pub fn raise_irq(&mut self) {
+        self.interrupt_status |= 1;
+    }
+
+    /// Returns the number of rejected path-traversal lookup attempts.
+    pub const fn trav_rej_count(&self) -> u32 {
+        self.trav_rej_count
+    }
+
+    /// Returns total bytes served from the read-only mount.
+    pub const fn read_bytes(&self) -> u32 {
+        self.read_bytes
+    }
+
+    /// Returns the number of write denials on the read-only mount.
+    pub const fn ro_deny_count(&self) -> u32 {
+        self.ro_deny_count
+    }
+
+    /// Returns the number of replayed `unique` ID rejections.
+    pub const fn replay_rej_count(&self) -> u32 {
+        self.replay_rej_count
+    }
+}
+
+/// Measured facts printed on the K50 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K50BootSummary {
+    pub dev_id: u32,
+    pub trav_rej_ok: bool,
+    pub read_bytes: u32,
+    pub ro_deny_ok: bool,
+    pub replay_rej_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k50_line(summary: K50BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K50 fs=");
+    push_decimal(buf, &mut pos, summary.dev_id as usize);
+    push_bytes(buf, &mut pos, b" trav_rej=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.trav_rej_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" read=");
+    push_decimal(buf, &mut pos, summary.read_bytes as usize);
+    push_bytes(buf, &mut pos, b" ro_deny=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.ro_deny_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" replay_rej=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.replay_rej_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K50 verification line.
+pub fn contains_k50_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K50_EXPECTED_LINE.len())
+        .any(|window| window == K50_EXPECTED_LINE)
+}
+
 /// Unmapped Stage-2 IPA exposing the trapped K49 `VirtIO 1.2` `virtio-balloon` device.
 pub const K49_VIRTIO_BALLOON_IPA: u64 = 0x0000_0000_8B00_0000;
 /// Register window size of the K49 `VirtIO-MMIO v2` `virtio-balloon` device (`0x100..=0x107`).
@@ -11764,6 +12327,175 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K49 balloon=0 inflate_flt=err rogue_pfn=err deflate_zero=err\n"
+        );
+    }
+
+    #[test]
+    fn k50_virtio_fs_fuse_traversal_ro_replay_and_format_line() {
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let valid = K50Stage2Spec {
+            l2_pa: 0x400E_0000,
+            l3_pa: 0x400E_1000,
+            stack_pa: 0x400E_2000,
+            dma_pa: 0x400E_3000,
+        };
+        assert!(build_stage2_k50_fs(valid, &mut l1, &mut l2, &mut l3));
+        assert!(!build_stage2_k50_fs(
+            K50Stage2Spec {
+                dma_pa: valid.stack_pa,
+                ..valid
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k50_fs(
+            K50Stage2Spec {
+                stack_pa: 0x4020_0000,
+                ..valid
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let in_hdr = FuseInHdr {
+            len: 48,
+            opcode: FUSE_OP_INIT,
+            unique: 1,
+            nodeid: 0,
+            uid: 0,
+            gid: 0,
+            pid: 1,
+            padding: 0,
+        };
+        assert_eq!(FuseInHdr::decode(&in_hdr.encode()), in_hdr);
+        let out_hdr = FuseOutHdr {
+            len: 24,
+            error: 0,
+            unique: 1,
+        };
+        assert_eq!(FuseOutHdr::decode(&out_hdr.encode()), out_hdr);
+
+        assert!(k50_lookup_name_safe(K50_RO_FILE_NAME));
+        assert!(!k50_lookup_name_safe(b""));
+        assert!(!k50_lookup_name_safe(K50_TRAV_FILE_NAME));
+        assert!(!k50_lookup_name_safe(b"a/b"));
+        assert!(!k50_lookup_name_safe(b"a\\b"));
+        assert!(!k50_lookup_name_safe(b"bad\x00name"));
+        assert!(!k50_lookup_name_safe(b"bad\x1Bname"));
+        assert!(!k50_lookup_name_safe(b"bad\xE2\x80\xAEname"));
+        assert!(!k50_lookup_name_safe(b"bad\xE2\x81\xA6name"));
+
+        let mut dev = K50VirtioFsDev::new(K50_DMA_IPA, PAGE_SIZE as u64);
+        assert_eq!(dev.mmio_read32(0x008), Some(K50_VIRTIO_DEV_FS));
+        assert_eq!(dev.mmio_read32(0x100), Some(u32::from_le_bytes(*b"mand")));
+        assert_eq!(dev.mmio_read32(0x104), Some(u32::from_le_bytes(*b"rh-w")));
+        assert_eq!(
+            dev.mmio_read32(0x108),
+            Some(u32::from_le_bytes(*b"s\0\0\0"))
+        );
+        assert_eq!(dev.mmio_read32(0x124), Some(1));
+        assert_eq!(
+            dev.mmio_write32(0x070, K15_VIRTIO_STATUS_READY),
+            Some(false)
+        );
+        assert_eq!(dev.mmio_write32(0x030, 1), Some(false));
+        assert_eq!(dev.mmio_write32(0x038, 8), Some(false));
+        assert_eq!(dev.mmio_write32(0x044, 1), Some(false));
+        assert_eq!(dev.mmio_write32(0x050, 1), Some(true));
+
+        let mut out = [0u8; 32];
+        let (r0, l0) = dev.process_fuse_request(in_hdr, &[7, 0, 0, 0, 31, 0, 0, 0], &mut out);
+        assert_eq!(r0.error, 0);
+        assert_eq!(l0, 8);
+        assert_eq!(&out[..4], &7u32.to_le_bytes());
+
+        let trav_hdr = FuseInHdr {
+            len: (K50_FUSE_IN_HDR_LEN + K50_TRAV_FILE_NAME.len()) as u32,
+            opcode: FUSE_OP_LOOKUP,
+            unique: 2,
+            nodeid: K50_ROOT_NODEID,
+            ..in_hdr
+        };
+        let (r1, l1) = dev.process_fuse_request(trav_hdr, K50_TRAV_FILE_NAME, &mut out);
+        assert_eq!(r1.error, FUSE_ERR_EACCES);
+        assert_eq!(l1, 0);
+        assert_eq!(dev.trav_rej_count(), 1);
+
+        let look_hdr = FuseInHdr {
+            len: (K50_FUSE_IN_HDR_LEN + K50_RO_FILE_NAME.len()) as u32,
+            opcode: FUSE_OP_LOOKUP,
+            unique: 3,
+            nodeid: K50_ROOT_NODEID,
+            ..in_hdr
+        };
+        let (r2, l2) = dev.process_fuse_request(look_hdr, K50_RO_FILE_NAME, &mut out);
+        assert_eq!(r2.error, 0);
+        assert_eq!(l2, 8);
+        assert_eq!(&out[..8], &K50_RO_NODEID.to_le_bytes());
+
+        let mut rd_in = [0u8; 20];
+        rd_in[16..20].copy_from_slice(&16u32.to_le_bytes());
+        let rd_hdr = FuseInHdr {
+            len: (K50_FUSE_IN_HDR_LEN + 20) as u32,
+            opcode: FUSE_OP_READ,
+            unique: 4,
+            nodeid: K50_RO_NODEID,
+            ..in_hdr
+        };
+        let (r3, l3) = dev.process_fuse_request(rd_hdr, &rd_in, &mut out);
+        assert_eq!(r3.error, 0);
+        assert_eq!(l3, 16);
+        assert_eq!(&out[..16], K50_RO_FILE_DATA);
+        assert_eq!(dev.read_bytes(), 16);
+
+        let wr_hdr = FuseInHdr {
+            len: (K50_FUSE_IN_HDR_LEN + 7) as u32,
+            opcode: FUSE_OP_WRITE,
+            unique: 5,
+            nodeid: K50_RO_NODEID,
+            ..in_hdr
+        };
+        let (r4, l4) = dev.process_fuse_request(wr_hdr, b"TAMPER!", &mut out);
+        assert_eq!(r4.error, FUSE_ERR_EROFS);
+        assert_eq!(l4, 0);
+        assert_eq!(dev.ro_deny_count(), 1);
+
+        let (r5, l5) = dev.process_fuse_request(rd_hdr, &rd_in, &mut out);
+        assert_eq!(r5.error, FUSE_ERR_EINVAL);
+        assert_eq!(l5, 0);
+        assert_eq!(dev.replay_rej_count(), 1);
+
+        let mut buf = [0u8; 96];
+        let len = format_k50_line(
+            K50BootSummary {
+                dev_id: K50_VIRTIO_DEV_FS,
+                trav_rej_ok: true,
+                read_bytes: 16,
+                ro_deny_ok: true,
+                replay_rej_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K50_EXPECTED_LINE);
+        assert!(contains_k50_line(&buf[..len]));
+
+        let err_len = format_k50_line(
+            K50BootSummary {
+                dev_id: 0,
+                trav_rej_ok: false,
+                read_bytes: 0,
+                ro_deny_ok: false,
+                replay_rej_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K50 fs=0 trav_rej=err read=0 ro_deny=err replay_rej=err\n"
         );
     }
 }
