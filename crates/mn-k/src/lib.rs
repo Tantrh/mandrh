@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K40 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, SMP-Stage2-TLB-Shootdown/TLBI-VMALLS12E1IS/TLBI-IPAS2E1IS/No-Stale-Access, HCR-VSE-Virtual-SError/HCR-VF-Virtual-FIQ/CNTHP-Watchdog-Evict/VMGENID-RO-vSPI55, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K41 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, SMP-Stage2-TLB-Shootdown/TLBI-VMALLS12E1IS/TLBI-IPAS2E1IS/No-Stale-Access, HCR-VSE-Virtual-SError/HCR-VF-Virtual-FIQ/CNTHP-Watchdog-Evict/VMGENID-RO-vSPI55, MDCR-TDE-Debug-Routing/HW-Breakpoint/Store-Watchpoint/Single-Step/BRK-Trap, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -173,6 +173,150 @@ pub const K39_EXPECTED_LINE: &[u8] =
 
 /// Exact K40 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K40_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K40 vserr=47 vfiq=ok wdog=26 vmgen=55\n";
+
+/// Exact K41 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K41_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K41 bpt=ok wpt=ok sstep=ok brk=65\n";
+
+/// `MDCR_EL2.TDE` bit routing lower-EL hardware debug exceptions directly to `EL2`.
+pub const MDCR_EL2_TDE: u64 = 1u64 << 8;
+/// `MDSCR_EL1.SS` bit enabling hardware software single-step.
+pub const MDSCR_EL1_SS: u64 = 1u64 << 0;
+/// `MDSCR_EL1.KDE` bit enabling kernel debug exceptions at `EL1`.
+pub const MDSCR_EL1_KDE: u64 = 1u64 << 13;
+/// `MDSCR_EL1.MDE` bit enabling monitor debug breakpoint and watchpoint events.
+pub const MDSCR_EL1_MDE: u64 = 1u64 << 15;
+/// `SPSR_EL2.SS` (`PSTATE.SS`) active-not-pending single-step bit.
+pub const SPSR_SS_BIT: u64 = 1u64 << 21;
+/// `SPSR_EL2.D` (`PSTATE.D`) debug exception mask bit.
+pub const SPSR_D_BIT: u64 = 1u64 << 9;
+/// `SPSR_EL2` selecting `EL1h` with `A/I/F` masked and `D = 0` so debug exceptions fire.
+pub const SPSR_EL2_EL1H_DEBUG_UNMASKED: u64 = (0b0111 << 6) | 0b0101;
+/// `DBGBCR0_EL1` enable value (`E=1, PMC=EL1+EL0, BAS=0xF`).
+pub const DBGBCR_EL1_ENABLE: u64 = 1 | (0b11 << 1) | (0xF << 5);
+/// `DBGWCR0_EL1` store-only `8`-byte watchpoint value (`E=1, PAC=EL1+EL0, LSC=Store, BAS=0xFF`).
+pub const DBGWCR_EL1_STORE_8B: u64 = 1 | (0b11 << 1) | (0b10 << 3) | (0xFF << 5);
+/// `ESR_EL2.EC` value for a lower-EL hardware breakpoint (`0x30`).
+pub const ESR_EC_BREAKPT_LOWER: u32 = 0x30;
+/// `ESR_EL2.EC` value for a lower-EL software single-step (`0x32`).
+pub const ESR_EC_SOFTSTEP_LOWER: u32 = 0x32;
+/// `ESR_EL2.EC` value for a lower-EL hardware watchpoint (`0x34`).
+pub const ESR_EC_WATCHPT_LOWER: u32 = 0x34;
+/// `ESR_EL2.EC` value for an `AArch64` `BRK` instruction (`0x3C`).
+pub const ESR_EC_BRK64: u32 = 0x3C;
+/// Guest `RW+XN` data frame `IPA` monitored by the K41 store-only watchpoint (`L3[0]`).
+pub const K41_WATCH_IPA: u64 = 0x4020_0000;
+/// Guest `RW+XN` stack `IPA` for K41 (`L3[1]`).
+pub const K41_STACK_IPA: u64 = 0x4020_1000;
+/// Initial sentinel stored in `K41_WATCH_IPA` before the watchpoint read-bypass check.
+pub const K41_WATCH_INIT: u64 = 0x4B34_3149_4E49_5401;
+/// Value written by the trapped store instruction once the watchpoint disarms and retries.
+pub const K41_WATCH_MAGIC: u64 = 0x4B34_3157_5054_4F4B;
+/// Software breakpoint immediate emitted by the K41 guest (`0x41 = 65`).
+pub const K41_BRK_IMM: u16 = 0x0041;
+/// `HVC` immediate emitted by the K41 guest to arm `EL2` single-step on the next instruction.
+pub const K41_HVC_ARM_SSTEP: u16 = 0x0039;
+/// `HVC` immediate emitted by the K41 guest after completing all four debug probes.
+pub const K41_HVC_DONE: u16 = 0x003A;
+
+/// Returns `true` when `esr` describes a lower-EL hardware breakpoint exception.
+pub const fn is_k41_breakpoint_trap(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_BREAKPT_LOWER
+}
+
+/// Returns `true` when `esr` describes a lower-EL software single-step exception.
+pub const fn is_k41_softstep_trap(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_SOFTSTEP_LOWER
+}
+
+/// Returns `true` when `esr` describes a lower-EL store watchpoint exception (`WnR = 1`).
+pub const fn is_k41_store_watchpoint_trap(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_WATCHPT_LOWER && (decode_esr_iss(esr) & ESR_DABT_WNR_BIT) != 0
+}
+
+/// Decodes the `16`-bit immediate of an `AArch64` `BRK` trap (`EC = 0x3C`).
+pub const fn decode_k41_brk_imm(esr: u64) -> Option<u16> {
+    if decode_esr_ec(esr) == ESR_EC_BRK64 {
+        Some((decode_esr_iss(esr) & 0xFFFF) as u16)
+    } else {
+        None
+    }
+}
+
+/// Frame addresses defining the K41 Stage-2 debug introspection map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K41Stage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub watch_pa: u64,
+    pub stack_pa: u64,
+}
+
+/// Populates a Stage-2 map with `RO+X` `L2[0]` code and `RW+XN` watchpoint/stack `L3` pages.
+pub fn build_stage2_k41_debug(
+    spec: K41Stage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    let addrs = [spec.l2_pa, spec.l3_pa, spec.watch_pa, spec.stack_pa];
+    if addrs
+        .iter()
+        .any(|&a| a == 0 || !a.is_multiple_of(PAGE_SIZE as u64))
+    {
+        return false;
+    }
+    if spec.l2_pa == spec.l3_pa || spec.watch_pa == spec.stack_pa {
+        return false;
+    }
+    if [spec.watch_pa, spec.stack_pa]
+        .iter()
+        .any(|&pa| pa < win_start || pa >= win_end)
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = s2_l2_block_ro(RAM_L2_BASE as u64, true);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[0] = s2_l3_page(spec.watch_pa, true, false);
+    l3.0[1] = s2_l3_page(spec.stack_pa, true, false);
+    true
+}
+
+/// Measured facts printed on the K41 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K41BootSummary {
+    pub bpt_ok: bool,
+    pub wpt_ok: bool,
+    pub sstep_ok: bool,
+    pub brk_imm: u16,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k41_line(summary: K41BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K41 bpt=");
+    push_bytes(buf, &mut pos, if summary.bpt_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" wpt=");
+    push_bytes(buf, &mut pos, if summary.wpt_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" sstep=");
+    push_bytes(buf, &mut pos, if summary.sstep_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" brk=");
+    push_decimal(buf, &mut pos, summary.brk_imm as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K41 verification line.
+pub fn contains_k41_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K41_EXPECTED_LINE.len())
+        .any(|window| window == K41_EXPECTED_LINE)
+}
 
 /// `HCR_EL2.FMO` bit routing physical FIQs to `EL2` and enabling `HCR_EL2.VF`.
 pub const HCR_EL2_FMO: u64 = 1u64 << 3;
@@ -9105,6 +9249,77 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K40 vserr=0 vfiq=err wdog=0 vmgen=0\n"
+        );
+    }
+
+    #[test]
+    fn k41_el2_debug_bpt_wpt_sstep_brk_and_format_line() {
+        let bpt_esr = (ESR_EC_BREAKPT_LOWER as u64) << 26;
+        let step_esr = (ESR_EC_SOFTSTEP_LOWER as u64) << 26;
+        let wpt_wr_esr = ((ESR_EC_WATCHPT_LOWER as u64) << 26) | (ESR_DABT_WNR_BIT as u64);
+        let wpt_rd_esr = (ESR_EC_WATCHPT_LOWER as u64) << 26;
+        let brk_esr = ((ESR_EC_BRK64 as u64) << 26) | (K41_BRK_IMM as u64);
+
+        assert!(is_k41_breakpoint_trap(bpt_esr));
+        assert!(!is_k41_breakpoint_trap(step_esr));
+        assert!(is_k41_softstep_trap(step_esr));
+        assert!(!is_k41_softstep_trap(bpt_esr));
+        assert!(is_k41_store_watchpoint_trap(wpt_wr_esr));
+        assert!(!is_k41_store_watchpoint_trap(wpt_rd_esr));
+        assert_eq!(decode_k41_brk_imm(brk_esr), Some(65));
+        assert_eq!(decode_k41_brk_imm(bpt_esr), None);
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let valid = K41Stage2Spec {
+            l2_pa: 0x4000_2000,
+            l3_pa: 0x4000_3000,
+            watch_pa: 0x4008_0000,
+            stack_pa: 0x4008_1000,
+        };
+        assert!(build_stage2_k41_debug(valid, &mut l1, &mut l2, &mut l3));
+        assert_ne!(l1.0[1], 0);
+        assert_ne!(l2.0[0], 0);
+        assert_ne!(l2.0[1], 0);
+        assert_ne!(l3.0[0], 0);
+        assert_ne!(l3.0[1], 0);
+
+        let mut alias = valid;
+        alias.stack_pa = alias.watch_pa;
+        assert!(!build_stage2_k41_debug(alias, &mut l1, &mut l2, &mut l3));
+
+        let mut misaligned = valid;
+        misaligned.watch_pa += 8;
+        assert!(!build_stage2_k41_debug(
+            misaligned, &mut l1, &mut l2, &mut l3
+        ));
+
+        let mut buf = [0u8; 96];
+        let len = format_k41_line(
+            K41BootSummary {
+                bpt_ok: true,
+                wpt_ok: true,
+                sstep_ok: true,
+                brk_imm: K41_BRK_IMM,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K41_EXPECTED_LINE);
+        assert!(contains_k41_line(&buf[..len]));
+
+        let err_len = format_k41_line(
+            K41BootSummary {
+                bpt_ok: false,
+                wpt_ok: false,
+                sstep_ok: false,
+                brk_imm: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K41 bpt=err wpt=err sstep=err brk=0\n"
         );
     }
 }

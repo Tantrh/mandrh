@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K40` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K41` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -51,8 +51,9 @@
 * **K38 GICH maintenance interrupt and multi-LR priority test:** `EL2` loads `vSPI 52` (`LR0`, low priority) and `EOI`-marked `vSPI 53` (`LR1`, high priority) with `GICH_HCR.UIE`. Hardware `PPI 25` reports `GICH_MISR.EOI`, `GICH_MISR.U`, and `GICH_EISR0` bit `1`. `EL2` refills `vSPI 54` (`LR1`, medium priority), verifies guest delivery order `53`, `54`, `52`, and checks `GICH_ELRSR0` drain.
 * **K39 SMP Stage-2 TLB shootdown test:** `pCPU 1` primes its `VMID 1` Stage-2 TLB on `0x4020_0000` with zero local `tlbi`. `pCPU 0` downgrades `L3[0]` to `RO`, broadcasts `TLBI VMALLS12E1IS`, and verifies a permission fault (`0x0F`) on `pCPU 1`. `pCPU 0` then unmaps `L3[0]`, broadcasts `TLBI IPAS2E1IS` and `TLBI VMALLE1IS`, and verifies a translation fault (`0x07`) with zero stale read.
 * **K40 virtual SError, virtual FIQ, watchdog, and VMGENID test:** `EL2` injects `HCR_EL2.VF` and `HCR_EL2.VSE` (`ESR_EL1.EC = 47`) independently into Guest `EL1`. `EL2` bumps a read-only `4 KiB` Stage-2 `L3` `VMGENID` page with `vSPI 55`, traps a hostile write, and evicts a `DAIF = 0x3C0` guest via `CNTHP` `PPI 26` with a `CapAuditRing` chain proof.
+* **K41 EL2 hardware debug and introspection test:** `EL2` enables `MDCR_EL2.TDE` against an `EL1` guest with zero debug vectors. It verifies `DBGBVR0_EL1` breakpoint retry, `DBGWVR0_EL1` store-only watchpoint read bypass and store retry, `MDSCR_EL1.SS` single-step after one instruction, and `BRK #65` step-over.
 
-## K0–K40 Exit Criteria
+## K0–K41 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -98,4 +99,5 @@
 42. Read `Mandrh Substrate-K K38 maint_irq=25 prio_ord=ok eoi_refill=ok lr_drain=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 43. Read `Mandrh Substrate-K K39 smp_shoot=2 ro_is=ok ipa_is=ok no_leak=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 44. Read `Mandrh Substrate-K K40 vserr=47 vfiq=ok wdog=26 vmgen=55` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-45. Keep primary gate `MN-3` at `planned`.
+45. Read `Mandrh Substrate-K K41 bpt=ok wpt=ok sstep=ok brk=65` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+46. Keep primary gate `MN-3` at `planned`.
