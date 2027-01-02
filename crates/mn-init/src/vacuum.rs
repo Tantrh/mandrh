@@ -101,21 +101,41 @@ fn read_header_ok(path: &Path) -> Result<bool, VacuumError> {
     Ok(bytes.len() >= 16 && bytes[..16] == SQLITE_HEADER_MAGIC[..])
 }
 
-fn file_digest(path: &Path) -> Result<[u8; 32], VacuumError> {
-    let bytes = fsio::read_regular_file_capped(path, MAX_VACUUM_DB_BYTES)
+fn publish_snapshot(src: &Path, dst: &Path, staged: &Path) -> Result<[u8; 32], VacuumError> {
+    // SQLite must never use the last valid snapshot as its output file.
+    #[cfg(windows)]
+    let normalized = staged
+        .to_str()
+        .ok_or(VacuumError::InvalidPath)?
+        .replace('\\', "/");
+    #[cfg(windows)]
+    let staged = Path::new(&normalized);
+    let sql_path = sqlite_quote(staged)?;
+    run_sqlite(src, &format!("VACUUM INTO '{sql_path}';"))?;
+    let bytes = fsio::read_regular_file_capped(staged, MAX_VACUUM_DB_BYTES)
         .map_err(|_| VacuumError::IoFault)?;
-    Ok(sha256(&bytes))
+    if !bytes.starts_with(SQLITE_HEADER_MAGIC) {
+        return Err(VacuumError::HeaderMismatch);
+    }
+    let digest = sha256(&bytes);
+    fsio::write_regular_atomic_nofollow(dst, &bytes, 0o600).map_err(|_| VacuumError::IoFault)?;
+    Ok(digest)
 }
 
 /// Captures an atomic SQLite `VACUUM INTO` snapshot of `src` at `dst`.
 pub fn vacuum_into(src: &Path, dst: &Path) -> Result<[u8; 32], VacuumError> {
     validate_db_path(src)?;
-    let dst_sql = sqlite_quote(dst)?;
+    validate_db_path(dst)?;
+    if src == dst {
+        return Err(VacuumError::InvalidPath);
+    }
     if !sqlite3_available() {
         return Err(VacuumError::SqliteMissing);
     }
-    let _ = fsio::open_regular_nofollow(src, Some(MAX_VACUUM_DB_BYTES))
+    let (_, source_meta) = fsio::open_regular_nofollow(src, Some(MAX_VACUUM_DB_BYTES))
         .map_err(|_| VacuumError::IoFault)?;
+    #[cfg(not(unix))]
+    let _ = source_meta;
     if let Some(parent) = dst.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -126,16 +146,27 @@ pub fn vacuum_into(src: &Path, dst: &Path) -> Result<[u8; 32], VacuumError> {
             if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
                 return Err(VacuumError::InvalidPath);
             }
-            fs::remove_file(dst).map_err(|_| VacuumError::IoFault)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt as _;
+                if meta.dev() == source_meta.dev() && meta.ino() == source_meta.ino() {
+                    return Err(VacuumError::InvalidPath);
+                }
+            }
+            #[cfg(not(unix))]
+            if fs::canonicalize(src).map_err(|_| VacuumError::IoFault)?
+                == fs::canonicalize(dst).map_err(|_| VacuumError::IoFault)?
+            {
+                return Err(VacuumError::InvalidPath);
+            }
         }
         Err(err) if err.kind() == ErrorKind::NotFound => {}
         Err(_) => return Err(VacuumError::IoFault),
     }
-    run_sqlite(src, &format!("VACUUM INTO '{dst_sql}';"))?;
-    if !read_header_ok(dst)? {
-        return Err(VacuumError::HeaderMismatch);
-    }
-    file_digest(dst)
+    let dir = scratch_dir()?;
+    let result = publish_snapshot(src, dst, &dir.join("snapshot.db"));
+    let _ = fs::remove_dir_all(dir);
+    result
 }
 
 /// Restores `dest` from a verified Slot-A `VACUUM INTO` snapshot.
@@ -251,6 +282,49 @@ mod tests {
             assert!(report.tamper_rejected);
         }
         Ok(())
+    }
+
+    #[test]
+    fn failed_vacuum_preserves_last_good_snapshot() -> Result<(), VacuumError> {
+        if !sqlite3_available() {
+            return Ok(());
+        }
+        let dir = scratch_dir()?;
+        let src = dir.join("live.db");
+        let dst = dir.join("snapshot.db");
+        run_sqlite(&src, "CREATE TABLE t(v); INSERT INTO t VALUES (1);")?;
+        let digest = vacuum_into(&src, &dst)?;
+        let before = fs::read(&dst).map_err(|_| VacuumError::IoFault)?;
+        let bad = dir.join("broken.db");
+        fs::write(&bad, [0xff; 4096]).map_err(|_| VacuumError::IoFault)?;
+        assert_eq!(vacuum_into(&bad, &dst), Err(VacuumError::CommandFailed));
+        assert_eq!(fs::read(&dst).map_err(|_| VacuumError::IoFault)?, before);
+        restore_vacuum(&dst, &dir.join("restored.db"), &digest)?;
+        run_sqlite(&src, "UPDATE t SET v = 2;")?;
+        assert_ne!(vacuum_into(&src, &dst)?, digest);
+        assert_eq!(run_sqlite(&dst, "SELECT v FROM t;")?.trim(), "2");
+        fs::remove_dir_all(dir).map_err(|_| VacuumError::IoFault)
+    }
+
+    #[test]
+    fn vacuum_rejects_source_as_destination() -> Result<(), VacuumError> {
+        if !sqlite3_available() {
+            return Ok(());
+        }
+        let dir = scratch_dir()?;
+        let src = dir.join("live.db");
+        run_sqlite(&src, "CREATE TABLE t(v); INSERT INTO t VALUES (1);")?;
+        let before = fs::read(&src).map_err(|_| VacuumError::IoFault)?;
+        assert_eq!(vacuum_into(&src, &src), Err(VacuumError::InvalidPath));
+        #[cfg(unix)]
+        {
+            let alias = dir.join("alias.db");
+            fs::hard_link(&src, &alias).map_err(|_| VacuumError::IoFault)?;
+            assert_eq!(vacuum_into(&src, &alias), Err(VacuumError::InvalidPath));
+            assert_eq!(fs::read(alias).map_err(|_| VacuumError::IoFault)?, before);
+        }
+        assert_eq!(fs::read(src).map_err(|_| VacuumError::IoFault)?, before);
+        fs::remove_dir_all(dir).map_err(|_| VacuumError::IoFault)
     }
 
     #[test]
