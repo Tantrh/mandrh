@@ -619,4 +619,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 50 in Studio",
         "cargo xtask learn start 50-warehouse-clear-score"
     ),
+    rec!(
+        "flip",
+        Flagship,
+        "Relay Matrix Parity Guard",
+        "Hardware Isolation",
+        "Scores cleared 5x5 Lights-Out relay matrices with Aegis Single, Fork-Undo, and saturating math.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Cross kernel", "GF(2) orthogonal bitmask toggle"),
+            ("Aegis Single", "Precision single-relay override"),
+            ("Fork-Undo", "Restores prior sector snapshot")
+        ],
+        "play/studio/",
+        "Check kata 51 in Studio",
+        "cargo xtask learn start 51-relay-matrix-score"
+    ),
 ];

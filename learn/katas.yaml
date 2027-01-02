@@ -100,3 +100,5 @@ kata: 49-sweep-sector-score|developer|beginner|rustc_test|main.rs|scores_sweep_s
 hint: 49-sweep-sector-score|Chain saturating_mul, saturating_add, and saturating_sub for safe_revealed, flagged_mines, and false_flags.
 kata: 50-warehouse-clear-score|developer|beginner|rustc_test|main.rs|scores_warehouse_clear_with_stage_and_undo_penalty|Score Warehouse Floor Clear|Return 0 if crates_docked == 0, else 250/crate + 150/stage - 100/undo using saturating arithmetic.
 hint: 50-warehouse-clear-score|Guard crates_docked == 0 early and chain saturating_mul, saturating_add, and saturating_sub.
+kata: 51-relay-matrix-score|developer|beginner|rustc_test|main.rs|scores_cleared_relay_matrix_with_par_and_undo_penalty|Score Relay Matrix Clear|Return 0 if lit_remaining > 0, else 400 + 50 per move under par - 100 if undo_used using saturating math.
+hint: 51-relay-matrix-score|Guard lit_remaining > 0 early and chain saturating_add, saturating_sub, and saturating_mul.

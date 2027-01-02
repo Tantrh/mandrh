@@ -114,6 +114,8 @@ pub const GAME_ID_PIPE: u32 = 48;
 pub const GAME_ID_SWEEP: u32 = 49;
 /// Game ID for `Summit Push` (3D Sokoban crate-docking puzzle).
 pub const GAME_ID_PUSH: u32 = 50;
+/// `Summit Flip` (3D Neon Flip 5x5 relay-matrix toggle puzzle).
+pub const GAME_ID_FLIP: u32 = 51;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
