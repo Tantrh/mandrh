@@ -749,6 +749,429 @@ pub fn contains_k47_line(haystack: &[u8]) -> bool {
         .any(|window| window == K47_EXPECTED_LINE)
 }
 
+/// Unmapped Stage-2 IPA exposing the trapped K48 `VirtIO 1.2` `virtio-vsock` device.
+pub const K48_VIRTIO_VSOCK_IPA: u64 = 0x0000_0000_8A00_0000;
+/// Register window size of the K48 `VirtIO-MMIO v2` `virtio-vsock` device (`0x100..=0x107` CID).
+pub const K48_VIRTIO_VSOCK_SIZE: u64 = 0x108;
+/// `VirtIO` socket device ID (`virtio-vsock`, `DeviceID` offset `0x08`).
+pub const K48_VIRTIO_DEV_VSOCK: u32 = 19;
+/// Virtual SPI interrupt ID injected through `GICH_LR0` on K48 `QueueNotify`.
+pub const K48_VIRTIO_VSOCK_IRQ_ID: u32 = 59;
+/// Descriptor ring depth for K48 `virtio-vsock` RX and TX split virtqueues.
+pub const K48_VIRTQ_SIZE: u16 = 4;
+/// Canonical host Context ID (`VMADDR_CID_HOST = 2`).
+pub const K48_HOST_CID: u64 = 2;
+/// Guest Context ID configured in `virtio-vsock` config space (`0x100..=0x107`).
+pub const K48_GUEST_CID: u64 = 3;
+/// Spoofed source Context ID rejected with `VIRTIO_VSOCK_OP_RST`.
+pub const K48_SPOOF_CID: u64 = 99;
+/// Host receive credit window advertised via `buf_alloc` in K48.
+pub const K48_HOST_BUF_ALLOC: u32 = 32;
+/// Byte length of the OASIS `VirtIO 1.2` `virtio_vsock_hdr` wire header.
+pub const K48_VSOCK_HDR_LEN: usize = 44;
+/// Stream socket type (`VIRTIO_VSOCK_TYPE_STREAM`).
+pub const VIRTIO_VSOCK_TYPE_STREAM: u16 = 1;
+/// Connection request opcode (`VIRTIO_VSOCK_OP_REQUEST`).
+pub const VIRTIO_VSOCK_OP_REQUEST: u16 = 1;
+/// Connection response opcode (`VIRTIO_VSOCK_OP_RESPONSE`).
+pub const VIRTIO_VSOCK_OP_RESPONSE: u16 = 2;
+/// Reset opcode (`VIRTIO_VSOCK_OP_RST`).
+pub const VIRTIO_VSOCK_OP_RST: u16 = 3;
+/// Stream payload opcode (`VIRTIO_VSOCK_OP_RW`).
+pub const VIRTIO_VSOCK_OP_RW: u16 = 5;
+/// Exact 16-byte stream payload echoed by K48.
+pub const K48_STREAM_PAYLOAD: &[u8; 16] = b"MANDRH-VSOCK-K48";
+/// Oversized `OP_RW` length exceeding remaining credit window (`16 + 24 > 32`).
+pub const K48_OVERFLOW_LEN: u32 = 24;
+/// `HVC` immediate emitted by the K48 guest after completing all four `virtio-vsock` probes.
+pub const K48_HVC_DONE: u16 = 0x0044;
+/// Exact K48 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K48_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K48 vsock=19 cid_spoof=rst stream=16 credit_rej=ok\n";
+
+/// OASIS `VirtIO 1.2` Section 5.10.6 `virtio_vsock_hdr` (`44` bytes little-endian).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtioVsockHdr {
+    pub src_cid: u64,
+    pub dst_cid: u64,
+    pub src_port: u32,
+    pub dst_port: u32,
+    pub len: u32,
+    pub sock_type: u16,
+    pub op: u16,
+    pub flags: u32,
+    pub buf_alloc: u32,
+    pub fwd_cnt: u32,
+}
+
+impl VirtioVsockHdr {
+    /// Encodes the header into its 44-byte little-endian wire layout.
+    pub const fn encode(&self) -> [u8; K48_VSOCK_HDR_LEN] {
+        let mut out = [0u8; K48_VSOCK_HDR_LEN];
+        let src_cid = self.src_cid.to_le_bytes();
+        let dst_cid = self.dst_cid.to_le_bytes();
+        let src_port = self.src_port.to_le_bytes();
+        let dst_port = self.dst_port.to_le_bytes();
+        let len = self.len.to_le_bytes();
+        let sock_type = self.sock_type.to_le_bytes();
+        let op = self.op.to_le_bytes();
+        let flags = self.flags.to_le_bytes();
+        let buf_alloc = self.buf_alloc.to_le_bytes();
+        let fwd_cnt = self.fwd_cnt.to_le_bytes();
+        let mut i = 0;
+        while i < 8 {
+            out[i] = src_cid[i];
+            out[8 + i] = dst_cid[i];
+            i += 1;
+        }
+        let mut j = 0;
+        while j < 4 {
+            out[16 + j] = src_port[j];
+            out[20 + j] = dst_port[j];
+            out[24 + j] = len[j];
+            out[32 + j] = flags[j];
+            out[36 + j] = buf_alloc[j];
+            out[40 + j] = fwd_cnt[j];
+            j += 1;
+        }
+        out[28] = sock_type[0];
+        out[29] = sock_type[1];
+        out[30] = op[0];
+        out[31] = op[1];
+        out
+    }
+
+    /// Decodes a 44-byte little-endian wire buffer into a `VirtioVsockHdr`.
+    pub const fn decode(b: &[u8; K48_VSOCK_HDR_LEN]) -> Self {
+        Self {
+            src_cid: u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]),
+            dst_cid: u64::from_le_bytes([b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]]),
+            src_port: u32::from_le_bytes([b[16], b[17], b[18], b[19]]),
+            dst_port: u32::from_le_bytes([b[20], b[21], b[22], b[23]]),
+            len: u32::from_le_bytes([b[24], b[25], b[26], b[27]]),
+            sock_type: u16::from_le_bytes([b[28], b[29]]),
+            op: u16::from_le_bytes([b[30], b[31]]),
+            flags: u32::from_le_bytes([b[32], b[33], b[34], b[35]]),
+            buf_alloc: u32::from_le_bytes([b[36], b[37], b[38], b[39]]),
+            fwd_cnt: u32::from_le_bytes([b[40], b[41], b[42], b[43]]),
+        }
+    }
+}
+
+/// Split-virtqueue register state for one K48 `virtio-vsock` queue (`0=RX`, `1=TX`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K48QueueState {
+    pub queue_num: u32,
+    pub queue_ready: u32,
+    pub desc_ipa: u64,
+    pub avail_ipa: u64,
+    pub used_ipa: u64,
+    pub last_avail_idx: u16,
+}
+
+impl K48QueueState {
+    /// Reset split-virtqueue state.
+    pub const EMPTY: Self = Self {
+        queue_num: 0,
+        queue_ready: 0,
+        desc_ipa: 0,
+        avail_ipa: 0,
+        used_ipa: 0,
+        last_avail_idx: 0,
+    };
+}
+
+/// Pure `#![no_std]` `VirtIO 1.2` `virtio-vsock` (`DeviceID = 19`) state machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K48VirtioVsockDev {
+    dma_base: u64,
+    dma_size: u64,
+    queue_sel: usize,
+    queues: [K48QueueState; 2],
+    status: u32,
+    interrupt_status: u32,
+    connected: bool,
+    peer_port: u32,
+    host_port: u32,
+    rx_unacked: u32,
+    spoof_rst_count: u32,
+    stream_bytes: u32,
+    credit_rej_count: u32,
+}
+
+impl K48VirtioVsockDev {
+    /// Constructs a reset `virtio-vsock` device bounded to `[dma_base, dma_base + dma_size)`.
+    pub const fn new(dma_base: u64, dma_size: u64) -> Self {
+        Self {
+            dma_base,
+            dma_size,
+            queue_sel: 0,
+            queues: [K48QueueState::EMPTY; 2],
+            status: 0,
+            interrupt_status: 0,
+            connected: false,
+            peer_port: 0,
+            host_port: 0,
+            rx_unacked: 0,
+            spoof_rst_count: 0,
+            stream_bytes: 0,
+            credit_rej_count: 0,
+        }
+    }
+
+    /// Reads a 32-bit `VirtIO-MMIO v2` register or config word.
+    pub const fn mmio_read32(&self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(K15_VIRTIO_MAGIC),
+            0x004 => Some(K15_VIRTIO_VERSION),
+            0x008 => Some(K48_VIRTIO_DEV_VSOCK),
+            0x00C => Some(0x554D_4551),
+            0x034 => Some(K48_VIRTQ_SIZE as u32),
+            0x044 => Some(self.queues[self.queue_sel].queue_ready),
+            0x060 => Some(self.interrupt_status),
+            0x070 => Some(self.status),
+            0x100 => Some(K48_GUEST_CID as u32),
+            0x104 => Some((K48_GUEST_CID >> 32) as u32),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit `VirtIO-MMIO v2` register; returns `Some(true)` on ready TX `QueueNotify`.
+    pub fn mmio_write32(&mut self, offset: u64, val: u32) -> Option<bool> {
+        match offset {
+            0x028 => Some(false),
+            0x030 => {
+                if val > 1 {
+                    return None;
+                }
+                self.queue_sel = val as usize;
+                Some(false)
+            }
+            0x038 => {
+                if val == 0 || val > u32::from(K48_VIRTQ_SIZE) {
+                    return None;
+                }
+                self.queues[self.queue_sel].queue_num = val;
+                Some(false)
+            }
+            0x044 => {
+                self.queues[self.queue_sel].queue_ready = val & 1;
+                Some(false)
+            }
+            0x050 => {
+                if val == 1
+                    && self.status == K15_VIRTIO_STATUS_READY
+                    && self.queues[0].queue_ready == 1
+                    && self.queues[1].queue_ready == 1
+                {
+                    Some(true)
+                } else {
+                    Some(false)
+                }
+            }
+            0x064 => {
+                self.interrupt_status &= !val;
+                Some(false)
+            }
+            0x070 => {
+                if val == 0 {
+                    *self = Self::new(self.dma_base, self.dma_size);
+                } else {
+                    self.status = val;
+                }
+                Some(false)
+            }
+            0x080 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x084 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x090 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x094 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x0A0 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x0A4 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// Processes a guest-to-host TX packet and returns `(reply_hdr, echoed_payload_len)`.
+    pub fn process_tx_packet(
+        &mut self,
+        tx_hdr: VirtioVsockHdr,
+        payload: &[u8],
+    ) -> (VirtioVsockHdr, usize) {
+        let rst = VirtioVsockHdr {
+            src_cid: K48_HOST_CID,
+            dst_cid: K48_GUEST_CID,
+            src_port: tx_hdr.dst_port,
+            dst_port: tx_hdr.src_port,
+            len: 0,
+            sock_type: VIRTIO_VSOCK_TYPE_STREAM,
+            op: VIRTIO_VSOCK_OP_RST,
+            flags: 0,
+            buf_alloc: K48_HOST_BUF_ALLOC,
+            fwd_cnt: 0,
+        };
+        if tx_hdr.src_cid != K48_GUEST_CID
+            || tx_hdr.dst_cid != K48_HOST_CID
+            || tx_hdr.sock_type != VIRTIO_VSOCK_TYPE_STREAM
+        {
+            self.spoof_rst_count = self.spoof_rst_count.saturating_add(1);
+            return (rst, 0);
+        }
+        if tx_hdr.op == VIRTIO_VSOCK_OP_REQUEST && !self.connected {
+            self.connected = true;
+            self.peer_port = tx_hdr.src_port;
+            self.host_port = tx_hdr.dst_port;
+            self.rx_unacked = 0;
+            return (
+                VirtioVsockHdr {
+                    op: VIRTIO_VSOCK_OP_RESPONSE,
+                    ..rst
+                },
+                0,
+            );
+        }
+        if tx_hdr.op == VIRTIO_VSOCK_OP_RW
+            && self.connected
+            && tx_hdr.src_port == self.peer_port
+            && tx_hdr.dst_port == self.host_port
+        {
+            let next_unacked = self.rx_unacked.saturating_add(tx_hdr.len);
+            if tx_hdr.len as usize != payload.len()
+                || next_unacked > K48_HOST_BUF_ALLOC
+                || payload.len() > 64
+            {
+                self.credit_rej_count = self.credit_rej_count.saturating_add(1);
+                self.connected = false;
+                return (rst, 0);
+            }
+            self.rx_unacked = next_unacked;
+            self.stream_bytes = self.stream_bytes.saturating_add(tx_hdr.len);
+            return (
+                VirtioVsockHdr {
+                    len: tx_hdr.len,
+                    op: VIRTIO_VSOCK_OP_RW,
+                    fwd_cnt: self.rx_unacked,
+                    ..rst
+                },
+                payload.len(),
+            );
+        }
+        self.connected = false;
+        (rst, 0)
+    }
+
+    /// Returns RX queue (`Queue 0`) register state.
+    pub const fn rx_queue(&self) -> K48QueueState {
+        self.queues[0]
+    }
+
+    /// Returns TX queue (`Queue 1`) register state.
+    pub const fn tx_queue(&self) -> K48QueueState {
+        self.queues[1]
+    }
+
+    /// Advances the RX queue `last_avail_idx` by 1 modulo `u16`.
+    pub fn advance_rx_avail(&mut self) {
+        self.queues[0].last_avail_idx = self.queues[0].last_avail_idx.wrapping_add(1);
+    }
+
+    /// Advances the TX queue `last_avail_idx` by 1 modulo `u16`.
+    pub fn advance_tx_avail(&mut self) {
+        self.queues[1].last_avail_idx = self.queues[1].last_avail_idx.wrapping_add(1);
+    }
+
+    /// Latches the `Used Buffer Notification` interrupt bit.
+    pub fn raise_irq(&mut self) {
+        self.interrupt_status |= 1;
+    }
+
+    /// Checks `[addr, addr + len)` stays within the configured DMA aperture.
+    pub const fn dma_range_ok(&self, addr: u64, len: u32) -> bool {
+        k16_dma_range_allowed(addr, len, self.dma_base, self.dma_size)
+    }
+
+    /// Returns the number of spoofed-CID `RST` rejections observed.
+    pub const fn spoof_rst_count(&self) -> u32 {
+        self.spoof_rst_count
+    }
+
+    /// Returns total verified stream payload bytes echoed.
+    pub const fn stream_bytes(&self) -> u32 {
+        self.stream_bytes
+    }
+
+    /// Returns the number of credit-overflow `RST` rejections observed.
+    pub const fn credit_rej_count(&self) -> u32 {
+        self.credit_rej_count
+    }
+}
+
+/// Measured facts printed on the K48 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K48BootSummary {
+    pub dev_id: u32,
+    pub cid_spoof_rst: bool,
+    pub stream_bytes: u32,
+    pub credit_rej_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k48_line(summary: K48BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K48 vsock=");
+    push_decimal(buf, &mut pos, summary.dev_id as usize);
+    push_bytes(buf, &mut pos, b" cid_spoof=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.cid_spoof_rst {
+            b"rst"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b" stream=");
+    push_decimal(buf, &mut pos, summary.stream_bytes as usize);
+    push_bytes(buf, &mut pos, b" credit_rej=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.credit_rej_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K48 verification line.
+pub fn contains_k48_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K48_EXPECTED_LINE.len())
+        .any(|window| window == K48_EXPECTED_LINE)
+}
+
 /// `HCR_EL2.TPC` (`TPCP`) bit trapping Point-of-Coherency cache maintenance (`DC CIVAC`, `DC CVAC`).
 pub const HCR_EL2_TPC: u64 = 1u64 << 23;
 /// `HCR_EL2.TPU` bit trapping Point-of-Unification cache maintenance (`IC IALLU`, `DC CVAU`).
@@ -10590,6 +11013,102 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K47 act_save=0 vm2_iso=0 apr_mask=0 vmcr=err\n"
+        );
+    }
+
+    #[test]
+    fn k48_virtio_vsock_cid_stream_credit_and_format_line() {
+        let hdr = VirtioVsockHdr {
+            src_cid: K48_GUEST_CID,
+            dst_cid: K48_HOST_CID,
+            src_port: 5000,
+            dst_port: 7000,
+            len: 16,
+            sock_type: VIRTIO_VSOCK_TYPE_STREAM,
+            op: VIRTIO_VSOCK_OP_RW,
+            flags: 0,
+            buf_alloc: 64,
+            fwd_cnt: 0,
+        };
+        assert_eq!(VirtioVsockHdr::decode(&hdr.encode()), hdr);
+
+        let mut dev = K48VirtioVsockDev::new(0x4020_0000, 4096);
+        assert_eq!(dev.mmio_read32(0x000), Some(K15_VIRTIO_MAGIC));
+        assert_eq!(dev.mmio_read32(0x008), Some(K48_VIRTIO_DEV_VSOCK));
+        assert_eq!(dev.mmio_read32(0x100), Some(K48_GUEST_CID as u32));
+        assert_eq!(dev.mmio_read32(0x104), Some(0));
+        assert_eq!(
+            dev.mmio_write32(0x070, K15_VIRTIO_STATUS_READY),
+            Some(false)
+        );
+        assert_eq!(dev.mmio_write32(0x030, 0), Some(false));
+        assert_eq!(dev.mmio_write32(0x044, 1), Some(false));
+        assert_eq!(dev.mmio_write32(0x030, 1), Some(false));
+        assert_eq!(dev.mmio_write32(0x044, 1), Some(false));
+        assert_eq!(dev.mmio_write32(0x050, 1), Some(true));
+
+        let spoof = VirtioVsockHdr {
+            src_cid: K48_SPOOF_CID,
+            op: VIRTIO_VSOCK_OP_REQUEST,
+            len: 0,
+            ..hdr
+        };
+        let (r0, l0) = dev.process_tx_packet(spoof, &[]);
+        assert_eq!(r0.op, VIRTIO_VSOCK_OP_RST);
+        assert_eq!(l0, 0);
+        assert_eq!(dev.spoof_rst_count(), 1);
+
+        let req = VirtioVsockHdr {
+            op: VIRTIO_VSOCK_OP_REQUEST,
+            len: 0,
+            ..hdr
+        };
+        let (r1, l1) = dev.process_tx_packet(req, &[]);
+        assert_eq!(r1.op, VIRTIO_VSOCK_OP_RESPONSE);
+        assert_eq!(r1.buf_alloc, K48_HOST_BUF_ALLOC);
+        assert_eq!(l1, 0);
+
+        let (r2, l2) = dev.process_tx_packet(hdr, K48_STREAM_PAYLOAD);
+        assert_eq!(r2.op, VIRTIO_VSOCK_OP_RW);
+        assert_eq!(r2.len, 16);
+        assert_eq!(r2.fwd_cnt, 16);
+        assert_eq!(l2, 16);
+        assert_eq!(dev.stream_bytes(), 16);
+
+        let overflow = VirtioVsockHdr {
+            len: K48_OVERFLOW_LEN,
+            ..hdr
+        };
+        let (r3, l3) = dev.process_tx_packet(overflow, &[0xAAu8; K48_OVERFLOW_LEN as usize]);
+        assert_eq!(r3.op, VIRTIO_VSOCK_OP_RST);
+        assert_eq!(l3, 0);
+        assert_eq!(dev.credit_rej_count(), 1);
+
+        let mut buf = [0u8; 96];
+        let len = format_k48_line(
+            K48BootSummary {
+                dev_id: K48_VIRTIO_DEV_VSOCK,
+                cid_spoof_rst: true,
+                stream_bytes: 16,
+                credit_rej_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K48_EXPECTED_LINE);
+        assert!(contains_k48_line(&buf[..len]));
+
+        let err_len = format_k48_line(
+            K48BootSummary {
+                dev_id: 0,
+                cid_spoof_rst: false,
+                stream_bytes: 0,
+                credit_rej_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K48 vsock=0 cid_spoof=err stream=0 credit_rej=err\n"
         );
     }
 }
