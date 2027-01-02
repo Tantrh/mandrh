@@ -1,4 +1,4 @@
-//! Engineering narratives for Mandrh flagship games 23 through 43 (`lander` .. `fort`).
+//! Engineering narratives for Mandrh flagship games 23 through 50 (`lander` .. `push`).
 
 use super::{GameKind, GameNarrativeRecord};
 
@@ -579,15 +579,15 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "sweep",
         Flagship,
         "Hazard Sector Defusal Guard",
-        "Hardware Isolation",
+        "Determinism",
         "Models hazard-grid sweeps with iterative flood reveals, safe Aegis Probe, and saturating scoring.",
-        "MN-P01",
+        "MN-P02",
         "architecture",
         "hypervisor",
-        "0001-two-ring-abi",
-        "crates/mn-vmm/src/lib.rs",
-        "https://arxiv.org/abs/2605.18991",
-        "OS Containment (2026)",
+        "0002-fork-world-membrane",
+        "crates/mn-sim/src/lib.rs",
+        "https://doi.org/10.1145/3381052.3381315",
+        "Firecracker (2020)",
         [
             ("Mine bounds", "Checked adjacent hazard counts"),
             ("Flood reveal", "Iterative zero-count expansion"),
@@ -601,15 +601,15 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "push",
         Flagship,
         "Warehouse Crate Dock Guard",
-        "Hardware Isolation",
+        "Policy and Scoring",
         "Models Sokoban warehouse crate docking with Aegis Pull, Fork-Undo, and saturating scoring.",
         "MN-P01",
         "architecture",
-        "hypervisor",
+        "abi",
         "0001-two-ring-abi",
-        "crates/mn-vmm/src/lib.rs",
-        "https://arxiv.org/abs/2605.18991",
-        "OS Containment (2026)",
+        "crates/mn-abi/src/lib.rs",
+        "https://doi.org/10.1145/3649835",
+        "Cedar (2024)",
         [
             ("Push step", "Fail-closed wall and crate bounds"),
             ("Aegis Pull", "Docks one loose crate pad"),
