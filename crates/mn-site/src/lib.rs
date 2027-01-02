@@ -45,7 +45,7 @@ pub const SITE_CSS_GZIP_HARD_CAP: usize = 20_480;
 pub const NX_CSS_GZIP_HARD_CAP: usize = 10_240;
 /// Locked SHA-256 hex digest of canonical `crate::nx::NX_COMPONENTS_CSS`.
 pub const EXPECTED_NX_CSS_SHA256: &str =
-    "c20f5d79a1bacc744b70174c94b8787dd2842c37dd1f6a40ec7a62d75f858381";
+    "fc5e985af06b58bd106e1c1dae69be2fa21e416f4a43561c60dc3d766fb47478";
 /// Hard raw byte cap for any emitted HTML page (`128 KiB`).
 pub const HTML_RAW_HARD_CAP: u64 = 128 * 1024;
 /// Hard gzip byte cap for landing page `index.html` (`150 KiB`).
@@ -1995,7 +1995,7 @@ fn render_play_studio(base: &str, island_script: Option<&str>) -> String {
     };
     format!(
         "<!--email_off-->\n<p class=\"breadcrumb\"><a href=\"{base}\">Home</a> / <a href=\"{base}play/\">Play</a> / Studio</p>\n\
-<div class=\"section-head\"><div class=\"eyebrow\">NATIVE COMPARTMENT CORE &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h1>Mandrh Compartment Studio</h1><p class=\"lead\">Execute real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> invariants directly in your browser. Runs strictly on button/key events with static pre-rendered output as fallback.</p></div>\n\
+<div class=\"eyebrow\">NATIVE COMPARTMENT CORE &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h1>Mandrh Compartment Studio</h1><p class=\"lead\">Execute real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> invariants directly in your browser. Runs strictly on button/key events with static pre-rendered output as fallback.</p>\n\
 <section class=\"section\"><div id=\"studio-stage\" class=\"card studio-grid\">\n\
 <div class=\"studio-controls\">\n\
 <label class=\"studio-field\" for=\"mn-preset\">Preset Probe<select id=\"mn-preset\" class=\"studio-select\">\n\
@@ -2015,7 +2015,7 @@ fn render_play_studio(base: &str, island_script: Option<&str>) -> String {
 <option value=\"5\" selected>5 &middot; Full Doctor (MN-0..MN-3)</option>\n\
 </select></label>\n\
 </div>\n\
-<label class=\"studio-field\" for=\"mn-src\">Probe Parameters (<code>key=value</code>, Ctrl/Cmd+Enter to run)<textarea id=\"mn-src\" class=\"studio-textarea\" rows=\"4\" spellcheck=\"false\" placeholder=\"mount_ok=false\ntpm_fault=false\"></textarea></label>\n\
+<label class=\"studio-field\" for=\"mn-src\"><span>Probe Parameters (<code>key=value</code>, Ctrl/Cmd+Enter to run)</span><textarea id=\"mn-src\" class=\"studio-textarea\" rows=\"4\" spellcheck=\"false\" placeholder=\"mount_ok=false\ntpm_fault=false\"></textarea></label>\n\
 <div class=\"nx-studio-actions\"><button type=\"button\" id=\"mn-run\" class=\"btn btn-primary nx-studio-btn\">Run Probe</button><button type=\"button\" id=\"studio-copy\" class=\"btn nx-studio-btn\">Copy Permalink</button><button type=\"button\" id=\"studio-reset\" class=\"btn nx-studio-btn\">Reset</button></div>\n\
 <div id=\"studio-status\" class=\"nx-studio-banner\" data-state=\"ok\">{}</div>\n\
 <pre id=\"studio-out\" class=\"studio-out\"><code>{}</code></pre>\n\

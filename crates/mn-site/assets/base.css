@@ -166,9 +166,11 @@ p { margin: 0 0 16px; max-width: 68ch; }
 .arch-frame { border-radius: 6px; padding: 20px; background: var(--mn-band); overflow-x: auto; }
 .fork-svg, .pipe-svg { display: block; width: 100%; height: auto; }
 .pipe-svg { min-width: 640px; }
-.fork-node rect, .pipe-node rect { fill: var(--mn-bg); stroke: var(--mn-border-strong); stroke-width: 1.25; }
-.fork-node--ok rect { stroke: var(--mn-ok); fill: var(--mn-ok-soft); }
-.fork-node--drop rect { stroke: var(--mn-border); stroke-dasharray: 4 3; }
+.fork-node rect, .pipe-node rect { fill: var(--mn-panel); stroke: var(--nx-ring); stroke-width: 1; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.14)); }
+.fork-node--ok rect { fill: var(--mn-ok-soft); stroke: color-mix(in srgb, var(--mn-ok) 45%, transparent); stroke-width: 1; }
+.fork-node--drop rect { fill: var(--mn-band); stroke: var(--nx-ring); stroke-dasharray: 4 3; }
+svg.nx-flow-svg .nx-flow-box { fill: var(--mn-panel); stroke: var(--nx-ring); filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.14)); }
+svg.nx-flow-svg .nx-flow-node[data-state] .nx-flow-box { stroke: var(--nx-ring); }
 .fork-tag, .pipe-tag { font-family: var(--mn-font-mono); font-size: 10px; font-weight: 600; fill: var(--mn-accent); letter-spacing: 0.06em; }
 .fork-tag--ok { fill: var(--mn-ok); }
 .fork-tag--muted { fill: var(--mn-muted); }

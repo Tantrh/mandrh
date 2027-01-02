@@ -23,5 +23,23 @@
 .zone-swatch--magenta { background: #FF00FF; color: #0A0B0D; }
 
 /* Interactive Studio / Arcade sandbox frame */
-.mn-studio-grid { display: grid; gap: 12px; }
-.mn-studio-out { min-height: 180px; overflow: auto; }
+.studio-grid, .mn-studio-grid { display: grid; gap: 14px; align-content: start; }
+.studio-controls { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.studio-field { display: flex; flex-direction: column; gap: 6px; font-size: 0.8125rem; font-weight: 500; color: var(--mn-prose); min-width: 0; }
+.studio-select {
+  width: 100%; padding: 8px 12px; border-radius: var(--nx-r-sm, 8px);
+  border: 0; box-shadow: var(--nx-well); background: var(--mn-band); color: var(--mn-ink);
+  font: inherit; font-size: 0.875rem;
+}
+.studio-textarea {
+  width: 100%; min-height: 120px; padding: 10px 12px; border-radius: var(--nx-r-sm, 8px);
+  border: 0; box-shadow: var(--nx-well); background: var(--mn-band); color: var(--mn-ink);
+  font-family: var(--mn-font-mono); font-size: 0.8125rem; line-height: 1.5; resize: vertical;
+}
+.studio-out, .mn-studio-out {
+  margin: 0; min-height: 180px; max-height: 420px; overflow: auto; padding: 12px 14px;
+  border-radius: var(--nx-r-sm, 8px); border: 0; box-shadow: var(--nx-well);
+  background: var(--mn-band); color: var(--mn-ink);
+  font-family: var(--mn-font-mono); font-size: 0.8125rem; line-height: 1.5;
+}
+@media (pointer: coarse) { .studio-select { min-height: 44px; } }
