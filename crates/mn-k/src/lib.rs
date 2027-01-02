@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K33 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K34 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -146,6 +146,71 @@ pub const K32_EXPECTED_LINE: &[u8] =
 /// Exact K33 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K33_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K33 meas_sha=ok tamper=rej code_ro=ok rtc_irq=34\n";
+
+/// Exact K34 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K34_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K34 migrate=0to1 ipi_sgi=3 ctx_ok=ok vmpidr=ok\n";
+
+/// `GICv2` `SGI` INTID fired from `pCPU 0` to wake `pCPU 1` for K34 vCPU migration.
+pub const K34_IPI_SGI_ID: u32 = 3;
+/// `HVC` immediate emitted by the migrated K34 guest after resuming on `pCPU 1`.
+pub const K34_HVC_MIGRATED_DONE: u16 = 0x002F;
+/// Virtual `MPIDR_EL1` (`VMPIDR_EL2`) presenting `vCPU 0` across physical cores (`RES1[31]=1`).
+pub const K34_VMPIDR_VCPU0: u64 = 0x8000_0000;
+/// Base canary seed loaded into `x21..x26` inside the migrating K34 guest.
+pub const K34_SEED: u64 = 0x4B33_3400_0000_0001;
+/// Stack canary stored on the migrating K34 guest `SP_EL1` frame.
+pub const K34_STACK_CANARY: u64 = 0x5354_414B_3334_4D49;
+/// Private `VMID 1` secret written on `pCPU 0` and read back on `pCPU 1`.
+pub const K34_PRIVATE_SECRET: u64 = 0x4D49_4752_4154_4534;
+
+/// Returns `true` when K34 migrated strictly from `pCPU 0` to `pCPU 1`.
+pub const fn k34_migration_cpus_valid(src_cpu: u32, dst_cpu: u32) -> bool {
+    src_cpu == 0 && dst_cpu == 1
+}
+
+/// Returns `true` when virtual `MPIDR_EL1` matches `expected` before and after migration.
+pub const fn k34_vmpidr_matches(before: u64, after: u64, expected: u64) -> bool {
+    before == expected && after == expected
+}
+
+/// Measured facts printed on the K34 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K34BootSummary {
+    pub src_cpu: u32,
+    pub dst_cpu: u32,
+    pub ipi_sgi: u32,
+    pub ctx_ok: bool,
+    pub vmpidr_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k34_line(summary: K34BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K34 migrate=");
+    push_decimal(buf, &mut pos, summary.src_cpu as usize);
+    push_bytes(buf, &mut pos, b"to");
+    push_decimal(buf, &mut pos, summary.dst_cpu as usize);
+    push_bytes(buf, &mut pos, b" ipi_sgi=");
+    push_decimal(buf, &mut pos, summary.ipi_sgi as usize);
+    push_bytes(buf, &mut pos, b" ctx_ok=");
+    push_bytes(buf, &mut pos, if summary.ctx_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" vmpidr=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.vmpidr_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K34 verification line.
+pub fn contains_k34_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K34_EXPECTED_LINE.len())
+        .any(|window| window == K34_EXPECTED_LINE)
+}
 
 /// ARM PrimeCell `PL031` RTC base MMIO address on QEMU `virt`.
 pub const PL031_BASE: usize = 0x0901_0000;
@@ -7886,6 +7951,64 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K33 meas_sha=err tamper=err code_ro=err rtc_irq=0\n"
+        );
+    }
+
+    #[test]
+    fn k34_smp_vcpu_migration_contracts_work() {
+        assert!(k34_migration_cpus_valid(0, 1));
+        assert!(!k34_migration_cpus_valid(0, 0));
+        assert!(!k34_migration_cpus_valid(1, 1));
+        assert!(!k34_migration_cpus_valid(1, 0));
+
+        assert!(k34_vmpidr_matches(
+            K34_VMPIDR_VCPU0,
+            K34_VMPIDR_VCPU0,
+            K34_VMPIDR_VCPU0
+        ));
+        assert!(!k34_vmpidr_matches(
+            K34_VMPIDR_VCPU0 | 1,
+            K34_VMPIDR_VCPU0,
+            K34_VMPIDR_VCPU0
+        ));
+        assert!(!k34_vmpidr_matches(
+            K34_VMPIDR_VCPU0,
+            K34_VMPIDR_VCPU0 | 1,
+            K34_VMPIDR_VCPU0
+        ));
+
+        assert_eq!(
+            gicd_sgir_target_cpu(1, K34_IPI_SGI_ID as u8),
+            (1u32 << 17) | K34_IPI_SGI_ID
+        );
+
+        let mut buf = [0u8; 96];
+        let len = format_k34_line(
+            K34BootSummary {
+                src_cpu: 0,
+                dst_cpu: 1,
+                ipi_sgi: K34_IPI_SGI_ID,
+                ctx_ok: true,
+                vmpidr_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K34_EXPECTED_LINE);
+        assert!(contains_k34_line(&buf[..len]));
+
+        let err_len = format_k34_line(
+            K34BootSummary {
+                src_cpu: 0,
+                dst_cpu: 0,
+                ipi_sgi: 0,
+                ctx_ok: false,
+                vmpidr_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K34 migrate=0to0 ipi_sgi=0 ctx_ok=err vmpidr=err\n"
         );
     }
 }

@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K33` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K34` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -46,6 +46,7 @@ This receipt records the `K0`–`K33` boot results. Primary gate `MN-3` stays `p
 | `K31` | `SMMUv3` 2-level Stream Table (`FMT = 0b01`, `SPLIT = 6`, `L1STD` span `64`), surgical `CMD_TLBI_NH_VA` single-page revocation (`F_TRANSLATION` `16`, zero DMA write), and live Stage-1 `ASID 7 -> ASID 9` context switch (`32`-byte DMA) on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K32` | Preemptive full-context `EL2` timeslice scheduler switching `VMID 1` and `VMID 2` across `CNTHP` `PPI 26` ticks with `31`-GPR and `9`-sysreg isolation and private IPA fault on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K33` | Measured `EL1` guest boot (`SHA-256`), fail-closed tamper rejection, strict `4 KiB` Stage-2 `L3` `RO+X` code fault, and hardware `PL031` RTC `SPI 34` alarm IRQ at `EL2` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K34` | Live dual-core `SMP` `EL2` vCPU migration (`pCPU 0` -> `pCPU 1`) across `CNTHP` `PPI 26` preemption with `TtasLock`-protected `320`-byte context handoff, `GICv2` `SGI #3` wakeup, private Stage-2 continuity, and `VMPIDR_EL2` consistency on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -86,6 +87,7 @@ This receipt records the `K0`–`K33` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K31 strtab=2lvl tlbi_va=16 asid_sw=9 s1_dma2=32`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K32 sched=2 preempt=ok ctx_iso=ok vmid_iso=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K33 meas_sha=ok tamper=rej code_ro=ok rtc_irq=34`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K34 migrate=0to1 ipi_sgi=3 ctx_ok=ok vmpidr=ok`.
 
 ## Reproduce Locally
 
