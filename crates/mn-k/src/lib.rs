@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K32 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K33 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -9,7 +9,9 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use mn_abi::{
     AbiOp, AttestTier, CapHandle, ExtTlvHeader, HardwareTrustAttrs, MemSafety, RIGHT_DELEGATE,
     RIGHT_INTENT, RIGHT_READ, RIGHT_WRITE, TlvError,
-    cap_audit::{AuditOutcome, CapAuditEvent, CapAuditRing, run_cap_audit_conformance},
+    cap_audit::{
+        AuditOutcome, CapAuditEvent, CapAuditRing, run_cap_audit_conformance, sha256_bytes,
+    },
     cap_ring::{CapRing, RingSlot, run_cap_ring_conformance},
     cap_table::{CapTable, run_cap_table_conformance},
     codec::run_abi_codec_conformance,
@@ -140,6 +142,200 @@ pub const K31_EXPECTED_LINE: &[u8] =
 /// Exact K32 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K32_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K32 sched=2 preempt=ok ctx_iso=ok vmid_iso=ok\n";
+
+/// Exact K33 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K33_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K33 meas_sha=ok tamper=rej code_ro=ok rtc_irq=34\n";
+
+/// ARM PrimeCell `PL031` RTC base MMIO address on QEMU `virt`.
+pub const PL031_BASE: usize = 0x0901_0000;
+/// `PL031` Data Register offset (32-bit Unix epoch seconds).
+pub const PL031_RTCDR: usize = 0x000;
+/// `PL031` Match Register offset (alarm target seconds).
+pub const PL031_RTCMR: usize = 0x004;
+/// `PL031` Interrupt Mask Set/Clear register offset (bit 0).
+pub const PL031_RTCIMSC: usize = 0x010;
+/// `PL031` Raw Interrupt Status register offset (bit 0).
+pub const PL031_RTCRIS: usize = 0x014;
+/// `PL031` Masked Interrupt Status register offset (bit 0).
+pub const PL031_RTCMIS: usize = 0x018;
+/// `PL031` Interrupt Clear Register offset (bit 0).
+pub const PL031_RTCICR: usize = 0x01C;
+/// `PL031` Peripheral ID0 register offset (`ID1..ID3` follow at `+4`, `+8`, `+12`).
+pub const PL031_PERIPH_ID0: usize = 0xFE0;
+/// Expected packed PrimeCell `PL031` peripheral ID with revision nibble cleared (`0x0004_1031`).
+pub const PL031_PERIPH_ID_EXPECTED: u32 = 0x0004_1031;
+/// Mask clearing `PeriphID2[7:4]` silicon revision (`bits[23:20]`) while checking part, designer, and config.
+pub const PL031_PERIPH_ID_MASK: u32 = 0xFF0F_FFFF;
+/// Wired `GICv2` `SPI 2` INTID for the `PL031` RTC on QEMU `virt` (`32 + 2 = 34`).
+pub const PL031_RTC_IRQ: u32 = 34;
+/// Enable/clear bit for [`PL031_RTC_IRQ`] inside `GICD_*1` registers.
+pub const PL031_RTC_IRQ_BIT: u32 = 1u32 << (PL031_RTC_IRQ - 32);
+/// `GICD_IPRIORITYR8` offset (IRQs `32..=35`).
+pub const GICD_IPRIORITYR8: usize = 0x420;
+/// `GICD_ITARGETSR8` offset (IRQs `32..=35`).
+pub const GICD_ITARGETSR8: usize = 0x820;
+/// `GICD_ICFGR2` offset (IRQs `32..=47`).
+pub const GICD_ICFGR2: usize = 0xC08;
+/// Edge-trigger bit for [`PL031_RTC_IRQ`] inside `GICD_ICFGR2` (cleared for level-sensitive).
+pub const PL031_RTC_ICFGR_EDGE_BIT: u32 = 1u32 << 5;
+/// Floor Unix epoch seconds validating real wall-clock RTC readings (Nov 2023).
+pub const K33_MIN_VALID_EPOCH: u32 = 1_700_000_000;
+/// Guest `EL1` immutable executable code `IPA` mapped at `L1[1] -> L2[1] -> L3[0]`.
+pub const K33_GUEST_CODE_IPA: u64 = 0x4020_0000;
+/// Guest `EL1` writable non-executable stack `IPA` mapped at `L1[1] -> L2[1] -> L3[1]`.
+pub const K33_GUEST_STACK_IPA: u64 = 0x4020_1000;
+/// Byte offset of `adr x1, .` inside the relocatable K33 guest payload.
+pub const K33_GUEST_RO_PROBE_OFFSET: u64 = 16;
+/// `HVC` immediate emitted by the measured K33 guest after surviving the RO write trap.
+pub const K33_HVC_MEASURED_OK: u16 = 0x002E;
+/// Witness token passed into and echoed back from the measured K33 guest.
+pub const K33_GUEST_WITNESS: u64 = 0x4D4E_4B33_5645_5249;
+/// Domain-separation prefix hashed before guest metadata and code bytes.
+pub const K33_MEASURE_DOMAIN_TAG: &[u8] = b"MN-K33-MEASURED-BOOT-V1";
+/// Maximum relocatable K33 guest payload size supported without heap allocation.
+pub const K33_MAX_IMAGE_BYTES: usize = 192;
+
+/// Packs the four PrimeCell `PERIPH_ID0..3` byte registers into one `u32`.
+pub const fn pl031_periph_id(id0: u32, id1: u32, id2: u32, id3: u32) -> u32 {
+    (id0 & 0xFF) | ((id1 & 0xFF) << 8) | ((id2 & 0xFF) << 16) | ((id3 & 0xFF) << 24)
+}
+
+/// Returns `true` when `PERIPH_ID0..3` matches ARM PrimeCell `PL031` (any silicon revision).
+pub const fn pl031_periph_id_valid(id0: u32, id1: u32, id2: u32, id3: u32) -> bool {
+    (pl031_periph_id(id0, id1, id2, id3) & PL031_PERIPH_ID_MASK) == PL031_PERIPH_ID_EXPECTED
+}
+
+/// Returns `true` when `esr` describes a lower-EL Stage-2 L3 permission write Data Abort.
+pub const fn is_k33_s2_l3_ro_write_fault(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_DABT_LOWER
+        && (decode_esr_iss(esr) & ESR_DABT_WNR_BIT) != 0
+        && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_PERM_L3
+}
+
+/// Constant-time equality comparison for two `32`-byte `SHA-256` digests.
+pub fn k33_ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
+/// Computes a domain-separated `SHA-256` measurement over a guest image and launch binding.
+pub fn k33_measure_guest_image(vmid: u16, entry_ipa: u64, image: &[u8]) -> Option<[u8; 32]> {
+    if image.is_empty() || image.len() > K33_MAX_IMAGE_BYTES {
+        return None;
+    }
+    let mut buf = [0u8; 256];
+    let mut pos = 0usize;
+    let tag_len = K33_MEASURE_DOMAIN_TAG.len();
+    buf[pos..pos + tag_len].copy_from_slice(K33_MEASURE_DOMAIN_TAG);
+    pos += tag_len;
+    buf[pos..pos + 2].copy_from_slice(&vmid.to_le_bytes());
+    pos += 2;
+    buf[pos..pos + 8].copy_from_slice(&entry_ipa.to_le_bytes());
+    pos += 8;
+    let len_bytes = (image.len() as u32).to_le_bytes();
+    buf[pos..pos + 4].copy_from_slice(&len_bytes);
+    pos += 4;
+    buf[pos..pos + image.len()].copy_from_slice(image);
+    pos += image.len();
+    Some(sha256_bytes(&buf[..pos]))
+}
+
+/// Frame addresses defining the strict two-page `W^X` Stage-2 map for the K33 guest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K33Stage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub code_pa: u64,
+    pub stack_pa: u64,
+}
+
+/// Populates a strict two-page Stage-2 table mapping `code_pa` as `RO+X` and `stack_pa` as `RW+XN`.
+pub fn build_stage2_k33_measured(
+    spec: K33Stage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    if spec.l2_pa == 0
+        || spec.l3_pa == 0
+        || !spec.l2_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.l3_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.code_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.stack_pa.is_multiple_of(PAGE_SIZE as u64)
+        || spec.l2_pa == spec.l3_pa
+        || spec.code_pa == spec.stack_pa
+    {
+        return false;
+    }
+    if spec.code_pa < win_start
+        || spec.code_pa >= win_end
+        || spec.stack_pa < win_start
+        || spec.stack_pa >= win_end
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[0] = s2_l3_page(spec.code_pa, false, true);
+    l3.0[1] = s2_l3_page(spec.stack_pa, true, false);
+    true
+}
+
+/// Measured facts printed on the K33 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K33BootSummary {
+    pub meas_sha_ok: bool,
+    pub tamper_rej_ok: bool,
+    pub code_ro_ok: bool,
+    pub rtc_irq: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k33_line(summary: K33BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K33 meas_sha=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.meas_sha_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" tamper=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.tamper_rej_ok {
+            b"rej"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b" code_ro=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.code_ro_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" rtc_irq=");
+    push_decimal(buf, &mut pos, summary.rtc_irq as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K33 verification line.
+pub fn contains_k33_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K33_EXPECTED_LINE.len())
+        .any(|window| window == K33_EXPECTED_LINE)
+}
 
 /// `HVC` immediate emitted by a K32 guest VM when its preempted loop completes.
 pub const K32_HVC_VM_DONE: u16 = 0x002D;
@@ -7543,6 +7739,153 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K32 sched=1 preempt=err ctx_iso=err vmid_iso=err\n"
+        );
+    }
+
+    #[test]
+    fn k33_measured_boot_stage2_and_pl031_contracts_work() {
+        assert_eq!(
+            pl031_periph_id(0x31, 0x10, 0x04, 0x00),
+            PL031_PERIPH_ID_EXPECTED
+        );
+        assert!(pl031_periph_id_valid(0x31, 0x10, 0x04, 0x00));
+        assert!(pl031_periph_id_valid(0x31, 0x10, 0x14, 0x00));
+        assert!(!pl031_periph_id_valid(0x30, 0x10, 0x14, 0x00));
+        assert!(!pl031_periph_id_valid(0x31, 0x10, 0x14, 0x01));
+
+        let l3_ro_wr = ((ESR_EC_DABT_LOWER as u64) << 26)
+            | (ESR_DABT_WNR_BIT as u64)
+            | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(is_k33_s2_l3_ro_write_fault(l3_ro_wr));
+        let l3_ro_rd = ((ESR_EC_DABT_LOWER as u64) << 26) | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(!is_k33_s2_l3_ro_write_fault(l3_ro_rd));
+        let l2_ro_wr = ((ESR_EC_DABT_LOWER as u64) << 26)
+            | (ESR_DABT_WNR_BIT as u64)
+            | (ESR_DABT_DFSC_PERM_L2 as u64);
+        assert!(!is_k33_s2_l3_ro_write_fault(l2_ro_wr));
+        let curr_wr = ((ESR_EC_DABT_CURR as u64) << 26)
+            | (ESR_DABT_WNR_BIT as u64)
+            | (ESR_DABT_DFSC_PERM_L3 as u64);
+        assert!(!is_k33_s2_l3_ro_write_fault(curr_wr));
+
+        let image = [0xD5u8, 0x03, 0x20, 0x1F, 0x00, 0x00, 0x00, 0x14];
+        let Some(d0) = k33_measure_guest_image(1, K33_GUEST_CODE_IPA, &image) else {
+            panic!("valid K33 image should hash");
+        };
+        let Some(d1) = k33_measure_guest_image(1, K33_GUEST_CODE_IPA, &image) else {
+            panic!("repeated K33 image should hash");
+        };
+        assert!(k33_ct_eq_32(&d0, &d1));
+
+        let mut flipped = image;
+        flipped[0] ^= 0x01;
+        let Some(d_flip) = k33_measure_guest_image(1, K33_GUEST_CODE_IPA, &flipped) else {
+            panic!("flipped image should hash");
+        };
+        assert!(!k33_ct_eq_32(&d0, &d_flip));
+
+        let Some(d_vmid) = k33_measure_guest_image(2, K33_GUEST_CODE_IPA, &image) else {
+            panic!("alternate vmid should hash");
+        };
+        assert!(!k33_ct_eq_32(&d0, &d_vmid));
+
+        let Some(d_ipa) = k33_measure_guest_image(1, K33_GUEST_CODE_IPA + 0x1000, &image) else {
+            panic!("alternate entry_ipa should hash");
+        };
+        assert!(!k33_ct_eq_32(&d0, &d_ipa));
+
+        assert_eq!(k33_measure_guest_image(1, K33_GUEST_CODE_IPA, &[]), None);
+        let oversized = [0xAAu8; K33_MAX_IMAGE_BYTES + 1];
+        assert_eq!(
+            k33_measure_guest_image(1, K33_GUEST_CODE_IPA, &oversized),
+            None
+        );
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let spec = K33Stage2Spec {
+            l2_pa: 0x400E_0000,
+            l3_pa: 0x400E_1000,
+            code_pa: 0x400E_2000,
+            stack_pa: 0x400E_3000,
+        };
+        assert!(build_stage2_k33_measured(spec, &mut l1, &mut l2, &mut l3));
+        assert_eq!(l1.0[1], table_desc(spec.l2_pa));
+        assert_eq!(l1.0[0], 0);
+        assert_eq!(l2.0[1], table_desc(spec.l3_pa));
+        assert_eq!(l2.0[0], 0);
+        assert_eq!(l3.0[0], s2_l3_page(spec.code_pa, false, true));
+        assert_eq!(l3.0[1], s2_l3_page(spec.stack_pa, true, false));
+        assert_eq!(l3.0[2], 0);
+        assert!(!build_stage2_k33_measured(
+            K33Stage2Spec {
+                code_pa: spec.stack_pa,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k33_measured(
+            K33Stage2Spec {
+                l3_pa: spec.l2_pa,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k33_measured(
+            K33Stage2Spec {
+                code_pa: spec.code_pa + 8,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k33_measured(
+            K33Stage2Spec {
+                stack_pa: (RAM_L2_BASE + RAM_L2_SIZE) as u64,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k33_measured(
+            K33Stage2Spec { l2_pa: 0, ..spec },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let mut buf = [0u8; 96];
+        let len = format_k33_line(
+            K33BootSummary {
+                meas_sha_ok: true,
+                tamper_rej_ok: true,
+                code_ro_ok: true,
+                rtc_irq: PL031_RTC_IRQ,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K33_EXPECTED_LINE);
+        assert!(contains_k33_line(&buf[..len]));
+
+        let err_len = format_k33_line(
+            K33BootSummary {
+                meas_sha_ok: false,
+                tamper_rej_ok: false,
+                code_ro_ok: false,
+                rtc_irq: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K33 meas_sha=err tamper=err code_ro=err rtc_irq=0\n"
         );
     }
 }

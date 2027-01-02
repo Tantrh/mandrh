@@ -151,7 +151,8 @@ fn sha256_compress(state: &mut [u32; 8], block: &[u8; 64]) {
     state[7] = state[7].wrapping_add(h);
 }
 
-fn sha256_bytes(msg: &[u8]) -> [u8; 32] {
+/// Computes a FIPS-180-4 `SHA-256` digest over `msg` without heap allocation.
+pub fn sha256_bytes(msg: &[u8]) -> [u8; 32] {
     let mut state = SHA256_INIT;
     let (blocks, rem) = msg.as_chunks::<64>();
     for block in blocks {

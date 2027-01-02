@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K32 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K33 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -10,17 +10,21 @@ mod bare {
     use core::panic::PanicInfo;
     use core::ptr::{read_volatile, write_volatile};
     use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+    use mn_abi::{
+        AbiOp,
+        cap_audit::{AuditOutcome, CapAuditEvent, CapAuditRing},
+    };
     use mn_k::{
         CNTHCTL_EL2_EL1PCTEN, DomainMapSpec, EL2_TIMER_PPI_INTID, ESR_EC_DABT_LOWER,
         FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE,
-        GICD_CTLR, GICD_ICENABLER0, GICD_ICENABLER1, GICD_ICENABLER2, GICD_ICENABLER3, GICD_ICFGR5,
-        GICD_ICFGR6, GICD_ICPENDR1, GICD_ICPENDR2, GICD_ICPENDR3, GICD_IPRIORITYR0,
-        GICD_IPRIORITYR6, GICD_IPRIORITYR7, GICD_IPRIORITYR9, GICD_IPRIORITYR20, GICD_IPRIORITYR26,
-        GICD_IPRIORITYR27, GICD_ISENABLER0, GICD_ISENABLER1, GICD_ISENABLER2, GICD_ISENABLER3,
-        GICD_ITARGETSR9, GICD_ITARGETSR20, GICD_ITARGETSR26, GICD_ITARGETSR27, GICD_SGIR,
-        GICH_BASE, GICH_HCR, GICH_LR0, GICH_VTR, GICV2M_BASE, GICV2M_MSI_SETSPI_NS,
-        GICV2M_MSI_TYPER, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TWI, HCR_EL2_VI,
-        K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
+        GICD_CTLR, GICD_ICENABLER0, GICD_ICENABLER1, GICD_ICENABLER2, GICD_ICENABLER3, GICD_ICFGR2,
+        GICD_ICFGR5, GICD_ICFGR6, GICD_ICPENDR1, GICD_ICPENDR2, GICD_ICPENDR3, GICD_IPRIORITYR0,
+        GICD_IPRIORITYR6, GICD_IPRIORITYR7, GICD_IPRIORITYR8, GICD_IPRIORITYR9, GICD_IPRIORITYR20,
+        GICD_IPRIORITYR26, GICD_IPRIORITYR27, GICD_ISENABLER0, GICD_ISENABLER1, GICD_ISENABLER2,
+        GICD_ISENABLER3, GICD_ITARGETSR8, GICD_ITARGETSR9, GICD_ITARGETSR20, GICD_ITARGETSR26,
+        GICD_ITARGETSR27, GICD_SGIR, GICH_BASE, GICH_HCR, GICH_LR0, GICH_VTR, GICV2M_BASE,
+        GICV2M_MSI_SETSPI_NS, GICV2M_MSI_TYPER, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TWI,
+        HCR_EL2_VI, K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
         K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
         K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
         K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
@@ -48,12 +52,16 @@ mod bare {
         K29_HVC_IPC_SEND, K29_IPI_SGI_ID, K29_SMMU_VMID, K29BootSummary, K30_S1_BUF_IOVA,
         K30_S1_RING_IOVA, K30_S1_UNMAPPED_IOVA, K30_SMMU_ASID, K30BootSummary, K30SmmuS1Spec,
         K31_L1STD_SPAN_64, K31_S1_BUF2_IOVA, K31_SMMU_ASID_B, K31_STRTAB_LOG2SIZE, K31BootSummary,
-        K31SmmuS1Spec, K32_HVC_VM_DONE, K32_MAX_TICKS, K32BootSummary, K32VCpuCtx, KernelLayout,
-        MAIR_EL1_VALUE, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET,
-        PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET,
-        PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
+        K31SmmuS1Spec, K32_HVC_VM_DONE, K32_MAX_TICKS, K32BootSummary, K32VCpuCtx,
+        K33_GUEST_CODE_IPA, K33_GUEST_RO_PROBE_OFFSET, K33_GUEST_STACK_IPA, K33_GUEST_WITNESS,
+        K33_HVC_MEASURED_OK, K33_MAX_IMAGE_BYTES, K33_MIN_VALID_EPOCH, K33BootSummary,
+        K33Stage2Spec, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
+        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
+        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
         PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
-        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
+        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
+        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
         PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
         PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PciMsixCap,
         PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
@@ -82,28 +90,29 @@ mod bare {
         build_k18_guest_dtb, build_stage1_el2_tables, build_stage1_smmu_dma_iova,
         build_stage1_smmu_dma_iova_pair, build_stage1_tables, build_stage2_app_no_pcie,
         build_stage2_identity, build_stage2_k11, build_stage2_k14, build_stage2_k20_ro,
-        build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict, build_stage2_vmid,
-        decode_current_el, decode_esr_ec, decode_hpfar_ipa, decode_mpidr_aff0, decode_s2_mmio_trap,
-        decode_sysreg_trap, device_l1_block, format_k1_line, format_k2_line, format_k3_line,
-        format_k4_line, format_k5_line, format_k6_line, format_k7_line, format_k8_line,
-        format_k9_line, format_k10_line, format_k11_line, format_k12_line, format_k13_line,
-        format_k14_line, format_k15_line, format_k16_line, format_k17_line, format_k18_line,
-        format_k19_line, format_k20_line, format_k21_line, format_k22_line, format_k23_line,
-        format_k24_line, format_k25_line, format_k26_line, format_k27_line, format_k28_line,
-        format_k29_line, format_k30_line, format_k31_line, format_k32_line, gicd_sgir_target_cpu,
-        gich_lr_pending, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
-        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
-        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault, is_virtio_rng_pci,
-        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, l3_el0_code_desc,
-        l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr,
-        pcie_intx_gic_irq, pcie_requester_id, run_k1_abi_selftest, run_k3_ring0_selftest,
-        run_k4_ring0_selftest, run_k5_live_svc_audit, sanitize_k19_id_aa64pfr0, smmu_caps_valid,
-        smmu_cmdq_cerror, smmu_cmdq_cons_index, smmu_gerror_active, smmu_iidr_is_arm,
-        smmu_irq_ctrl_acked, smmu_l1std_valid, smmu_queue_base, smmu_queue_slot, smmu_strtab_base,
-        smmu_strtab_cfg_2level, smmu_supports_2level_strtab, timer_countdown_ticks,
-        ttbr0_with_asid, validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid,
-        write_banner,
+        build_stage2_k33_measured, build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict,
+        build_stage2_vmid, decode_current_el, decode_esr_ec, decode_hpfar_ipa, decode_mpidr_aff0,
+        decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block, format_k1_line, format_k2_line,
+        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
+        format_k8_line, format_k9_line, format_k10_line, format_k11_line, format_k12_line,
+        format_k13_line, format_k14_line, format_k15_line, format_k16_line, format_k17_line,
+        format_k18_line, format_k19_line, format_k20_line, format_k21_line, format_k22_line,
+        format_k23_line, format_k24_line, format_k25_line, format_k26_line, format_k27_line,
+        format_k28_line, format_k29_line, format_k30_line, format_k31_line, format_k32_line,
+        format_k33_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
+        gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc, is_expected_k3_ro_write_fault,
+        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
+        is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
+        is_k33_s2_l3_ro_write_fault, is_virtio_rng_pci, k16_dma_range_allowed,
+        k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32, k33_measure_guest_image,
+        l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset,
+        pcie_ecam_addr, pcie_intx_gic_irq, pcie_requester_id, pl031_periph_id_valid,
+        run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
+        sanitize_k19_id_aa64pfr0, smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index,
+        smmu_gerror_active, smmu_iidr_is_arm, smmu_irq_ctrl_acked, smmu_l1std_valid,
+        smmu_queue_base, smmu_queue_slot, smmu_strtab_base, smmu_strtab_cfg_2level,
+        smmu_supports_2level_strtab, timer_countdown_ticks, ttbr0_with_asid,
+        validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
     #[repr(transparent)]
@@ -239,6 +248,12 @@ mod bare {
     static K32_VM_PROGRESS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
     static K32_VM_A_SECRET_OK: AtomicBool = AtomicBool::new(false);
     static K32_UNEXPECTED_TRAP: AtomicBool = AtomicBool::new(false);
+    static K33_GUEST_RAN: AtomicBool = AtomicBool::new(false);
+    static K33_GUEST_WITNESS_OK: AtomicBool = AtomicBool::new(false);
+    static K33_CODE_RO_FAULT: AtomicBool = AtomicBool::new(false);
+    static K33_RTC_IRQ_SEEN: AtomicBool = AtomicBool::new(false);
+    static K33_RTC_IRQ_ID: AtomicU32 = AtomicU32::new(0);
+    static K33_RTC_MIS_OK: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -338,6 +353,8 @@ mod bare {
         static __k32_vectors: u8;
         static __k32_vm_a: u8;
         static __k32_vm_b: u8;
+        static __k33_measured_guest_start: u8;
+        static __k33_measured_guest_end: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -951,6 +968,23 @@ mod bare {
         1:
             b 1b
         __k15_el0_payload_end:
+
+        .balign 4
+        .global __k33_measured_guest_start
+        .global __k33_measured_guest_end
+        __k33_measured_guest_start:
+            sub sp, sp, #16
+            str x0, [sp]
+            ldr x2, [sp]
+            add sp, sp, #16
+            adr x1, .
+            str xzr, [x1]
+            mov x0, x2
+            hvc #0x2E
+        1:
+            wfe
+            b 1b
+        __k33_measured_guest_end:
 
         .text
         .global k4_enter_el0
@@ -4239,6 +4273,22 @@ mod bare {
                 }
             }
         }
+        if is_k7_hvc(esr, K33_HVC_MEASURED_OK) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`; slots `0..=1` are in bounds.
+            let (witness, probe_pc) = unsafe { (read_volatile(regs), read_volatile(regs.add(1))) };
+            K33_GUEST_RAN.store(true, Ordering::SeqCst);
+            K33_GUEST_WITNESS_OK.store(
+                witness == K33_GUEST_WITNESS
+                    && probe_pc == K33_GUEST_CODE_IPA + K33_GUEST_RO_PROBE_OFFSET,
+                Ordering::SeqCst,
+            );
+            return 2;
+        }
+        if is_k33_s2_l3_ro_write_fault(esr) && far == K33_GUEST_CODE_IPA + K33_GUEST_RO_PROBE_OFFSET
+        {
+            K33_CODE_RO_FAULT.store(true, Ordering::SeqCst);
+            return 1;
+        }
         if is_k7_hvc(esr, K7_HVC_EXIT) {
             K7_GUEST_DONE.store(true, Ordering::SeqCst);
             K8_GUEST_DONE.store(true, Ordering::SeqCst);
@@ -4915,6 +4965,19 @@ mod bare {
                     (GICD_BASE + GICD_ICENABLER3) as *mut u32,
                     SMMU_GERROR_IRQ_BIT,
                 );
+            }
+        } else if intid == PL031_RTC_IRQ {
+            // SAFETY: Read `PL031_RTCMIS`, clear the level-sensitive alarm line, and mask `SPI 34`
+            // before `GICC_EOIR` to prevent an interrupt storm.
+            unsafe {
+                let mis = read_volatile((PL031_BASE + PL031_RTCMIS) as *const u32);
+                write_volatile((PL031_BASE + PL031_RTCICR) as *mut u32, 1);
+                write_volatile((PL031_BASE + PL031_RTCIMSC) as *mut u32, 0);
+                core::arch::asm!("dsb sy", options(nomem, nostack));
+                write_volatile((GICD_BASE + GICD_ICENABLER1) as *mut u32, PL031_RTC_IRQ_BIT);
+                K33_RTC_MIS_OK.store((mis & 1) != 0, Ordering::SeqCst);
+                K33_RTC_IRQ_ID.store(intid, Ordering::SeqCst);
+                K33_RTC_IRQ_SEEN.store(true, Ordering::SeqCst);
             }
         }
         if intid < mn_k::GIC_SPURIOUS_MIN {
@@ -11912,6 +11975,296 @@ mod bare {
         (sched_vms, preempt_ok, ctx_iso_ok, vmid_iso_ok)
     }
 
+    fn run_k33_measured_boot_rtc_test() -> (bool, bool, bool, u32) {
+        // Phase 1: Probe hardware `PL031` RTC identity and wall-clock epoch.
+        // SAFETY: `PL031_BASE` (`0x0901_0000`) is mapped Device-nGnRnE in `EL2` Stage-1 `L1[0]`.
+        let (rtc_id_ok, rtc_epoch) = unsafe {
+            let id0 = read_volatile((PL031_BASE + PL031_PERIPH_ID0) as *const u32);
+            let id1 = read_volatile((PL031_BASE + PL031_PERIPH_ID0 + 4) as *const u32);
+            let id2 = read_volatile((PL031_BASE + PL031_PERIPH_ID0 + 8) as *const u32);
+            let id3 = read_volatile((PL031_BASE + PL031_PERIPH_ID0 + 12) as *const u32);
+            let epoch = read_volatile((PL031_BASE + PL031_RTCDR) as *const u32);
+            (pl031_periph_id_valid(id0, id1, id2, id3), epoch)
+        };
+        let rtc_epoch_ok = rtc_id_ok && rtc_epoch >= K33_MIN_VALID_EPOCH;
+
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, false, false, 0);
+        };
+        let (Some(code_pa), Some(stack_pa)) = (alloc.alloc_frame(), alloc.alloc_frame()) else {
+            return (false, false, false, 0);
+        };
+        zero_scrub_frame(code_pa);
+        zero_scrub_frame(stack_pa);
+
+        let img_start = (&raw const __k33_measured_guest_start) as usize;
+        let img_end = (&raw const __k33_measured_guest_end) as usize;
+        let img_len = img_end.saturating_sub(img_start);
+        if img_len == 0 || img_len > K33_MAX_IMAGE_BYTES {
+            zero_scrub_frame(stack_pa);
+            zero_scrub_frame(code_pa);
+            let _ = alloc.free_frame(stack_pa);
+            let _ = alloc.free_frame(code_pa);
+            return (false, false, false, 0);
+        }
+
+        // SAFETY: `__k33_measured_guest_start..end` is immutable `.text` inside `EL2` Stage-1.
+        let template: &[u8] =
+            unsafe { core::slice::from_raw_parts(img_start as *const u8, img_len) };
+        let Some(expected_digest) =
+            k33_measure_guest_image(K8_VMID_A as u16, K33_GUEST_CODE_IPA, template)
+        else {
+            zero_scrub_frame(stack_pa);
+            zero_scrub_frame(code_pa);
+            let _ = alloc.free_frame(stack_pa);
+            let _ = alloc.free_frame(code_pa);
+            return (false, false, false, 0);
+        };
+
+        let Ok(mut audit_ring) = CapAuditRing::<8>::new() else {
+            zero_scrub_frame(stack_pa);
+            zero_scrub_frame(code_pa);
+            let _ = alloc.free_frame(stack_pa);
+            let _ = alloc.free_frame(code_pa);
+            return (false, false, false, 0);
+        };
+
+        let ts_base = u64::from(rtc_epoch).saturating_mul(1_000_000_000);
+        let slot_tag = u32::from_le_bytes([
+            expected_digest[0],
+            expected_digest[1],
+            expected_digest[2],
+            expected_digest[3],
+        ]);
+
+        // Proof A: Flip one bit in RAM and confirm fail-closed rejection with zero execution.
+        K33_GUEST_RAN.store(false, Ordering::SeqCst);
+        K33_GUEST_WITNESS_OK.store(false, Ordering::SeqCst);
+        K33_CODE_RO_FAULT.store(false, Ordering::SeqCst);
+        // SAFETY: `code_pa` is a freshly allocated, exclusively owned `4 KiB` RAM frame.
+        let tampered_mismatch = unsafe {
+            core::ptr::copy_nonoverlapping(template.as_ptr(), code_pa as *mut u8, img_len);
+            let first = read_volatile(code_pa as *const u8);
+            write_volatile(code_pa as *mut u8, first ^ 0x01);
+            let loaded = core::slice::from_raw_parts(code_pa as *const u8, img_len);
+            match k33_measure_guest_image(K8_VMID_A as u16, K33_GUEST_CODE_IPA, loaded) {
+                Some(digest) => !k33_ct_eq_32(&digest, &expected_digest),
+                None => false,
+            }
+        };
+        zero_scrub_frame(code_pa);
+        let audit_rej_ok = audit_ring
+            .append(CapAuditEvent {
+                timestamp_ns: ts_base,
+                domain_id: K8_VMID_A as u32,
+                op: AbiOp::BlobSeal,
+                outcome: AuditOutcome::DeniedQuarantined,
+                cap_slot: slot_tag,
+                cap_gen: 33,
+            })
+            .is_ok();
+        let tamper_rej_ok = tampered_mismatch && !K33_GUEST_RAN.load(Ordering::SeqCst);
+
+        // Proof B: Reload authentic image, verify SHA-256, sync I-cache, and run RO+X Stage-2 L3.
+        // SAFETY: `code_pa` is an exclusively owned `4 KiB` RAM frame mapped in `EL2` Stage-1.
+        let meas_match = unsafe {
+            core::ptr::copy_nonoverlapping(template.as_ptr(), code_pa as *mut u8, img_len);
+            let loaded = core::slice::from_raw_parts(code_pa as *const u8, img_len);
+            match k33_measure_guest_image(K8_VMID_A as u16, K33_GUEST_CODE_IPA, loaded) {
+                Some(digest) => k33_ct_eq_32(&digest, &expected_digest),
+                None => false,
+            }
+        };
+
+        let mut guest_ok = false;
+        let mut s2_built = false;
+        if meas_match {
+            // SAFETY: Clean D-cache lines for `code_pa..code_pa + img_len` to PoU and invalidate
+            // instruction cache so the guest executes the freshly written instructions.
+            unsafe {
+                let mut offset = 0usize;
+                while offset < img_len {
+                    let addr = code_pa + offset;
+                    core::arch::asm!(
+                        "dc cvau, {a}",
+                        a = in(reg) addr,
+                        options(nomem, nostack),
+                    );
+                    offset += 64;
+                }
+                core::arch::asm!(
+                    "dsb ish",
+                    "ic iallu",
+                    "dsb ish",
+                    "isb",
+                    options(nomem, nostack)
+                );
+            }
+            let spec = K33Stage2Spec {
+                l2_pa: L2_STAGE2_A.0.get() as u64,
+                l3_pa: L2_STAGE2_B.0.get() as u64,
+                code_pa: code_pa as u64,
+                stack_pa: stack_pa as u64,
+            };
+            // SAFETY: Single-core `EL2` exclusively owns `L1_STAGE2`, `L2_STAGE2_A`, and `L2_STAGE2_B`.
+            s2_built = unsafe {
+                build_stage2_k33_measured(
+                    spec,
+                    &mut *L1_STAGE2.0.get(),
+                    &mut *L2_STAGE2_A.0.get(),
+                    &mut *L2_STAGE2_B.0.get(),
+                )
+            };
+            if s2_built {
+                let vttbr = vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A);
+                // SAFETY: Switch `VTTBR_EL2` to the strict 2-page Stage-2 table, flush Stage-2
+                // TLB, disable guest `SCTLR_EL1`, and enter the measured `EL1` guest.
+                let ret = unsafe {
+                    core::arch::asm!(
+                        "msr vttbr_el2, {v}",
+                        "dsb ishst",
+                        "tlbi vmalls12e1",
+                        "dsb ish",
+                        "isb",
+                        "msr sctlr_el1, xzr",
+                        "isb",
+                        v = in(reg) vttbr,
+                        options(nomem, nostack),
+                    );
+                    k12_enter_el1(
+                        K33_GUEST_CODE_IPA,
+                        K33_GUEST_STACK_IPA + PAGE_SIZE as u64,
+                        K33_GUEST_WITNESS,
+                        0,
+                        SPSR_EL2_EL1H_DAIF,
+                    )
+                };
+                guest_ok = ret == K33_GUEST_WITNESS
+                    && K33_GUEST_RAN.load(Ordering::SeqCst)
+                    && K33_GUEST_WITNESS_OK.load(Ordering::SeqCst);
+            }
+        }
+
+        let audit_allow_ok = audit_ring
+            .append(CapAuditEvent {
+                timestamp_ns: ts_base.saturating_add(1),
+                domain_id: K8_VMID_A as u32,
+                op: AbiOp::BlobSeal,
+                outcome: AuditOutcome::Allowed,
+                cap_slot: slot_tag,
+                cap_gen: 33,
+            })
+            .is_ok();
+        let audit_chain_ok = audit_rej_ok
+            && audit_allow_ok
+            && matches!(audit_ring.verify_chain(), Ok(2))
+            && audit_ring.stats() == (2, 0, 1);
+
+        // Proof C: Arm hardware `PL031` RTC alarm and capture wired level-sensitive `SPI 34` at `EL2`.
+        K33_RTC_IRQ_SEEN.store(false, Ordering::SeqCst);
+        K33_RTC_IRQ_ID.store(0, Ordering::SeqCst);
+        K33_RTC_MIS_OK.store(false, Ordering::SeqCst);
+        // SAFETY: Clear and unmask `PL031` alarm IRQ, route level-sensitive `SPI 34` to `EL2`,
+        // program `RTCMR`, and wait up to `2` seconds via `CNTPCT_EL0`/`wfi` if needed.
+        let mis_cleared = unsafe {
+            write_volatile((PL031_BASE + PL031_RTCICR) as *mut u32, 1);
+            write_volatile((PL031_BASE + PL031_RTCIMSC) as *mut u32, 1);
+            write_volatile((GICD_BASE + GICD_ICPENDR1) as *mut u32, PL031_RTC_IRQ_BIT);
+            write_volatile((GICD_BASE + GICD_IPRIORITYR8) as *mut u32, 0x8080_8080);
+            write_volatile((GICD_BASE + GICD_ITARGETSR8) as *mut u32, 0x0101_0101);
+            let cfg = read_volatile((GICD_BASE + GICD_ICFGR2) as *const u32);
+            write_volatile(
+                (GICD_BASE + GICD_ICFGR2) as *mut u32,
+                cfg & !PL031_RTC_ICFGR_EDGE_BIT,
+            );
+            write_volatile((GICD_BASE + GICD_ISENABLER1) as *mut u32, PL031_RTC_IRQ_BIT);
+            write_volatile((GICD_BASE + GICD_CTLR) as *mut u32, 1);
+            write_volatile((GICC_BASE + GICC_PMR) as *mut u32, 0xFF);
+            write_volatile((GICC_BASE + GICC_CTLR) as *mut u32, 1);
+
+            let mut hcr: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr, options(nomem, nostack));
+            hcr |= HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                "msr daifclr, #2",
+                "isb",
+                h = in(reg) hcr,
+                options(nomem, nostack),
+            );
+
+            let t0 = read_volatile((PL031_BASE + PL031_RTCDR) as *const u32);
+            write_volatile((PL031_BASE + PL031_RTCMR) as *mut u32, t0);
+            core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+
+            if !K33_RTC_IRQ_SEEN.load(Ordering::SeqCst) {
+                let freq: u64;
+                let start: u64;
+                core::arch::asm!(
+                    "mrs {f}, cntfrq_el0",
+                    "mrs {s}, cntpct_el0",
+                    f = out(reg) freq,
+                    s = out(reg) start,
+                    options(nomem, nostack),
+                );
+                let deadline = start.saturating_add(freq.saturating_mul(2));
+                let mut target =
+                    read_volatile((PL031_BASE + PL031_RTCDR) as *const u32).wrapping_add(1);
+                write_volatile((PL031_BASE + PL031_RTCMR) as *mut u32, target);
+                core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+                while !K33_RTC_IRQ_SEEN.load(Ordering::SeqCst) {
+                    let now_cnt: u64;
+                    core::arch::asm!("mrs {n}, cntpct_el0", n = out(reg) now_cnt, options(nomem, nostack));
+                    if now_cnt >= deadline {
+                        break;
+                    }
+                    let now_rtc = read_volatile((PL031_BASE + PL031_RTCDR) as *const u32);
+                    if now_rtc > target {
+                        target = now_rtc.wrapping_add(1);
+                        write_volatile((PL031_BASE + PL031_RTCMR) as *mut u32, target);
+                        core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+                    }
+                    core::arch::asm!("wfi", options(nomem, nostack));
+                }
+            }
+
+            core::arch::asm!("msr daifset, #2", "isb", options(nomem, nostack));
+            let mut hcr_off: u64;
+            core::arch::asm!("mrs {h}, hcr_el2", h = out(reg) hcr_off, options(nomem, nostack));
+            hcr_off &= !HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) hcr_off,
+                options(nomem, nostack),
+            );
+            write_volatile((GICD_BASE + GICD_ICENABLER1) as *mut u32, PL031_RTC_IRQ_BIT);
+            write_volatile((PL031_BASE + PL031_RTCIMSC) as *mut u32, 0);
+            write_volatile((PL031_BASE + PL031_RTCICR) as *mut u32, 1);
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            read_volatile((PL031_BASE + PL031_RTCMIS) as *const u32) == 0
+        };
+
+        zero_scrub_frame(stack_pa);
+        zero_scrub_frame(code_pa);
+        let freed_ok = alloc.free_frame(stack_pa) && alloc.free_frame(code_pa);
+
+        let meas_sha_ok = rtc_epoch_ok && meas_match && guest_ok && audit_chain_ok && freed_ok;
+        let code_ro_ok = s2_built && guest_ok && K33_CODE_RO_FAULT.load(Ordering::SeqCst);
+        let rtc_irq = if K33_RTC_IRQ_SEEN.load(Ordering::SeqCst)
+            && K33_RTC_MIS_OK.load(Ordering::SeqCst)
+            && mis_cleared
+        {
+            K33_RTC_IRQ_ID.load(Ordering::SeqCst)
+        } else {
+            0
+        };
+        (meas_sha_ok, tamper_rej_ok, code_ro_ok, rtc_irq)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -12308,6 +12661,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k32_len], pl011_tx_full, pl011_write);
+            let (meas_sha_ok, tamper_rej_ok, code_ro_ok, rtc_irq) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k33_measured_boot_rtc_test()
+                } else {
+                    (false, false, false, 0)
+                };
+            let k33_len = format_k33_line(
+                K33BootSummary {
+                    meas_sha_ok,
+                    tamper_rej_ok,
+                    code_ro_ok,
+                    rtc_irq,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k33_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.
