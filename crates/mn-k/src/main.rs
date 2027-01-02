@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K44 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K45 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -74,18 +74,20 @@ mod bare {
         K42_DATA_IPA, K42_HVC_DONE, K42_SHADOW_TTBR0, K42_STACK_IPA, K42_TAIL_CANARY,
         K42BootSummary, K43_ACTLR_PROBE, K43_DC_CISW_ARG, K43_HVC_DONE, K43_TLBI_VA_ARG,
         K43BootSummary, K44_HVC_DONE, K44_VMMIO_IPA, K44_VMMIO_SIZE, K44BootSummary, K44MmioBank,
-        KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR,
-        MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
-        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
-        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
-        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
-        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
-        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
-        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
-        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
-        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PciMsixCap,
-        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
-        SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
+        K45_HVC_DONE, K45BootSummary, K45PsciAction, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA,
+        MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS,
+        PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT,
+        PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST,
+        PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT,
+        PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR,
+        PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ,
+        PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR,
+        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
+        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_0_2_FN64_CPU_SUSPEND,
+        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_RET_INVALID_ADDRESS, PSCI_RET_SUCCESS,
+        PSCI_VERSION_0_2, PSCI_VERSION_1_0, PageTable, PciMsixCap, PhysFrameAllocator, RAM_L2_BASE,
+        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE,
+        SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
         SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
         SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
         SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
@@ -125,18 +127,18 @@ mod bare {
         format_k29_line, format_k30_line, format_k31_line, format_k32_line, format_k33_line,
         format_k34_line, format_k35_line, format_k36_line, format_k37_line, format_k38_line,
         format_k39_line, format_k40_line, format_k41_line, format_k42_line, format_k43_line,
-        format_k44_line, gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset, gich_lr_pending,
-        gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
-        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
-        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
+        format_k44_line, format_k45_line, gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset,
+        gich_lr_pending, gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi,
+        gicv2m_spi_valid, is_expected_k1_svc, is_expected_k3_ro_write_fault,
+        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
+        is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
         is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap, is_k37_smc_trap,
         is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap, is_k41_softstep_trap,
         is_k41_store_watchpoint_trap, is_k43_trapped_wfe, is_k44_isv_zero_dabt, is_virtio_rng_pci,
         k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32,
         k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
         k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order, k39_tlbi_ipas2_arg,
-        k40_vmgenid_for_epoch, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
+        k40_vmgenid_for_epoch, k45_psci_dispatch, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
         parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr, pcie_intx_gic_irq,
         pcie_requester_id, pl031_periph_id_valid, run_k1_abi_selftest, run_k3_ring0_selftest,
         run_k4_ring0_selftest, run_k5_live_svc_audit, s2_l3_page, sanitize_k19_id_aa64pfr0,
@@ -399,6 +401,13 @@ mod bare {
     static K44_XZR_WR_SEEN: AtomicBool = AtomicBool::new(false);
     static K44_ISV0_REJECTED: AtomicBool = AtomicBool::new(false);
     static K44_GUEST_OK: AtomicBool = AtomicBool::new(false);
+    static K45_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K45_PSCI_VER_OK: AtomicBool = AtomicBool::new(false);
+    static K45_PSCI_FEAT_OK: AtomicBool = AtomicBool::new(false);
+    static K45_STANDBY_IRQ: AtomicU32 = AtomicU32::new(0);
+    static K45_PWRDN_WAKE_OK: AtomicBool = AtomicBool::new(false);
+    static K45_BAD_EP_REJ: AtomicBool = AtomicBool::new(false);
+    static K45_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -525,6 +534,8 @@ mod bare {
         static __k42_cache_traps_guest_el1: u8;
         static __k43_hcr_traps_guest_el1: u8;
         static __k44_mmio_guest_el1: u8;
+        static __k45_psci_guest_el1: u8;
+        static __k45_resume_entry: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4422,6 +4433,104 @@ mod bare {
         1:
             wfe
             b 1b
+
+        .global __k45_psci_guest_el1
+        __k45_psci_guest_el1:
+            mov x16, x0
+            mov x17, x1
+            mov x19, #1
+            // Enable GICv2 virtual CPU interface (`GICV` at `0x0804_0000`).
+            movz x9, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x9, #0x04]
+            mov w10, #1
+            str w10, [x9, #0x00]
+            dsb sy
+            isb
+            // Probe 1: `PSCI_VERSION` == `1.0` (`0x0001_0000`) and `PSCI_FEATURES(CPU_SUSPEND)` == `0`.
+            movz x0, #0x0000
+            movk x0, #0x8400, lsl #16
+            hvc #0
+            movz x14, #0x0001, lsl #16
+            cmp x0, x14
+            csel x19, x19, xzr, eq
+            movz x0, #0x000A
+            movk x0, #0x8400, lsl #16
+            movz x1, #0x0001
+            movk x1, #0xC400, lsl #16
+            hvc #0
+            cmp x0, xzr
+            csel x19, x19, xzr, eq
+            // Probe 2: `PSCI_CPU_SUSPEND` Standby woken by hardware `CNTV` `PPI 27`.
+            mov x5, xzr
+            msr cntv_tval_el0, x16
+            mov x12, #1
+            msr cntv_ctl_el0, x12
+            isb
+            movz x0, #0x0001
+            movk x0, #0xC400, lsl #16
+            mov x1, xzr
+            mov x2, xzr
+            mov x3, xzr
+            hvc #0
+            cmp x0, xzr
+            csel x19, x19, xzr, eq
+            msr daifclr, #2
+            isb
+            nop
+            nop
+            msr daifset, #2
+            isb
+            msr cntv_ctl_el0, xzr
+            isb
+            cmp x5, #27
+            csel x19, x19, xzr, eq
+            // Probe 3: `PSCI_CPU_SUSPEND` Powerdown with bad entry IPA returns `-9` (`INVALID_ADDRESS`).
+            movz x0, #0x0001
+            movk x0, #0xC400, lsl #16
+            movz x1, #0x0001, lsl #16
+            movz x2, #0x8000, lsl #16
+            mov x3, xzr
+            hvc #0
+            movn x14, #8
+            cmp x0, x14
+            csel x19, x19, xzr, eq
+            // Abort early if Probes 1-3 failed so `__k45_resume_entry` only runs on clean state.
+            cbz x19, 2f
+            // Probe 4: `PSCI_CPU_SUSPEND` Powerdown woken by `CNTV`, resuming at `__k45_resume_entry` with `K45_CONTEXT_ID`.
+            msr cntv_tval_el0, x16
+            mov x12, #1
+            msr cntv_ctl_el0, x12
+            isb
+            movz x0, #0x0001
+            movk x0, #0xC400, lsl #16
+            movz x1, #0x0001, lsl #16
+            mov x2, x17
+            movz x3, #0x4D31
+            movk x3, #0x4152, lsl #16
+            movk x3, #0x3557, lsl #32
+            movk x3, #0x4B34, lsl #48
+            hvc #0
+            // Fallthrough guard: powerdown must redirect to `__k45_resume_entry`, never here.
+        2:
+            mov x0, xzr
+            hvc #0x3e
+        1:
+            wfe
+            b 1b
+
+        .global __k45_resume_entry
+        __k45_resume_entry:
+            movz x14, #0x4D31
+            movk x14, #0x4152, lsl #16
+            movk x14, #0x3557, lsl #32
+            movk x14, #0x4B34, lsl #48
+            cmp x0, x14
+            cset x0, eq
+            hvc #0x3e
+        3:
+            wfe
+            b 3b
         "#
     );
 
@@ -5519,6 +5628,74 @@ mod bare {
                 K13_CPU1_EXIT.store(true, Ordering::SeqCst);
             }
             return 2;
+        }
+        if is_k7_hvc(esr, K45_HVC_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let flag = unsafe { read_volatile(regs) };
+            K45_GUEST_OK.store(flag == 1, Ordering::SeqCst);
+            return 2;
+        }
+        if K45_ACTIVE.load(Ordering::SeqCst) && is_k7_hvc(esr, K18_HVC_PSCI) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0..x3` at `regs` offsets `0..4`.
+            let (func_id, arg1, arg2, arg3) = unsafe {
+                (
+                    read_volatile(regs),
+                    read_volatile(regs.add(1)),
+                    read_volatile(regs.add(2)),
+                    read_volatile(regs.add(3)),
+                )
+            };
+            let text_start = (&raw const __text_start) as u64;
+            let text_end = (&raw const __text_end) as u64;
+            match k45_psci_dispatch(func_id, arg1, arg2, arg3, text_start, text_end) {
+                K45PsciAction::Return(val) => {
+                    if func_id == PSCI_0_2_FN_VERSION && val == PSCI_VERSION_1_0 {
+                        K45_PSCI_VER_OK.store(true, Ordering::SeqCst);
+                    } else if func_id == PSCI_1_0_FN_FEATURES
+                        && arg1 == PSCI_0_2_FN64_CPU_SUSPEND
+                        && val == PSCI_RET_SUCCESS
+                    {
+                        K45_PSCI_FEAT_OK.store(true, Ordering::SeqCst);
+                    } else if func_id == PSCI_0_2_FN64_CPU_SUSPEND
+                        && val == PSCI_RET_INVALID_ADDRESS
+                    {
+                        K45_BAD_EP_REJ.store(true, Ordering::SeqCst);
+                    }
+                    // SAFETY: Returning PSCI status through saved guest `x0` at `regs`.
+                    unsafe {
+                        write_volatile(regs, val);
+                    }
+                    return 0;
+                }
+                K45PsciAction::SuspendStandby => {
+                    let irq = k45_wait_cntv_wakeup(true);
+                    K45_STANDBY_IRQ.store(irq, Ordering::SeqCst);
+                    // SAFETY: Returning `PSCI_RET_SUCCESS` through saved guest `x0` at `regs`.
+                    unsafe {
+                        write_volatile(regs, PSCI_RET_SUCCESS);
+                    }
+                    return 0;
+                }
+                K45PsciAction::SuspendPowerdown { entry, context_id } => {
+                    let irq = k45_wait_cntv_wakeup(false);
+                    K45_PWRDN_WAKE_OK.store(irq == VTIMER_PPI_INTID, Ordering::SeqCst);
+                    // SAFETY: Cold/warm-reset guest entry state to `EL1h` at validated `entry`
+                    // with `context_id` in saved guest `x0` (`ELR_EL2` already targets resume).
+                    unsafe {
+                        core::arch::asm!(
+                            "msr sctlr_el1, xzr",
+                            "msr elr_el2, {ep}",
+                            "msr spsr_el2, {sp}",
+                            "isb",
+                            ep = in(reg) entry,
+                            sp = in(reg) SPSR_EL2_EL1H_DAIF,
+                            options(nomem, nostack),
+                        );
+                        write_volatile(regs, context_id);
+                    }
+                    return 0;
+                }
+            }
         }
         if is_k7_hvc(esr, K18_HVC_PSCI) {
             // SAFETY: `__k7_sync_el1` saves guest `x0` and `x1` at `regs` offsets `0` and `1`.
@@ -16088,6 +16265,183 @@ mod bare {
         (widths, sext_ok, xzr_ok, isv0_rej_ok)
     }
 
+    fn k45_wait_cntv_wakeup(forward_vppi: bool) -> u32 {
+        // SAFETY: `GICH_LR0` is identity-mapped Device-nGnRnE MMIO on QEMU `virt`.
+        let lr0 = unsafe { read_volatile((GICH_BASE + GICH_LR0) as *const u32) };
+        if gich_lr_state(lr0) != 0 {
+            if !forward_vppi {
+                // SAFETY: Clear prior forwarded `vPPI` and disable `CNTV` on powerdown resume.
+                unsafe {
+                    write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+                    core::arch::asm!("msr cntv_ctl_el0, xzr", "isb", options(nomem, nostack));
+                }
+            }
+            return VTIMER_PPI_INTID;
+        }
+        let mut fired = false;
+        for _ in 0..50_000_000u32 {
+            let ctl: u64;
+            // SAFETY: Reading `CNTV_CTL_EL0` is non-faulting at `EL2`.
+            unsafe {
+                core::arch::asm!("mrs {c}, cntv_ctl_el0", c = out(reg) ctl, options(nomem, nostack));
+            }
+            if (ctl & (1u64 << 2)) != 0 {
+                fired = true;
+                break;
+            }
+            core::hint::spin_loop();
+        }
+        if fired {
+            // SAFETY: Synchronize `CNTV` ISTATUS before polling `GICC_IAR` while `DAIF.I = 1`.
+            unsafe {
+                core::arch::asm!("dsb sy", "isb", options(nomem, nostack));
+            }
+            for _ in 0..1_000_000u32 {
+                // SAFETY: `GICC_IAR` is identity-mapped Device-nGnRnE MMIO on QEMU `virt`.
+                let iar = unsafe { read_volatile((GICC_BASE + GICC_IAR) as *const u32) };
+                let intid = iar & 0x03FF;
+                if intid == VTIMER_PPI_INTID {
+                    let ctl_val = if forward_vppi { 0b11u64 } else { 0u64 };
+                    // SAFETY: Mask/stop `CNTV`, EOI physical `PPI 27`, and optionally pend `vPPI 27`.
+                    unsafe {
+                        core::arch::asm!(
+                            "msr cntv_ctl_el0, {c}",
+                            "isb",
+                            c = in(reg) ctl_val,
+                            options(nomem, nostack),
+                        );
+                        write_volatile((GICC_BASE + GICC_EOIR) as *mut u32, iar);
+                        let lr = if forward_vppi {
+                            gich_lr_pending(VTIMER_PPI_INTID, 0x10)
+                        } else {
+                            0
+                        };
+                        write_volatile((GICH_BASE + GICH_LR0) as *mut u32, lr);
+                    }
+                    return VTIMER_PPI_INTID;
+                }
+                if intid != 0x03FF {
+                    // SAFETY: Ack any unexpected spurious/other IRQ cleanly.
+                    unsafe {
+                        write_volatile((GICC_BASE + GICC_EOIR) as *mut u32, iar);
+                    }
+                }
+                core::hint::spin_loop();
+            }
+        }
+        // SAFETY: Disable `CNTV` on wakeup timeout so no stale IRQ lingers.
+        unsafe {
+            core::arch::asm!("msr cntv_ctl_el0, xzr", "isb", options(nomem, nostack));
+        }
+        0
+    }
+
+    fn run_k45_psci_suspend_wakeup_test() -> (bool, u32, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, 0, false, false);
+        };
+        let Some(stack_pa) = alloc.alloc_frame() else {
+            return (false, 0, false, false);
+        };
+        zero_scrub_frame(stack_pa);
+
+        // SAFETY: Single-core `EL2` reuses `L1_STAGE2` identity map for `VMID 1` in K45.
+        let built = unsafe { build_stage2_identity(&mut *L1_STAGE2.0.get()) };
+        if !built {
+            zero_scrub_frame(stack_pa);
+            let _ = alloc.free_frame(stack_pa);
+            return (false, 0, false, false);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Enable `GICv2` `PPI 27` (`CNTV`) and `GICH` with empty `LR0`.
+        unsafe {
+            write_volatile((GICD_BASE + GICD_IPRIORITYR6) as *mut u32, 0x8080_8080);
+            write_volatile(
+                (GICD_BASE + GICD_ISENABLER0) as *mut u32,
+                1u32 << VTIMER_PPI_INTID,
+            );
+            write_volatile((GICD_BASE + GICD_CTLR) as *mut u32, 1);
+            write_volatile((GICC_BASE + GICC_PMR) as *mut u32, 0xFF);
+            write_volatile((GICC_BASE + GICC_CTLR) as *mut u32, 1);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 1);
+        }
+
+        let freq: u64;
+        // SAFETY: Reading `CNTFRQ_EL0` is non-faulting at `EL2`.
+        unsafe {
+            core::arch::asm!("mrs {f}, cntfrq_el0", f = out(reg) freq, options(nomem, nostack));
+        }
+        let ticks = u64::from(timer_countdown_ticks(freq));
+
+        K45_PSCI_VER_OK.store(false, Ordering::SeqCst);
+        K45_PSCI_FEAT_OK.store(false, Ordering::SeqCst);
+        K45_STANDBY_IRQ.store(0, Ordering::SeqCst);
+        K45_PWRDN_WAKE_OK.store(false, Ordering::SeqCst);
+        K45_BAD_EP_REJ.store(false, Ordering::SeqCst);
+        K45_GUEST_OK.store(false, Ordering::SeqCst);
+        K45_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        let guest_vbar = (&raw const __k14_guest_vectors) as u64;
+        // SAFETY: Configure Guest `EL1` vectors, `CNTV`, and `HCR_EL2.IMO`, enter K45 guest,
+        // then clean up `CNTV`, `GICv2` `PPI 27`, `GICH`, and `HCR_EL2`.
+        unsafe {
+            core::arch::asm!("mrs {old_h}, hcr_el2", old_h = out(reg) saved_hcr, options(nomem, nostack));
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7 | HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr cntv_ctl_el0, xzr",
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "msr hcr_el2, {h}",
+                "isb",
+                vbar = in(reg) guest_vbar,
+                h = in(reg) new_hcr,
+                options(nomem, nostack),
+            );
+            let _ = k12_enter_el1(
+                (&raw const __k45_psci_guest_el1) as u64,
+                (stack_pa + PAGE_SIZE) as u64,
+                ticks,
+                (&raw const __k45_resume_entry) as u64,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            core::arch::asm!(
+                "msr cntv_ctl_el0, xzr",
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+            write_volatile(
+                (GICD_BASE + GICD_ICENABLER0) as *mut u32,
+                1u32 << VTIMER_PPI_INTID,
+            );
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+        }
+
+        K45_ACTIVE.store(false, Ordering::SeqCst);
+        zero_scrub_frame(stack_pa);
+        let freed_ok = alloc.free_frame(stack_pa);
+
+        let guest_ok = K45_GUEST_OK.load(Ordering::SeqCst) && freed_ok;
+        let psci_v1_ok = guest_ok
+            && K45_PSCI_VER_OK.load(Ordering::SeqCst)
+            && K45_PSCI_FEAT_OK.load(Ordering::SeqCst);
+        let standby_irq = if guest_ok {
+            K45_STANDBY_IRQ.load(Ordering::SeqCst)
+        } else {
+            0
+        };
+        let pwrdn_ok = guest_ok && K45_PWRDN_WAKE_OK.load(Ordering::SeqCst);
+        let bad_ep_rej = guest_ok && K45_BAD_EP_REJ.load(Ordering::SeqCst);
+        (psci_v1_ok, standby_irq, pwrdn_ok, bad_ep_rej)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -16677,6 +17031,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k44_len], pl011_tx_full, pl011_write);
+            let (psci_v1_ok, standby_irq, pwrdn_ok, bad_ep_rej) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k45_psci_suspend_wakeup_test()
+                } else {
+                    (false, 0, false, false)
+                };
+            let k45_len = format_k45_line(
+                K45BootSummary {
+                    psci_v1_ok,
+                    standby_irq,
+                    pwrdn_ok,
+                    bad_ep_rej,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k45_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

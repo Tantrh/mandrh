@@ -430,6 +430,136 @@ pub fn contains_k44_line(haystack: &[u8]) -> bool {
         .any(|window| window == K44_EXPECTED_LINE)
 }
 
+/// Encoded `PSCI 1.0` version returned by `PSCI_VERSION` in K45.
+pub const PSCI_VERSION_1_0: u64 = 0x0001_0000;
+/// ARM DEN0022D `PSCI_CPU_SUSPEND` (64-bit SMC64/HVC64) function identifier.
+pub const PSCI_0_2_FN64_CPU_SUSPEND: u64 = 0xC400_0001;
+/// `PSCI` `INVALID_PARAMETERS` return value (`-2`).
+pub const PSCI_RET_INVALID_PARAMETERS: u64 = (-2i64) as u64;
+/// `PSCI` `INVALID_ADDRESS` return value (`-9`).
+pub const PSCI_RET_INVALID_ADDRESS: u64 = (-9i64) as u64;
+/// `power_state` bit `16` selecting `StateType = Powerdown` (`0` is `Standby`).
+pub const PSCI_SUSPEND_STATE_TYPE_BIT: u64 = 1 << 16;
+/// Context ID echoed into `x0` at `__k45_resume_entry` after `PSCI_CPU_SUSPEND` powerdown.
+pub const K45_CONTEXT_ID: u64 = 0x4B34_3557_4152_4D31;
+/// Out-of-bounds entry IPA rejected by `k45_psci_dispatch` with `PSCI_RET_INVALID_ADDRESS`.
+pub const K45_BAD_ENTRY_IPA: u64 = 0x0000_0000_8000_0000;
+/// `HVC` immediate emitted by the K45 guest after completing suspend/resume probes.
+pub const K45_HVC_DONE: u16 = 0x003E;
+/// Exact K45 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K45_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K45 psci=1.0 standby=27 pwrdn=ok bad_ep=rej\n";
+
+/// Decoded `PSCI_CPU_SUSPEND` `StateType`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum K45SuspendMode {
+    Standby,
+    Powerdown,
+}
+
+/// Decodes `PSCI_CPU_SUSPEND` `power_state` rejecting reserved upper bits.
+pub const fn k45_decode_suspend_mode(power_state: u64) -> Option<K45SuspendMode> {
+    if (power_state & !0x01FF_FFFF) != 0 {
+        return None;
+    }
+    if (power_state & PSCI_SUSPEND_STATE_TYPE_BIT) == 0 {
+        Some(K45SuspendMode::Standby)
+    } else {
+        Some(K45SuspendMode::Powerdown)
+    }
+}
+
+/// Verifies `entry` is 4-byte aligned and inside `[text_start, text_end)`.
+pub const fn k45_entry_addr_valid(entry: u64, text_start: u64, text_end: u64) -> bool {
+    (entry & 0x3) == 0 && text_start < text_end && entry >= text_start && entry < text_end
+}
+
+/// Action returned by the pure `#![no_std]` `PSCI 1.0` K45 dispatcher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum K45PsciAction {
+    Return(u64),
+    SuspendStandby,
+    SuspendPowerdown { entry: u64, context_id: u64 },
+}
+
+/// Pure `#![no_std]` `PSCI 1.0` `CPU_SUSPEND` dispatcher for K45.
+pub const fn k45_psci_dispatch(
+    func_id: u64,
+    arg1: u64,
+    arg2: u64,
+    arg3: u64,
+    text_start: u64,
+    text_end: u64,
+) -> K45PsciAction {
+    match func_id {
+        PSCI_0_2_FN_VERSION => K45PsciAction::Return(PSCI_VERSION_1_0),
+        PSCI_1_0_FN_FEATURES => {
+            if arg1 == PSCI_0_2_FN64_CPU_SUSPEND
+                || arg1 == PSCI_0_2_FN_VERSION
+                || arg1 == PSCI_1_0_FN_FEATURES
+            {
+                K45PsciAction::Return(PSCI_RET_SUCCESS)
+            } else {
+                K45PsciAction::Return(PSCI_RET_NOT_SUPPORTED)
+            }
+        }
+        PSCI_0_2_FN64_CPU_SUSPEND => match k45_decode_suspend_mode(arg1) {
+            None => K45PsciAction::Return(PSCI_RET_INVALID_PARAMETERS),
+            Some(K45SuspendMode::Standby) => K45PsciAction::SuspendStandby,
+            Some(K45SuspendMode::Powerdown) => {
+                if k45_entry_addr_valid(arg2, text_start, text_end) {
+                    K45PsciAction::SuspendPowerdown {
+                        entry: arg2,
+                        context_id: arg3,
+                    }
+                } else {
+                    K45PsciAction::Return(PSCI_RET_INVALID_ADDRESS)
+                }
+            }
+        },
+        _ => K45PsciAction::Return(PSCI_RET_NOT_SUPPORTED),
+    }
+}
+
+/// Measured facts printed on the K45 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K45BootSummary {
+    pub psci_v1_ok: bool,
+    pub standby_irq: u32,
+    pub pwrdn_ok: bool,
+    pub bad_ep_rej: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k45_line(summary: K45BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K45 psci=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.psci_v1_ok { b"1.0" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" standby=");
+    push_decimal(buf, &mut pos, summary.standby_irq as usize);
+    push_bytes(buf, &mut pos, b" pwrdn=");
+    push_bytes(buf, &mut pos, if summary.pwrdn_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" bad_ep=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.bad_ep_rej { b"rej" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K45 verification line.
+pub fn contains_k45_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K45_EXPECTED_LINE.len())
+        .any(|window| window == K45_EXPECTED_LINE)
+}
+
 /// `HCR_EL2.TPC` (`TPCP`) bit trapping Point-of-Coherency cache maintenance (`DC CIVAC`, `DC CVAC`).
 pub const HCR_EL2_TPC: u64 = 1u64 << 23;
 /// `HCR_EL2.TPU` bit trapping Point-of-Unification cache maintenance (`IC IALLU`, `DC CVAU`).
@@ -9980,6 +10110,119 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K44 widths=0 sext=err xzr=err isv0_rej=err\n"
+        );
+    }
+
+    #[test]
+    fn k45_psci10_cpu_suspend_and_format_line() {
+        assert_eq!(k45_decode_suspend_mode(0), Some(K45SuspendMode::Standby));
+        assert_eq!(
+            k45_decode_suspend_mode(PSCI_SUSPEND_STATE_TYPE_BIT),
+            Some(K45SuspendMode::Powerdown)
+        );
+        assert_eq!(k45_decode_suspend_mode(1u64 << 31), None);
+        assert_eq!(k45_decode_suspend_mode(1u64 << 40), None);
+
+        let text_start = 0x4008_0000u64;
+        let text_end = 0x400C_0000u64;
+        assert!(k45_entry_addr_valid(0x4009_1000, text_start, text_end));
+        assert!(!k45_entry_addr_valid(0x4009_1002, text_start, text_end));
+        assert!(!k45_entry_addr_valid(
+            K45_BAD_ENTRY_IPA,
+            text_start,
+            text_end
+        ));
+        assert!(!k45_entry_addr_valid(0x4009_1000, text_end, text_start));
+
+        assert_eq!(
+            k45_psci_dispatch(PSCI_0_2_FN_VERSION, 0, 0, 0, text_start, text_end),
+            K45PsciAction::Return(PSCI_VERSION_1_0)
+        );
+        assert_eq!(
+            k45_psci_dispatch(
+                PSCI_1_0_FN_FEATURES,
+                PSCI_0_2_FN64_CPU_SUSPEND,
+                0,
+                0,
+                text_start,
+                text_end
+            ),
+            K45PsciAction::Return(PSCI_RET_SUCCESS)
+        );
+        assert_eq!(
+            k45_psci_dispatch(PSCI_1_0_FN_FEATURES, 0x1234, 0, 0, text_start, text_end),
+            K45PsciAction::Return(PSCI_RET_NOT_SUPPORTED)
+        );
+        assert_eq!(
+            k45_psci_dispatch(PSCI_0_2_FN64_CPU_SUSPEND, 0, 0, 0, text_start, text_end),
+            K45PsciAction::SuspendStandby
+        );
+        assert_eq!(
+            k45_psci_dispatch(
+                PSCI_0_2_FN64_CPU_SUSPEND,
+                PSCI_SUSPEND_STATE_TYPE_BIT,
+                0x4009_1000,
+                K45_CONTEXT_ID,
+                text_start,
+                text_end
+            ),
+            K45PsciAction::SuspendPowerdown {
+                entry: 0x4009_1000,
+                context_id: K45_CONTEXT_ID,
+            }
+        );
+        assert_eq!(
+            k45_psci_dispatch(
+                PSCI_0_2_FN64_CPU_SUSPEND,
+                PSCI_SUSPEND_STATE_TYPE_BIT,
+                K45_BAD_ENTRY_IPA,
+                0,
+                text_start,
+                text_end
+            ),
+            K45PsciAction::Return(PSCI_RET_INVALID_ADDRESS)
+        );
+        assert_eq!(
+            k45_psci_dispatch(
+                PSCI_0_2_FN64_CPU_SUSPEND,
+                1u64 << 31,
+                0x4009_1000,
+                0,
+                text_start,
+                text_end
+            ),
+            K45PsciAction::Return(PSCI_RET_INVALID_PARAMETERS)
+        );
+        assert_eq!(
+            k45_psci_dispatch(0x8400_DEAD, 0, 0, 0, text_start, text_end),
+            K45PsciAction::Return(PSCI_RET_NOT_SUPPORTED)
+        );
+
+        let mut buf = [0u8; 96];
+        let len = format_k45_line(
+            K45BootSummary {
+                psci_v1_ok: true,
+                standby_irq: VTIMER_PPI_INTID,
+                pwrdn_ok: true,
+                bad_ep_rej: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K45_EXPECTED_LINE);
+        assert!(contains_k45_line(&buf[..len]));
+
+        let err_len = format_k45_line(
+            K45BootSummary {
+                psci_v1_ok: false,
+                standby_irq: 0,
+                pwrdn_ok: false,
+                bad_ep_rej: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K45 psci=err standby=0 pwrdn=err bad_ep=err\n"
         );
     }
 }
