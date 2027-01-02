@@ -153,7 +153,7 @@ pub(crate) fn apply_unix_nofollow_nonblock(opts: &mut OpenOptions) -> Result<(),
     Ok(())
 }
 
-pub(crate) fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
+pub fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt as _;
@@ -224,7 +224,7 @@ fn verify_existing_real_dir(dir: &Path) -> Result<(), SiteError> {
     Ok(())
 }
 
-pub(crate) fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
+pub fn ensure_safe_dir_nofollow(dir: &Path) -> Result<(), SiteError> {
     if dir.as_os_str().is_empty() {
         return Ok(());
     }
@@ -275,7 +275,7 @@ fn check_regular_target_or_missing(path: &Path) -> Result<(), SiteError> {
     }
 }
 
-pub(crate) fn write_regular_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
+pub fn write_regular_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result<(), SiteError> {
     let safe_path = sanitize_terminal_text(&path.display().to_string());
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
@@ -346,7 +346,7 @@ pub(crate) fn write_regular_atomic_nofollow(path: &Path, bytes: &[u8]) -> Result
     Ok(())
 }
 
-pub(crate) fn read_regular_file_capped(
+pub fn read_regular_file_capped(
     path: &Path,
     max_bytes: u64,
     label: &str,

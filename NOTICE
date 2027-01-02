@@ -10,11 +10,11 @@ Linux kernel, systemd, Firecracker, and firmware images are external Interop
 targets only and are never vendored into core Apache-2.0 source archives.
 
 Mirrored first-party components:
-- Sharbh srx-site pure-Rust HTTP/1.1 + rustls client (Apache-2.0): mirrored byte-for-byte in crates/mn-site/src/http.rs.
+- Sharbh srx-site pure-Rust HTTP/1.1 + rustls client (Apache-2.0): mirrored byte-for-byte in crates/mn-site/host/src/http.rs.
 - Prangri pn-web zero-JS component kit and editorial CSS (Apache-2.0): mirrored in crates/mn-site/src/nx/.
 
 Transitive third-party license notices:
-- ring (https://github.com/briansmith/ring, MIT AND ISC AND OpenSSL): transitive via rustls in standalone mn-site TLS deployment client (clarified in deny.toml).
+- ring (https://github.com/briansmith/ring, MIT AND ISC AND OpenSSL): transitive via rustls in mn-site-host TLS deployment client (clarified in deny.toml).
 - unicode-ident (https://github.com/dtolnay/unicode-ident, (MIT OR Apache-2.0) AND Unicode-3.0): build-time dependency of curve25519-dalek and der_derive.
   Unicode data copyright (c) 1991-2023 Unicode, Inc., used under the Unicode License v3 (https://www.unicode.org/license.txt).
 

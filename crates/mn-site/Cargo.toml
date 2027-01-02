@@ -1,4 +1,6 @@
 [workspace]
+members = ["host"]
+default-members = [".", "host"]
 resolver = "3"
 
 [package]
@@ -10,15 +12,7 @@ license = "Apache-2.0"
 repository = "https://github.com/Tantrh/mandrh"
 authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
 publish = false
-description = "Pure-Rust zero-JS static site generator and Cloudflare Pages deployer for Mandrh (mandrh.dev)."
-
-[dependencies]
-flate2 = "1"
-mn-arcade = { path = "../mn-arcade", version = "0.0.1" }
-mn-flagship = { path = "../mn-flagship", version = "0.0.1" }
-mn-island = { path = "../mn-island", version = "0.0.1" }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-rustls-native-certs = "0.8"
+description = "Pure-Rust standard-library rendering and validation core for Mandrh (mandrh.dev)."
 
 [lints.rust]
 unsafe_code = "forbid"

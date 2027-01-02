@@ -1109,9 +1109,44 @@ fn check_file_header(repo_root: &Path, rel: &str) -> Result<(), String> {
     Ok(())
 }
 
+// Restrict the site core to these manifest sections. The host package owns
+// deployment, compression, and game dependencies. Keep this check offline.
+fn check_site_manifest(manifest: &str) -> Result<(), String> {
+    for line in manifest.lines() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        if line.is_empty()
+            || matches!(
+                line,
+                "[package]" | "[workspace]" | "[lints.rust]" | "[lints.clippy]"
+            )
+        {
+            continue;
+        }
+        let key = line.split_once('=').map(|(key, _)| key.trim());
+        if !key.is_some_and(|k| {
+            !k.is_empty()
+                && !matches!(
+                    k,
+                    "dependencies" | "dev-dependencies" | "build-dependencies" | "target"
+                )
+                && k.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        }) {
+            return Err("Keep crates/mn-site/Cargo.toml dependency-free. Put host integrations in crates/mn-site/host/Cargo.toml.".to_owned());
+        }
+    }
+    Ok(())
+}
+
 fn check_site(repo_root: &Path) -> Result<(), String> {
+    let manifest = "crates/mn-site/Cargo.toml";
+    check_site_manifest(&fsio::read_regular_utf8_capped(
+        &repo_root.join(manifest),
+        fsio::MAX_XTASK_FILE_BYTES,
+        manifest,
+    )?)?;
     for rel in [
-        "crates/mn-site/Cargo.toml",
+        "crates/mn-site/host/Cargo.toml",
         "crates/mn-site/assets/base.css",
         "crates/mn-site/src/nx/mod.rs",
         "brand/assets/mark.svg",
@@ -1291,6 +1326,23 @@ mod tests {
     fn gates_module_rejects_empty_root() {
         let missing = Path::new("/nonexistent-mandrh-test-root");
         assert!(gates::check(missing).is_err());
+    }
+
+    #[test]
+    fn site_check_rejects_external_dependencies() -> Result<(), String> {
+        let clean = "[package]\nname = \"mn-site\"\n# No dependencies\n";
+        check_site_manifest(clean)?;
+        for declaration in [
+            "[dependencies]\nflate2 = \"1\"",
+            "[dev-dependencies.assert_cmd] # test",
+            "[build-dependencies]",
+            "[target.'cfg(unix)'.dependencies]",
+            "dependencies.flate2 = \"1\"",
+            "target = { foo = { dependencies = {} } }",
+        ] {
+            assert!(check_site_manifest(declaration).is_err(), "{declaration}");
+        }
+        Ok(())
     }
 
     #[test]

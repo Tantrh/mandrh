@@ -1,11 +1,12 @@
 //! Pure-Rust CLI entrypoint for `mn-site build`, `mn-site check`, `mn-site deploy`, and `mn-site wallpapers`.
 
-use mn_site::cli::{Command, parse_args_os};
-use mn_site::error::SiteError;
-use mn_site::pages_deploy::deploy_pages;
-use mn_site::terminal::sanitize_terminal_text;
-use mn_site::wallpaper::render_all_wallpapers;
 use mn_site::{SiteTarget, build, verify_output_with_bundles};
+use mn_site_host::Host;
+use mn_site_host::cli::{Command, parse_args_os};
+use mn_site_host::error::SiteError;
+use mn_site_host::pages_deploy::deploy_pages;
+use mn_site_host::terminal::sanitize_terminal_text;
+use mn_site_host::wallpaper::render_all_wallpapers;
 use std::env;
 use std::fs;
 use std::process::ExitCode;
@@ -32,8 +33,13 @@ fn main() -> ExitCode {
             expect_island,
             expect_arcade,
             expect_flagship,
-        } => build(&opts).and_then(|()| {
-            verify_output_with_bundles(&opts.out, expect_island, expect_arcade, expect_flagship)
+        } => build::<Host>(&opts).and_then(|()| {
+            verify_output_with_bundles::<Host>(
+                &opts.out,
+                expect_island,
+                expect_arcade,
+                expect_flagship,
+            )
         }),
         Command::Check {
             mut opts,
@@ -52,8 +58,13 @@ fn main() -> ExitCode {
                 opts.out = env::temp_dir()
                     .join(format!("mn-site-check-{}-{ns}-{seq}", std::process::id()));
             }
-            let check_res = build(&opts).and_then(|()| {
-                verify_output_with_bundles(&opts.out, expect_island, expect_arcade, expect_flagship)
+            let check_res = build::<Host>(&opts).and_then(|()| {
+                verify_output_with_bundles::<Host>(
+                    &opts.out,
+                    expect_island,
+                    expect_arcade,
+                    expect_flagship,
+                )
             });
             let out_display = sanitize_terminal_text(&opts.out.display().to_string());
             let repo_display = sanitize_terminal_text(&opts.repo.display().to_string());

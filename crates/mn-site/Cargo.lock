@@ -540,11 +540,16 @@ dependencies = [
 [[package]]
 name = "mn-site"
 version = "0.0.1"
+
+[[package]]
+name = "mn-site-host"
+version = "0.0.1"
 dependencies = [
  "flate2",
  "mn-arcade",
  "mn-flagship",
  "mn-island",
+ "mn-site",
  "rustls",
  "rustls-native-certs",
 ]

@@ -1,0 +1,33 @@
+[package]
+name = "mn-site-host"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.92.0"
+license = "Apache-2.0"
+repository = "https://github.com/Tantrh/mandrh"
+authors = ["Sarvex Jatasra <sarvex.jatasra@gmail.com>"]
+publish = false
+description = "Pure-Rust zero-JS static site generator and Cloudflare Pages deployer for Mandrh (mandrh.dev)."
+
+[[bin]]
+name = "mn-site"
+path = "src/main.rs"
+
+[dependencies]
+mn-site = { path = "..", version = "0.0.1" }
+flate2 = "1"
+mn-arcade = { path = "../../mn-arcade", version = "0.0.1" }
+mn-flagship = { path = "../../mn-flagship", version = "0.0.1" }
+mn-island = { path = "../../mn-island", version = "0.0.1" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+await_holding_lock = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+undocumented_unsafe_blocks = "deny"

@@ -266,7 +266,10 @@ pub fn render_game_brief(rec: &GameNarrativeRecord, base: &str) -> String {
     )
 }
 
-pub fn validate_game_narratives(repo_root: &Path) -> Result<(), SiteError> {
+pub fn validate_game_narratives(
+    repo_root: &Path,
+    flagship_slugs: impl IntoIterator<Item = &'static str>,
+) -> Result<(), SiteError> {
     let principles_bytes = crate::fsio::read_regular_file_capped(
         &repo_root.join("principles/README.md"),
         MAX_REF_BYTES,
@@ -355,15 +358,15 @@ pub fn validate_game_narratives(repo_root: &Path) -> Result<(), SiteError> {
             "Expected {EXPECTED_FLAGSHIP_COUNT} flagship and {EXPECTED_ARCADE_COUNT} arcade narratives, found {flagship_count} and {arcade_count}."
         )));
     }
-    for game in &mn_flagship::FLAGSHIP_GAMES {
-        if find_game_narrative(game.slug).is_none_or(|r| r.kind != GameKind::Flagship) {
+    for slug in flagship_slugs {
+        if find_game_narrative(slug).is_none_or(|r| r.kind != GameKind::Flagship) {
             return Err(SiteError::InvalidManifest(format!(
                 "Flagship game '{}' is missing a GameKind::Flagship narrative record.",
-                game.slug
+                slug
             )));
         }
     }
-    for slug in crate::arcade_slugs() {
+    for (slug, _) in crate::arcade_routes() {
         if find_game_narrative(slug).is_none_or(|r| r.kind != GameKind::Arcade) {
             return Err(SiteError::InvalidManifest(format!(
                 "Arcade game '{slug}' is missing a GameKind::Arcade narrative record."
@@ -420,20 +423,6 @@ pub fn render_flagship_track_hub(base: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    fn repo_root() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .canonicalize()
-            .unwrap_or_else(|_| PathBuf::from("../.."))
-    }
-
-    #[test]
-    fn all_49_game_narratives_resolve_against_repo() -> Result<(), SiteError> {
-        validate_game_narratives(&repo_root())
-    }
-
     #[test]
     fn render_game_brief_emits_required_elements_and_base_prefix() -> Result<(), String> {
         for slug in ["ridge", "fort", "ratchet"] {

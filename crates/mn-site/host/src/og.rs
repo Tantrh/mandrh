@@ -4,13 +4,10 @@ use crate::error::SiteError;
 use crate::og_card::{
     Canvas, OG_HEIGHT, OG_WIDTH, OgCardError, PNG_SIGNATURE, Rect, Rgb, sanitize_ascii_prose,
 };
+use mn_site::assets::{FAVICON_HARD_CAP, OG_CARD_HARD_CAP};
+#[cfg(test)]
+use mn_site::assets::{ROUTE_OG_SLUGS, og_slug_for_section};
 use std::path::Path;
-
-/// Maximum permitted size for each emitted OpenGraph PNG card (`64 KiB`).
-pub const OG_CARD_HARD_CAP: usize = 65_536;
-
-/// Canonical route OG card slugs emitted under `assets/og/<slug>.png`.
-pub const ROUTE_OG_SLUGS: &[&str] = &["home", "docs", "specs", "adr", "gates", "brand"];
 
 // Alpenglow Rose dark palette (`brand/tokens.toml`).
 const BG: Rgb = [0x18, 0x10, 0x21];
@@ -89,18 +86,6 @@ const CARDS: &[CardSpec] = &[
         route_label: "mandrh.dev/brand/",
     },
 ];
-
-/// Maps a page `active_section` to its emitted OpenGraph card slug.
-pub fn og_slug_for_section(section: &str) -> &'static str {
-    match section {
-        "docs" => "docs",
-        "specs" => "specs",
-        "adr" => "adr",
-        "gates" => "gates",
-        "brand" => "brand",
-        _ => "home",
-    }
-}
 
 fn map_og_err(err: OgCardError) -> SiteError {
     SiteError::InvalidManifest(err.to_string())
@@ -253,9 +238,6 @@ pub fn write_route_og_cards(out_dir: &Path, version: &str) -> Result<(), SiteErr
     Ok(())
 }
 
-/// Maximum permitted size for each emitted favicon asset (`32 KiB`).
-pub const FAVICON_HARD_CAP: usize = 32_768;
-
 /// Copies 3D Foundry favicons from `repo_root/brand/assets/`, failing closed when missing, oversized, or invalid.
 pub fn write_favicons_from_repo(repo_root: &Path, out_dir: &Path) -> Result<(), SiteError> {
     let brand_dir = repo_root.join("brand/assets");
@@ -352,7 +334,7 @@ mod tests {
         fs::write(brand.join("favicon.ico"), vec![0u8; FAVICON_HARD_CAP + 1])?;
         assert!(write_favicons_from_repo(&base, &base.join("out_over")).is_err());
 
-        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let out_ok = base.join("out_ok");
         write_favicons_from_repo(&repo_root, &out_ok)?;
         for rel in [
@@ -384,7 +366,7 @@ mod tests {
         ));
         assert!(!real.join("og_out").exists());
 
-        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         assert!(matches!(
             write_favicons_from_repo(&repo_root, &link.join("fav_out")),
             Err(SiteError::SecurityViolation(_))
