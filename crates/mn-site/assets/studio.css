@@ -2,7 +2,7 @@
    Never linked on Tier-1 marketing or documentation routes. */
 
 .gallery-card { border: 1px solid var(--mn-border); border-radius: 6px; overflow: hidden; background: var(--mn-bg); margin: 0; }
-.gallery-label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--mn-border); font-size: 0.8125rem; color: var(--mn-ink); }
+.gallery-label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; font-size: 0.8125rem; color: var(--mn-ink); }
 .social-preview-stage, .lockup-stage { display: flex; align-items: center; justify-content: center; background: var(--mn-band); padding: 16px; }
 .lockup-stage--dark { background: #181021; }
 .swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 16px 0; }
