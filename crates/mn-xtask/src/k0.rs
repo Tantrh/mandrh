@@ -57,6 +57,7 @@ const K42_LINE: &str = "Mandrh Substrate-K K42 trvm=ok tdz=64 tpc=ok tpu=ok";
 const K43_LINE: &str = "Mandrh Substrate-K K43 twe=ok ttlb=ok tsw=ok tacr=ok";
 const K44_LINE: &str = "Mandrh Substrate-K K44 widths=4 sext=ok xzr=ok isv0_rej=ok";
 const K45_LINE: &str = "Mandrh Substrate-K K45 psci=1.0 standby=27 pwrdn=ok bad_ep=rej";
+const K46_LINE: &str = "Mandrh Substrate-K K46 smp_vgic=2 ipi_0to1=6 ipi_1to0=7 bad_tgt=rej";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(8);
 const MAX_QEMU_CAPTURE_BYTES: usize = 1024 * 1024;
 
@@ -166,12 +167,13 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
         ("K43", K43_LINE),
         ("K44", K44_LINE),
         ("K45", K45_LINE),
+        ("K46", K46_LINE),
     ] {
         ensure_serial_contains(&serial_el2, expected, label)?;
     }
 
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}', K17 verified '{K17_LINE}', K18 verified '{K18_LINE}', K19 verified '{K19_LINE}', K20 verified '{K20_LINE}', K21 verified '{K21_LINE}', K22 verified '{K22_LINE}', K23 verified '{K23_LINE}', K24 verified '{K24_LINE}', K25 verified '{K25_LINE}', K26 verified '{K26_LINE}', K27 verified '{K27_LINE}', K28 verified '{K28_LINE}', K29 verified '{K29_LINE}', K30 verified '{K30_LINE}', K31 verified '{K31_LINE}', K32 verified '{K32_LINE}', K33 verified '{K33_LINE}', K34 verified '{K34_LINE}', K35 verified '{K35_LINE}', K36 verified '{K36_LINE}', K37 verified '{K37_LINE}', K38 verified '{K38_LINE}', K39 verified '{K39_LINE}', K40 verified '{K40_LINE}', K41 verified '{K41_LINE}', K42 verified '{K42_LINE}', K43 verified '{K43_LINE}', K44 verified '{K44_LINE}', K45 verified '{K45_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}', K17 verified '{K17_LINE}', K18 verified '{K18_LINE}', K19 verified '{K19_LINE}', K20 verified '{K20_LINE}', K21 verified '{K21_LINE}', K22 verified '{K22_LINE}', K23 verified '{K23_LINE}', K24 verified '{K24_LINE}', K25 verified '{K25_LINE}', K26 verified '{K26_LINE}', K27 verified '{K27_LINE}', K28 verified '{K28_LINE}', K29 verified '{K29_LINE}', K30 verified '{K30_LINE}', K31 verified '{K31_LINE}', K32 verified '{K32_LINE}', K33 verified '{K33_LINE}', K34 verified '{K34_LINE}', K35 verified '{K35_LINE}', K36 verified '{K36_LINE}', K37 verified '{K37_LINE}', K38 verified '{K38_LINE}', K39 verified '{K39_LINE}', K40 verified '{K40_LINE}', K41 verified '{K41_LINE}', K42 verified '{K42_LINE}', K43 verified '{K43_LINE}', K44 verified '{K44_LINE}', K45 verified '{K45_LINE}', K46 verified '{K46_LINE}')."
     );
     Ok(())
 }
@@ -502,6 +504,10 @@ mod tests {
         assert_eq!(
             K45_LINE,
             "Mandrh Substrate-K K45 psci=1.0 standby=27 pwrdn=ok bad_ep=rej"
+        );
+        assert_eq!(
+            K46_LINE,
+            "Mandrh Substrate-K K46 smp_vgic=2 ipi_0to1=6 ipi_1to0=7 bad_tgt=rej"
         );
     }
 

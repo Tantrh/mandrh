@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K45` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K46` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -58,6 +58,7 @@ This receipt records the `K0`–`K45` boot results. Primary gate `MN-3` stays `p
 | `K43` | `EL2` `HCR_EL2` trap matrix: `TWE` `WFE` trap, `TTLB` `TLBI VMALLE1`/`VAE1` emulation, `TSW` `DC CISW` denial, and `TACR` `ACTLR_EL1` RAZ/WI virtualization on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K44` | Stage-2 `vMMIO` emulator: `1`/`2`/`4`/`8`-byte widths, `SSE`/`SF` sign extension, `SRT=31` `XZR` store safety, and `ISV=0` `STP` rejection on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K45` | `PSCI 1.0` `CPU_SUSPEND`: `Standby` and `Powerdown` warm-reset resume with hardware `CNTV` `PPI 27` wakeup and `INVALID_ADDRESS` guard on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K46` | Dual-core `SMP` `vGICD_SGIR` virtual IPI relay: `vSGI #6` (`0->1`) and `vSGI #7` (`1->0`) over hardware `SGI #4`/`#5` and banked `GICH_LR0`, plus invalid target rejection on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -110,6 +111,7 @@ This receipt records the `K0`–`K45` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K43 twe=ok ttlb=ok tsw=ok tacr=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K44 widths=4 sext=ok xzr=ok isv0_rej=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K45 psci=1.0 standby=27 pwrdn=ok bad_ep=rej`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K46 smp_vgic=2 ipi_0to1=6 ipi_1to0=7 bad_tgt=rej`.
 
 ## Reproduce Locally
 

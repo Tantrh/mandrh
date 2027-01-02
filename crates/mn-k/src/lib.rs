@@ -560,6 +560,103 @@ pub fn contains_k45_line(haystack: &[u8]) -> bool {
         .any(|window| window == K45_EXPECTED_LINE)
 }
 
+/// `GICD_IPRIORITYR1` offset (banked per-CPU priorities for SGIs `4..=7`).
+pub const GICD_IPRIORITYR1: usize = 0x404;
+/// Unmapped IPA aperture emulating the K46 dual-vCPU `vGICD` distributor.
+pub const K46_VGICD_IPA: u64 = 0x0000_0000_8900_0000;
+/// `vGICD_SGIR` register offset within `K46_VGICD_IPA`.
+pub const K46_VGICD_SGIR_OFFSET: u64 = 0x0F00;
+/// Physical `GICv2` SGI carrying `vCPU 0 -> vCPU 1` virtual IPIs in K46.
+pub const K46_PHYS_SGI_0TO1: u32 = 4;
+/// Physical `GICv2` SGI carrying `vCPU 1 -> vCPU 0` virtual IPIs in K46.
+pub const K46_PHYS_SGI_1TO0: u32 = 5;
+/// Virtual SGI sent from `vCPU 0` to `vCPU 1` in K46.
+pub const K46_VSGI_0TO1: u32 = 6;
+/// Virtual SGI sent from `vCPU 1` to `vCPU 0` in K46.
+pub const K46_VSGI_1TO0: u32 = 7;
+/// Virtual `MPIDR_EL1` identity assigned to `vCPU 0` in K46.
+pub const K46_VMPIDR_CPU0: u64 = 0x0000_0000_8000_0000;
+/// Virtual `MPIDR_EL1` identity assigned to `vCPU 1` in K46.
+pub const K46_VMPIDR_CPU1: u64 = 0x0000_0000_8000_0001;
+/// `HVC` immediate emitted by `vCPU 1` after enabling `GICV` and unmasking IRQs.
+pub const K46_HVC_VCPU1_READY: u16 = 0x003F;
+/// `HVC` immediate emitted by each K46 vCPU when completing the cross-vCPU IPI test.
+pub const K46_HVC_DONE: u16 = 0x0040;
+/// Exact K46 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K46_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K46 smp_vgic=2 ipi_0to1=6 ipi_1to0=7 bad_tgt=rej\n";
+
+/// Decoded unicast `vGICD_SGIR` route target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K46SgiRoute {
+    pub target_vcpu: u32,
+    pub vsgi_id: u32,
+}
+
+/// Encodes a unicast `vGICD_SGIR` write targeting `target_vcpu` with `vsgi_id`.
+pub const fn k46_encode_vgicd_sgir(target_vcpu: u32, vsgi_id: u32) -> u32 {
+    ((1u32 << (target_vcpu & 7)) << 16) | (vsgi_id & 0x0F)
+}
+
+/// Validates and decodes a unicast `vGICD_SGIR` write for `vcpu_count` vCPUs.
+pub const fn k46_route_vgicd_sgir(
+    sgir: u32,
+    sender_vcpu: u32,
+    vcpu_count: u32,
+) -> Option<K46SgiRoute> {
+    if vcpu_count == 0 || vcpu_count > 8 || sender_vcpu >= vcpu_count {
+        return None;
+    }
+    let filter = (sgir >> 24) & 0x03;
+    if filter != 0 {
+        return None;
+    }
+    let target_mask = (sgir >> 16) & 0xFF;
+    let valid_mask = (1u32 << vcpu_count) - 1;
+    if target_mask == 0 || (target_mask & !valid_mask) != 0 || target_mask.count_ones() != 1 {
+        return None;
+    }
+    Some(K46SgiRoute {
+        target_vcpu: target_mask.trailing_zeros(),
+        vsgi_id: sgir & 0x0F,
+    })
+}
+
+/// Measured facts printed on the K46 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K46BootSummary {
+    pub smp_vgic: u32,
+    pub ipi_0to1: u32,
+    pub ipi_1to0: u32,
+    pub bad_tgt_rej: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k46_line(summary: K46BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K46 smp_vgic=");
+    push_decimal(buf, &mut pos, summary.smp_vgic as usize);
+    push_bytes(buf, &mut pos, b" ipi_0to1=");
+    push_decimal(buf, &mut pos, summary.ipi_0to1 as usize);
+    push_bytes(buf, &mut pos, b" ipi_1to0=");
+    push_decimal(buf, &mut pos, summary.ipi_1to0 as usize);
+    push_bytes(buf, &mut pos, b" bad_tgt=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.bad_tgt_rej { b"rej" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K46 verification line.
+pub fn contains_k46_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K46_EXPECTED_LINE.len())
+        .any(|window| window == K46_EXPECTED_LINE)
+}
+
 /// `HCR_EL2.TPC` (`TPCP`) bit trapping Point-of-Coherency cache maintenance (`DC CIVAC`, `DC CVAC`).
 pub const HCR_EL2_TPC: u64 = 1u64 << 23;
 /// `HCR_EL2.TPU` bit trapping Point-of-Unification cache maintenance (`IC IALLU`, `DC CVAU`).
@@ -10223,6 +10320,74 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K45 psci=err standby=0 pwrdn=err bad_ep=err\n"
+        );
+    }
+
+    #[test]
+    fn k46_smp_vgicd_sgi_routing_and_format_line() {
+        assert_eq!(GICD_IPRIORITYR1, 0x404);
+        assert_eq!(
+            k46_route_vgicd_sgir(k46_encode_vgicd_sgir(1, K46_VSGI_0TO1), 0, 2),
+            Some(K46SgiRoute {
+                target_vcpu: 1,
+                vsgi_id: K46_VSGI_0TO1,
+            })
+        );
+        assert_eq!(
+            k46_route_vgicd_sgir(k46_encode_vgicd_sgir(0, K46_VSGI_1TO0), 1, 2),
+            Some(K46SgiRoute {
+                target_vcpu: 0,
+                vsgi_id: K46_VSGI_1TO0,
+            })
+        );
+        assert_eq!(
+            k46_route_vgicd_sgir(k46_encode_vgicd_sgir(3, 8), 0, 2),
+            None
+        );
+        assert_eq!(k46_route_vgicd_sgir(6, 0, 2), None);
+        assert_eq!(k46_route_vgicd_sgir((0b11u32 << 16) | 6, 0, 2), None);
+        assert_eq!(
+            k46_route_vgicd_sgir((1u32 << 24) | k46_encode_vgicd_sgir(1, 6), 0, 2),
+            None
+        );
+        assert_eq!(
+            k46_route_vgicd_sgir(k46_encode_vgicd_sgir(0, 6), 0, 0),
+            None
+        );
+        assert_eq!(
+            k46_route_vgicd_sgir(k46_encode_vgicd_sgir(0, 6), 0, 9),
+            None
+        );
+        assert_eq!(
+            k46_route_vgicd_sgir(k46_encode_vgicd_sgir(0, 6), 2, 2),
+            None
+        );
+
+        let mut buf = [0u8; 96];
+        let len = format_k46_line(
+            K46BootSummary {
+                smp_vgic: 2,
+                ipi_0to1: K46_VSGI_0TO1,
+                ipi_1to0: K46_VSGI_1TO0,
+                bad_tgt_rej: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K46_EXPECTED_LINE);
+        assert!(contains_k46_line(&buf[..len]));
+
+        let err_len = format_k46_line(
+            K46BootSummary {
+                smp_vgic: 1,
+                ipi_0to1: 0,
+                ipi_1to0: 0,
+                bad_tgt_rej: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K46 smp_vgic=1 ipi_0to1=0 ipi_1to0=0 bad_tgt=err\n"
         );
     }
 }
