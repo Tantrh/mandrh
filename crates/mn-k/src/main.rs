@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K43 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K44 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -73,20 +73,21 @@ mod bare {
         K41_WATCH_INIT, K41_WATCH_IPA, K41_WATCH_MAGIC, K41BootSummary, K41Stage2Spec,
         K42_DATA_IPA, K42_HVC_DONE, K42_SHADOW_TTBR0, K42_STACK_IPA, K42_TAIL_CANARY,
         K42BootSummary, K43_ACTLR_PROBE, K43_DC_CISW_ARG, K43_HVC_DONE, K43_TLBI_VA_ARG,
-        K43BootSummary, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM,
-        MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX,
-        PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT,
-        PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT,
-        PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE,
-        PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE,
-        PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR,
-        PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF,
-        PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO,
-        PSCI_0_2_FN64_CPU_ON, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable,
-        PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M,
-        SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS,
-        SMMU_CMDQ_PROD, SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT,
-        SMMU_CR0, SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
+        K43BootSummary, K44_HVC_DONE, K44_VMMIO_IPA, K44_VMMIO_SIZE, K44BootSummary, K44MmioBank,
+        KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR,
+        MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
+        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
+        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
+        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
+        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
+        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
+        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PciMsixCap,
+        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
+        SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
+        SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
+        SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
         SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
         SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION, SMMU_EVT_F_TRANSLATION, SMMU_GBPA,
         SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR, SMMU_GERROR_CMDQ_ERR,
@@ -114,23 +115,24 @@ mod bare {
         build_stage2_k40_vmgen, build_stage2_k41_debug, build_stage2_smmu_l3_msi,
         build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el,
         decode_dczid_block_bytes, decode_esr_ec, decode_hpfar_ipa, decode_k41_brk_imm,
-        decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block,
-        enforce_k37_sctlr_wxn, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
-        format_k5_line, format_k6_line, format_k7_line, format_k8_line, format_k9_line,
-        format_k10_line, format_k11_line, format_k12_line, format_k13_line, format_k14_line,
-        format_k15_line, format_k16_line, format_k17_line, format_k18_line, format_k19_line,
-        format_k20_line, format_k21_line, format_k22_line, format_k23_line, format_k24_line,
-        format_k25_line, format_k26_line, format_k27_line, format_k28_line, format_k29_line,
-        format_k30_line, format_k31_line, format_k32_line, format_k33_line, format_k34_line,
-        format_k35_line, format_k36_line, format_k37_line, format_k38_line, format_k39_line,
-        format_k40_line, format_k41_line, format_k42_line, format_k43_line, gicd_sgir_target_cpu,
-        gich_all_lrs_empty, gich_lr_offset, gich_lr_pending, gich_lr_pending_eoi, gich_lr_state,
-        gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
-        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
-        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
-        is_k20_s2_ro_write_fault, is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap,
-        is_k37_smc_trap, is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap,
-        is_k41_softstep_trap, is_k41_store_watchpoint_trap, is_k43_trapped_wfe, is_virtio_rng_pci,
+        decode_k44_mmio_trap, decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap,
+        device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line, format_k3_line,
+        format_k4_line, format_k5_line, format_k6_line, format_k7_line, format_k8_line,
+        format_k9_line, format_k10_line, format_k11_line, format_k12_line, format_k13_line,
+        format_k14_line, format_k15_line, format_k16_line, format_k17_line, format_k18_line,
+        format_k19_line, format_k20_line, format_k21_line, format_k22_line, format_k23_line,
+        format_k24_line, format_k25_line, format_k26_line, format_k27_line, format_k28_line,
+        format_k29_line, format_k30_line, format_k31_line, format_k32_line, format_k33_line,
+        format_k34_line, format_k35_line, format_k36_line, format_k37_line, format_k38_line,
+        format_k39_line, format_k40_line, format_k41_line, format_k42_line, format_k43_line,
+        format_k44_line, gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset, gich_lr_pending,
+        gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
+        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
+        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
+        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
+        is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap, is_k37_smc_trap,
+        is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap, is_k41_softstep_trap,
+        is_k41_store_watchpoint_trap, is_k43_trapped_wfe, is_k44_isv_zero_dabt, is_virtio_rng_pci,
         k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32,
         k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
         k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order, k39_tlbi_ipas2_arg,
@@ -384,6 +386,19 @@ mod bare {
     static K43_TACR_WR_TRAPPED: AtomicBool = AtomicBool::new(false);
     static K43_TACR_RD_TRAPPED: AtomicBool = AtomicBool::new(false);
     static K43_GUEST_OK: AtomicBool = AtomicBool::new(false);
+    struct K44BankCell(UnsafeCell<K44MmioBank>);
+
+    // SAFETY: Single-core `EL2` exclusively owns `K44_BANK` while K44 runs.
+    unsafe impl Sync for K44BankCell {}
+
+    static K44_BANK: K44BankCell = K44BankCell(UnsafeCell::new(K44MmioBank::EMPTY));
+    static K44_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K44_WR_WIDTH_MASK: AtomicU32 = AtomicU32::new(0);
+    static K44_RD_WIDTH_MASK: AtomicU32 = AtomicU32::new(0);
+    static K44_SSE_MASK: AtomicU32 = AtomicU32::new(0);
+    static K44_XZR_WR_SEEN: AtomicBool = AtomicBool::new(false);
+    static K44_ISV0_REJECTED: AtomicBool = AtomicBool::new(false);
+    static K44_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -509,6 +524,7 @@ mod bare {
         static __k41_sstep_after: u8;
         static __k42_cache_traps_guest_el1: u8;
         static __k43_hcr_traps_guest_el1: u8;
+        static __k44_mmio_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4345,6 +4361,67 @@ mod bare {
         1:
             wfe
             b 1b
+
+        .global __k44_mmio_guest_el1
+        __k44_mmio_guest_el1:
+            mov x19, #1
+            mov x1, #0x85
+            movz x2, #0x80F1
+            movz x3, #0xCAFE
+            movk x3, #0x8000, lsl #16
+            movz x4, #0x4F38
+            movk x4, #0x4D49, lsl #16
+            movk x4, #0x344D, lsl #32
+            movk x4, #0x4B34, lsl #48
+            // Probe 1: 1/2/4/8-byte trapped Stage-2 MMIO writes and unsigned reads.
+            strb w1, [x0, #0]
+            strh w2, [x0, #2]
+            str w3, [x0, #4]
+            str x4, [x0, #8]
+            ldrb w5, [x0, #0]
+            cmp x5, x1
+            csel x19, x19, xzr, eq
+            ldrh w6, [x0, #2]
+            cmp x6, x2
+            csel x19, x19, xzr, eq
+            ldr w7, [x0, #4]
+            cmp x7, x3
+            csel x19, x19, xzr, eq
+            ldr x8, [x0, #8]
+            cmp x8, x4
+            csel x19, x19, xzr, eq
+            // Probe 2: hardware `SSE=1` sign-extending loads (`SF=0` 32-bit and `SF=1` 64-bit).
+            ldrsb w9, [x0, #0]
+            sxtb w15, w1
+            cmp x9, x15
+            csel x19, x19, xzr, eq
+            ldrsb x10, [x0, #0]
+            sxtb x15, w1
+            cmp x10, x15
+            csel x19, x19, xzr, eq
+            ldrsh x11, [x0, #2]
+            sxth x15, w2
+            cmp x11, x15
+            csel x19, x19, xzr, eq
+            ldrsw x12, [x0, #4]
+            sxtw x15, w3
+            cmp x12, x15
+            csel x19, x19, xzr, eq
+            // Probe 3: `SRT=31` (`XZR`) zero-register store clears bytes `8..16` safely.
+            str xzr, [x0, #8]
+            ldr x13, [x0, #8]
+            cmp x13, xzr
+            csel x19, x19, xzr, eq
+            // Probe 4: `STP` produces `ISV=0` Stage-2 abort; `EL2` rejects it without mutating byte 0.
+            stp x1, x2, [x0, #0]
+            ldrb w14, [x0, #0]
+            cmp x14, x1
+            csel x19, x19, xzr, eq
+            mov x0, x19
+            hvc #0x3d
+        1:
+            wfe
+            b 1b
         "#
     );
 
@@ -5819,6 +5896,71 @@ mod bare {
                         K43_TTLB_VA_TRAPPED.store(true, Ordering::SeqCst);
                     }
                     return 1;
+                }
+            }
+        }
+        if is_k7_hvc(esr, K44_HVC_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let flag = unsafe { read_volatile(regs) };
+            K44_GUEST_OK.store(flag == 1, Ordering::SeqCst);
+            return 2;
+        }
+        if K44_ACTIVE.load(Ordering::SeqCst)
+            && (K44_VMMIO_IPA..(K44_VMMIO_IPA + K44_VMMIO_SIZE)).contains(&far)
+        {
+            if is_k44_isv_zero_dabt(esr) {
+                K44_ISV0_REJECTED.store(true, Ordering::SeqCst);
+                return 1;
+            }
+            if let Some(trap) = decode_k44_mmio_trap(esr) {
+                let offset = (far - K44_VMMIO_IPA) as usize;
+                let wbit = trap.width_bit();
+                if trap.is_write {
+                    let val = if trap.srt == 31 {
+                        K44_XZR_WR_SEEN.store(true, Ordering::SeqCst);
+                        0
+                    } else if usize::from(trap.srt) < 20 {
+                        // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                        unsafe { read_volatile(regs.add(usize::from(trap.srt))) }
+                    } else {
+                        return 2;
+                    };
+                    // SAFETY: Single-core `EL2` exclusively owns `K44_BANK` while `K44_ACTIVE`.
+                    let ok = unsafe { (*K44_BANK.0.get()).write(offset, trap.access_bytes, val) };
+                    if ok {
+                        K44_WR_WIDTH_MASK.fetch_or(wbit, Ordering::SeqCst);
+                        return 1;
+                    }
+                } else {
+                    // SAFETY: Single-core `EL2` exclusively owns `K44_BANK` while `K44_ACTIVE`.
+                    let read_val = unsafe {
+                        (*K44_BANK.0.get()).read(
+                            offset,
+                            trap.access_bytes,
+                            trap.sign_extend,
+                            trap.is_64bit,
+                        )
+                    };
+                    if let Some(val) = read_val {
+                        if usize::from(trap.srt) < 20 {
+                            // SAFETY: Return decoded MMIO value through saved guest register.
+                            unsafe {
+                                write_volatile(regs.add(usize::from(trap.srt)), val);
+                            }
+                        }
+                        K44_RD_WIDTH_MASK.fetch_or(wbit, Ordering::SeqCst);
+                        if trap.sign_extend {
+                            let sbit = match (trap.is_64bit, trap.access_bytes) {
+                                (false, 1) => 1u32,
+                                (true, 1) => 2u32,
+                                (true, 2) => 4u32,
+                                (true, 4) => 8u32,
+                                _ => 0u32,
+                            };
+                            K44_SSE_MASK.fetch_or(sbit, Ordering::SeqCst);
+                        }
+                        return 1;
+                    }
                 }
             }
         }
@@ -15869,6 +16011,83 @@ mod bare {
         (twe_ok, ttlb_ok, tsw_ok, tacr_ok)
     }
 
+    fn run_k44_vmmio_widths_sext_test() -> (u8, bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, false, false, false);
+        };
+        let Some(stack_pa) = alloc.alloc_frame() else {
+            return (0, false, false, false);
+        };
+        zero_scrub_frame(stack_pa);
+
+        // SAFETY: Single-core `EL2` reuses `L1_STAGE2` identity map for `VMID 1` in K44.
+        let built = unsafe { build_stage2_identity(&mut *L1_STAGE2.0.get()) };
+        if !built {
+            zero_scrub_frame(stack_pa);
+            let _ = alloc.free_frame(stack_pa);
+            return (0, false, false, false);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Single-core `EL2` exclusively owns `K44_BANK` before enabling `K44_ACTIVE`.
+        unsafe {
+            (*K44_BANK.0.get()).reset();
+        }
+        K44_WR_WIDTH_MASK.store(0, Ordering::SeqCst);
+        K44_RD_WIDTH_MASK.store(0, Ordering::SeqCst);
+        K44_SSE_MASK.store(0, Ordering::SeqCst);
+        K44_XZR_WR_SEEN.store(false, Ordering::SeqCst);
+        K44_ISV0_REJECTED.store(false, Ordering::SeqCst);
+        K44_GUEST_OK.store(false, Ordering::SeqCst);
+        K44_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        // SAFETY: Enter K44 guest with `HCR_EL2_K7` Stage-2 enabled and restore `HCR_EL2`.
+        unsafe {
+            core::arch::asm!("mrs {old_h}, hcr_el2", old_h = out(reg) saved_hcr, options(nomem, nostack));
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7;
+            core::arch::asm!(
+                "msr sctlr_el1, xzr",
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) new_hcr,
+                options(nomem, nostack),
+            );
+            let _ = k12_enter_el1(
+                (&raw const __k44_mmio_guest_el1) as u64,
+                (stack_pa + PAGE_SIZE) as u64,
+                K44_VMMIO_IPA,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            core::arch::asm!(
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        K44_ACTIVE.store(false, Ordering::SeqCst);
+        zero_scrub_frame(stack_pa);
+        let freed_ok = alloc.free_frame(stack_pa);
+
+        let guest_ok = K44_GUEST_OK.load(Ordering::SeqCst) && freed_ok;
+        let both_widths =
+            K44_WR_WIDTH_MASK.load(Ordering::SeqCst) & K44_RD_WIDTH_MASK.load(Ordering::SeqCst);
+        let widths = if guest_ok {
+            (both_widths & 0xF).count_ones() as u8
+        } else {
+            0
+        };
+        let sext_ok = guest_ok && K44_SSE_MASK.load(Ordering::SeqCst) == 0xF;
+        let xzr_ok = guest_ok && K44_XZR_WR_SEEN.load(Ordering::SeqCst);
+        let isv0_rej_ok = guest_ok && K44_ISV0_REJECTED.load(Ordering::SeqCst);
+        (widths, sext_ok, xzr_ok, isv0_rej_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -16442,6 +16661,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k43_len], pl011_tx_full, pl011_write);
+            let (widths, sext_ok, xzr_ok, isv0_rej_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k44_vmmio_widths_sext_test()
+                } else {
+                    (0, false, false, false)
+                };
+            let k44_len = format_k44_line(
+                K44BootSummary {
+                    widths,
+                    sext_ok,
+                    xzr_ok,
+                    isv0_rej_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k44_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

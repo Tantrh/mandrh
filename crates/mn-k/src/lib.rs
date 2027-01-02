@@ -236,6 +236,200 @@ pub fn contains_k43_line(haystack: &[u8]) -> bool {
         .any(|window| window == K43_EXPECTED_LINE)
 }
 
+/// `ESR_EL2.ISS.SSE` bit indicating a sign-extending trapped Stage-2 load.
+pub const ESR_DABT_SSE_BIT: u32 = 1 << 21;
+/// `ESR_EL2.ISS.SF` bit indicating a 64-bit destination register (`Xt`) on a Stage-2 load.
+pub const ESR_DABT_SF_BIT: u32 = 1 << 15;
+/// Unmapped IPA aperture emulating the K44 multi-width virtual MMIO bank.
+pub const K44_VMMIO_IPA: u64 = 0x0000_0000_8800_0000;
+/// Address span of the K44 virtual MMIO aperture.
+pub const K44_VMMIO_SIZE: u64 = 0x1000;
+/// `HVC` immediate emitted by the K44 guest after completing all virtual MMIO probes.
+pub const K44_HVC_DONE: u16 = 0x003D;
+/// Exact K44 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K44_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K44 widths=4 sext=ok xzr=ok isv0_rej=ok\n";
+
+/// Decoded Stage-2 Data Abort syndrome fields for multi-width sign-extending MMIO emulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K44MmioTrap {
+    pub is_write: bool,
+    pub srt: u8,
+    pub access_bytes: u8,
+    pub sign_extend: bool,
+    pub is_64bit: bool,
+}
+
+impl K44MmioTrap {
+    /// Returns a distinct bit mask for `1`, `2`, `4`, or `8`-byte access width.
+    pub const fn width_bit(&self) -> u32 {
+        match self.access_bytes {
+            1 => 1,
+            2 => 2,
+            4 => 4,
+            8 => 8,
+            _ => 0,
+        }
+    }
+}
+
+/// Decodes a trapped Stage-2 Data Abort `ESR_EL2` when `ISV = 1`.
+pub const fn decode_k44_mmio_trap(esr: u64) -> Option<K44MmioTrap> {
+    if decode_esr_ec(esr) != ESR_EC_DABT_LOWER {
+        return None;
+    }
+    let iss = decode_esr_iss(esr);
+    if (iss & ESR_DABT_ISV_BIT) == 0 {
+        return None;
+    }
+    let sas = ((iss >> 22) & 0x03) as u8;
+    Some(K44MmioTrap {
+        is_write: (iss & ESR_DABT_WNR_BIT) != 0,
+        srt: ((iss >> 16) & 0x1F) as u8,
+        access_bytes: 1u8 << sas,
+        sign_extend: (iss & ESR_DABT_SSE_BIT) != 0,
+        is_64bit: (iss & ESR_DABT_SF_BIT) != 0,
+    })
+}
+
+/// Returns `true` when `esr` is a lower-EL Stage-2 Data Abort with `ISV = 0`.
+pub const fn is_k44_isv_zero_dabt(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_DABT_LOWER && (decode_esr_iss(esr) & ESR_DABT_ISV_BIT) == 0
+}
+
+/// Applies zero- or sign-extension matching `ESR_EL2.ISS.(SAS | SSE | SF)`.
+pub const fn k44_extend_read(raw: u64, access_bytes: u8, sign_extend: bool, is_64bit: bool) -> u64 {
+    match access_bytes {
+        1 => {
+            if !sign_extend {
+                raw & 0xFF
+            } else if is_64bit {
+                ((raw as u8) as i8) as i64 as u64
+            } else {
+                (((raw as u8) as i8) as i32 as u32) as u64
+            }
+        }
+        2 => {
+            if !sign_extend {
+                raw & 0xFFFF
+            } else if is_64bit {
+                ((raw as u16) as i16) as i64 as u64
+            } else {
+                (((raw as u16) as i16) as i32 as u32) as u64
+            }
+        }
+        4 => {
+            if !sign_extend {
+                raw & 0xFFFF_FFFF
+            } else {
+                ((raw as u32) as i32) as i64 as u64
+            }
+        }
+        8 => raw,
+        _ => 0,
+    }
+}
+
+/// Pure `#![no_std]` 16-byte virtual MMIO register bank for K44 width and sign-extension checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K44MmioBank {
+    bytes: [u8; 16],
+}
+
+impl K44MmioBank {
+    /// Zeroed register bank.
+    pub const EMPTY: Self = Self { bytes: [0u8; 16] };
+
+    /// Clears all bytes in the register bank.
+    pub fn reset(&mut self) {
+        self.bytes = [0u8; 16];
+    }
+
+    /// Writes `access_bytes` (`1`, `2`, `4`, or `8`) at aligned `offset`.
+    pub fn write(&mut self, offset: usize, access_bytes: u8, val: u64) -> bool {
+        if !matches!(access_bytes, 1 | 2 | 4 | 8) {
+            return false;
+        }
+        let len = usize::from(access_bytes);
+        if !offset.is_multiple_of(len) {
+            return false;
+        }
+        let Some(end) = offset.checked_add(len) else {
+            return false;
+        };
+        if end > self.bytes.len() {
+            return false;
+        }
+        let le = val.to_le_bytes();
+        self.bytes[offset..end].copy_from_slice(&le[..len]);
+        true
+    }
+
+    /// Reads `access_bytes` (`1`, `2`, `4`, or `8`) at aligned `offset` with `SSE`/`SF` extension.
+    pub fn read(
+        &self,
+        offset: usize,
+        access_bytes: u8,
+        sign_extend: bool,
+        is_64bit: bool,
+    ) -> Option<u64> {
+        if !matches!(access_bytes, 1 | 2 | 4 | 8) {
+            return None;
+        }
+        let len = usize::from(access_bytes);
+        if !offset.is_multiple_of(len) {
+            return None;
+        }
+        let end = offset.checked_add(len)?;
+        if end > self.bytes.len() {
+            return None;
+        }
+        let mut raw = [0u8; 8];
+        raw[..len].copy_from_slice(&self.bytes[offset..end]);
+        Some(k44_extend_read(
+            u64::from_le_bytes(raw),
+            access_bytes,
+            sign_extend,
+            is_64bit,
+        ))
+    }
+}
+
+/// Measured facts printed on the K44 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K44BootSummary {
+    pub widths: u8,
+    pub sext_ok: bool,
+    pub xzr_ok: bool,
+    pub isv0_rej_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k44_line(summary: K44BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K44 widths=");
+    push_decimal(buf, &mut pos, usize::from(summary.widths));
+    push_bytes(buf, &mut pos, b" sext=");
+    push_bytes(buf, &mut pos, if summary.sext_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" xzr=");
+    push_bytes(buf, &mut pos, if summary.xzr_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" isv0_rej=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.isv0_rej_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K44 verification line.
+pub fn contains_k44_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K44_EXPECTED_LINE.len())
+        .any(|window| window == K44_EXPECTED_LINE)
+}
+
 /// `HCR_EL2.TPC` (`TPCP`) bit trapping Point-of-Coherency cache maintenance (`DC CIVAC`, `DC CVAC`).
 pub const HCR_EL2_TPC: u64 = 1u64 << 23;
 /// `HCR_EL2.TPU` bit trapping Point-of-Unification cache maintenance (`IC IALLU`, `DC CVAU`).
@@ -9688,6 +9882,104 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K43 twe=err ttlb=err tsw=err tacr=err\n"
+        );
+    }
+
+    #[test]
+    fn k44_multiwidth_sext_xzr_isv0_and_format_line() {
+        let mk_dabt = |sas: u64, sse: u64, srt: u64, sf: u64, wnr: u64, isv: u64| {
+            ((ESR_EC_DABT_LOWER as u64) << 26)
+                | (isv << 24)
+                | (sas << 22)
+                | (sse << 21)
+                | (srt << 16)
+                | (sf << 15)
+                | (wnr << 6)
+        };
+        assert_eq!(decode_k44_mmio_trap(mk_dabt(0, 0, 1, 0, 1, 0)), None);
+        assert!(is_k44_isv_zero_dabt(mk_dabt(0, 0, 1, 0, 1, 0)));
+        assert!(!is_k44_isv_zero_dabt(mk_dabt(0, 0, 1, 0, 1, 1)));
+        assert!(!is_k44_isv_zero_dabt((ESR_EC_HVC64 as u64) << 26));
+
+        let Some(t1) = decode_k44_mmio_trap(mk_dabt(0, 1, 9, 0, 0, 1)) else {
+            panic!("1-byte signed load must decode");
+        };
+        assert_eq!(t1.access_bytes, 1);
+        assert_eq!(t1.width_bit(), 1);
+        assert!(t1.sign_extend);
+        assert!(!t1.is_64bit);
+        assert!(!t1.is_write);
+        assert_eq!(t1.srt, 9);
+
+        let Some(t2) = decode_k44_mmio_trap(mk_dabt(1, 1, 11, 1, 0, 1)) else {
+            panic!("2-byte signed load must decode");
+        };
+        assert_eq!(t2.access_bytes, 2);
+        assert_eq!(t2.width_bit(), 2);
+        assert!(t2.sign_extend);
+        assert!(t2.is_64bit);
+
+        let Some(t4) = decode_k44_mmio_trap(mk_dabt(2, 1, 12, 1, 0, 1)) else {
+            panic!("4-byte signed load must decode");
+        };
+        assert_eq!(t4.access_bytes, 4);
+        assert_eq!(t4.width_bit(), 4);
+
+        let Some(t8) = decode_k44_mmio_trap(mk_dabt(3, 0, 31, 1, 1, 1)) else {
+            panic!("8-byte XZR store must decode");
+        };
+        assert_eq!(t8.access_bytes, 8);
+        assert_eq!(t8.width_bit(), 8);
+        assert_eq!(t8.srt, 31);
+        assert!(t8.is_write);
+
+        let mut bank = K44MmioBank::EMPTY;
+        assert!(bank.write(0, 1, 0x85));
+        assert!(bank.write(2, 2, 0x80F1));
+        assert!(bank.write(4, 4, 0x8000_CAFE));
+        assert!(bank.write(8, 8, 0x4B34_344D_4D49_4F38));
+        assert!(!bank.write(1, 2, 0x1234));
+        assert!(!bank.write(16, 1, 0x12));
+        assert_eq!(bank.read(1, 2, false, false), None);
+        assert_eq!(bank.read(16, 1, false, false), None);
+
+        assert_eq!(bank.read(0, 1, false, false), Some(0x85));
+        assert_eq!(bank.read(0, 1, true, false), Some(0x0000_0000_FFFF_FF85));
+        assert_eq!(bank.read(0, 1, true, true), Some(0xFFFF_FFFF_FFFF_FF85));
+        assert_eq!(bank.read(2, 2, false, false), Some(0x80F1));
+        assert_eq!(bank.read(2, 2, true, true), Some(0xFFFF_FFFF_FFFF_80F1));
+        assert_eq!(bank.read(4, 4, false, false), Some(0x8000_CAFE));
+        assert_eq!(bank.read(4, 4, true, true), Some(0xFFFF_FFFF_8000_CAFE));
+        assert_eq!(bank.read(8, 8, false, true), Some(0x4B34_344D_4D49_4F38));
+
+        bank.reset();
+        assert_eq!(bank.read(8, 8, false, true), Some(0));
+
+        let mut buf = [0u8; 96];
+        let len = format_k44_line(
+            K44BootSummary {
+                widths: 4,
+                sext_ok: true,
+                xzr_ok: true,
+                isv0_rej_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K44_EXPECTED_LINE);
+        assert!(contains_k44_line(&buf[..len]));
+
+        let err_len = format_k44_line(
+            K44BootSummary {
+                widths: 0,
+                sext_ok: false,
+                xzr_ok: false,
+                isv0_rej_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K44 widths=0 sext=err xzr=err isv0_rej=err\n"
         );
     }
 }
