@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K35 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K36 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -154,6 +154,105 @@ pub const K34_EXPECTED_LINE: &[u8] =
 /// Exact K35 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K35_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K35 cow_fault=1 cow_rw=ok parent_sha=ok budget=ok\n";
+
+/// Exact K36 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K36_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K36 tfp_traps=3 fp_iso=ok zero_leak=ok lazy_skip=ok\n";
+
+/// `CPTR_EL2.TFP` bit trapping lower-EL `FP/SIMD` instructions to `EL2` (`HCR_EL2.E2H == 0`).
+pub const CPTR_EL2_TFP: u64 = 1u64 << 10;
+/// `CPACR_EL1.FPEN = 0b11` permitting guest `EL1`/`EL0` `FP/SIMD` so traps route to `EL2`.
+pub const CPACR_EL1_FPEN_FULL: u64 = 0b11u64 << 20;
+/// `ESR_EL2.EC` value for a trapped `FP/SIMD` instruction (`0x07`).
+pub const ESR_EC_FP_SIMD: u32 = 0x07;
+/// `HVC` immediate emitted by K36 guests upon completing each phase.
+pub const K36_HVC_DONE: u16 = 0x0031;
+/// Byte size of [`K36FpCtx`] (`32 * 16` bytes for `Q0..Q31` + `16` bytes for `FPCR`/`FPSR`).
+pub const K36_FP_CTX_SIZE: usize = 528;
+/// Base seed written into `VMID 1` lanes `q0..q3` (`base + 0..7`).
+pub const K36_VM_A_Q_BASE: u64 = 0x564D_314B_4559_0001;
+/// Base seed written into `VMID 2` lanes `q0..q3` (`base + 0..7`).
+pub const K36_VM_B_Q_BASE: u64 = 0x564D_3256_4543_0010;
+/// Return token produced by the integer-only K36 guest without touching `FP/SIMD`.
+pub const K36_INT_EXPECT: u64 = 0x4B33_3649_4E54_4F4B;
+
+/// Full `AArch64` `FP/SIMD` register state (`Q0..Q31` plus `FPCR`/`FPSR`).
+#[repr(C, align(16))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K36FpCtx {
+    pub q: [[u64; 2]; 32],
+    pub fpcr: u64,
+    pub fpsr: u64,
+}
+
+impl K36FpCtx {
+    /// Zero-initialized `FP/SIMD` context preventing cross-VM vector leakage.
+    pub const EMPTY: Self = Self {
+        q: [[0u64; 2]; 32],
+        fpcr: 0,
+        fpsr: 0,
+    };
+}
+
+/// Returns `true` when `esr` describes a trapped `FP/SIMD` instruction (`EC = 0x07`).
+pub const fn is_k36_fp_simd_trap(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_FP_SIMD
+}
+
+/// Returns `true` when `ctx.q[0..4]` lanes equal `base + 0..7`.
+pub fn k36_fp_lanes_match(ctx: &K36FpCtx, base: u64) -> bool {
+    for (i, pair) in ctx.q.iter().enumerate().take(4) {
+        let lo = base.wrapping_add((i * 2) as u64);
+        let hi = base.wrapping_add((i * 2 + 1) as u64);
+        if pair[0] != lo || pair[1] != hi {
+            return false;
+        }
+    }
+    true
+}
+
+/// Measured facts printed on the K36 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K36BootSummary {
+    pub tfp_traps: u32,
+    pub fp_iso_ok: bool,
+    pub zero_leak_ok: bool,
+    pub lazy_skip_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k36_line(summary: K36BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K36 tfp_traps=");
+    push_decimal(buf, &mut pos, summary.tfp_traps as usize);
+    push_bytes(buf, &mut pos, b" fp_iso=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.fp_iso_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" zero_leak=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.zero_leak_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" lazy_skip=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.lazy_skip_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K36 verification line.
+pub fn contains_k36_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K36_EXPECTED_LINE.len())
+        .any(|window| window == K36_EXPECTED_LINE)
+}
 
 /// Guest `IPA` armed read-only for Stage-2 `L3` Copy-on-Write (`L1[1] -> L2[1] -> L3[0]`).
 pub const K35_COW_IPA: u64 = 0x4020_0000;
@@ -8226,6 +8325,55 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K35 cow_fault=0 cow_rw=err parent_sha=err budget=err\n"
+        );
+    }
+
+    #[test]
+    fn k36_lazy_fp_simd_ctx_layout_and_format_line() {
+        assert_eq!(core::mem::size_of::<K36FpCtx>(), K36_FP_CTX_SIZE);
+        assert_eq!(core::mem::align_of::<K36FpCtx>(), 16);
+        assert_eq!(core::mem::offset_of!(K36FpCtx, q), 0);
+        assert_eq!(core::mem::offset_of!(K36FpCtx, fpcr), 512);
+        assert_eq!(core::mem::offset_of!(K36FpCtx, fpsr), 520);
+
+        assert!(is_k36_fp_simd_trap((ESR_EC_FP_SIMD as u64) << 26));
+        assert!(!is_k36_fp_simd_trap((ESR_EC_HVC64 as u64) << 26));
+        assert!(!is_k36_fp_simd_trap((ESR_EC_DABT_LOWER as u64) << 26));
+
+        let mut ctx = K36FpCtx::EMPTY;
+        for (i, pair) in ctx.q.iter_mut().enumerate().take(4) {
+            pair[0] = K36_VM_A_Q_BASE.wrapping_add((i * 2) as u64);
+            pair[1] = K36_VM_A_Q_BASE.wrapping_add((i * 2 + 1) as u64);
+        }
+        assert!(k36_fp_lanes_match(&ctx, K36_VM_A_Q_BASE));
+        ctx.q[2][1] ^= 1;
+        assert!(!k36_fp_lanes_match(&ctx, K36_VM_A_Q_BASE));
+
+        let mut buf = [0u8; 96];
+        let len = format_k36_line(
+            K36BootSummary {
+                tfp_traps: 3,
+                fp_iso_ok: true,
+                zero_leak_ok: true,
+                lazy_skip_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K36_EXPECTED_LINE);
+        assert!(contains_k36_line(&buf[..len]));
+
+        let err_len = format_k36_line(
+            K36BootSummary {
+                tfp_traps: 0,
+                fp_iso_ok: false,
+                zero_leak_ok: false,
+                lazy_skip_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K36 tfp_traps=0 fp_iso=err zero_leak=err lazy_skip=err\n"
         );
     }
 }

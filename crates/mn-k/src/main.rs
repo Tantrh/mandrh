@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K35 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K36 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -15,16 +15,17 @@ mod bare {
         cap_audit::{AuditOutcome, CapAuditEvent, CapAuditRing, sha256_bytes},
     };
     use mn_k::{
-        CNTHCTL_EL2_EL1PCTEN, DomainMapSpec, EL2_TIMER_PPI_INTID, ESR_EC_DABT_LOWER,
-        FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR, GICC_IAR, GICC_PMR, GICD_BASE,
-        GICD_CTLR, GICD_ICENABLER0, GICD_ICENABLER1, GICD_ICENABLER2, GICD_ICENABLER3, GICD_ICFGR2,
-        GICD_ICFGR5, GICD_ICFGR6, GICD_ICPENDR1, GICD_ICPENDR2, GICD_ICPENDR3, GICD_IPRIORITYR0,
-        GICD_IPRIORITYR6, GICD_IPRIORITYR7, GICD_IPRIORITYR8, GICD_IPRIORITYR9, GICD_IPRIORITYR20,
-        GICD_IPRIORITYR26, GICD_IPRIORITYR27, GICD_ISENABLER0, GICD_ISENABLER1, GICD_ISENABLER2,
-        GICD_ISENABLER3, GICD_ITARGETSR8, GICD_ITARGETSR9, GICD_ITARGETSR20, GICD_ITARGETSR26,
-        GICD_ITARGETSR27, GICD_SGIR, GICH_BASE, GICH_HCR, GICH_LR0, GICH_VTR, GICV2M_BASE,
-        GICV2M_MSI_SETSPI_NS, GICV2M_MSI_TYPER, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TWI,
-        HCR_EL2_VI, K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
+        CNTHCTL_EL2_EL1PCTEN, CPACR_EL1_FPEN_FULL, CPTR_EL2_TFP, DomainMapSpec,
+        EL2_TIMER_PPI_INTID, ESR_EC_DABT_LOWER, FRAME_POOL_PAGES, GICC_BASE, GICC_CTLR, GICC_EOIR,
+        GICC_IAR, GICC_PMR, GICD_BASE, GICD_CTLR, GICD_ICENABLER0, GICD_ICENABLER1,
+        GICD_ICENABLER2, GICD_ICENABLER3, GICD_ICFGR2, GICD_ICFGR5, GICD_ICFGR6, GICD_ICPENDR1,
+        GICD_ICPENDR2, GICD_ICPENDR3, GICD_IPRIORITYR0, GICD_IPRIORITYR6, GICD_IPRIORITYR7,
+        GICD_IPRIORITYR8, GICD_IPRIORITYR9, GICD_IPRIORITYR20, GICD_IPRIORITYR26,
+        GICD_IPRIORITYR27, GICD_ISENABLER0, GICD_ISENABLER1, GICD_ISENABLER2, GICD_ISENABLER3,
+        GICD_ITARGETSR8, GICD_ITARGETSR9, GICD_ITARGETSR20, GICD_ITARGETSR26, GICD_ITARGETSR27,
+        GICD_SGIR, GICH_BASE, GICH_HCR, GICH_LR0, GICH_VTR, GICV2M_BASE, GICV2M_MSI_SETSPI_NS,
+        GICV2M_MSI_TYPER, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TWI, HCR_EL2_VI,
+        K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
         K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
         K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
         K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
@@ -58,8 +59,9 @@ mod bare {
         K33Stage2Spec, K34_HVC_MIGRATED_DONE, K34_IPI_SGI_ID, K34_VMPIDR_VCPU0, K34BootSummary,
         K35_BASE_WORD0, K35_BASE_WORD1, K35_BRANCH_MUTATION, K35_BUDGET_DENIED_TOKEN,
         K35_BUDGET_IPA, K35_COW_IPA, K35_DIRTY_BUDGET, K35_HVC_PARENT_OK, K35_STACK_IPA,
-        K35_TAIL_MARKER, K35BootSummary, K35CowStage2Spec, KernelLayout, MAIR_EL1_VALUE, PAGE_SIZE,
-        PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT,
+        K35_TAIL_MARKER, K35BootSummary, K35CowStage2Spec, K36_HVC_DONE, K36_INT_EXPECT,
+        K36_VM_A_Q_BASE, K36_VM_B_Q_BASE, K36BootSummary, K36FpCtx, KernelLayout, MAIR_EL1_VALUE,
+        PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT,
         PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST,
         PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT,
         PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR,
@@ -103,21 +105,22 @@ mod bare {
         format_k20_line, format_k21_line, format_k22_line, format_k23_line, format_k24_line,
         format_k25_line, format_k26_line, format_k27_line, format_k28_line, format_k29_line,
         format_k30_line, format_k31_line, format_k32_line, format_k33_line, format_k34_line,
-        format_k35_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state, gich_vtr_list_regs,
-        gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc, is_expected_k3_ro_write_fault,
-        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
-        is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
-        is_k33_s2_l3_ro_write_fault, is_virtio_rng_pci, k16_dma_range_allowed,
-        k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32, k33_measure_guest_image,
-        k34_migration_cpus_valid, k34_vmpidr_matches, k35_cow_budget_allows, l3_el0_code_desc,
-        l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr,
-        pcie_intx_gic_irq, pcie_requester_id, pl031_periph_id_valid, run_k1_abi_selftest,
-        run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit, s2_l3_page,
-        sanitize_k19_id_aa64pfr0, smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index,
-        smmu_gerror_active, smmu_iidr_is_arm, smmu_irq_ctrl_acked, smmu_l1std_valid,
-        smmu_queue_base, smmu_queue_slot, smmu_strtab_base, smmu_strtab_cfg_2level,
-        smmu_supports_2level_strtab, timer_countdown_ticks, ttbr0_with_asid,
-        validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid, write_banner,
+        format_k35_line, format_k36_line, gicd_sgir_target_cpu, gich_lr_pending, gich_lr_state,
+        gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
+        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
+        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
+        is_k20_s2_ro_write_fault, is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap,
+        is_virtio_rng_pci, k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch,
+        k33_ct_eq_32, k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
+        k35_cow_budget_allows, k36_fp_lanes_match, l3_el0_code_desc, l3_el0_data_desc,
+        l3_page_desc, parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr, pcie_intx_gic_irq,
+        pcie_requester_id, pl031_periph_id_valid, run_k1_abi_selftest, run_k3_ring0_selftest,
+        run_k4_ring0_selftest, run_k5_live_svc_audit, s2_l3_page, sanitize_k19_id_aa64pfr0,
+        smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index, smmu_gerror_active,
+        smmu_iidr_is_arm, smmu_irq_ctrl_acked, smmu_l1std_valid, smmu_queue_base, smmu_queue_slot,
+        smmu_strtab_base, smmu_strtab_cfg_2level, smmu_supports_2level_strtab,
+        timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
+        verify_virtual_counter_window, vttbr_with_vmid, write_banner,
     };
 
     #[repr(transparent)]
@@ -287,6 +290,18 @@ mod bare {
     static K35_BRANCH_RW_OK: AtomicBool = AtomicBool::new(false);
     static K35_BUDGET_DENY: AtomicBool = AtomicBool::new(false);
     static K35_PARENT_VERIFY_OK: AtomicBool = AtomicBool::new(false);
+    #[repr(C, align(16))]
+    struct K36FpCell(UnsafeCell<K36FpCtx>);
+
+    // SAFETY: Single-core `EL2` exclusively owns `K36_FP_CTX` while K36 runs.
+    unsafe impl Sync for K36FpCell {}
+
+    static K36_FP_CTX: [K36FpCell; 2] = [
+        K36FpCell(UnsafeCell::new(K36FpCtx::EMPTY)),
+        K36FpCell(UnsafeCell::new(K36FpCtx::EMPTY)),
+    ];
+    static K36_TFP_TRAPS: AtomicU32 = AtomicU32::new(0);
+    static K36_UNEXPECTED_TRAP: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -393,6 +408,11 @@ mod bare {
         static __k34_migrating_guest: u8;
         static __k35_branch_a_el1: u8;
         static __k35_parent_verify_el1: u8;
+        static __k36_vectors: u8;
+        static __k36_int_only_el1: u8;
+        static __k36_vm_a_seed_el1: u8;
+        static __k36_vm_b_probe_el1: u8;
+        static __k36_vm_a_verify_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -415,6 +435,15 @@ mod bare {
         fn k12_enter_el1(code_ipa: u64, stack_top: u64, arg0: u64, arg1: u64, spsr: u64) -> u64;
         fn k32_enter_sched();
         fn k34_run_vcpu();
+        fn k36_enter_el1_with_tfp(
+            code_ipa: u64,
+            stack_top: u64,
+            arg0: u64,
+            arg1: u64,
+            spsr: u64,
+            cptr: u64,
+        ) -> u64;
+        fn k36_fp_restore_tpidr();
     }
 
     global_asm!(
@@ -3468,6 +3497,315 @@ mod bare {
             cmp x10, x15
             csel x0, x0, xzr, eq
             hvc #0x30
+        1:
+            wfe
+            b 1b
+
+        .section .bss
+        .balign 8
+        __k36_saved_el2_sp:
+            .quad 0
+        .balign 4
+        __k36_fp_dirty:
+            .word 0
+
+        .section .text.vectors.el2, "ax"
+        .balign 2048
+        .global __k36_vectors
+        __k36_vectors:
+            // Current EL with SP0
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            // Current EL with SPx
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            // Lower EL using AArch64
+            .balign 128
+            b __k36_sync_el1
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            // Lower EL using AArch32
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+            .balign 128
+            b __k7_hang
+
+        .text
+        k36_fp_save_tpidr:
+            mrs x9, tpidr_el2
+            stp q0, q1, [x9, #0]
+            stp q2, q3, [x9, #32]
+            stp q4, q5, [x9, #64]
+            stp q6, q7, [x9, #96]
+            stp q8, q9, [x9, #128]
+            stp q10, q11, [x9, #160]
+            stp q12, q13, [x9, #192]
+            stp q14, q15, [x9, #224]
+            stp q16, q17, [x9, #256]
+            stp q18, q19, [x9, #288]
+            stp q20, q21, [x9, #320]
+            stp q22, q23, [x9, #352]
+            stp q24, q25, [x9, #384]
+            stp q26, q27, [x9, #416]
+            stp q28, q29, [x9, #448]
+            stp q30, q31, [x9, #480]
+            mrs x10, fpcr
+            mrs x11, fpsr
+            add x9, x9, #512
+            stp x10, x11, [x9]
+            ret
+
+        .global k36_fp_restore_tpidr
+        k36_fp_restore_tpidr:
+            mrs x9, tpidr_el2
+            ldp q0, q1, [x9, #0]
+            ldp q2, q3, [x9, #32]
+            ldp q4, q5, [x9, #64]
+            ldp q6, q7, [x9, #96]
+            ldp q8, q9, [x9, #128]
+            ldp q10, q11, [x9, #160]
+            ldp q12, q13, [x9, #192]
+            ldp q14, q15, [x9, #224]
+            ldp q16, q17, [x9, #256]
+            ldp q18, q19, [x9, #288]
+            ldp q20, q21, [x9, #320]
+            ldp q22, q23, [x9, #352]
+            ldp q24, q25, [x9, #384]
+            ldp q26, q27, [x9, #416]
+            ldp q28, q29, [x9, #448]
+            ldp q30, q31, [x9, #480]
+            add x9, x9, #512
+            ldp x10, x11, [x9]
+            msr fpcr, x10
+            msr fpsr, x11
+            isb
+            ret
+
+        __k36_sync_el1:
+            msr cptr_el2, xzr
+            isb
+            sub sp, sp, #176
+            stp x0, x1, [sp, #0]
+            stp x2, x3, [sp, #16]
+            stp x4, x5, [sp, #32]
+            stp x6, x7, [sp, #48]
+            stp x8, x9, [sp, #64]
+            stp x10, x11, [sp, #80]
+            stp x12, x13, [sp, #96]
+            stp x14, x15, [sp, #112]
+            stp x16, x17, [sp, #128]
+            stp x18, x19, [sp, #144]
+            stp x29, x30, [sp, #160]
+            adrp x9, __k36_fp_dirty
+            add x9, x9, :lo12:__k36_fp_dirty
+            ldr w10, [x9]
+            cbz w10, 31f
+            bl k36_fp_save_tpidr
+        31:
+            mrs x0, esr_el2
+            mrs x1, far_el2
+            mov x2, sp
+            bl k36_sync_handler
+            cmp x0, #2
+            b.eq __k36_el1_return
+            cmp x0, #4
+            b.ne __k7_hang
+            bl k36_fp_restore_tpidr
+            adrp x9, __k36_fp_dirty
+            add x9, x9, :lo12:__k36_fp_dirty
+            mov w10, #1
+            str w10, [x9]
+            ldp x29, x30, [sp, #160]
+            ldp x18, x19, [sp, #144]
+            ldp x16, x17, [sp, #128]
+            ldp x14, x15, [sp, #112]
+            ldp x12, x13, [sp, #96]
+            ldp x10, x11, [sp, #80]
+            ldp x8, x9, [sp, #64]
+            ldp x6, x7, [sp, #48]
+            ldp x4, x5, [sp, #32]
+            ldp x2, x3, [sp, #16]
+            ldp x0, x1, [sp, #0]
+            add sp, sp, #176
+            eret
+
+        .global k36_enter_el1_with_tfp
+        k36_enter_el1_with_tfp:
+            sub sp, sp, #96
+            stp x19, x20, [sp, #0]
+            stp x21, x22, [sp, #16]
+            stp x23, x24, [sp, #32]
+            stp x25, x26, [sp, #48]
+            stp x27, x28, [sp, #64]
+            stp x29, x30, [sp, #80]
+            adrp x9, __k36_saved_el2_sp
+            add x9, x9, :lo12:__k36_saved_el2_sp
+            mov x10, sp
+            str x10, [x9]
+            adrp x9, __k36_fp_dirty
+            add x9, x9, :lo12:__k36_fp_dirty
+            str wzr, [x9]
+            msr elr_el2, x0
+            msr sp_el1, x1
+            msr spsr_el2, x4
+            mov x0, x2
+            mov x1, x3
+            msr cptr_el2, x5
+            isb
+            eret
+
+        __k36_el1_return:
+            ldr x0, [sp, #0]
+            adrp x9, __k36_saved_el2_sp
+            add x9, x9, :lo12:__k36_saved_el2_sp
+            ldr x10, [x9]
+            mov sp, x10
+            ldp x29, x30, [sp, #80]
+            ldp x27, x28, [sp, #64]
+            ldp x25, x26, [sp, #48]
+            ldp x23, x24, [sp, #32]
+            ldp x21, x22, [sp, #16]
+            ldp x19, x20, [sp, #0]
+            add sp, sp, #96
+            ret
+
+        .global __k36_int_only_el1
+        __k36_int_only_el1:
+            movz x9, #0x4B33, lsl #48
+            movk x9, #0x3649, lsl #32
+            movk x9, #0x4E54, lsl #16
+            movk x9, #0x4F4B
+            mov x0, x9
+            hvc #0x31
+        1:
+            wfe
+            b 1b
+
+        .global __k36_vm_a_seed_el1
+        __k36_vm_a_seed_el1:
+            mov x9, x0
+            add x10, x9, #1
+            fmov d0, x9
+            ins v0.d[1], x10
+            add x9, x9, #2
+            add x10, x9, #1
+            fmov d1, x9
+            ins v1.d[1], x10
+            add x9, x9, #2
+            add x10, x9, #1
+            fmov d2, x9
+            ins v2.d[1], x10
+            add x9, x9, #2
+            add x10, x9, #1
+            fmov d3, x9
+            ins v3.d[1], x10
+            mov x0, #1
+            hvc #0x31
+        1:
+            wfe
+            b 1b
+
+        .global __k36_vm_b_probe_el1
+        __k36_vm_b_probe_el1:
+            mov x12, x0
+            // First `umov` traps `CPTR_EL2.TFP`; EL2 restores zeroed `K36_FP_CTX[1]` and retries.
+            umov x9, v0.d[0]
+            mov x11, x9
+            umov x9, v0.d[1]
+            orr x11, x11, x9
+            umov x9, v1.d[0]
+            orr x11, x11, x9
+            umov x9, v1.d[1]
+            orr x11, x11, x9
+            umov x9, v2.d[0]
+            orr x11, x11, x9
+            umov x9, v2.d[1]
+            orr x11, x11, x9
+            umov x9, v3.d[0]
+            orr x11, x11, x9
+            umov x9, v3.d[1]
+            orr x11, x11, x9
+            // Write VM B's distinct vector pattern into `q0..q3`.
+            mov x9, x12
+            add x10, x9, #1
+            fmov d0, x9
+            ins v0.d[1], x10
+            add x9, x9, #2
+            add x10, x9, #1
+            fmov d1, x9
+            ins v1.d[1], x10
+            add x9, x9, #2
+            add x10, x9, #1
+            fmov d2, x9
+            ins v2.d[1], x10
+            add x9, x9, #2
+            add x10, x9, #1
+            fmov d3, x9
+            ins v3.d[1], x10
+            cmp x11, xzr
+            cset x0, eq
+            hvc #0x31
+        1:
+            wfe
+            b 1b
+
+        .global __k36_vm_a_verify_el1
+        __k36_vm_a_verify_el1:
+            mov x12, x0
+            mov x11, #1
+            umov x9, v0.d[0]
+            cmp x9, x12
+            csel x11, x11, xzr, eq
+            add x12, x12, #1
+            umov x9, v0.d[1]
+            cmp x9, x12
+            csel x11, x11, xzr, eq
+            add x12, x12, #1
+            umov x9, v1.d[0]
+            cmp x9, x12
+            csel x11, x11, xzr, eq
+            add x12, x12, #1
+            umov x9, v1.d[1]
+            cmp x9, x12
+            csel x11, x11, xzr, eq
+            add x12, x12, #1
+            umov x9, v2.d[0]
+            cmp x9, x12
+            csel x11, x11, xzr, eq
+            add x12, x12, #1
+            umov x9, v2.d[1]
+            cmp x9, x12
+            csel x11, x11, xzr, eq
+            add x12, x12, #1
+            umov x9, v3.d[0]
+            cmp x9, x12
+            csel x11, x11, xzr, eq
+            add x12, x12, #1
+            umov x9, v3.d[1]
+            cmp x9, x12
+            csel x11, x11, xzr, eq
+            mov x0, x11
+            hvc #0x31
         1:
             wfe
             b 1b
@@ -13236,6 +13574,225 @@ mod bare {
         (cow_faults, cow_rw_ok, parent_sha_ok, budget_ok)
     }
 
+    /// Handles lower-EL synchronous traps during K36 (`CPTR_EL2.TFP` and `HVC #0x31`).
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k36_sync_handler(esr: u64, _far: u64, _regs: *mut u64) -> u64 {
+        if is_k36_fp_simd_trap(esr) {
+            let prev = K36_TFP_TRAPS.load(Ordering::SeqCst);
+            K36_TFP_TRAPS.store(prev.saturating_add(1), Ordering::SeqCst);
+            return 4;
+        }
+        if is_k7_hvc(esr, K36_HVC_DONE) {
+            return 2;
+        }
+        K36_UNEXPECTED_TRAP.store(true, Ordering::SeqCst);
+        2
+    }
+
+    fn run_k36_lazy_fp_simd_test() -> (u32, bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, false, false, false);
+        };
+        let (Some(stack_a_pa), Some(stack_b_pa)) = (alloc.alloc_frame(), alloc.alloc_frame())
+        else {
+            return (0, false, false, false);
+        };
+        zero_scrub_frame(stack_a_pa);
+        zero_scrub_frame(stack_b_pa);
+
+        // SAFETY: Single-core `EL2` rebuilds `VMID 1` and `VMID 2` Stage-2 tables for K36.
+        let built = unsafe {
+            build_stage2_vmid(
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                L2_STAGE2_A.0.get() as u64,
+                false,
+            ) && build_stage2_vmid(
+                &mut *L1_STAGE2_B.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+                L2_STAGE2_B.0.get() as u64,
+                true,
+            )
+        };
+        if !built {
+            zero_scrub_frame(stack_b_pa);
+            zero_scrub_frame(stack_a_pa);
+            let _ = alloc.free_frame(stack_b_pa);
+            let _ = alloc.free_frame(stack_a_pa);
+            return (0, false, false, false);
+        }
+
+        // SAFETY: Zero-initialize both VM `FP/SIMD` save areas prior to entering guests.
+        unsafe {
+            *K36_FP_CTX[0].0.get() = K36FpCtx::EMPTY;
+            *K36_FP_CTX[1].0.get() = K36FpCtx::EMPTY;
+        }
+        K36_TFP_TRAPS.store(0, Ordering::SeqCst);
+        K36_UNEXPECTED_TRAP.store(false, Ordering::SeqCst);
+
+        let saved_vbar: u64;
+        let saved_cpacr: u64;
+        // SAFETY: Install `__k36_vectors` and enable `CPACR_EL1.FPEN = 0b11` so `CPTR_EL2.TFP`
+        // traps lower-EL `FP/SIMD` instructions cleanly to `EL2`.
+        unsafe {
+            core::arch::asm!(
+                "mrs {old_v}, vbar_el2",
+                "mrs {old_c}, cpacr_el1",
+                "msr vbar_el2, {new_v}",
+                "msr cpacr_el1, {new_c}",
+                "isb",
+                old_v = out(reg) saved_vbar,
+                old_c = out(reg) saved_cpacr,
+                new_v = in(reg) (&raw const __k36_vectors) as u64,
+                new_c = in(reg) CPACR_EL1_FPEN_FULL,
+                options(nomem, nostack),
+            );
+        }
+
+        let vttbr_a = vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A);
+        let vttbr_b = vttbr_with_vmid(L1_STAGE2_B.0.get() as u64, K8_VMID_B);
+        let ctx_a_ptr = K36_FP_CTX[0].0.get() as u64;
+        let ctx_b_ptr = K36_FP_CTX[1].0.get() as u64;
+
+        // Phase 1: Integer-only guest runs with `CPTR_EL2.TFP = 1` and triggers zero traps.
+        // SAFETY: Switch `VTTBR_EL2`/`TPIDR_EL2` to `VMID 2` and enter `__k36_int_only_el1`.
+        let int_ret = unsafe {
+            core::arch::asm!(
+                "msr vttbr_el2, {v}",
+                "msr tpidr_el2, {p}",
+                "dsb ishst",
+                "tlbi vmalls12e1",
+                "dsb ish",
+                "isb",
+                "msr sctlr_el1, xzr",
+                "isb",
+                v = in(reg) vttbr_b,
+                p = in(reg) ctx_b_ptr,
+                options(nomem, nostack),
+            );
+            k36_enter_el1_with_tfp(
+                (&raw const __k36_int_only_el1) as u64,
+                (stack_b_pa + PAGE_SIZE) as u64,
+                0,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+                CPTR_EL2_TFP,
+            )
+        };
+        let lazy_skip_ok = int_ret == K36_INT_EXPECT && K36_TFP_TRAPS.load(Ordering::SeqCst) == 0;
+
+        // Phase 2: `VMID 1` traps once and seeds `q0..q3`.
+        // SAFETY: Switch `VTTBR_EL2`/`TPIDR_EL2` to `VMID 1` and enter `__k36_vm_a_seed_el1`.
+        let seed_ret = unsafe {
+            core::arch::asm!(
+                "msr vttbr_el2, {v}",
+                "msr tpidr_el2, {p}",
+                "dsb ishst",
+                "tlbi vmalls12e1",
+                "dsb ish",
+                "isb",
+                "msr sctlr_el1, xzr",
+                "isb",
+                v = in(reg) vttbr_a,
+                p = in(reg) ctx_a_ptr,
+                options(nomem, nostack),
+            );
+            k36_enter_el1_with_tfp(
+                (&raw const __k36_vm_a_seed_el1) as u64,
+                (stack_a_pa + PAGE_SIZE) as u64,
+                K36_VM_A_Q_BASE,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+                CPTR_EL2_TFP,
+            )
+        };
+
+        // Phase 3: `VMID 2` traps once, confirms zero-leak (`q0..q3 == 0`), and writes own lanes.
+        // SAFETY: Switch `VTTBR_EL2`/`TPIDR_EL2` to `VMID 2` and enter `__k36_vm_b_probe_el1`.
+        let probe_ret = unsafe {
+            core::arch::asm!(
+                "msr vttbr_el2, {v}",
+                "msr tpidr_el2, {p}",
+                "dsb ishst",
+                "tlbi vmalls12e1",
+                "dsb ish",
+                "isb",
+                "msr sctlr_el1, xzr",
+                "isb",
+                v = in(reg) vttbr_b,
+                p = in(reg) ctx_b_ptr,
+                options(nomem, nostack),
+            );
+            k36_enter_el1_with_tfp(
+                (&raw const __k36_vm_b_probe_el1) as u64,
+                (stack_b_pa + PAGE_SIZE) as u64,
+                K36_VM_B_Q_BASE,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+                CPTR_EL2_TFP,
+            )
+        };
+
+        // Phase 4: `VMID 1` traps once and verifies all 8 lanes of `q0..q3` survived intact.
+        // SAFETY: Switch `VTTBR_EL2`/`TPIDR_EL2` to `VMID 1` and enter `__k36_vm_a_verify_el1`.
+        let verify_ret = unsafe {
+            core::arch::asm!(
+                "msr vttbr_el2, {v}",
+                "msr tpidr_el2, {p}",
+                "dsb ishst",
+                "tlbi vmalls12e1",
+                "dsb ish",
+                "isb",
+                "msr sctlr_el1, xzr",
+                "isb",
+                v = in(reg) vttbr_a,
+                p = in(reg) ctx_a_ptr,
+                options(nomem, nostack),
+            );
+            k36_enter_el1_with_tfp(
+                (&raw const __k36_vm_a_verify_el1) as u64,
+                (stack_a_pa + PAGE_SIZE) as u64,
+                K36_VM_A_Q_BASE,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+                CPTR_EL2_TFP,
+            )
+        };
+
+        // SAFETY: Double-check saved `K36_FP_CTX` buffers, scrub hardware `Q0..Q31`,
+        // and restore `CPTR_EL2`, `TPIDR_EL2`, `CPACR_EL1`, and `VBAR_EL2`.
+        let ctx_lanes_ok = unsafe {
+            let a_ok = k36_fp_lanes_match(&*K36_FP_CTX[0].0.get(), K36_VM_A_Q_BASE);
+            let b_ok = k36_fp_lanes_match(&*K36_FP_CTX[1].0.get(), K36_VM_B_Q_BASE);
+            *K36_FP_CTX[0].0.get() = K36FpCtx::EMPTY;
+            *K36_FP_CTX[1].0.get() = K36FpCtx::EMPTY;
+            k36_fp_restore_tpidr();
+            core::arch::asm!(
+                "msr cptr_el2, xzr",
+                "msr tpidr_el2, xzr",
+                "msr cpacr_el1, {old_c}",
+                "msr vbar_el2, {old_v}",
+                "isb",
+                old_c = in(reg) saved_cpacr,
+                old_v = in(reg) saved_vbar,
+                options(nomem, nostack),
+            );
+            a_ok && b_ok
+        };
+
+        zero_scrub_frame(stack_b_pa);
+        zero_scrub_frame(stack_a_pa);
+        let freed_ok = alloc.free_frame(stack_b_pa) && alloc.free_frame(stack_a_pa);
+
+        let tfp_traps = K36_TFP_TRAPS.load(Ordering::SeqCst);
+        let no_trap = !K36_UNEXPECTED_TRAP.load(Ordering::SeqCst) && freed_ok;
+        let fp_iso_ok = no_trap && seed_ret == 1 && verify_ret == 1 && ctx_lanes_ok;
+        let zero_leak_ok = no_trap && probe_ret == 1;
+        (tfp_traps, fp_iso_ok, zero_leak_ok, lazy_skip_ok && no_trap)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -13681,6 +14238,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k35_len], pl011_tx_full, pl011_write);
+            let (tfp_traps, fp_iso_ok, zero_leak_ok, lazy_skip_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k36_lazy_fp_simd_test()
+                } else {
+                    (0, false, false, false)
+                };
+            let k36_len = format_k36_line(
+                K36BootSummary {
+                    tfp_traps,
+                    fp_iso_ok,
+                    zero_leak_ok,
+                    lazy_skip_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k36_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

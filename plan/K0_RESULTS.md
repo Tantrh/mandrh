@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K35` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K36` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -48,6 +48,7 @@ This receipt records the `K0`–`K35` boot results. Primary gate `MN-3` stays `p
 | `K33` | Measured `EL1` guest boot (`SHA-256`), fail-closed tamper rejection, strict `4 KiB` Stage-2 `L3` `RO+X` code fault, and hardware `PL031` RTC `SPI 34` alarm IRQ at `EL2` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K34` | Live dual-core `SMP` `EL2` vCPU migration (`pCPU 0` -> `pCPU 1`) across `CNTHP` `PPI 26` preemption with `TtasLock`-protected `320`-byte context handoff, `GICv2` `SGI #3` wakeup, private Stage-2 continuity, and `VMPIDR_EL2` consistency on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K35` | Hardware Stage-2 `L3` Copy-on-Write (`fork_world()`) fault-and-retry split, fail-closed dirty-page `BranchBudget` eviction, `4 KiB` `SHA-256` parent immutability proof, and zero-leak rollback on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K36` | Hardware `CPTR_EL2.TFP` lazy `FP/SIMD` (`Q0..Q31` + `FPCR`/`FPSR`) trap-and-switch, zero-leak cross-VM vector isolation (`VMID 1` <-> `VMID 2`), and integer-only bypass on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -90,6 +91,7 @@ This receipt records the `K0`–`K35` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K33 meas_sha=ok tamper=rej code_ro=ok rtc_irq=34`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K34 migrate=0to1 ipi_sgi=3 ctx_ok=ok vmpidr=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K35 cow_fault=1 cow_rw=ok parent_sha=ok budget=ok`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K36 tfp_traps=3 fp_iso=ok zero_leak=ok lazy_skip=ok`.
 
 ## Reproduce Locally
 
