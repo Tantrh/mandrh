@@ -18,6 +18,7 @@ exclude = [
     "crates/mn-arcade-sys",
     "crates/mn-flagship",
     "crates/mn-flagship-sys",
+    "crates/mn-guest-init",
     "crates/mn-k",
 ]
 

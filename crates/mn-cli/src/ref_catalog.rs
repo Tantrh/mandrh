@@ -32,6 +32,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "cargo",
+        "xtask guest build",
+        "cargo-xtask-guest-build",
+        "--check-reproducible",
+        "Build the pinned Linux x86_64 guest kernel and EROFS rootfs with docker and record their SHA-256.",
+    ),
+    (
+        "cargo",
         "xtask install-hooks",
         "cargo-xtask-install-hooks",
         "",
@@ -850,6 +857,11 @@ pub const CRATE_ROWS: &[(&str, bool, &str)] = &[
         "mn-flagship-sys",
         true,
         "Minimal cdylib C-ABI leaf exporting 6 mn-flagship WASM functions.",
+    ),
+    (
+        "mn-guest-init",
+        true,
+        "Static PID 1 that prints the guest ready marker on the serial console.",
     ),
     (
         "mn-init",

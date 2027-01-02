@@ -22,7 +22,7 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 path = [
   "crates/mn-abi/**", "crates/mn-sim/**", "crates/mn-vmm/**", "crates/mn-attest/**", "crates/mn-init/**", "crates/mn-cli/**",
-  "crates/mn-xtask/**", "crates/mn-site/**", "crates/mn-island/**", "crates/mn-island-sys/**", "crates/mn-arcade/**", "crates/mn-arcade-sys/**", "crates/mn-flagship/**", "crates/mn-flagship-sys/**", "crates/mn-k/**"
+  "crates/mn-xtask/**", "crates/mn-site/**", "crates/mn-island/**", "crates/mn-island-sys/**", "crates/mn-arcade/**", "crates/mn-arcade-sys/**", "crates/mn-flagship/**", "crates/mn-flagship-sys/**", "crates/mn-k/**", "crates/mn-guest-init/**"
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"

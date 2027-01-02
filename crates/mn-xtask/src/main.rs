@@ -7,6 +7,8 @@ mod deny;
 mod flow;
 mod fsio;
 mod gates;
+mod guest;
+mod guest_recipe;
 mod hook;
 mod k0;
 mod learn;
@@ -104,6 +106,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a] if a == "mn2" => run_mn2_gate(repo_root),
         [a] if a == "mn3" => run_mn3_gate(repo_root),
         [a] if a == "k0" => k0::run(repo_root),
+        [a, b, rest @ ..] if a == "guest" && b == "build" => guest::run(repo_root, rest),
         [a] if a == "uki-check" => gates::check_uki_recipe(repo_root),
         [a] if a == "uki-plan" => print_uki_plan(repo_root, false),
         [a, b] if a == "uki-plan" && b == "--json" => print_uki_plan(repo_root, true),
@@ -127,7 +130,7 @@ fn dispatch(repo_root: &Path, args: &[String]) -> Result<(), String> {
         [a, b] if a == "hook" && b == "pre-tool" => Ok(()),
         [a, rest @ ..] if a == "flow" => flow::run(repo_root, rest),
         [a] if a == "install-hooks" => install_hooks(repo_root),
-        _ => Err("Usage: cargo xtask <docs check | deny | gates check | plan check | agents check | agents render | changelog check | changelog fold | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] [--baseline <file>] | mn2 | mn3 | k0 | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | hook <pre-commit|commit-msg|pre-push|pre-tool> | install-hooks>".to_owned()),
+        _ => Err("Usage: cargo xtask <docs check | deny | gates check | plan check | agents check | agents render | changelog check | changelog fold | site check | site sync [--check] | flow <subcmd> | learn <subcmd> | release <dist|smoke|assemble|verify> | mn0 | mn1 | mn1-live [--json] [--baseline <file>] | mn2 | mn3 | k0 | guest build [--check-reproducible] | uki-check | uki-plan [--json] | uki-assemble [--json] [--execute] | hook <pre-commit|commit-msg|pre-push|pre-tool> | install-hooks>".to_owned()),
     }
 }
 

@@ -5,6 +5,7 @@ cmd: cargo|xtask agents check|cargo-xtask-agents-check|shipped||Verify Grok and 
 cmd: cargo|xtask agents render|cargo-xtask-agents-render|shipped||Project .agents rules and front-doors onto Grok, Cursor, AGENTS.md, and GEMINI.md.
 cmd: cargo|xtask docs check|cargo-xtask-docs-check|shipped||Run ASD-STE100 header, version, hype-term, and refcheck checks.
 cmd: cargo|xtask gates check|cargo-xtask-gates-check|shipped||Validate .srx/gates.yaml primary gates and sub-gates.
+cmd: cargo|xtask guest build|cargo-xtask-guest-build|shipped|--check-reproducible|Build the pinned Linux x86_64 guest kernel and EROFS rootfs with docker and record their SHA-256.
 cmd: cargo|xtask install-hooks|cargo-xtask-install-hooks|shipped||Configure Git core.hooksPath to use .githooks.
 cmd: cargo|xtask k0|cargo-xtask-k0|shipped||Build Substrate-K and verify K0-K6 EL1 plus K7-K8 EL2 Stage-2 QEMU UART lines.
 cmd: cargo|xtask learn|cargo-xtask-learn|shipped|--all,--json|Run local onboarding katas in gitignored .srx/learn-scratch/.
@@ -124,6 +125,7 @@ crate: mn-cli|false|shipped|Host-OS lifecycle CLI binary (mn) and reference cata
 crate: mn-crypto|false|shipped|First-party interfaces for standard cryptographic primitives.
 crate: mn-flagship|true|shipped|Pure-Rust 3D WebGL2 Summit Bastion tower defense engine.
 crate: mn-flagship-sys|true|shipped|Minimal cdylib C-ABI leaf exporting 6 mn-flagship WASM functions.
+crate: mn-guest-init|true|shipped|Static PID 1 that prints the guest ready marker on the serial console.
 crate: mn-init|false|shipped|Unconditional TPM PCR 11 ratchet and A/B rollback logic.
 crate: mn-island|false|shipped|Pure-Rust event-driven WASM Mandrh OS Compartment Studio engine.
 crate: mn-island-sys|false|shipped|Minimal cdylib C-ABI leaf exporting 8 mn-island WASM functions.

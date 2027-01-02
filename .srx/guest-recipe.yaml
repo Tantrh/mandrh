@@ -1,0 +1,14 @@
+# Pinned inputs for `cargo xtask guest build`. The guest is Linux x86_64 only.
+# kernel_sha256 comes from https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc
+# 6.18 is the newest LTS guest kernel in Firecracker v1.19.0 docs/kernel-policy.md.
+# apt_snapshot matches the snapshot date of the builder image.
+schema_version: "1"
+kernel_version: "6.18.71"
+kernel_url: "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.71.tar.xz"
+kernel_sha256: "d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536"
+builder_image: "docker.io/library/debian@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979"
+init_image: "docker.io/library/rust@sha256:8d4d01b8a90fa378730b35ca7a07c6dae02c95a3b4ca5e4905807206f26ae997"
+apt_snapshot: "20261218T000000Z"
+apt_packages: "bc bison ca-certificates curl erofs-utils flex gcc libc6-dev libelf-dev make xz-utils"
+source_date_epoch: "1798019023"
+rootfs_uuid: "e504a781-ee90-439d-a7b7-47b045ef8293"
