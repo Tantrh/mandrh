@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K34 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K35 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -150,6 +150,127 @@ pub const K33_EXPECTED_LINE: &[u8] =
 /// Exact K34 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K34_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K34 migrate=0to1 ipi_sgi=3 ctx_ok=ok vmpidr=ok\n";
+
+/// Exact K35 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K35_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K35 cow_fault=1 cow_rw=ok parent_sha=ok budget=ok\n";
+
+/// Guest `IPA` armed read-only for Stage-2 `L3` Copy-on-Write (`L1[1] -> L2[1] -> L3[0]`).
+pub const K35_COW_IPA: u64 = 0x4020_0000;
+/// Guest private stack `IPA` (`L1[1] -> L2[1] -> L3[1]`).
+pub const K35_STACK_IPA: u64 = 0x4020_1000;
+/// Second read-only snapshot `IPA` (`L1[1] -> L2[1] -> L3[2]`) enforcing `K35_DIRTY_BUDGET`.
+pub const K35_BUDGET_IPA: u64 = 0x4020_2000;
+/// First snapshot sentinel word at offset `+0` of the parent `4 KiB` frame.
+pub const K35_BASE_WORD0: u64 = 0x4241_5345_534E_4150;
+/// Second snapshot sentinel word at offset `+8` of the parent `4 KiB` frame.
+pub const K35_BASE_WORD1: u64 = 0x534E_4150_5348_4F54;
+/// Tail marker at offset `+4088` proving full `4 KiB` page copy on CoW split.
+pub const K35_TAIL_MARKER: u64 = 0x4B33_3554_4149_4C35;
+/// Mutation written by speculative Branch A onto its private CoW frame.
+pub const K35_BRANCH_MUTATION: u64 = 0x434F_574D_5554_4135;
+/// Dirty-page budget ceiling for speculative Branch A in K35.
+pub const K35_DIRTY_BUDGET: u32 = 1;
+/// Token returned in `x0` when Branch A exceeds `K35_DIRTY_BUDGET` and is evicted.
+pub const K35_BUDGET_DENIED_TOKEN: u64 = 0x4B33_3542_4447_4554;
+/// `HVC` immediate emitted by parent `VMID 1` after verifying snapshot immutability.
+pub const K35_HVC_PARENT_OK: u16 = 0x0030;
+
+/// Frame addresses defining the K35 Stage-2 `L3` Copy-on-Write map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K35CowStage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub base_pa: u64,
+    pub stack_pa: u64,
+}
+
+/// Populates a Stage-2 CoW map with RO+X `L2[0]` code, RO+XN snapshot pages, and RW+XN stack.
+pub fn build_stage2_k35_cow(
+    spec: K35CowStage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    if spec.l2_pa == 0
+        || spec.l3_pa == 0
+        || !spec.l2_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.l3_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.base_pa.is_multiple_of(PAGE_SIZE as u64)
+        || !spec.stack_pa.is_multiple_of(PAGE_SIZE as u64)
+        || spec.l2_pa == spec.l3_pa
+        || spec.base_pa == spec.stack_pa
+    {
+        return false;
+    }
+    if spec.base_pa < win_start
+        || spec.base_pa >= win_end
+        || spec.stack_pa < win_start
+        || spec.stack_pa >= win_end
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = s2_l2_block_ro(RAM_L2_BASE as u64, true);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[0] = s2_l3_page(spec.base_pa, false, false);
+    l3.0[1] = s2_l3_page(spec.stack_pa, true, false);
+    l3.0[2] = s2_l3_page(spec.base_pa, false, false);
+    true
+}
+
+/// Returns `true` when `dirty_pages` remains strictly below `budget`.
+pub const fn k35_cow_budget_allows(dirty_pages: u32, budget: u32) -> bool {
+    dirty_pages < budget
+}
+
+/// Measured facts printed on the K35 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K35BootSummary {
+    pub cow_faults: u32,
+    pub cow_rw_ok: bool,
+    pub parent_sha_ok: bool,
+    pub budget_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k35_line(summary: K35BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K35 cow_fault=");
+    push_decimal(buf, &mut pos, summary.cow_faults as usize);
+    push_bytes(buf, &mut pos, b" cow_rw=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.cow_rw_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" parent_sha=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.parent_sha_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" budget=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.budget_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K35 verification line.
+pub fn contains_k35_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K35_EXPECTED_LINE.len())
+        .any(|window| window == K35_EXPECTED_LINE)
+}
 
 /// `GICv2` `SGI` INTID fired from `pCPU 0` to wake `pCPU 1` for K34 vCPU migration.
 pub const K34_IPI_SGI_ID: u32 = 3;
@@ -8009,6 +8130,102 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K34 migrate=0to0 ipi_sgi=0 ctx_ok=err vmpidr=err\n"
+        );
+    }
+
+    #[test]
+    fn k35_stage2_cow_fork_budget_and_format_line() {
+        assert!(k35_cow_budget_allows(0, 1));
+        assert!(!k35_cow_budget_allows(1, 1));
+        assert!(!k35_cow_budget_allows(0, 0));
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let spec = K35CowStage2Spec {
+            l2_pa: 0x400E_0000,
+            l3_pa: 0x400E_1000,
+            base_pa: 0x400E_2000,
+            stack_pa: 0x400E_3000,
+        };
+        assert!(build_stage2_k35_cow(spec, &mut l1, &mut l2, &mut l3));
+        assert_eq!(l1.0[1], table_desc(spec.l2_pa));
+        assert_eq!(l1.0[0], 0);
+        assert_eq!(l2.0[0], s2_l2_block_ro(RAM_L2_BASE as u64, true));
+        assert_eq!(l2.0[1], table_desc(spec.l3_pa));
+        assert_eq!(l3.0[0], s2_l3_page(spec.base_pa, false, false));
+        assert_eq!(l3.0[1], s2_l3_page(spec.stack_pa, true, false));
+        assert_eq!(l3.0[2], s2_l3_page(spec.base_pa, false, false));
+        assert_eq!(l3.0[3], 0);
+
+        assert!(!build_stage2_k35_cow(
+            K35CowStage2Spec { l2_pa: 0, ..spec },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k35_cow(
+            K35CowStage2Spec {
+                l3_pa: spec.l2_pa,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k35_cow(
+            K35CowStage2Spec {
+                base_pa: spec.stack_pa,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k35_cow(
+            K35CowStage2Spec {
+                base_pa: spec.base_pa + 16,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k35_cow(
+            K35CowStage2Spec {
+                stack_pa: (RAM_L2_BASE + RAM_L2_SIZE) as u64,
+                ..spec
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let mut buf = [0u8; 96];
+        let len = format_k35_line(
+            K35BootSummary {
+                cow_faults: 1,
+                cow_rw_ok: true,
+                parent_sha_ok: true,
+                budget_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K35_EXPECTED_LINE);
+        assert!(contains_k35_line(&buf[..len]));
+
+        let err_len = format_k35_line(
+            K35BootSummary {
+                cow_faults: 0,
+                cow_rw_ok: false,
+                parent_sha_ok: false,
+                budget_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K35 cow_fault=0 cow_rw=err parent_sha=err budget=err\n"
         );
     }
 }
