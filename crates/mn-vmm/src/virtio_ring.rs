@@ -1,8 +1,6 @@
 //! Pure-Rust VirtIO 1.2 Split Virtqueue (`vring`) descriptor validator and host-used-ring
 //! accounting engine (`MN-0.2` / `MN-0.3`).
 
-use std::collections::BTreeMap;
-
 /// Fixed byte width of one VirtIO 1.2 `vring_desc` descriptor entry.
 pub const VRING_DESC_BYTES: usize = 16;
 
@@ -35,6 +33,7 @@ pub enum VringError {
     IndexOutOfBounds,
     AvailIndexOutOfBounds,
     DescriptorLoop,
+    DescriptorInFlight,
     ZeroLengthDescriptor,
     GuestAddressOutOfBounds,
     ReadAfterWriteOrder,
@@ -112,6 +111,14 @@ pub struct ValidatedChain {
     pub writable_bytes: u64,
 }
 
+/// Host snapshot of descriptor ownership, independent of later guest table updates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DescriptorState {
+    Free,
+    Head { writable_bytes: u64 },
+    Tail { head_id: u16 },
+}
+
 /// Host-side VirtIO 1.2 Split Virtqueue validator with cycle, bounds, and ordering enforcement.
 #[derive(Debug, Clone)]
 pub struct SplitVirtqueue {
@@ -124,7 +131,7 @@ pub struct SplitVirtqueue {
     last_avail_idx: u16,
     used_ring: Vec<(u16, u32)>,
     used_idx: u16,
-    in_flight: BTreeMap<u16, u64>,
+    ownership: Vec<DescriptorState>,
 }
 
 impl SplitVirtqueue {
@@ -151,7 +158,7 @@ impl SplitVirtqueue {
             last_avail_idx: 0,
             used_ring: vec![(0u16, 0u32); n],
             used_idx: 0,
-            in_flight: BTreeMap::new(),
+            ownership: vec![DescriptorState::Free; n],
         })
     }
 
@@ -211,6 +218,9 @@ impl SplitVirtqueue {
             if visited[cur_idx] {
                 return Err(VringError::DescriptorLoop);
             }
+            if self.ownership[cur_idx] != DescriptorState::Free {
+                return Err(VringError::DescriptorInFlight);
+            }
             visited[cur_idx] = true;
 
             let desc = self.descs[cur_idx];
@@ -267,7 +277,13 @@ impl SplitVirtqueue {
         }
 
         self.last_avail_idx = self.last_avail_idx.wrapping_add(1);
-        self.in_flight.insert(head_id, writable_bytes);
+        // Commit the reservation only after the complete chain passes validation.
+        for (state, member) in self.ownership.iter_mut().zip(visited) {
+            if member {
+                *state = DescriptorState::Tail { head_id };
+            }
+        }
+        self.ownership[usize::from(head_id)] = DescriptorState::Head { writable_bytes };
         Ok(Some(ValidatedChain {
             head_id,
             segments,
@@ -278,13 +294,19 @@ impl SplitVirtqueue {
 
     /// Completes an in-flight chain, verifying `bytes_written <= writable_bytes`.
     pub fn push_used(&mut self, head_id: u16, bytes_written: u32) -> Result<u16, VringError> {
-        let Some(&writable_cap) = self.in_flight.get(&head_id) else {
+        let head = usize::from(head_id);
+        let Some(&DescriptorState::Head { writable_bytes }) = self.ownership.get(head) else {
             return Err(VringError::IndexOutOfBounds);
         };
-        if u64::from(bytes_written) > writable_cap {
+        if u64::from(bytes_written) > writable_bytes {
             return Err(VringError::WrittenExceedsWritable);
         }
-        self.in_flight.remove(&head_id);
+        self.ownership[head] = DescriptorState::Free;
+        for state in &mut self.ownership {
+            if *state == (DescriptorState::Tail { head_id }) {
+                *state = DescriptorState::Free;
+            }
+        }
         let slot = usize::from(self.used_idx % self.queue_size);
         self.used_ring[slot] = (head_id, bytes_written);
         self.used_idx = self.used_idx.wrapping_add(1);
@@ -435,6 +457,73 @@ pub fn run_virtio_ring_conformance() -> Result<VirtioRingConformanceReport, Vrin
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_live_head_keeps_its_original_write_limit_across_wrap() -> Result<(), VringError> {
+        let mut q = SplitVirtqueue::new(4, 4096, false)?;
+        q.avail_idx = u16::MAX - 1;
+        q.last_avail_idx = q.avail_idx;
+        q.used_idx = u16::MAX;
+        let mut desc = VringDesc {
+            addr: 0,
+            len: 8,
+            flags: VRING_DESC_F_WRITE,
+            next: 0,
+        };
+        q.set_desc(0, desc)?;
+        q.publish_avail(0)?;
+        assert!(q.pop_next_chain()?.is_some());
+
+        desc.len = 16;
+        q.set_desc(0, desc)?;
+        assert_eq!(q.publish_avail(0)?, 0);
+        assert_eq!(q.pop_next_chain(), Err(VringError::DescriptorInFlight));
+        assert_eq!(q.push_used(0, 16), Err(VringError::WrittenExceedsWritable));
+        assert_eq!(q.push_used(0, 8)?, 0);
+        assert_eq!(q.push_used(0, 8), Err(VringError::IndexOutOfBounds));
+        assert!(matches!(q.pop_next_chain()?, Some(chain) if chain.writable_bytes == 16));
+        assert_eq!(q.push_used(0, 16)?, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn only_successful_completion_releases_the_original_chain() -> Result<(), VringError> {
+        let mut q = SplitVirtqueue::new(4, 4096, false)?;
+        let link = VringDesc {
+            addr: 0,
+            len: 4,
+            flags: VRING_DESC_F_NEXT,
+            next: 1,
+        };
+        let output = VringDesc {
+            addr: 32,
+            len: 8,
+            flags: VRING_DESC_F_WRITE,
+            next: 0,
+        };
+        q.set_desc(0, link)?;
+        q.set_desc(1, output)?;
+        q.set_desc(2, link)?;
+        q.set_desc(3, VringDesc { addr: 64, ..output })?;
+        q.publish_avail(0)?;
+        q.publish_avail(3)?;
+        assert!(q.pop_next_chain()?.is_some());
+        assert!(q.pop_next_chain()?.is_some());
+
+        // Changing the guest table cannot change which descriptors the host owns.
+        q.set_desc(0, output)?;
+        assert_eq!(q.push_used(3, 8)?, 1);
+        assert_eq!(q.push_used(1, 8), Err(VringError::IndexOutOfBounds));
+        assert_eq!(q.push_used(0, 9), Err(VringError::WrittenExceedsWritable));
+        q.publish_avail(2)?;
+        assert_eq!(q.pop_next_chain(), Err(VringError::DescriptorInFlight));
+        assert_eq!(q.push_used(0, 8)?, 2);
+        assert!(matches!(q.pop_next_chain()?, Some(chain) if chain.head_id == 2));
+        assert_eq!(q.push_used(2, 8)?, 3);
+        q.publish_avail(1)?;
+        assert!(q.pop_next_chain()?.is_some());
+        assert_eq!(q.push_used(1, 8)?, 4);
+        Ok(())
+    }
 
     #[test]
     fn validates_queue_size_ram_and_desc_flags() {
