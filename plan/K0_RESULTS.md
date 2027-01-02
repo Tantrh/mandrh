@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K48` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K49` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -61,6 +61,7 @@ This receipt records the `K0`–`K48` boot results. Primary gate `MN-3` stays `p
 | `K46` | Dual-core `SMP` `vGICD_SGIR` virtual IPI relay: `vSGI #6` (`0->1`) and `vSGI #7` (`1->0`) over hardware `SGI #4`/`#5` and banked `GICH_LR0`, plus invalid target rejection on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K47` | `GICH` virtual interrupt context save/restore: active `LR0` (`vSPI 56`), `GICH_APR` priority masking of `vSPI 58`, `GICH_VMCR` `PMR` fidelity, and `VMID 2` isolation (`vSPI 57`) on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K48` | Trapped `VirtIO 1.2` `virtio-vsock` (`DeviceID = 19`): `CID` anti-spoofing `RST`, `16`-byte `REQUEST`/`RESPONSE`/`RW` echo, credit-overflow `RST`, and `vSPI 59` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K49` | Trapped `VirtIO 1.2` `virtio-balloon` (`DeviceID = 5`): Stage-2 `L3[0]` reclaim fault, rogue `.text` PFN rejection, zero-scrubbed deflate remap, and `vSPI 60` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -117,6 +118,7 @@ This receipt records the `K0`–`K48` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K46 smp_vgic=2 ipi_0to1=6 ipi_1to0=7 bad_tgt=rej`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K47 act_save=56 vm2_iso=57 apr_mask=58 vmcr=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K48 vsock=19 cid_spoof=rst stream=16 credit_rej=ok`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K49 balloon=5 inflate_flt=ok rogue_pfn=rej deflate_zero=ok`.
 
 ## Reproduce Locally
 

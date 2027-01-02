@@ -766,6 +766,365 @@ pub fn contains_k47_line(haystack: &[u8]) -> bool {
         .any(|window| window == K47_EXPECTED_LINE)
 }
 
+/// Unmapped Stage-2 IPA exposing the trapped K49 `VirtIO 1.2` `virtio-balloon` device.
+pub const K49_VIRTIO_BALLOON_IPA: u64 = 0x0000_0000_8B00_0000;
+/// Register window size of the K49 `VirtIO-MMIO v2` `virtio-balloon` device (`0x100..=0x107`).
+pub const K49_VIRTIO_BALLOON_SIZE: u64 = 0x108;
+/// `VirtIO` traditional memory balloon device ID (`virtio-balloon`, `DeviceID` offset `0x08`).
+pub const K49_VIRTIO_DEV_BALLOON: u32 = 5;
+/// Virtual SPI interrupt ID injected through `GICH_LR0` on K49 `QueueNotify`.
+pub const K49_VIRTIO_BALLOON_IRQ_ID: u32 = 60;
+/// Descriptor ring depth for K49 `virtio-balloon` `inflateq` (`0`) and `deflateq` (`1`).
+pub const K49_VIRTQ_SIZE: u16 = 4;
+/// Guest `IPA` of the `4 KiB` Stage-2 `L3[0]` target page reclaimed and returned in K49.
+pub const K49_BALLOON_TARGET_IPA: u64 = 0x4020_0000;
+/// Guest `IPA` of the private `4 KiB` Stage-2 `L3[1]` stack page in K49.
+pub const K49_STACK_IPA: u64 = 0x4020_1000;
+/// Guest `IPA` of the `4 KiB` Stage-2 `L3[2]` split-virtqueue DMA page in K49.
+pub const K49_DMA_IPA: u64 = 0x4020_2000;
+/// `4 KiB` PFN of [`K49_BALLOON_TARGET_IPA`] (`0x0004_0200`).
+pub const K49_TARGET_PFN: u32 = (K49_BALLOON_TARGET_IPA >> 12) as u32;
+/// Rogue hypervisor `.text` PFN rejected by `virtio-balloon` (`0x4008_0000 >> 12`).
+pub const K49_ROGUE_PFN: u32 = 0x0004_0080;
+/// Secret canary written to [`K49_BALLOON_TARGET_IPA`] before balloon inflation.
+pub const K49_SECRET_CANARY: u64 = 0x4B34_3953_4543_5254;
+/// Post-deflate magic written after confirming the remapped page was zero-scrubbed.
+pub const K49_POST_DEFLATE_MAGIC: u64 = 0x4B34_3944_4546_4C31;
+/// Sentinel placed in guest `x0` when reading the reclaimed page traps to `EL2`.
+pub const K49_FAULT_SENTINEL: u64 = 0xDEAD_49FA_0170_4B34;
+/// `HVC` immediate emitted by the K49 guest after completing all `virtio-balloon` probes.
+pub const K49_HVC_DONE: u16 = 0x0045;
+/// Exact K49 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K49_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K49 balloon=5 inflate_flt=ok rogue_pfn=rej deflate_zero=ok\n";
+
+/// Frame addresses defining the K49 `virtio-balloon` Stage-2 page table layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K49Stage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub target_pa: u64,
+    pub stack_pa: u64,
+    pub dma_pa: u64,
+}
+
+/// Populates a Stage-2 map with Device MMIO (`GICV`), `RO+X` code, and `RW+XN` `L3[0..=2]` pages.
+pub fn build_stage2_k49_balloon(
+    spec: K49Stage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    let addrs = [
+        spec.l2_pa,
+        spec.l3_pa,
+        spec.target_pa,
+        spec.stack_pa,
+        spec.dma_pa,
+    ];
+    if addrs
+        .iter()
+        .any(|&a| a == 0 || !a.is_multiple_of(PAGE_SIZE as u64))
+    {
+        return false;
+    }
+    if spec.l2_pa == spec.l3_pa
+        || spec.target_pa == spec.stack_pa
+        || spec.target_pa == spec.dma_pa
+        || spec.stack_pa == spec.dma_pa
+    {
+        return false;
+    }
+    if [spec.target_pa, spec.stack_pa, spec.dma_pa]
+        .iter()
+        .any(|&pa| pa < win_start || pa >= win_end)
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = s2_l2_block_ro(RAM_L2_BASE as u64, true);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[0] = s2_l3_page(spec.target_pa, true, false);
+    l3.0[1] = s2_l3_page(spec.stack_pa, true, false);
+    l3.0[2] = s2_l3_page(spec.dma_pa, true, false);
+    true
+}
+
+/// Hypervisor action returned by [`K49VirtioBalloonDev::process_pfn`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum K49BalloonAction {
+    InflateReclaim,
+    DeflateRemap,
+    RejectRogue,
+}
+
+/// Pure `#![no_std]` `VirtIO 1.2` `virtio-balloon` (`DeviceID = 5`) state machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K49VirtioBalloonDev {
+    dma_ipa_base: u64,
+    dma_size: u64,
+    target_pfn: u32,
+    queue_sel: usize,
+    queues: [K48QueueState; 2],
+    status: u32,
+    interrupt_status: u32,
+    num_pages: u32,
+    actual: u32,
+    inflated: bool,
+    inflate_count: u32,
+    rogue_pfn_count: u32,
+    deflate_count: u32,
+}
+
+impl K49VirtioBalloonDev {
+    /// Constructs a reset `virtio-balloon` device bounded to `[dma_ipa_base, dma_ipa_base + dma_size)`.
+    pub const fn new(dma_ipa_base: u64, dma_size: u64, target_pfn: u32) -> Self {
+        Self {
+            dma_ipa_base,
+            dma_size,
+            target_pfn,
+            queue_sel: 0,
+            queues: [K48QueueState::EMPTY; 2],
+            status: 0,
+            interrupt_status: 0,
+            num_pages: 1,
+            actual: 0,
+            inflated: false,
+            inflate_count: 0,
+            rogue_pfn_count: 0,
+            deflate_count: 0,
+        }
+    }
+
+    /// Reads a 32-bit `VirtIO-MMIO v2` register or balloon config word (`num_pages`/`actual`).
+    pub const fn mmio_read32(&self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(K15_VIRTIO_MAGIC),
+            0x004 => Some(K15_VIRTIO_VERSION),
+            0x008 => Some(K49_VIRTIO_DEV_BALLOON),
+            0x00C => Some(0x554D_4551),
+            0x034 => Some(K49_VIRTQ_SIZE as u32),
+            0x044 => Some(self.queues[self.queue_sel].queue_ready),
+            0x060 => Some(self.interrupt_status),
+            0x070 => Some(self.status),
+            0x100 => Some(self.num_pages),
+            0x104 => Some(self.actual),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit `VirtIO-MMIO v2` register; returns `Some(Some(q_idx))` on ready `QueueNotify`.
+    pub fn mmio_write32(&mut self, offset: u64, val: u32) -> Option<Option<usize>> {
+        match offset {
+            0x028 => Some(None),
+            0x030 => {
+                if val > 1 {
+                    return None;
+                }
+                self.queue_sel = val as usize;
+                Some(None)
+            }
+            0x038 => {
+                if val == 0 || val > u32::from(K49_VIRTQ_SIZE) {
+                    return None;
+                }
+                self.queues[self.queue_sel].queue_num = val;
+                Some(None)
+            }
+            0x044 => {
+                self.queues[self.queue_sel].queue_ready = val & 1;
+                Some(None)
+            }
+            0x050 => {
+                if val <= 1
+                    && self.status == K15_VIRTIO_STATUS_READY
+                    && self.queues[val as usize].queue_ready == 1
+                {
+                    Some(Some(val as usize))
+                } else {
+                    Some(None)
+                }
+            }
+            0x064 => {
+                self.interrupt_status &= !val;
+                Some(None)
+            }
+            0x070 => {
+                if val == 0 {
+                    *self = Self::new(self.dma_ipa_base, self.dma_size, self.target_pfn);
+                } else {
+                    self.status = val;
+                }
+                Some(None)
+            }
+            0x080 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(None)
+            }
+            0x084 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(None)
+            }
+            0x090 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(None)
+            }
+            0x094 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(None)
+            }
+            0x0A0 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(None)
+            }
+            0x0A4 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(None)
+            }
+            0x104 => Some(None),
+            _ => None,
+        }
+    }
+
+    /// Validates one guest-submitted PFN on `inflateq` (`0`) or `deflateq` (`1`).
+    pub fn process_pfn(&mut self, queue_idx: usize, pfn: u32) -> K49BalloonAction {
+        match queue_idx {
+            0 if pfn == self.target_pfn && !self.inflated => {
+                self.inflated = true;
+                self.actual = 1;
+                self.inflate_count = self.inflate_count.saturating_add(1);
+                K49BalloonAction::InflateReclaim
+            }
+            1 if pfn == self.target_pfn && self.inflated => {
+                self.inflated = false;
+                self.actual = 0;
+                self.deflate_count = self.deflate_count.saturating_add(1);
+                K49BalloonAction::DeflateRemap
+            }
+            _ => {
+                self.rogue_pfn_count = self.rogue_pfn_count.saturating_add(1);
+                K49BalloonAction::RejectRogue
+            }
+        }
+    }
+
+    /// Translates a guest DMA `IPA` range inside the configured aperture to a host `PA`.
+    pub const fn dma_ipa_to_pa(&self, ipa: u64, len: u32, dma_pa: u64) -> Option<u64> {
+        if !k16_dma_range_allowed(ipa, len, self.dma_ipa_base, self.dma_size) {
+            return None;
+        }
+        Some(dma_pa + (ipa - self.dma_ipa_base))
+    }
+
+    /// Returns register state for `inflateq` (`0`) or `deflateq` (`1`).
+    pub const fn queue(&self, idx: usize) -> Option<K48QueueState> {
+        if idx < 2 {
+            Some(self.queues[idx])
+        } else {
+            None
+        }
+    }
+
+    /// Advances `last_avail_idx` for queue `idx` by 1 modulo `u16`.
+    pub fn advance_avail(&mut self, idx: usize) {
+        if idx < 2 {
+            self.queues[idx].last_avail_idx = self.queues[idx].last_avail_idx.wrapping_add(1);
+        }
+    }
+
+    /// Latches the `Used Buffer Notification` interrupt bit.
+    pub fn raise_irq(&mut self) {
+        self.interrupt_status |= 1;
+    }
+
+    /// Returns the number of verified inflate reclamations.
+    pub const fn inflate_count(&self) -> u32 {
+        self.inflate_count
+    }
+
+    /// Returns the number of rejected rogue or out-of-order PFN requests.
+    pub const fn rogue_pfn_count(&self) -> u32 {
+        self.rogue_pfn_count
+    }
+
+    /// Returns the number of verified deflate remaps.
+    pub const fn deflate_count(&self) -> u32 {
+        self.deflate_count
+    }
+
+    /// Returns `true` while the target guest page is reclaimed by the hypervisor.
+    pub const fn is_inflated(&self) -> bool {
+        self.inflated
+    }
+}
+
+/// Measured facts printed on the K49 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K49BootSummary {
+    pub dev_id: u32,
+    pub inflate_flt_ok: bool,
+    pub rogue_pfn_rej: bool,
+    pub deflate_zero_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k49_line(summary: K49BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K49 balloon=");
+    push_decimal(buf, &mut pos, summary.dev_id as usize);
+    push_bytes(buf, &mut pos, b" inflate_flt=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.inflate_flt_ok {
+            b"ok"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b" rogue_pfn=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.rogue_pfn_rej {
+            b"rej"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b" deflate_zero=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.deflate_zero_ok {
+            b"ok"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K49 verification line.
+pub fn contains_k49_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K49_EXPECTED_LINE.len())
+        .any(|window| window == K49_EXPECTED_LINE)
+}
+
 /// Unmapped Stage-2 IPA exposing the trapped K48 `VirtIO 1.2` `virtio-vsock` device.
 pub const K48_VIRTIO_VSOCK_IPA: u64 = 0x0000_0000_8A00_0000;
 /// Register window size of the K48 `VirtIO-MMIO v2` `virtio-vsock` device (`0x100..=0x107` CID).
@@ -11287,6 +11646,124 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K48 vsock=0 cid_spoof=err stream=0 credit_rej=err\n"
+        );
+    }
+
+    #[test]
+    fn k49_virtio_balloon_stage2_reclaim_rogue_pfn_and_format_line() {
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let valid = K49Stage2Spec {
+            l2_pa: 0x400E_0000,
+            l3_pa: 0x400E_1000,
+            target_pa: 0x400E_2000,
+            stack_pa: 0x400E_3000,
+            dma_pa: 0x400E_4000,
+        };
+        assert!(build_stage2_k49_balloon(valid, &mut l1, &mut l2, &mut l3));
+        assert_ne!(l1.0[0], 0);
+        assert_ne!(l1.0[1], 0);
+        assert_ne!(l2.0[0], 0);
+        assert_ne!(l2.0[1], 0);
+        assert_ne!(l3.0[0], 0);
+        assert_ne!(l3.0[1], 0);
+        assert_ne!(l3.0[2], 0);
+        assert!(!build_stage2_k49_balloon(
+            K49Stage2Spec {
+                dma_pa: valid.target_pa,
+                ..valid
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k49_balloon(
+            K49Stage2Spec {
+                target_pa: 0x4020_0000,
+                ..valid
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        let mut dev = K49VirtioBalloonDev::new(K49_DMA_IPA, PAGE_SIZE as u64, K49_TARGET_PFN);
+        assert_eq!(dev.mmio_read32(0x000), Some(K15_VIRTIO_MAGIC));
+        assert_eq!(dev.mmio_read32(0x004), Some(K15_VIRTIO_VERSION));
+        assert_eq!(dev.mmio_read32(0x008), Some(K49_VIRTIO_DEV_BALLOON));
+        assert_eq!(dev.mmio_read32(0x100), Some(1));
+        assert_eq!(dev.mmio_read32(0x104), Some(0));
+        assert_eq!(dev.mmio_write32(0x070, K15_VIRTIO_STATUS_READY), Some(None));
+        assert_eq!(dev.mmio_write32(0x030, 0), Some(None));
+        assert_eq!(dev.mmio_write32(0x038, 4), Some(None));
+        assert_eq!(dev.mmio_write32(0x044, 1), Some(None));
+        assert_eq!(dev.mmio_write32(0x030, 1), Some(None));
+        assert_eq!(dev.mmio_write32(0x038, 4), Some(None));
+        assert_eq!(dev.mmio_write32(0x044, 1), Some(None));
+        assert_eq!(dev.mmio_write32(0x050, 0), Some(Some(0)));
+        assert_eq!(dev.mmio_write32(0x050, 1), Some(Some(1)));
+        assert_eq!(dev.mmio_write32(0x104, 99), Some(None));
+        assert_eq!(dev.mmio_read32(0x104), Some(0));
+
+        assert_eq!(
+            dev.dma_ipa_to_pa(K49_DMA_IPA + 0x200, 4, 0x4020_2000),
+            Some(0x4020_2200)
+        );
+        assert_eq!(dev.dma_ipa_to_pa(0x4008_0000, 4, 0x4020_2000), None);
+        assert_eq!(
+            dev.process_pfn(1, K49_TARGET_PFN),
+            K49BalloonAction::RejectRogue
+        );
+        assert_eq!(
+            dev.process_pfn(0, K49_TARGET_PFN),
+            K49BalloonAction::InflateReclaim
+        );
+        assert!(dev.is_inflated());
+        assert_eq!(dev.mmio_read32(0x104), Some(1));
+        assert_eq!(
+            dev.process_pfn(0, K49_TARGET_PFN),
+            K49BalloonAction::RejectRogue
+        );
+        assert_eq!(
+            dev.process_pfn(0, K49_ROGUE_PFN),
+            K49BalloonAction::RejectRogue
+        );
+        assert_eq!(
+            dev.process_pfn(1, K49_TARGET_PFN),
+            K49BalloonAction::DeflateRemap
+        );
+        assert!(!dev.is_inflated());
+        assert_eq!(dev.mmio_read32(0x104), Some(0));
+        assert_eq!(dev.inflate_count(), 1);
+        assert_eq!(dev.rogue_pfn_count(), 3);
+        assert_eq!(dev.deflate_count(), 1);
+
+        let mut buf = [0u8; 96];
+        let len = format_k49_line(
+            K49BootSummary {
+                dev_id: K49_VIRTIO_DEV_BALLOON,
+                inflate_flt_ok: true,
+                rogue_pfn_rej: true,
+                deflate_zero_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K49_EXPECTED_LINE);
+        assert!(contains_k49_line(&buf[..len]));
+
+        let err_len = format_k49_line(
+            K49BootSummary {
+                dev_id: 0,
+                inflate_flt_ok: false,
+                rogue_pfn_rej: false,
+                deflate_zero_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K49 balloon=0 inflate_flt=err rogue_pfn=err deflate_zero=err\n"
         );
     }
 }

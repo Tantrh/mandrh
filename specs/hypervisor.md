@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K48` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K49` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -59,8 +59,9 @@
 * **K46 SMP vGICD virtual IPI relay test:** Two `EL1` vCPUs run together on `pCPU 0` and `pCPU 1`. `EL2` relays `vSGI #6` and `vSGI #7` over `SGI #4` and `SGI #5` and rejects bad targets.
 * **K47 GICH active context save and restore test:** `EL2` saves `GICH_VMCR`, `GICH_APR`, and Active `LR0` (`vSPI 56`) during a `VMID 1` mid-ISR yield. It isolates `VMID 2` (`vSPI 57`), restores `VMID 1`, and proves `GICH_APR` masks `vSPI 58` until EOI.
 * **K48 VirtIO-vsock stream socket test:** `EL2` emulates `virtio-vsock` (`DeviceID = 19`) over split virtqueues with `vSPI 59`. It resets spoofed CIDs, echoes `16` stream bytes, and resets credit-window overflows.
+* **K49 VirtIO-balloon Stage-2 reclaim test:** `EL2` emulates `virtio-balloon` (`DeviceID = 5`) over split virtqueues with `vSPI 60`. It unmaps `L3[0]` on inflate, rejects rogue PFNs, and zero-scrubs `L3[0]` before deflate remap.
 
-## K0–K48 Exit Criteria
+## K0–K49 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -114,4 +115,5 @@
 50. Read `Mandrh Substrate-K K46 smp_vgic=2 ipi_0to1=6 ipi_1to0=7 bad_tgt=rej` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 51. Read `Mandrh Substrate-K K47 act_save=56 vm2_iso=57 apr_mask=58 vmcr=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 52. Read `Mandrh Substrate-K K48 vsock=19 cid_spoof=rst stream=16 credit_rej=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-53. Keep primary gate `MN-3` at `planned`.
+53. Read `Mandrh Substrate-K K49 balloon=5 inflate_flt=ok rogue_pfn=rej deflate_zero=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+54. Keep primary gate `MN-3` at `planned`.

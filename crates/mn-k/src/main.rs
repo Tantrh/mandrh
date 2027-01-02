@@ -82,7 +82,11 @@ mod bare {
         K47BootSummary, K47VgicCtx, K48_GUEST_CID, K48_HOST_BUF_ALLOC, K48_HOST_CID, K48_HVC_DONE,
         K48_OVERFLOW_LEN, K48_SPOOF_CID, K48_STREAM_PAYLOAD, K48_VIRTIO_DEV_VSOCK,
         K48_VIRTIO_VSOCK_IPA, K48_VIRTIO_VSOCK_IRQ_ID, K48_VIRTIO_VSOCK_SIZE, K48_VIRTQ_SIZE,
-        K48_VSOCK_HDR_LEN, K48BootSummary, K48VirtioVsockDev, KernelLayout, MAIR_EL1_VALUE,
+        K48_VSOCK_HDR_LEN, K48BootSummary, K48VirtioVsockDev, K49_BALLOON_TARGET_IPA, K49_DMA_IPA,
+        K49_FAULT_SENTINEL, K49_HVC_DONE, K49_POST_DEFLATE_MAGIC, K49_ROGUE_PFN, K49_SECRET_CANARY,
+        K49_STACK_IPA, K49_TARGET_PFN, K49_VIRTIO_BALLOON_IPA, K49_VIRTIO_BALLOON_IRQ_ID,
+        K49_VIRTIO_BALLOON_SIZE, K49_VIRTIO_DEV_BALLOON, K49_VIRTQ_SIZE, K49BalloonAction,
+        K49BootSummary, K49Stage2Spec, K49VirtioBalloonDev, KernelLayout, MAIR_EL1_VALUE,
         MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE,
         MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET,
         PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET,
@@ -124,25 +128,25 @@ mod bare {
         build_stage1_smmu_dma_iova_pair, build_stage1_tables, build_stage2_app_no_pcie,
         build_stage2_identity, build_stage2_k11, build_stage2_k14, build_stage2_k20_ro,
         build_stage2_k33_measured, build_stage2_k35_cow, build_stage2_k39_shootdown,
-        build_stage2_k40_vmgen, build_stage2_k41_debug, build_stage2_smmu_l3_msi,
-        build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el,
-        decode_dczid_block_bytes, decode_esr_ec, decode_hpfar_ipa, decode_k41_brk_imm,
-        decode_k44_mmio_trap, decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap,
-        device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line, format_k3_line,
-        format_k4_line, format_k5_line, format_k6_line, format_k7_line, format_k8_line,
-        format_k9_line, format_k10_line, format_k11_line, format_k12_line, format_k13_line,
-        format_k14_line, format_k15_line, format_k16_line, format_k17_line, format_k18_line,
-        format_k19_line, format_k20_line, format_k21_line, format_k22_line, format_k23_line,
-        format_k24_line, format_k25_line, format_k26_line, format_k27_line, format_k28_line,
-        format_k29_line, format_k30_line, format_k31_line, format_k32_line, format_k33_line,
-        format_k34_line, format_k35_line, format_k36_line, format_k37_line, format_k38_line,
-        format_k39_line, format_k40_line, format_k41_line, format_k42_line, format_k43_line,
-        format_k44_line, format_k45_line, format_k46_line, format_k47_line, format_k48_line,
-        gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset, gich_lr_pending,
-        gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
-        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
-        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
+        build_stage2_k40_vmgen, build_stage2_k41_debug, build_stage2_k49_balloon,
+        build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict, build_stage2_vmid,
+        decode_current_el, decode_dczid_block_bytes, decode_esr_ec, decode_hpfar_ipa,
+        decode_k41_brk_imm, decode_k44_mmio_trap, decode_mpidr_aff0, decode_s2_mmio_trap,
+        decode_sysreg_trap, device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line,
+        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
+        format_k8_line, format_k9_line, format_k10_line, format_k11_line, format_k12_line,
+        format_k13_line, format_k14_line, format_k15_line, format_k16_line, format_k17_line,
+        format_k18_line, format_k19_line, format_k20_line, format_k21_line, format_k22_line,
+        format_k23_line, format_k24_line, format_k25_line, format_k26_line, format_k27_line,
+        format_k28_line, format_k29_line, format_k30_line, format_k31_line, format_k32_line,
+        format_k33_line, format_k34_line, format_k35_line, format_k36_line, format_k37_line,
+        format_k38_line, format_k39_line, format_k40_line, format_k41_line, format_k42_line,
+        format_k43_line, format_k44_line, format_k45_line, format_k46_line, format_k47_line,
+        format_k48_line, format_k49_line, gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset,
+        gich_lr_pending, gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi,
+        gicv2m_spi_valid, is_expected_k1_svc, is_expected_k3_ro_write_fault,
+        is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc,
+        is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
         is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap, is_k37_smc_trap,
         is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap, is_k41_softstep_trap,
         is_k41_store_watchpoint_trap, is_k43_trapped_wfe, is_k44_isv_zero_dabt, is_virtio_rng_pci,
@@ -458,6 +462,19 @@ mod bare {
     static K48_ACTIVE: AtomicBool = AtomicBool::new(false);
     static K48_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K48_DEV_ID_SEEN: AtomicU32 = AtomicU32::new(0);
+    struct K49BalloonCell(UnsafeCell<K49VirtioBalloonDev>);
+
+    // SAFETY: Single-core `EL2` exclusively owns `K49_BALLOON` while K49 runs.
+    unsafe impl Sync for K49BalloonCell {}
+
+    static K49_BALLOON: K49BalloonCell =
+        K49BalloonCell(UnsafeCell::new(K49VirtioBalloonDev::new(0, 0, 0)));
+    static K49_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K49_GUEST_OK: AtomicBool = AtomicBool::new(false);
+    static K49_DEV_ID_SEEN: AtomicU32 = AtomicU32::new(0);
+    static K49_INFLATE_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
+    static K49_TARGET_PA: AtomicU64 = AtomicU64::new(0);
+    static K49_DMA_PA: AtomicU64 = AtomicU64::new(0);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -596,6 +613,8 @@ mod bare {
         fn k48_poll_virq() -> u64;
         fn k48_mmio_rd(mmio: u64, off: u64) -> u32;
         fn k48_mmio_wr(mmio: u64, off: u64, val: u32);
+        static __k49_balloon_guest_el1: u8;
+        fn k49_probe_read_u64(addr: u64) -> u64;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4860,6 +4879,27 @@ mod bare {
             add x0, x0, x1
             str w2, [x0]
             ret
+
+        .global __k49_balloon_guest_el1
+        __k49_balloon_guest_el1:
+            // Enable `GICV` virtual CPU interface (`0x0804_0000`).
+            movz x9, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x9, #0x04]
+            mov w10, #1
+            str w10, [x9, #0x00]
+            dsb sy
+            isb
+            bl k49_guest_el1_main
+            hvc #0x45
+        1:
+            wfe
+            b 1b
+
+        .global k49_probe_read_u64
+        k49_probe_read_u64:
+            ldr x0, [x0]
+            ret
         "#
     );
 
@@ -6053,6 +6093,68 @@ mod bare {
                         K48_DEV_ID_SEEN.store(word, Ordering::SeqCst);
                     }
                     // SAFETY: Return virtualized `virtio-vsock` MMIO register in saved guest reg.
+                    unsafe {
+                        write_volatile(regs.add(usize::from(trap.srt)), u64::from(word));
+                    }
+                    return 1;
+                }
+            }
+        }
+        if is_k7_hvc(esr, K49_HVC_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let flag = unsafe { read_volatile(regs) };
+            K49_GUEST_OK.store(flag == 1, Ordering::SeqCst);
+            return 2;
+        }
+        if K49_ACTIVE.load(Ordering::SeqCst)
+            && is_k39_s2_l3_unmap_read_fault(esr)
+            && far == K49_BALLOON_TARGET_IPA
+        {
+            let hpfar: u64;
+            // SAFETY: Reading `HPFAR_EL2` is valid in an `EL2` Stage-2 translation fault.
+            unsafe {
+                core::arch::asm!("mrs {h}, hpfar_el2", h = out(reg) hpfar, options(nomem, nostack));
+            }
+            if decode_hpfar_ipa(hpfar) == K49_BALLOON_TARGET_IPA {
+                K49_INFLATE_FAULT_SEEN.store(true, Ordering::SeqCst);
+                // SAFETY: Returning `K49_FAULT_SENTINEL` in saved `x0` lets `k49_probe_read_u64`
+                // return cleanly when `ELR_EL2` advances past `ldr x0, [x0]` to `ret`.
+                unsafe {
+                    write_volatile(regs, K49_FAULT_SENTINEL);
+                }
+                return 1;
+            }
+        }
+        if K49_ACTIVE.load(Ordering::SeqCst)
+            && (K49_VIRTIO_BALLOON_IPA..(K49_VIRTIO_BALLOON_IPA + K49_VIRTIO_BALLOON_SIZE))
+                .contains(&far)
+            && let Some(trap) = decode_s2_mmio_trap(esr)
+            && trap.access_bytes == 4
+            && usize::from(trap.srt) < 20
+        {
+            let offset = far - K49_VIRTIO_BALLOON_IPA;
+            if trap.is_write {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                let val = unsafe { read_volatile(regs.add(usize::from(trap.srt))) as u32 };
+                // SAFETY: Single-core `EL2` exclusively owns `K49_BALLOON` while `K49_ACTIVE`.
+                let notify = unsafe { (*K49_BALLOON.0.get()).mmio_write32(offset, val) };
+                if let Some(Some(q_idx)) = notify {
+                    // SAFETY: Single-core `EL2` exclusively owns `K49_BALLOON` while `K49_ACTIVE`.
+                    unsafe {
+                        k49_service_balloon_queue(&mut *K49_BALLOON.0.get(), q_idx);
+                    }
+                }
+                if notify.is_some() {
+                    return 1;
+                }
+            } else {
+                // SAFETY: Single-core `EL2` exclusively owns `K49_BALLOON` while `K49_ACTIVE`.
+                let val = unsafe { (*K49_BALLOON.0.get()).mmio_read32(offset) };
+                if let Some(word) = val {
+                    if offset == 0x008 {
+                        K49_DEV_ID_SEEN.store(word, Ordering::SeqCst);
+                    }
+                    // SAFETY: Return virtualized `virtio-balloon` MMIO register in saved guest reg.
                     unsafe {
                         write_volatile(regs.add(usize::from(trap.srt)), u64::from(word));
                     }
@@ -17825,6 +17927,314 @@ mod bare {
         (dev_id, cid_spoof_rst, out_bytes, credit_rej_ok)
     }
 
+    fn k49_submit_pfn(mmio: u64, dma_ipa: u64, queue_idx: u32, slot: u16, pfn: u32) -> u64 {
+        let q_off = u64::from(queue_idx) * 0x100;
+        let buf_ipa = dma_ipa + 0x200 + q_off + u64::from(slot) * 0x10;
+        k48_write_bytes_volatile(buf_ipa, &pfn.to_le_bytes());
+        k48_write_desc(dma_ipa + q_off, slot, buf_ipa, 4, 0);
+        k48_push_avail(dma_ipa + q_off + 0x40, slot, slot);
+        // SAFETY: `k48_mmio_wr` keeps `SRT = 2`, and `k48_poll_virq` handles one vIRQ cleanly.
+        unsafe {
+            k48_mmio_wr(mmio, 0x050, queue_idx);
+            let irq = k48_poll_virq();
+            k48_mmio_wr(mmio, 0x064, 1);
+            irq
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k49_guest_el1_main(mmio: u64, dma_ipa: u64) -> u64 {
+        // SAFETY: `k48_mmio_rd`/`k48_mmio_wr` keep `SRT` in `0..=2` inside saved `regs`.
+        unsafe {
+            if k48_mmio_rd(mmio, 0x000) != 0x7472_6976
+                || k48_mmio_rd(mmio, 0x004) != 2
+                || k48_mmio_rd(mmio, 0x008) != K49_VIRTIO_DEV_BALLOON
+                || k48_mmio_rd(mmio, 0x100) != 1
+                || k48_mmio_rd(mmio, 0x104) != 0
+            {
+                return 0;
+            }
+            k48_mmio_wr(mmio, 0x070, 0x0F);
+            for (q, off) in [(0u32, 0x000u64), (1u32, 0x100u64)] {
+                k48_mmio_wr(mmio, 0x030, q);
+                k48_mmio_wr(mmio, 0x038, u32::from(K49_VIRTQ_SIZE));
+                k48_mmio_wr(mmio, 0x080, (dma_ipa + off) as u32);
+                k48_mmio_wr(mmio, 0x084, ((dma_ipa + off) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x090, (dma_ipa + off + 0x40) as u32);
+                k48_mmio_wr(mmio, 0x094, ((dma_ipa + off + 0x40) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x0A0, (dma_ipa + off + 0x80) as u32);
+                k48_mmio_wr(mmio, 0x0A4, ((dma_ipa + off + 0x80) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x044, 1);
+            }
+        }
+
+        // Probe 1: write canary, inflate target PFN, confirm unmapped Stage-2 L3 read traps.
+        // SAFETY: `K49_BALLOON_TARGET_IPA` is mapped `RW+XN` before inflate and probed safely after.
+        let p1_ok = unsafe {
+            write_volatile(K49_BALLOON_TARGET_IPA as *mut u64, K49_SECRET_CANARY);
+            let before = k49_probe_read_u64(K49_BALLOON_TARGET_IPA);
+            let irq0 = k49_submit_pfn(mmio, dma_ipa, 0, 0, K49_TARGET_PFN);
+            let actual0 = k48_mmio_rd(mmio, 0x104);
+            let after = k49_probe_read_u64(K49_BALLOON_TARGET_IPA);
+            before == K49_SECRET_CANARY
+                && irq0 == u64::from(K49_VIRTIO_BALLOON_IRQ_ID)
+                && actual0 == 1
+                && after == K49_FAULT_SENTINEL
+        };
+
+        // Probe 2: attempt hostile inflate targeting hypervisor `.text` PFN.
+        // SAFETY: `k48_mmio_rd` reads virtualized `actual` config register.
+        let p2_ok = unsafe {
+            let irq1 = k49_submit_pfn(mmio, dma_ipa, 0, 1, K49_ROGUE_PFN);
+            let actual1 = k48_mmio_rd(mmio, 0x104);
+            irq1 == u64::from(K49_VIRTIO_BALLOON_IRQ_ID) && actual1 == 1
+        };
+
+        // Probe 3: deflate target PFN, confirm zero-scrubbed page, write post-deflate magic.
+        // SAFETY: Deflate remaps `K49_BALLOON_TARGET_IPA` back to `RW+XN` after zero scrubbing.
+        let p3_ok = unsafe {
+            let irq2 = k49_submit_pfn(mmio, dma_ipa, 1, 0, K49_TARGET_PFN);
+            let actual2 = k48_mmio_rd(mmio, 0x104);
+            let scrubbed = k49_probe_read_u64(K49_BALLOON_TARGET_IPA);
+            write_volatile(K49_BALLOON_TARGET_IPA as *mut u64, K49_POST_DEFLATE_MAGIC);
+            let readback = k49_probe_read_u64(K49_BALLOON_TARGET_IPA);
+            irq2 == u64::from(K49_VIRTIO_BALLOON_IRQ_ID)
+                && actual2 == 0
+                && scrubbed == 0
+                && readback == K49_POST_DEFLATE_MAGIC
+        };
+
+        u64::from(p1_ok && p2_ok && p3_ok)
+    }
+
+    fn k49_service_balloon_queue(dev: &mut K49VirtioBalloonDev, queue_idx: usize) {
+        let dma_pa = K49_DMA_PA.load(Ordering::Acquire);
+        let target_pa = K49_TARGET_PA.load(Ordering::Acquire) as usize;
+        if dma_pa == 0 || target_pa == 0 {
+            return;
+        }
+        let Some(q) = dev.queue(queue_idx) else {
+            return;
+        };
+        let (Some(desc_pa), Some(avail_pa), Some(used_pa)) = (
+            dev.dma_ipa_to_pa(q.desc_ipa, 64, dma_pa),
+            dev.dma_ipa_to_pa(q.avail_ipa, 16, dma_pa),
+            dev.dma_ipa_to_pa(q.used_ipa, 36, dma_pa),
+        ) else {
+            return;
+        };
+        // SAFETY: Queue ring pointers were validated and translated inside owned `dma_pa`.
+        let avail_idx = unsafe { read_volatile((avail_pa + 2) as *const u16) };
+        if avail_idx == q.last_avail_idx {
+            return;
+        }
+        let slot_addr = avail_pa + 4 + u64::from(q.last_avail_idx % K49_VIRTQ_SIZE) * 2;
+        // SAFETY: Slot index sits inside the validated `avail` ring in `dma_pa`.
+        let head = unsafe { read_volatile(slot_addr as *const u16) };
+        if head >= K49_VIRTQ_SIZE {
+            return;
+        }
+        let desc_addr = desc_pa + u64::from(head) * 16;
+        // SAFETY: Descriptor entry sits inside the validated `desc` table in `dma_pa`.
+        let (buf_ipa, buf_len) = unsafe {
+            (
+                read_volatile(desc_addr as *const u64),
+                read_volatile((desc_addr + 8) as *const u32),
+            )
+        };
+        if buf_len < 4 {
+            return;
+        }
+        let Some(buf_pa) = dev.dma_ipa_to_pa(buf_ipa, 4, dma_pa) else {
+            return;
+        };
+        let mut raw_pfn = [0u8; 4];
+        k48_read_bytes_volatile(buf_pa, &mut raw_pfn);
+        let pfn = u32::from_le_bytes(raw_pfn);
+        match dev.process_pfn(queue_idx, pfn) {
+            K49BalloonAction::InflateReclaim => {
+                zero_scrub_frame(target_pa);
+                // SAFETY: Single-core `EL2` exclusively owns `L2_STAGE2_B` (`L3[0]`) and flushes
+                // Stage-2 TLB immediately after unmapping the reclaimed target page.
+                unsafe {
+                    (*L2_STAGE2_B.0.get()).0[0] = 0;
+                    core::arch::asm!(
+                        "dsb ishst",
+                        "tlbi vmalls12e1",
+                        "dsb ish",
+                        "isb",
+                        options(nomem, nostack),
+                    );
+                }
+            }
+            K49BalloonAction::DeflateRemap => {
+                // SAFETY: Single-core `EL2` exclusively owns `L2_STAGE2_B` (`L3[0]`) and flushes
+                // Stage-2 TLB immediately after remapping the zero-scrubbed target page.
+                unsafe {
+                    (*L2_STAGE2_B.0.get()).0[0] = s2_l3_page(target_pa as u64, true, false);
+                    core::arch::asm!(
+                        "dsb ishst",
+                        "tlbi vmalls12e1",
+                        "dsb ish",
+                        "isb",
+                        options(nomem, nostack),
+                    );
+                }
+            }
+            K49BalloonAction::RejectRogue => {}
+        }
+        let used_slot = used_pa + 4 + u64::from(q.last_avail_idx % K49_VIRTQ_SIZE) * 8;
+        // SAFETY: Used ring entry and `GICH_LR0` are validated/mapped addresses.
+        unsafe {
+            write_volatile(used_slot as *mut u32, u32::from(head));
+            write_volatile((used_slot + 4) as *mut u32, 0);
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            write_volatile((used_pa + 2) as *mut u16, q.last_avail_idx.wrapping_add(1));
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            write_volatile(
+                (GICH_BASE + GICH_LR0) as *mut u32,
+                gich_lr_pending(K49_VIRTIO_BALLOON_IRQ_ID, 0x10),
+            );
+        }
+        dev.advance_avail(queue_idx);
+        dev.raise_irq();
+    }
+
+    fn run_k49_virtio_balloon_test() -> (u32, bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, false, false, false);
+        };
+        let (Some(target_pa), Some(stack_pa), Some(dma_pa)) = (
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+        ) else {
+            return (0, false, false, false);
+        };
+        zero_scrub_frame(target_pa);
+        zero_scrub_frame(stack_pa);
+        zero_scrub_frame(dma_pa);
+
+        let spec = K49Stage2Spec {
+            l2_pa: L2_STAGE2_A.0.get() as u64,
+            l3_pa: L2_STAGE2_B.0.get() as u64,
+            target_pa: target_pa as u64,
+            stack_pa: stack_pa as u64,
+            dma_pa: dma_pa as u64,
+        };
+        // SAFETY: Single-core `EL2` exclusively owns `L1_STAGE2`, `L2_STAGE2_A`, and `L2_STAGE2_B`.
+        let built = unsafe {
+            build_stage2_k49_balloon(
+                spec,
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+            )
+        };
+        if !built {
+            zero_scrub_frame(dma_pa);
+            zero_scrub_frame(stack_pa);
+            zero_scrub_frame(target_pa);
+            let _ = alloc.free_frame(dma_pa);
+            let _ = alloc.free_frame(stack_pa);
+            let _ = alloc.free_frame(target_pa);
+            return (0, false, false, false);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Single-core `EL2` initializes `K49_BALLOON` before enabling `K49_ACTIVE`.
+        unsafe {
+            *K49_BALLOON.0.get() =
+                K49VirtioBalloonDev::new(K49_DMA_IPA, PAGE_SIZE as u64, K49_TARGET_PFN);
+        }
+        K49_TARGET_PA.store(target_pa as u64, Ordering::Release);
+        K49_DMA_PA.store(dma_pa as u64, Ordering::Release);
+        K49_GUEST_OK.store(false, Ordering::SeqCst);
+        K49_DEV_ID_SEEN.store(0, Ordering::SeqCst);
+        K49_INFLATE_FAULT_SEEN.store(false, Ordering::SeqCst);
+        K49_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        let saved_cpacr: u64;
+        // SAFETY: Enable `GICH`, `CPACR_EL1.FPEN = 0b11` (Rust guest uses NEON/FP), clear
+        // `CPTR_EL2`, activate `HCR_EL2_K7 | HCR_EL2_IMO`, run K49 guest, then restore.
+        unsafe {
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, GICH_HCR_EN);
+            core::arch::asm!(
+                "mrs {old_h}, hcr_el2",
+                "mrs {old_c}, cpacr_el1",
+                old_h = out(reg) saved_hcr,
+                old_c = out(reg) saved_cpacr,
+                options(nomem, nostack),
+            );
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7 | HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "msr cptr_el2, xzr",
+                "msr cpacr_el1, {fpen}",
+                "msr hcr_el2, {h}",
+                "isb",
+                vbar = in(reg) (&raw const __k14_guest_vectors) as u64,
+                fpen = in(reg) CPACR_EL1_FPEN_FULL,
+                h = in(reg) new_hcr,
+                options(nomem, nostack),
+            );
+            let _ = k12_enter_el1(
+                (&raw const __k49_balloon_guest_el1) as u64,
+                K49_STACK_IPA + PAGE_SIZE as u64,
+                K49_VIRTIO_BALLOON_IPA,
+                K49_DMA_IPA,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            core::arch::asm!(
+                "msr cpacr_el1, {old_c}",
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_c = in(reg) saved_cpacr,
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+        }
+
+        K49_ACTIVE.store(false, Ordering::SeqCst);
+        K49_TARGET_PA.store(0, Ordering::Release);
+        K49_DMA_PA.store(0, Ordering::Release);
+        // SAFETY: Single-core `EL2` owns `target_pa` and `K49_BALLOON` after guest exit.
+        let (post_deflate_ok, inflate_cnt, rogue_cnt, deflate_cnt, still_inflated) = unsafe {
+            let dev = &*K49_BALLOON.0.get();
+            (
+                read_volatile(target_pa as *const u64) == K49_POST_DEFLATE_MAGIC,
+                dev.inflate_count(),
+                dev.rogue_pfn_count(),
+                dev.deflate_count(),
+                dev.is_inflated(),
+            )
+        };
+        zero_scrub_frame(dma_pa);
+        zero_scrub_frame(stack_pa);
+        zero_scrub_frame(target_pa);
+        let freed_ok =
+            alloc.free_frame(dma_pa) && alloc.free_frame(stack_pa) && alloc.free_frame(target_pa);
+
+        let guest_ok = K49_GUEST_OK.load(Ordering::SeqCst) && freed_ok && !still_inflated;
+        let dev_id = if guest_ok {
+            K49_DEV_ID_SEEN.load(Ordering::SeqCst)
+        } else {
+            0
+        };
+        let inflate_flt_ok =
+            guest_ok && inflate_cnt == 1 && K49_INFLATE_FAULT_SEEN.load(Ordering::SeqCst);
+        let rogue_pfn_rej = guest_ok && rogue_cnt == 1;
+        let deflate_zero_ok = guest_ok && deflate_cnt == 1 && post_deflate_ok;
+        (dev_id, inflate_flt_ok, rogue_pfn_rej, deflate_zero_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -18469,6 +18879,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k48_len], pl011_tx_full, pl011_write);
+            let (dev_id, inflate_flt_ok, rogue_pfn_rej, deflate_zero_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k49_virtio_balloon_test()
+                } else {
+                    (0, false, false, false)
+                };
+            let k49_len = format_k49_line(
+                K49BootSummary {
+                    dev_id,
+                    inflate_flt_ok,
+                    rogue_pfn_rej,
+                    deflate_zero_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k49_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
         }
         let (vbar_ok, svc_ok) = if el == 1 {
