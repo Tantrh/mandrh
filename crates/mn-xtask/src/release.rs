@@ -274,10 +274,36 @@ fn ps_single_quote(raw: &str) -> String {
     raw.replace('\'', "''")
 }
 
+fn prepare_archive_output(archive_path: &Path) -> Result<(), String> {
+    if let Some(parent) = archive_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fsio::ensure_safe_dir_nofollow(parent)?;
+    }
+    let safe_path = sanitize_terminal_text(&archive_path.display().to_string());
+    match fs::symlink_metadata(archive_path) {
+        Ok(meta) => {
+            if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+                return Err(format!(
+                    "Refusing symlink, reparse point, or non-regular archive output '{safe_path}'."
+                ));
+            }
+            match fs::remove_file(archive_path) {
+                Ok(()) => Ok(()),
+                Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(err) => Err(format!(
+                    "Cannot remove existing archive '{safe_path}': {err}"
+                )),
+            }
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("Cannot stat archive output '{safe_path}': {err}")),
+    }
+}
+
 fn archive_stage(stage_dir: &Path, archive_path: &Path, is_windows: bool) -> Result<(), String> {
+    fsio::verify_existing_real_dir(stage_dir)?;
+    prepare_archive_output(archive_path)?;
     if is_windows {
         if cfg!(windows) {
-            let _ = fs::remove_file(archive_path);
             let tar_bin = windows_bsdtar_path();
             let mut tar_cmd = Command::new(&tar_bin);
             tar_cmd
@@ -289,7 +315,7 @@ fn archive_stage(stage_dir: &Path, archive_path: &Path, is_windows: bool) -> Res
             if run_checked(&mut tar_cmd, "tar.exe -a -cf").is_ok() {
                 return Ok(());
             }
-            let _ = fs::remove_file(archive_path);
+            prepare_archive_output(archive_path)?;
             let shell = windows_powershell_bin();
             let stage_glob = ps_single_quote(&stage_dir.join("*").to_string_lossy());
             let out_escaped = ps_single_quote(&archive_path.to_string_lossy());
@@ -321,12 +347,15 @@ fn archive_stage(stage_dir: &Path, archive_path: &Path, is_windows: bool) -> Res
 
 fn write_sha256sums_for_dir(out_dir: &Path) -> Result<BTreeMap<String, String>, String> {
     fsio::verify_existing_real_dir(out_dir)?;
-    let mut entries: Vec<DirEntry> = fs::read_dir(out_dir)
-        .map_err(|e| format!("Cannot read '{}': {e}", out_dir.display()))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Cannot list '{}': {e}", out_dir.display()))?;
-    if entries.len() > MAX_DIR_ENTRIES {
-        return Err("Too many files in output directory.".to_owned());
+    let mut entries: Vec<DirEntry> = Vec::new();
+    for entry in
+        fs::read_dir(out_dir).map_err(|e| format!("Cannot read '{}': {e}", out_dir.display()))?
+    {
+        if entries.len() >= MAX_DIR_ENTRIES {
+            return Err("Too many files in output directory.".to_owned());
+        }
+        let entry = entry.map_err(|e| format!("Cannot list '{}': {e}", out_dir.display()))?;
+        entries.push(entry);
     }
     entries.sort_by_key(DirEntry::file_name);
 
@@ -524,6 +553,9 @@ fn cmd_smoke(repo_root: &Path, args: &[String]) -> Result<(), String> {
         i += 1;
     }
     let archive = archive.ok_or_else(|| "Missing required --archive <path>.".to_owned())?;
+    if let Some(parent) = archive.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fsio::reject_symlink_ancestors(parent)?;
+    }
     let meta = fs::symlink_metadata(&archive)
         .map_err(|e| format!("Cannot stat '{}': {e}", archive.display()))?;
     if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
@@ -545,7 +577,9 @@ fn cmd_smoke(repo_root: &Path, args: &[String]) -> Result<(), String> {
         .and_then(|n| n.to_str())
         .is_some_and(|n| n.ends_with(".zip"));
     let bin_name = if is_windows { "mn.exe" } else { "mn" };
-    let bin_path = tmp.path.join("bin").join(bin_name);
+    let bin_dir = tmp.path.join("bin");
+    fsio::verify_existing_real_dir(&bin_dir)?;
+    let bin_path = bin_dir.join(bin_name);
     let bin_ok = fs::symlink_metadata(&bin_path)
         .is_ok_and(|m| !fsio::is_symlink_or_reparse(&m) && m.file_type().is_file());
     if !bin_ok {
@@ -792,6 +826,7 @@ fn check_no_pending_depth(dir: &Path, depth: usize) -> Result<(), String> {
     if depth > MAX_WALK_DEPTH {
         return Err("Manifest directory exceeds maximum nesting depth.".to_owned());
     }
+    fsio::reject_symlink_ancestors(dir)?;
     let dir_meta = match fs::symlink_metadata(dir) {
         Ok(meta) => meta,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -808,8 +843,16 @@ fn check_no_pending_depth(dir: &Path, depth: usize) -> Result<(), String> {
             sanitize_terminal_text(&dir.display().to_string())
         ));
     }
+    let mut entries: Vec<DirEntry> = Vec::new();
     for entry in fs::read_dir(dir).map_err(|e| format!("Cannot read '{}': {e}", dir.display()))? {
+        if entries.len() >= MAX_DIR_ENTRIES {
+            return Err("Too many entries in manifest directory.".to_owned());
+        }
         let entry = entry.map_err(|e| format!("Cannot list '{}': {e}", dir.display()))?;
+        entries.push(entry);
+    }
+    entries.sort_by_key(DirEntry::file_name);
+    for entry in entries {
         let path = entry.path();
         let meta = fs::symlink_metadata(&path)
             .map_err(|e| format!("Cannot stat '{}': {e}", path.display()))?;
@@ -1067,6 +1110,40 @@ mod tests {
             )
             .is_err()
         );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prepare_archive_output_rejects_symlinks_and_dirs() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        let tmp = make_temp_dir("mn-release-prep-arch")?;
+        let target = tmp.path.join("out.tar.gz");
+        fs::write(&target, b"old").map_err(|e| e.to_string())?;
+        prepare_archive_output(&target)?;
+        assert!(
+            !target.exists(),
+            "existing regular archive should be removed"
+        );
+
+        let real = tmp.path.join("real.bin");
+        fs::write(&real, b"keep").map_err(|e| e.to_string())?;
+        let sym_target = tmp.path.join("sym.tar.gz");
+        symlink(&real, &sym_target).map_err(|e| e.to_string())?;
+        assert!(prepare_archive_output(&sym_target).is_err());
+        assert!(real.exists(), "symlink target must not be deleted");
+
+        let dir_target = tmp.path.join("dir.tar.gz");
+        fs::create_dir(&dir_target).map_err(|e| e.to_string())?;
+        assert!(prepare_archive_output(&dir_target).is_err());
+
+        let real_parent = tmp.path.join("real-parent");
+        fs::create_dir(&real_parent).map_err(|e| e.to_string())?;
+        let sym_parent = tmp.path.join("sym-parent");
+        symlink(&real_parent, &sym_parent).map_err(|e| e.to_string())?;
+        assert!(prepare_archive_output(&sym_parent.join("arch.tar.gz")).is_err());
+
         Ok(())
     }
 }
