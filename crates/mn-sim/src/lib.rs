@@ -18,6 +18,7 @@ pub mod timer;
 pub mod uart_console;
 pub mod vcpu;
 
+use mn_abi::codec::RIGHT_ALL_MASK;
 use mn_abi::trace::{TRACE_TLV_FRAME_BYTES, TraceContext};
 use mn_abi::{
     AbiOp, CapHandle, ExtTlvHeader, RIGHT_DELEGATE, RIGHT_INTENT, RIGHT_READ, TlvError,
@@ -91,6 +92,9 @@ impl SimKernel {
 
     /// Mints a root capability handle in an unoccupied slot.
     pub fn mint_root(&mut self, rights: u32) -> Result<CapHandle, SimError> {
+        if rights == 0 || rights & !RIGHT_ALL_MASK != 0 {
+            return Err(SimError::InvalidHandle);
+        }
         for (idx, slot) in self.slots.iter_mut().enumerate() {
             if !slot.occupied {
                 slot.occupied = true;
@@ -115,7 +119,11 @@ impl SimKernel {
         if !slot.occupied || slot.generation != handle.generation {
             return Err(SimError::InvalidHandle);
         }
-        if (slot.rights & required_rights) != required_rights {
+        // A handle can narrow its slot's rights but cannot add new ones.
+        if handle.rights == 0 || handle.rights & !slot.rights != 0 {
+            return Err(SimError::InvalidHandle);
+        }
+        if handle.rights & required_rights != required_rights {
             return Err(SimError::MissingRight);
         }
         Ok(())
@@ -123,18 +131,20 @@ impl SimKernel {
 
     /// Grants an attenuated child capability handle (`AbiOp::CapGrant`).
     pub fn grant(&mut self, parent: CapHandle, mask: u32) -> Result<CapHandle, SimError> {
-        self.check(parent, RIGHT_DELEGATE)?;
-        let attenuated = parent.attenuate(mask);
+        self.check(parent, RIGHT_DELEGATE | mask)?;
+        if mask == 0 {
+            return Err(SimError::MissingRight);
+        }
         for (idx, slot) in self.slots.iter_mut().enumerate() {
             if !slot.occupied {
                 slot.occupied = true;
                 slot.generation = slot.generation.wrapping_add(1).max(1);
-                slot.rights = attenuated.rights;
+                slot.rights = mask;
                 slot.parent = Some(parent.slot);
                 return Ok(CapHandle {
                     slot: idx as u32,
                     generation: slot.generation,
-                    rights: attenuated.rights,
+                    rights: mask,
                 });
             }
         }
@@ -377,6 +387,53 @@ pub fn run_mn0_conformance() -> Result<Mn0SimReport, SimError> {
 mod tests {
     use super::*;
     use mn_abi::RIGHT_WRITE;
+
+    #[test]
+    fn checks_and_grants_respect_the_handle_view() -> Result<(), SimError> {
+        let mut sim = SimKernel::new();
+        let root = sim.mint_root(RIGHT_READ | RIGHT_WRITE | RIGHT_DELEGATE)?;
+        let read_only = root.attenuate(RIGHT_READ);
+        sim.check(read_only, RIGHT_READ)?;
+        assert_eq!(
+            sim.check(read_only, RIGHT_WRITE),
+            Err(SimError::MissingRight)
+        );
+        assert_eq!(
+            sim.grant(read_only, RIGHT_READ),
+            Err(SimError::MissingRight)
+        );
+
+        let restricted = root.attenuate(RIGHT_READ | RIGHT_DELEGATE);
+        assert_eq!(
+            sim.grant(restricted, RIGHT_WRITE),
+            Err(SimError::MissingRight)
+        );
+        let child = sim.grant(restricted, RIGHT_READ)?;
+        assert_eq!(child.slot, 1);
+        sim.check(child, RIGHT_READ)?;
+        sim.check(root, RIGHT_WRITE)?;
+        Ok(())
+    }
+
+    #[test]
+    fn checks_and_grants_reject_rights_outside_the_slot() -> Result<(), SimError> {
+        let mut sim = SimKernel::new();
+        let root = sim.mint_root(RIGHT_READ | RIGHT_DELEGATE)?;
+        let invalid = CapHandle {
+            rights: root.rights | RIGHT_WRITE,
+            ..root
+        };
+        assert_eq!(sim.check(invalid, 0), Err(SimError::InvalidHandle));
+        assert_eq!(
+            sim.grant(invalid, RIGHT_WRITE),
+            Err(SimError::InvalidHandle)
+        );
+        assert_eq!(sim.grant(root, 0), Err(SimError::MissingRight));
+        assert_eq!(sim.mint_root(0), Err(SimError::InvalidHandle));
+        assert_eq!(sim.mint_root(u32::MAX), Err(SimError::InvalidHandle));
+        assert_eq!(sim.grant(root, RIGHT_READ)?.slot, 1);
+        Ok(())
+    }
 
     #[test]
     fn revoke_cascades_to_derived_children() {
