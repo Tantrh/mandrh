@@ -373,6 +373,50 @@ pub fn validate_game_narratives(repo_root: &Path) -> Result<(), SiteError> {
     Ok(())
 }
 
+/// Renders the zero-JS flagship concept-trainer hub grouped by engineering track.
+pub fn render_flagship_track_hub(base: &str) -> String {
+    let flagships: Vec<&'static GameNarrativeRecord> = all_narratives()
+        .filter(|r| r.kind == GameKind::Flagship)
+        .collect();
+    let mut tracks: Vec<&'static str> = Vec::new();
+    for rec in &flagships {
+        if !tracks.contains(&rec.subsystem) {
+            tracks.push(rec.subsystem);
+        }
+    }
+    tracks.sort_unstable();
+
+    let mut sections = String::new();
+    for track in tracks {
+        let mut buttons = String::new();
+        for rec in flagships.iter().filter(|r| r.subsystem == track) {
+            if !buttons.is_empty() {
+                buttons.push(' ');
+            }
+            buttons.push_str(&format!(
+                "<a class=\"btn\" href=\"{base}play/{}/\">{title}</a>",
+                rec.slug,
+                title = html_escape(rec.domain_title),
+            ));
+        }
+        if !buttons.is_empty() {
+            sections.push_str(&format!(
+                "<h3>{}</h3>\n<p class=\"btn-row\">{buttons}</p>\n",
+                html_escape(track),
+            ));
+        }
+    }
+
+    format!(
+        "<section class=\"section\" aria-label=\"Flagship Concept Trainers by Engineering Track\">\n\
+<h2>{} Flagship 3D Concept Trainers by Engineering Track</h2>\n\
+<p class=\"muted\">Every route-airlocked WebGL2 trainer pairs an Engineering Brief with Mandrh specs, ADRs, principles, crates, and research papers.</p>\n\
+{sections}\
+</section>\n",
+        flagships.len(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,5 +455,22 @@ mod tests {
             assert!(html.contains(GITHUB_BLOB_BASE));
         }
         Ok(())
+    }
+
+    #[test]
+    fn render_flagship_track_hub_groups_all_flagships_by_subsystem() {
+        let html = render_flagship_track_hub("/mandrh/");
+        assert!(html.contains(&format!(
+            "{EXPECTED_FLAGSHIP_COUNT} Flagship 3D Concept Trainers by Engineering Track"
+        )));
+        assert!(html.contains("<h3>"));
+        for rec in all_narratives().filter(|r| r.kind == GameKind::Flagship) {
+            assert!(
+                html.contains(&format!("/mandrh/play/{}/", rec.slug)),
+                "missing flagship slug '{}'",
+                rec.slug
+            );
+        }
+        assert!(!html.contains("<script"));
     }
 }

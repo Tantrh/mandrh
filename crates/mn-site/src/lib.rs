@@ -1925,17 +1925,8 @@ fn render_flagship_page(
 }
 
 fn render_play_hub(base: &str) -> String {
-    let mut flagship_cards = String::new();
-    for g in mn_flagship::FLAGSHIP_GAMES {
-        let _ = writeln!(
-            flagship_cards,
-            "<a class=\"card\" href=\"{base}play/{}/\"><div class=\"eyebrow\">{}</div><h3>{}</h3><p class=\"muted\">{}</p></a>",
-            g.slug,
-            html_escape(g.eyebrow),
-            html_escape(g.title),
-            html_escape(g.card_desc),
-        );
-    }
+    let track_hub = narratives::render_flagship_track_hub(base);
+    let suite_count = narratives::EXPECTED_FLAGSHIP_COUNT * 4;
     let mut game_cards = String::new();
     for g in ARCADE_GAMES {
         let _ = writeln!(
@@ -1975,8 +1966,8 @@ fn render_play_hub(base: &str) -> String {
     }
     format!(
         "<!--email_off-->\n<div class=\"section-head\"><div class=\"eyebrow\">ZERO-JS DRILLS &middot; 0 B WASM HUB</div><h1>Mandrh OS Labs &amp; Invariant Drills</h1><p class=\"lead\">Test capability isolation, unconditional PCR 11 locking, attestation binding, and Ring-0 IOMMU rules with zero JavaScript. Launch the airlocked WASM studio when ready.</p></div>\n\
-<section class=\"section\"><h2>Twelve Flagship 3D Games (Tantrh 12-Genre Suite)</h2>\n<div class=\"grid-2\">\n{flagship_cards}</div></section>\n\
-<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">TANTRH 3D FLAGSHIP SUITE &middot; 48 GAMES ACROSS 4 REPOS</div><h2>Cross-Repository Flagship Directory</h2>\n{}</div></section>\n\
+{track_hub}\
+<section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">TANTRH 3D FLAGSHIP SUITE &middot; {suite_count} GAMES ACROSS 4 REPOS</div><h2>Cross-Repository Flagship Directory</h2>\n{}</div></section>\n\
 <section class=\"section\"><div class=\"card\"><div class=\"eyebrow\">NATIVE COMPARTMENT CORE &rarr; WASM &middot; 0 HZ IDLE &middot; SRI-PINNED</div><h2>Mandrh Live Compartment Studio</h2><p class=\"muted\">Run real <code>mn-abi</code>, <code>mn-sim</code>, <code>mn-init</code>, <code>mn-attest</code>, and <code>mn-vmm</code> conformance checks in your browser. Zero ambient timers, zero network calls, static fallback when JS is disabled.</p><p><a class=\"btn btn-primary\" href=\"{base}play/studio/\">Open Compartment Studio</a></p></div></section>\n\
 <section class=\"section\"><h2>Six Playable 3D Mandrh OS Games</h2>\n<div class=\"grid-2\">\n{game_cards}</div></section>\n\
 <section class=\"section\"><h2>Six Zero-JS OS Invariant Drills</h2>\n<div class=\"grid-2\">\n{drills}</div></section>\n\
