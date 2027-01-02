@@ -95,7 +95,12 @@ mod bare {
         K51_HVC_DONE, K51_MAX_PORTS, K51_VIRTIO_CON_IPA, K51_VIRTIO_CON_IRQ_ID,
         K51_VIRTIO_CON_SIZE, K51_VIRTIO_DEV_CONSOLE, K51_VIRTQ_SIZE, K51BootSummary,
         K51VirtioConsoleDev, K52_DATA_IPA, K52_DATA_POST, K52_HVC_CHECKPOINT, K52_HVC_DONE,
-        K52_STACK_IPA, K52_VMGEN_IPA, K52_VMGEN_VSPI, K52BootSummary, K52Stage2Spec, KernelLayout,
+        K52_STACK_IPA, K52_VMGEN_IPA, K52_VMGEN_VSPI, K52BootSummary, K52Stage2Spec,
+        K53_ALLOW_DST_IP, K53_ALLOW_DST_PORT, K53_ECHO_PAYLOAD, K53_ETHERTYPE_IPV4,
+        K53_ETHERTYPE_VLAN, K53_GUEST_IP, K53_GUEST_MAC, K53_GW_MAC, K53_HVC_DONE, K53_IMDS_IP,
+        K53_NET_MTU, K53_NET_STATUS_LINK_UP, K53_SPOOF_IP, K53_SPOOF_MAC, K53_SRC_PORT,
+        K53_VIRTIO_DEV_NET, K53_VIRTIO_NET_IPA, K53_VIRTIO_NET_IRQ_ID, K53_VIRTIO_NET_SIZE,
+        K53_VIRTQ_SIZE, K53BootSummary, K53FrameSpec, K53NetVerdict, K53VirtioNetDev, KernelLayout,
         MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE,
         MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
         PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
@@ -154,7 +159,7 @@ mod bare {
         format_k38_line, format_k39_line, format_k40_line, format_k41_line, format_k42_line,
         format_k43_line, format_k44_line, format_k45_line, format_k46_line, format_k47_line,
         format_k48_line, format_k49_line, format_k50_line, format_k51_line, format_k52_line,
-        gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset, gich_lr_pending,
+        format_k53_line, gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset, gich_lr_pending,
         gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
         is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
         is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
@@ -166,7 +171,7 @@ mod bare {
         k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
         k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order, k39_tlbi_ipas2_arg,
         k40_vmgenid_for_epoch, k45_psci_dispatch, k46_route_vgicd_sgir, k52_seal_snapshot,
-        k52_verify_snapshot, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
+        k52_verify_snapshot, k53_build_net_frame, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
         parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr, pcie_intx_gic_irq,
         pcie_requester_id, pl031_periph_id_valid, run_k1_abi_selftest, run_k3_ring0_selftest,
         run_k4_ring0_selftest, run_k5_live_svc_audit, s2_l3_page, sanitize_k19_id_aa64pfr0,
@@ -512,6 +517,16 @@ mod bare {
     static K52_CHECKPOINT_SEEN: AtomicBool = AtomicBool::new(false);
     static K52_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K52_VMGEN_IRQ_SEEN: AtomicU32 = AtomicU32::new(0);
+    struct K53NetCell(UnsafeCell<K53VirtioNetDev>);
+
+    // SAFETY: Single-core `EL2` exclusively owns `K53_NET` while K53 runs.
+    unsafe impl Sync for K53NetCell {}
+
+    static K53_NET: K53NetCell = K53NetCell(UnsafeCell::new(K53VirtioNetDev::new(0, 0)));
+    static K53_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K53_GUEST_OK: AtomicBool = AtomicBool::new(false);
+    static K53_DEV_ID_SEEN: AtomicU32 = AtomicU32::new(0);
+    static K53_DMA_PA: AtomicU64 = AtomicU64::new(0);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -655,6 +670,7 @@ mod bare {
         static __k50_fs_guest_el1: u8;
         static __k51_con_guest_el1: u8;
         static __k52_snap_guest_el1: u8;
+        static __k53_net_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4973,6 +4989,24 @@ mod bare {
             wfe
             b 1b
 
+        .global __k53_net_guest_el1
+        __k53_net_guest_el1:
+            // Enable `GICV` virtual CPU interface (`0x0804_0000`).
+            movz x9, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x9, #0x04]
+            mov w10, #1
+            str w10, [x9, #0x00]
+            dsb sy
+            isb
+            stp x29, x30, [sp, #-16]!
+            bl k53_guest_el1_main
+            ldp x29, x30, [sp], #16
+            hvc #0x4a
+        1:
+            wfe
+            b 1b
+
         .global __k52_snap_guest_el1
         __k52_snap_guest_el1:
             mov x20, x0
@@ -6416,6 +6450,48 @@ mod bare {
                         K51_DEV_ID_SEEN.store(word, Ordering::SeqCst);
                     }
                     // SAFETY: Return virtualized `virtio-console` MMIO register in saved guest reg.
+                    unsafe {
+                        write_volatile(regs.add(usize::from(trap.srt)), u64::from(word));
+                    }
+                    return 1;
+                }
+            }
+        }
+        if is_k7_hvc(esr, K53_HVC_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let flag = unsafe { read_volatile(regs) };
+            K53_GUEST_OK.store(flag == 1, Ordering::SeqCst);
+            return 2;
+        }
+        if K53_ACTIVE.load(Ordering::SeqCst)
+            && (K53_VIRTIO_NET_IPA..(K53_VIRTIO_NET_IPA + K53_VIRTIO_NET_SIZE)).contains(&far)
+            && let Some(trap) = decode_s2_mmio_trap(esr)
+            && trap.access_bytes == 4
+            && usize::from(trap.srt) < 20
+        {
+            let offset = far - K53_VIRTIO_NET_IPA;
+            if trap.is_write {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                let val = unsafe { read_volatile(regs.add(usize::from(trap.srt))) as u32 };
+                // SAFETY: Single-core `EL2` exclusively owns `K53_NET` while `K53_ACTIVE`.
+                let notify = unsafe { (*K53_NET.0.get()).mmio_write32(offset, val) };
+                if let Some(true) = notify {
+                    // SAFETY: Single-core `EL2` exclusively owns `K53_NET` while `K53_ACTIVE`.
+                    unsafe {
+                        k53_service_net_tx(&mut *K53_NET.0.get());
+                    }
+                }
+                if notify.is_some() {
+                    return 1;
+                }
+            } else {
+                // SAFETY: Single-core `EL2` exclusively owns `K53_NET` while `K53_ACTIVE`.
+                let val = unsafe { (*K53_NET.0.get()).mmio_read32(offset) };
+                if let Some(word) = val {
+                    if offset == 0x008 {
+                        K53_DEV_ID_SEEN.store(word, Ordering::SeqCst);
+                    }
+                    // SAFETY: Return virtualized `virtio-net` MMIO register in saved guest reg.
                     unsafe {
                         write_volatile(regs.add(usize::from(trap.srt)), u64::from(word));
                     }
@@ -19563,6 +19639,404 @@ mod bare {
         (snap_sha_ok, tamper_rej_ok, restore_vmid, vmgen_irq)
     }
 
+    fn k53_push_avail(avail_base: u64, idx: u16, slot: u16) {
+        let ring_entry = avail_base + 4 + u64::from(idx % K53_VIRTQ_SIZE) * 2;
+        // SAFETY: `avail_base` and `ring_entry` are aligned inside the owned K53 DMA frame.
+        unsafe {
+            write_volatile(ring_entry as *mut u16, slot);
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            write_volatile((avail_base + 2) as *mut u16, idx.wrapping_add(1));
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+        }
+    }
+
+    fn k53_tx_probe(mmio: u64, dma_ipa: u64, slot: u16, frame: &[u8]) -> (u64, u16, u16) {
+        let tx_buf = dma_ipa + 0x200 + u64::from(slot) * 0x100;
+        k48_write_bytes_volatile(tx_buf, frame);
+        k48_write_desc(dma_ipa + 0x100, slot, tx_buf, frame.len() as u32, 0);
+        k53_push_avail(dma_ipa + 0x180, slot, slot);
+        // SAFETY: `k48_mmio_wr` keeps `SRT = 2`, and `k48_poll_virq` handles one vIRQ cleanly.
+        let irq = unsafe {
+            k48_mmio_wr(mmio, 0x050, 1);
+            let got = k48_poll_virq();
+            k48_mmio_wr(mmio, 0x064, 1);
+            got
+        };
+        // SAFETY: `used.idx` fields sit at aligned offsets inside the K53 guest DMA page.
+        let (tx_idx, rx_idx) = unsafe {
+            (
+                read_volatile((dma_ipa + 0x1A2) as *const u16),
+                read_volatile((dma_ipa + 0x0A2) as *const u16),
+            )
+        };
+        (irq, tx_idx, rx_idx)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k53_guest_el1_main(mmio: u64, dma_ipa: u64) -> u64 {
+        let want_mac0 = u32::from_le_bytes([
+            K53_GUEST_MAC[0],
+            K53_GUEST_MAC[1],
+            K53_GUEST_MAC[2],
+            K53_GUEST_MAC[3],
+        ]);
+        let want_mac1 = u32::from_le_bytes([
+            K53_GUEST_MAC[4],
+            K53_GUEST_MAC[5],
+            K53_NET_STATUS_LINK_UP as u8,
+            (K53_NET_STATUS_LINK_UP >> 8) as u8,
+        ]);
+        let want_mtu = u32::from_le_bytes([1, 0, K53_NET_MTU as u8, (K53_NET_MTU >> 8) as u8]);
+        // SAFETY: `k48_mmio_rd`/`k48_mmio_wr` keep `SRT` in `0..=2` inside saved `regs`.
+        unsafe {
+            if k48_mmio_rd(mmio, 0x000) != 0x7472_6976
+                || k48_mmio_rd(mmio, 0x004) != 2
+                || k48_mmio_rd(mmio, 0x008) != K53_VIRTIO_DEV_NET
+                || k48_mmio_rd(mmio, 0x100) != want_mac0
+                || k48_mmio_rd(mmio, 0x104) != want_mac1
+                || k48_mmio_rd(mmio, 0x108) != want_mtu
+            {
+                return 0;
+            }
+            k48_mmio_wr(mmio, 0x070, 0x0F);
+            for q in 0u32..2 {
+                let off = u64::from(q) * 0x100;
+                k48_mmio_wr(mmio, 0x030, q);
+                k48_mmio_wr(mmio, 0x038, u32::from(K53_VIRTQ_SIZE));
+                k48_mmio_wr(mmio, 0x080, (dma_ipa + off) as u32);
+                k48_mmio_wr(mmio, 0x084, ((dma_ipa + off) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x090, (dma_ipa + off + 0x80) as u32);
+                k48_mmio_wr(mmio, 0x094, ((dma_ipa + off + 0x80) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x0A0, (dma_ipa + off + 0xA0) as u32);
+                k48_mmio_wr(mmio, 0x0A4, ((dma_ipa + off + 0xA0) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x044, 1);
+            }
+        }
+
+        let rx_buf_ipa = dma_ipa + 0x800;
+        k48_write_desc(dma_ipa, 0, rx_buf_ipa, 128, VIRTQ_DESC_F_WRITE);
+        k53_push_avail(dma_ipa + 0x080, 0, 0);
+
+        let want_irq = u64::from(K53_VIRTIO_NET_IRQ_ID);
+        let base_spec = K53FrameSpec {
+            src_mac: K53_GUEST_MAC,
+            dst_mac: K53_GW_MAC,
+            ethertype: K53_ETHERTYPE_IPV4,
+            src_ip: K53_GUEST_IP,
+            dst_ip: K53_ALLOW_DST_IP,
+            src_port: K53_SRC_PORT,
+            dst_port: K53_ALLOW_DST_PORT,
+        };
+        let mut frame = [0u8; 128];
+
+        let Some(n0) = k53_build_net_frame(
+            K53FrameSpec {
+                src_mac: K53_SPOOF_MAC,
+                ..base_spec
+            },
+            K53_ECHO_PAYLOAD,
+            &mut frame,
+        ) else {
+            return 0;
+        };
+        let (irq0, tx0, rx0) = k53_tx_probe(mmio, dma_ipa, 0, &frame[..n0]);
+        let p0_ok = irq0 == want_irq && tx0 == 1 && rx0 == 0;
+
+        let Some(n1) = k53_build_net_frame(
+            K53FrameSpec {
+                ethertype: K53_ETHERTYPE_VLAN,
+                ..base_spec
+            },
+            K53_ECHO_PAYLOAD,
+            &mut frame,
+        ) else {
+            return 0;
+        };
+        let (irq1, tx1, rx1) = k53_tx_probe(mmio, dma_ipa, 1, &frame[..n1]);
+        let p1_ok = irq1 == want_irq && tx1 == 2 && rx1 == 0;
+
+        let Some(n2) = k53_build_net_frame(
+            K53FrameSpec {
+                dst_ip: K53_IMDS_IP,
+                ..base_spec
+            },
+            K53_ECHO_PAYLOAD,
+            &mut frame,
+        ) else {
+            return 0;
+        };
+        let (irq2, tx2, rx2) = k53_tx_probe(mmio, dma_ipa, 2, &frame[..n2]);
+        let p2_ok = irq2 == want_irq && tx2 == 3 && rx2 == 0;
+
+        let Some(n3) = k53_build_net_frame(base_spec, K53_ECHO_PAYLOAD, &mut frame) else {
+            return 0;
+        };
+        let (irq3, tx3, rx3) = k53_tx_probe(mmio, dma_ipa, 3, &frame[..n3]);
+        // SAFETY: `rx_used_len` sits at aligned `Q0.used.ring[0].len` inside the guest DMA page.
+        let rx_used_len = unsafe { read_volatile((dma_ipa + 0x0A8) as *const u32) };
+        let mut rx_copy = [0u8; 70];
+        k48_read_bytes_volatile(rx_buf_ipa, &mut rx_copy);
+        let p3_ok = irq3 == want_irq
+            && tx3 == 4
+            && rx3 == 1
+            && rx_used_len == 70
+            && rx_copy[10..12] == 1u16.to_le_bytes()
+            && rx_copy[12..18] == K53_GUEST_MAC
+            && rx_copy[18..24] == K53_GW_MAC
+            && rx_copy[38..42] == K53_ALLOW_DST_IP
+            && rx_copy[42..46] == K53_GUEST_IP
+            && rx_copy[46..48] == K53_ALLOW_DST_PORT.to_be_bytes()
+            && rx_copy[48..50] == K53_SRC_PORT.to_be_bytes()
+            && rx_copy[54..70] == *K53_ECHO_PAYLOAD;
+
+        let Some(n4) = k53_build_net_frame(
+            K53FrameSpec {
+                src_ip: K53_SPOOF_IP,
+                ..base_spec
+            },
+            K53_ECHO_PAYLOAD,
+            &mut frame,
+        ) else {
+            return 0;
+        };
+        let (irq4, tx4, rx4) = k53_tx_probe(mmio, dma_ipa, 4, &frame[..n4]);
+        let p4_ok = irq4 == want_irq && tx4 == 5 && rx4 == 1;
+
+        u64::from(p0_ok && p1_ok && p2_ok && p3_ok && p4_ok)
+    }
+
+    fn k53_service_net_tx(dev: &mut K53VirtioNetDev) {
+        let dma_pa = K53_DMA_PA.load(Ordering::Acquire);
+        if dma_pa == 0 {
+            return;
+        }
+        let Some(tx_q) = dev.queue(1) else {
+            return;
+        };
+        let (Some(tx_desc_pa), Some(tx_avail_pa), Some(tx_used_pa)) = (
+            dev.dma_ipa_to_pa(tx_q.desc_ipa, 128, dma_pa),
+            dev.dma_ipa_to_pa(tx_q.avail_ipa, 20, dma_pa),
+            dev.dma_ipa_to_pa(tx_q.used_ipa, 68, dma_pa),
+        ) else {
+            return;
+        };
+        // SAFETY: `tx_avail_pa` was validated and translated inside owned `dma_pa`.
+        let tx_idx = unsafe { read_volatile((tx_avail_pa + 2) as *const u16) };
+        if tx_idx == tx_q.last_avail_idx {
+            return;
+        }
+        let tx_slot_addr = tx_avail_pa + 4 + u64::from(tx_q.last_avail_idx % K53_VIRTQ_SIZE) * 2;
+        // SAFETY: Slot index resides inside validated `Q1` `avail` ring.
+        let tx_head = unsafe { read_volatile(tx_slot_addr as *const u16) };
+        if tx_head >= K53_VIRTQ_SIZE {
+            return;
+        }
+        let tx_desc = tx_desc_pa + u64::from(tx_head) * 16;
+        // SAFETY: Descriptor resides inside validated `Q1` `desc` table.
+        let (tx_ipa, tx_len) = unsafe {
+            (
+                read_volatile(tx_desc as *const u64),
+                read_volatile((tx_desc + 8) as *const u32),
+            )
+        };
+        if tx_len == 0 || tx_len > 128 {
+            return;
+        }
+        let Some(tx_pa) = dev.dma_ipa_to_pa(tx_ipa, tx_len, dma_pa) else {
+            return;
+        };
+        let mut tx_buf = [0u8; 128];
+        let mut rx_buf = [0u8; 128];
+        let len = tx_len as usize;
+        k48_read_bytes_volatile(tx_pa, &mut tx_buf[..len]);
+        if let K53NetVerdict::AdmitEcho(reply_len) =
+            dev.process_tx_frame(&tx_buf[..len], &mut rx_buf)
+            && let Some(rx_q) = dev.queue(0)
+            && let (Some(rx_desc_pa), Some(rx_avail_pa), Some(rx_used_pa)) = (
+                dev.dma_ipa_to_pa(rx_q.desc_ipa, 128, dma_pa),
+                dev.dma_ipa_to_pa(rx_q.avail_ipa, 20, dma_pa),
+                dev.dma_ipa_to_pa(rx_q.used_ipa, 68, dma_pa),
+            )
+        {
+            // SAFETY: `rx_avail_pa` was validated and translated inside owned `dma_pa`.
+            let rx_idx = unsafe { read_volatile((rx_avail_pa + 2) as *const u16) };
+            if rx_idx != rx_q.last_avail_idx {
+                let rx_slot_addr =
+                    rx_avail_pa + 4 + u64::from(rx_q.last_avail_idx % K53_VIRTQ_SIZE) * 2;
+                // SAFETY: Slot index resides inside validated `Q0` `avail` ring.
+                let rx_head = unsafe { read_volatile(rx_slot_addr as *const u16) };
+                if rx_head < K53_VIRTQ_SIZE {
+                    let rx_desc = rx_desc_pa + u64::from(rx_head) * 16;
+                    // SAFETY: Descriptor resides inside validated `Q0` `desc` table.
+                    let (rx_ipa, rx_len, rx_flags) = unsafe {
+                        (
+                            read_volatile(rx_desc as *const u64),
+                            read_volatile((rx_desc + 8) as *const u32),
+                            read_volatile((rx_desc + 12) as *const u16),
+                        )
+                    };
+                    if (rx_flags & VIRTQ_DESC_F_WRITE) != 0
+                        && rx_len as usize >= reply_len
+                        && let Some(rx_pa) = dev.dma_ipa_to_pa(rx_ipa, rx_len, dma_pa)
+                    {
+                        k48_write_bytes_volatile(rx_pa, &rx_buf[..reply_len]);
+                        let rx_used_slot =
+                            rx_used_pa + 4 + u64::from(rx_q.last_avail_idx % K53_VIRTQ_SIZE) * 8;
+                        // SAFETY: `rx_used_slot` and `rx_used_pa + 2` reside inside validated `Q0` `used` ring.
+                        unsafe {
+                            write_volatile(rx_used_slot as *mut u32, u32::from(rx_head));
+                            write_volatile((rx_used_slot + 4) as *mut u32, reply_len as u32);
+                            core::arch::asm!("dsb sy", options(nomem, nostack));
+                            write_volatile(
+                                (rx_used_pa + 2) as *mut u16,
+                                rx_q.last_avail_idx.wrapping_add(1),
+                            );
+                        }
+                        dev.advance_avail(0);
+                    }
+                }
+            }
+        }
+        let tx_used_slot = tx_used_pa + 4 + u64::from(tx_q.last_avail_idx % K53_VIRTQ_SIZE) * 8;
+        // SAFETY: `tx_used_slot`, `tx_used_pa + 2`, and `GICH_LR0` are validated/mapped addresses.
+        unsafe {
+            write_volatile(tx_used_slot as *mut u32, u32::from(tx_head));
+            write_volatile((tx_used_slot + 4) as *mut u32, 0);
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            write_volatile(
+                (tx_used_pa + 2) as *mut u16,
+                tx_q.last_avail_idx.wrapping_add(1),
+            );
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            write_volatile(
+                (GICH_BASE + GICH_LR0) as *mut u32,
+                gich_lr_pending(K53_VIRTIO_NET_IRQ_ID, 0x10),
+            );
+        }
+        dev.advance_avail(1);
+        dev.raise_irq();
+    }
+
+    fn run_k53_virtio_net_test() -> (u32, u32, u32, u32, u32) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, 0, 0, 0, 0);
+        };
+        let (Some(stack_pa), Some(dma_pa)) = (alloc.alloc_frame(), alloc.alloc_frame()) else {
+            return (0, 0, 0, 0, 0);
+        };
+        zero_scrub_frame(stack_pa);
+        zero_scrub_frame(dma_pa);
+
+        let spec = K50Stage2Spec {
+            l2_pa: L2_STAGE2_A.0.get() as u64,
+            l3_pa: L2_STAGE2_B.0.get() as u64,
+            stack_pa: stack_pa as u64,
+            dma_pa: dma_pa as u64,
+        };
+        // SAFETY: Single-core `EL2` exclusively owns `L1_STAGE2`, `L2_STAGE2_A`, and `L2_STAGE2_B`.
+        let built = unsafe {
+            build_stage2_k50_fs(
+                spec,
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+            )
+        };
+        if !built {
+            zero_scrub_frame(dma_pa);
+            zero_scrub_frame(stack_pa);
+            let _ = alloc.free_frame(dma_pa);
+            let _ = alloc.free_frame(stack_pa);
+            return (0, 0, 0, 0, 0);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Single-core `EL2` initializes `K53_NET` before enabling `K53_ACTIVE`.
+        unsafe {
+            *K53_NET.0.get() = K53VirtioNetDev::new(K50_DMA_IPA, PAGE_SIZE as u64);
+        }
+        K53_DMA_PA.store(dma_pa as u64, Ordering::Release);
+        K53_GUEST_OK.store(false, Ordering::SeqCst);
+        K53_DEV_ID_SEEN.store(0, Ordering::SeqCst);
+        K53_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        let saved_cpacr: u64;
+        // SAFETY: Enable `GICH`, `CPACR_EL1.FPEN = 0b11` (Rust guest uses NEON/FP), clear
+        // `CPTR_EL2`, activate `HCR_EL2_K7 | HCR_EL2_IMO`, run K53 guest, then restore.
+        unsafe {
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, GICH_HCR_EN);
+            core::arch::asm!(
+                "mrs {old_h}, hcr_el2",
+                "mrs {old_c}, cpacr_el1",
+                old_h = out(reg) saved_hcr,
+                old_c = out(reg) saved_cpacr,
+                options(nomem, nostack),
+            );
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7 | HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "msr cptr_el2, xzr",
+                "msr cpacr_el1, {fpen}",
+                "msr hcr_el2, {h}",
+                "isb",
+                vbar = in(reg) (&raw const __k14_guest_vectors) as u64,
+                fpen = in(reg) CPACR_EL1_FPEN_FULL,
+                h = in(reg) new_hcr,
+                options(nomem, nostack),
+            );
+            let _ = k12_enter_el1(
+                (&raw const __k53_net_guest_el1) as u64,
+                K50_STACK_IPA + PAGE_SIZE as u64,
+                K53_VIRTIO_NET_IPA,
+                K50_DMA_IPA,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            core::arch::asm!(
+                "msr cpacr_el1, {old_c}",
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_c = in(reg) saved_cpacr,
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+        }
+
+        K53_ACTIVE.store(false, Ordering::SeqCst);
+        K53_DMA_PA.store(0, Ordering::Release);
+        // SAFETY: Single-core `EL2` reads final `K53_NET` counters after guest exit.
+        let (spoof_drop, vlan_drop, ssrf_drop, echo_bytes) = unsafe {
+            let dev = &*K53_NET.0.get();
+            (
+                dev.spoof_drop_count(),
+                dev.vlan_drop_count(),
+                dev.ssrf_drop_count(),
+                dev.echo_bytes(),
+            )
+        };
+        zero_scrub_frame(dma_pa);
+        zero_scrub_frame(stack_pa);
+        let freed_ok = alloc.free_frame(dma_pa) && alloc.free_frame(stack_pa);
+
+        let guest_ok = K53_GUEST_OK.load(Ordering::SeqCst) && freed_ok;
+        if !guest_ok {
+            return (0, 0, 0, 0, 0);
+        }
+        (
+            K53_DEV_ID_SEEN.load(Ordering::SeqCst),
+            spoof_drop,
+            vlan_drop,
+            ssrf_drop,
+            echo_bytes,
+        )
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -20273,6 +20747,23 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k52_len], pl011_tx_full, pl011_write);
+            let (dev_id, spoof_drop, vlan_drop, ssrf_drop, echo_bytes) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k53_virtio_net_test()
+                } else {
+                    (0, 0, 0, 0, 0)
+                };
+            let k53_len = format_k53_line(
+                K53BootSummary {
+                    dev_id,
+                    spoof_drop,
+                    vlan_drop,
+                    ssrf_drop,
+                    echo_bytes,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k53_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
         }
         let (vbar_ok, svc_ok) = if el == 1 {

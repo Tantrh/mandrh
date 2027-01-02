@@ -766,6 +766,439 @@ pub fn contains_k47_line(haystack: &[u8]) -> bool {
         .any(|window| window == K47_EXPECTED_LINE)
 }
 
+/// Unmapped Stage-2 IPA exposing the trapped K53 `VirtIO 1.2` `virtio-net` device.
+pub const K53_VIRTIO_NET_IPA: u64 = 0x0000_0000_8E00_0000;
+/// Register window size of the K53 `VirtIO-MMIO v2` `virtio-net` device (`0x100..=0x10B`).
+pub const K53_VIRTIO_NET_SIZE: u64 = 0x110;
+/// `VirtIO` network device ID (`virtio-net`, `DeviceID` offset `0x08`).
+pub const K53_VIRTIO_DEV_NET: u32 = 1;
+/// Virtual SPI interrupt ID injected through `GICH_LR0` on K53 `transmitq` notify.
+pub const K53_VIRTIO_NET_IRQ_ID: u32 = 64;
+/// Descriptor ring depth for K53 `virtio-net` `receiveq` (`Q0`) and `transmitq` (`Q1`).
+pub const K53_VIRTQ_SIZE: u16 = 8;
+/// Byte length of `virtio_net_hdr_v1`.
+pub const K53_NET_HDR_LEN: usize = 12;
+/// Byte length of an untagged Ethernet II header.
+pub const K53_ETH_HDR_LEN: usize = 14;
+/// Byte length of a minimal IPv4 header (`IHL = 5`).
+pub const K53_IPV4_HDR_LEN: usize = 20;
+/// Byte length of a UDP header.
+pub const K53_UDP_HDR_LEN: usize = 8;
+/// EtherType for IPv4.
+pub const K53_ETHERTYPE_IPV4: u16 = 0x0800;
+/// EtherType for IEEE 802.1Q VLAN tags (dropped by the airlock).
+pub const K53_ETHERTYPE_VLAN: u16 = 0x8100;
+/// EtherType for IEEE 802.1ad QinQ VLAN tags (dropped by the airlock).
+pub const K53_ETHERTYPE_QINQ: u16 = 0x88A8;
+/// IPv4 protocol number for UDP.
+pub const K53_IP_PROTO_UDP: u8 = 17;
+/// `VIRTIO_NET_S_LINK_UP` config status bit.
+pub const K53_NET_STATUS_LINK_UP: u16 = 1;
+/// Advertised `virtio-net` MTU (`1500` bytes).
+pub const K53_NET_MTU: u16 = 1500;
+/// Authorized guest source MAC address.
+pub const K53_GUEST_MAC: [u8; 6] = [0x02, 0x4D, 0x4E, 0x00, 0x00, 0x53];
+/// Gateway MAC address used as reply source MAC.
+pub const K53_GW_MAC: [u8; 6] = [0x02, 0x4D, 0x4E, 0x00, 0x00, 0xFE];
+/// Spoofed MAC address used in the anti-spoofing probe.
+pub const K53_SPOOF_MAC: [u8; 6] = [0x02, 0xDE, 0xAD, 0x00, 0x00, 0x99];
+/// Authorized guest source IPv4 address.
+pub const K53_GUEST_IP: [u8; 4] = [10, 42, 0, 2];
+/// Spoofed source IPv4 address used in the anti-spoofing probe.
+pub const K53_SPOOF_IP: [u8; 4] = [10, 42, 0, 99];
+/// Allowlisted external IPv4 echo destination.
+pub const K53_ALLOW_DST_IP: [u8; 4] = [203, 0, 113, 10];
+/// Cloud metadata IPv4 address blocked by the SSRF guard.
+pub const K53_IMDS_IP: [u8; 4] = [169, 254, 169, 254];
+/// Guest ephemeral UDP source port.
+pub const K53_SRC_PORT: u16 = 53000;
+/// Allowlisted external UDP destination port.
+pub const K53_ALLOW_DST_PORT: u16 = 4430;
+/// UDP payload echoed by the allowlisted endpoint (`16` bytes).
+pub const K53_ECHO_PAYLOAD: &[u8; 16] = b"MANDRH-NET-K53OK";
+/// `HVC` immediate emitted by the K53 guest after all `virtio-net` probes finish.
+pub const K53_HVC_DONE: u16 = 0x004A;
+/// Exact K53 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K53_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K53 net=1 spoof_drop=2 vlan_drop=1 ssrf_drop=1 echo=16\n";
+
+/// L2/L3/L4 header fields used to build a K53 `virtio-net` UDP frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K53FrameSpec {
+    pub src_mac: [u8; 6],
+    pub dst_mac: [u8; 6],
+    pub ethertype: u16,
+    pub src_ip: [u8; 4],
+    pub dst_ip: [u8; 4],
+    pub src_port: u16,
+    pub dst_port: u16,
+}
+
+/// Airlock decision returned after inspecting one guest `transmitq` frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum K53NetVerdict {
+    AdmitEcho(usize),
+    DropSpoof,
+    DropVlan,
+    DropSsrf,
+    DropMalformed,
+}
+
+/// Returns `true` for private, loopback, link-local/IMDS, CGNAT, multicast, or reserved IPv4 ranges.
+pub const fn k53_is_forbidden_dst_ip(ip: [u8; 4]) -> bool {
+    let [a, b, _, _] = ip;
+    a == 0
+        || a == 10
+        || (a == 100 && b >= 64 && b <= 127)
+        || a == 127
+        || (a == 169 && b == 254)
+        || (a == 172 && b >= 16 && b <= 31)
+        || (a == 192 && b == 168)
+        || a >= 224
+}
+
+/// Encodes one `virtio_net_hdr_v1` + Ethernet II + IPv4 + UDP frame into `out`.
+pub fn k53_build_net_frame(
+    spec: K53FrameSpec,
+    payload: &[u8],
+    out: &mut [u8; 128],
+) -> Option<usize> {
+    let hdr_total = K53_NET_HDR_LEN + K53_ETH_HDR_LEN + K53_IPV4_HDR_LEN + K53_UDP_HDR_LEN;
+    let total = hdr_total.checked_add(payload.len())?;
+    if total > out.len() {
+        return None;
+    }
+    out[..K53_NET_HDR_LEN].fill(0);
+    let eth_off = K53_NET_HDR_LEN;
+    out[eth_off..eth_off + 6].copy_from_slice(&spec.dst_mac);
+    out[eth_off + 6..eth_off + 12].copy_from_slice(&spec.src_mac);
+    out[eth_off + 12..eth_off + 14].copy_from_slice(&spec.ethertype.to_be_bytes());
+    let ip_off = eth_off + K53_ETH_HDR_LEN;
+    let ip_total_len = (K53_IPV4_HDR_LEN + K53_UDP_HDR_LEN + payload.len()) as u16;
+    out[ip_off] = 0x45;
+    out[ip_off + 1] = 0x00;
+    out[ip_off + 2..ip_off + 4].copy_from_slice(&ip_total_len.to_be_bytes());
+    out[ip_off + 4..ip_off + 8].fill(0);
+    out[ip_off + 8] = 64;
+    out[ip_off + 9] = K53_IP_PROTO_UDP;
+    out[ip_off + 10..ip_off + 12].fill(0);
+    out[ip_off + 12..ip_off + 16].copy_from_slice(&spec.src_ip);
+    out[ip_off + 16..ip_off + 20].copy_from_slice(&spec.dst_ip);
+    let udp_off = ip_off + K53_IPV4_HDR_LEN;
+    let udp_len = (K53_UDP_HDR_LEN + payload.len()) as u16;
+    out[udp_off..udp_off + 2].copy_from_slice(&spec.src_port.to_be_bytes());
+    out[udp_off + 2..udp_off + 4].copy_from_slice(&spec.dst_port.to_be_bytes());
+    out[udp_off + 4..udp_off + 6].copy_from_slice(&udp_len.to_be_bytes());
+    out[udp_off + 6..udp_off + 8].fill(0);
+    out[hdr_total..total].copy_from_slice(payload);
+    Some(total)
+}
+
+/// Pure `#![no_std]` `VirtIO 1.2` `virtio-net` (`DeviceID = 1`) with fail-closed L2/L3 airlock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K53VirtioNetDev {
+    dma_ipa_base: u64,
+    dma_size: u64,
+    queue_sel: usize,
+    queues: [K48QueueState; 2],
+    status: u32,
+    interrupt_status: u32,
+    spoof_drop_count: u32,
+    vlan_drop_count: u32,
+    ssrf_drop_count: u32,
+    malformed_drop_count: u32,
+    echo_bytes: u32,
+}
+
+impl K53VirtioNetDev {
+    /// Constructs a reset `virtio-net` device bounded to `[dma_ipa_base, dma_ipa_base + dma_size)`.
+    pub const fn new(dma_ipa_base: u64, dma_size: u64) -> Self {
+        Self {
+            dma_ipa_base,
+            dma_size,
+            queue_sel: 0,
+            queues: [K48QueueState::EMPTY; 2],
+            status: 0,
+            interrupt_status: 0,
+            spoof_drop_count: 0,
+            vlan_drop_count: 0,
+            ssrf_drop_count: 0,
+            malformed_drop_count: 0,
+            echo_bytes: 0,
+        }
+    }
+
+    /// Reads a 32-bit `VirtIO-MMIO v2` register or `virtio-net` config word (`mac`, `status`, `mtu`).
+    pub fn mmio_read32(&self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(K15_VIRTIO_MAGIC),
+            0x004 => Some(K15_VIRTIO_VERSION),
+            0x008 => Some(K53_VIRTIO_DEV_NET),
+            0x00C => Some(0x554D_4551),
+            0x034 => Some(u32::from(K53_VIRTQ_SIZE)),
+            0x044 => Some(self.queues[self.queue_sel].queue_ready),
+            0x060 => Some(self.interrupt_status),
+            0x070 => Some(self.status),
+            0x100 => Some(u32::from_le_bytes([
+                K53_GUEST_MAC[0],
+                K53_GUEST_MAC[1],
+                K53_GUEST_MAC[2],
+                K53_GUEST_MAC[3],
+            ])),
+            0x104 => Some(u32::from_le_bytes([
+                K53_GUEST_MAC[4],
+                K53_GUEST_MAC[5],
+                K53_NET_STATUS_LINK_UP as u8,
+                (K53_NET_STATUS_LINK_UP >> 8) as u8,
+            ])),
+            0x108 => Some(u32::from_le_bytes([
+                1,
+                0,
+                K53_NET_MTU as u8,
+                (K53_NET_MTU >> 8) as u8,
+            ])),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit `VirtIO-MMIO v2` register; returns `Some(true)` on ready `transmitq` notify.
+    pub fn mmio_write32(&mut self, offset: u64, val: u32) -> Option<bool> {
+        match offset {
+            0x028 => Some(false),
+            0x030 => {
+                if val > 1 {
+                    return None;
+                }
+                self.queue_sel = val as usize;
+                Some(false)
+            }
+            0x038 => {
+                if val == 0 || val > u32::from(K53_VIRTQ_SIZE) {
+                    return None;
+                }
+                self.queues[self.queue_sel].queue_num = val;
+                Some(false)
+            }
+            0x044 => {
+                self.queues[self.queue_sel].queue_ready = val & 1;
+                Some(false)
+            }
+            0x050 => {
+                if val == 1
+                    && self.status == K15_VIRTIO_STATUS_READY
+                    && self.queues[0].queue_ready == 1
+                    && self.queues[1].queue_ready == 1
+                {
+                    Some(true)
+                } else {
+                    Some(false)
+                }
+            }
+            0x064 => {
+                self.interrupt_status &= !val;
+                Some(false)
+            }
+            0x070 => {
+                if val == 0 {
+                    *self = Self::new(self.dma_ipa_base, self.dma_size);
+                } else {
+                    self.status = val;
+                }
+                Some(false)
+            }
+            0x080 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x084 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x090 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x094 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            0x0A0 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(false)
+            }
+            0x0A4 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// Inspects one guest `transmitq` frame and admits only allowlisted UDP echo traffic.
+    pub fn process_tx_frame(&mut self, tx_frame: &[u8], rx_out: &mut [u8; 128]) -> K53NetVerdict {
+        let min_len = K53_NET_HDR_LEN + K53_ETH_HDR_LEN + K53_IPV4_HDR_LEN + K53_UDP_HDR_LEN;
+        if tx_frame.len() < min_len || tx_frame.len() > 128 {
+            self.malformed_drop_count = self.malformed_drop_count.saturating_add(1);
+            return K53NetVerdict::DropMalformed;
+        }
+        if tx_frame[0] != 0 || tx_frame[1] != 0 {
+            self.malformed_drop_count = self.malformed_drop_count.saturating_add(1);
+            return K53NetVerdict::DropMalformed;
+        }
+        let eth = &tx_frame[K53_NET_HDR_LEN..];
+        let ethertype = u16::from_be_bytes([eth[12], eth[13]]);
+        if ethertype == K53_ETHERTYPE_VLAN || ethertype == K53_ETHERTYPE_QINQ {
+            self.vlan_drop_count = self.vlan_drop_count.saturating_add(1);
+            return K53NetVerdict::DropVlan;
+        }
+        if ethertype != K53_ETHERTYPE_IPV4 {
+            self.malformed_drop_count = self.malformed_drop_count.saturating_add(1);
+            return K53NetVerdict::DropMalformed;
+        }
+        if eth[6..12] != K53_GUEST_MAC {
+            self.spoof_drop_count = self.spoof_drop_count.saturating_add(1);
+            return K53NetVerdict::DropSpoof;
+        }
+        let ip = &eth[K53_ETH_HDR_LEN..];
+        if (ip[0] >> 4) != 4 || (ip[0] & 0x0F) != 5 || ip[9] != K53_IP_PROTO_UDP {
+            self.malformed_drop_count = self.malformed_drop_count.saturating_add(1);
+            return K53NetVerdict::DropMalformed;
+        }
+        let ip_total_len = usize::from(u16::from_be_bytes([ip[2], ip[3]]));
+        if ip_total_len < K53_IPV4_HDR_LEN + K53_UDP_HDR_LEN || ip_total_len > ip.len() {
+            self.malformed_drop_count = self.malformed_drop_count.saturating_add(1);
+            return K53NetVerdict::DropMalformed;
+        }
+        let src_ip = [ip[12], ip[13], ip[14], ip[15]];
+        let dst_ip = [ip[16], ip[17], ip[18], ip[19]];
+        if src_ip != K53_GUEST_IP {
+            self.spoof_drop_count = self.spoof_drop_count.saturating_add(1);
+            return K53NetVerdict::DropSpoof;
+        }
+        let udp = &ip[K53_IPV4_HDR_LEN..ip_total_len];
+        let src_port = u16::from_be_bytes([udp[0], udp[1]]);
+        let dst_port = u16::from_be_bytes([udp[2], udp[3]]);
+        let udp_len = usize::from(u16::from_be_bytes([udp[4], udp[5]]));
+        if udp_len < K53_UDP_HDR_LEN || udp_len > udp.len() {
+            self.malformed_drop_count = self.malformed_drop_count.saturating_add(1);
+            return K53NetVerdict::DropMalformed;
+        }
+        if k53_is_forbidden_dst_ip(dst_ip)
+            || dst_ip != K53_ALLOW_DST_IP
+            || dst_port != K53_ALLOW_DST_PORT
+        {
+            self.ssrf_drop_count = self.ssrf_drop_count.saturating_add(1);
+            return K53NetVerdict::DropSsrf;
+        }
+        let payload = &udp[K53_UDP_HDR_LEN..udp_len];
+        let reply_spec = K53FrameSpec {
+            src_mac: K53_GW_MAC,
+            dst_mac: K53_GUEST_MAC,
+            ethertype: K53_ETHERTYPE_IPV4,
+            src_ip: dst_ip,
+            dst_ip: src_ip,
+            src_port: dst_port,
+            dst_port: src_port,
+        };
+        let Some(reply_len) = k53_build_net_frame(reply_spec, payload, rx_out) else {
+            self.malformed_drop_count = self.malformed_drop_count.saturating_add(1);
+            return K53NetVerdict::DropMalformed;
+        };
+        rx_out[10..12].copy_from_slice(&1u16.to_le_bytes());
+        self.echo_bytes = self.echo_bytes.saturating_add(payload.len() as u32);
+        K53NetVerdict::AdmitEcho(reply_len)
+    }
+
+    /// Translates a guest DMA `IPA` range inside the configured aperture to a host `PA`.
+    pub const fn dma_ipa_to_pa(&self, ipa: u64, len: u32, dma_pa: u64) -> Option<u64> {
+        if !k16_dma_range_allowed(ipa, len, self.dma_ipa_base, self.dma_size) {
+            return None;
+        }
+        Some(dma_pa + (ipa - self.dma_ipa_base))
+    }
+
+    /// Returns register state for queue `idx` (`0 = receiveq`, `1 = transmitq`).
+    pub const fn queue(&self, idx: usize) -> Option<K48QueueState> {
+        if idx < 2 {
+            Some(self.queues[idx])
+        } else {
+            None
+        }
+    }
+
+    /// Advances `last_avail_idx` for queue `idx` by 1 modulo `u16`.
+    pub fn advance_avail(&mut self, idx: usize) {
+        if idx < 2 {
+            self.queues[idx].last_avail_idx = self.queues[idx].last_avail_idx.wrapping_add(1);
+        }
+    }
+
+    /// Latches the `Used Buffer Notification` interrupt bit.
+    pub fn raise_irq(&mut self) {
+        self.interrupt_status |= 1;
+    }
+
+    /// Returns the number of dropped MAC/IP spoof frames.
+    pub const fn spoof_drop_count(&self) -> u32 {
+        self.spoof_drop_count
+    }
+
+    /// Returns the number of dropped VLAN-tagged frames.
+    pub const fn vlan_drop_count(&self) -> u32 {
+        self.vlan_drop_count
+    }
+
+    /// Returns the number of dropped SSRF or unlisted-destination frames.
+    pub const fn ssrf_drop_count(&self) -> u32 {
+        self.ssrf_drop_count
+    }
+
+    /// Returns total UDP payload bytes echoed through the allowlist.
+    pub const fn echo_bytes(&self) -> u32 {
+        self.echo_bytes
+    }
+}
+
+/// Measured facts printed on the K53 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K53BootSummary {
+    pub dev_id: u32,
+    pub spoof_drop: u32,
+    pub vlan_drop: u32,
+    pub ssrf_drop: u32,
+    pub echo_bytes: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k53_line(summary: K53BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K53 net=");
+    push_decimal(buf, &mut pos, summary.dev_id as usize);
+    push_bytes(buf, &mut pos, b" spoof_drop=");
+    push_decimal(buf, &mut pos, summary.spoof_drop as usize);
+    push_bytes(buf, &mut pos, b" vlan_drop=");
+    push_decimal(buf, &mut pos, summary.vlan_drop as usize);
+    push_bytes(buf, &mut pos, b" ssrf_drop=");
+    push_decimal(buf, &mut pos, summary.ssrf_drop as usize);
+    push_bytes(buf, &mut pos, b" echo=");
+    push_decimal(buf, &mut pos, summary.echo_bytes as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K53 verification line.
+pub fn contains_k53_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K53_EXPECTED_LINE.len())
+        .any(|window| window == K53_EXPECTED_LINE)
+}
+
 /// Guest `IPA` of the `RW+XN` `4 KiB` Stage-2 `L3[0]` data page checkpointed in K52.
 pub const K52_DATA_IPA: u64 = 0x4020_0000;
 /// Guest `IPA` of the `RW+XN` `4 KiB` Stage-2 `L3[1]` stack page checkpointed in K52.
@@ -13302,6 +13735,203 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K52 snap_sha=err tamper_rej=err restore_vm=0 vmgen_irq=0\n"
+        );
+    }
+
+    #[test]
+    fn k53_virtio_net_airlock_spoof_vlan_ssrf_echo_and_format_line() {
+        assert!(k53_is_forbidden_dst_ip([0, 0, 0, 0]));
+        assert!(k53_is_forbidden_dst_ip([10, 0, 0, 1]));
+        assert!(k53_is_forbidden_dst_ip([100, 64, 0, 1]));
+        assert!(k53_is_forbidden_dst_ip([127, 0, 0, 1]));
+        assert!(k53_is_forbidden_dst_ip(K53_IMDS_IP));
+        assert!(k53_is_forbidden_dst_ip([172, 16, 0, 1]));
+        assert!(k53_is_forbidden_dst_ip([192, 168, 1, 1]));
+        assert!(k53_is_forbidden_dst_ip([224, 0, 0, 1]));
+        assert!(!k53_is_forbidden_dst_ip(K53_ALLOW_DST_IP));
+
+        let mut dev = K53VirtioNetDev::new(K50_DMA_IPA, PAGE_SIZE as u64);
+        assert_eq!(dev.mmio_read32(0x000), Some(K15_VIRTIO_MAGIC));
+        assert_eq!(dev.mmio_read32(0x004), Some(K15_VIRTIO_VERSION));
+        assert_eq!(dev.mmio_read32(0x008), Some(K53_VIRTIO_DEV_NET));
+        assert_eq!(
+            dev.mmio_read32(0x100),
+            Some(u32::from_le_bytes([
+                K53_GUEST_MAC[0],
+                K53_GUEST_MAC[1],
+                K53_GUEST_MAC[2],
+                K53_GUEST_MAC[3],
+            ]))
+        );
+        assert_eq!(
+            dev.mmio_read32(0x104),
+            Some(u32::from_le_bytes([
+                K53_GUEST_MAC[4],
+                K53_GUEST_MAC[5],
+                1,
+                0,
+            ]))
+        );
+        assert_eq!(
+            dev.mmio_read32(0x108),
+            Some(u32::from_le_bytes([
+                1,
+                0,
+                K53_NET_MTU as u8,
+                (K53_NET_MTU >> 8) as u8,
+            ]))
+        );
+        assert_eq!(
+            dev.mmio_write32(0x070, K15_VIRTIO_STATUS_READY),
+            Some(false)
+        );
+        for q in 0u32..2 {
+            assert_eq!(dev.mmio_write32(0x030, q), Some(false));
+            assert_eq!(
+                dev.mmio_write32(0x038, u32::from(K53_VIRTQ_SIZE)),
+                Some(false)
+            );
+            assert_eq!(dev.mmio_write32(0x044, 1), Some(false));
+        }
+        assert_eq!(dev.mmio_write32(0x050, 1), Some(true));
+
+        let base_spec = K53FrameSpec {
+            src_mac: K53_GUEST_MAC,
+            dst_mac: K53_GW_MAC,
+            ethertype: K53_ETHERTYPE_IPV4,
+            src_ip: K53_GUEST_IP,
+            dst_ip: K53_ALLOW_DST_IP,
+            src_port: K53_SRC_PORT,
+            dst_port: K53_ALLOW_DST_PORT,
+        };
+        let mut tx = [0u8; 128];
+        let mut rx = [0u8; 128];
+
+        let n = k53_build_net_frame(
+            K53FrameSpec {
+                src_mac: K53_SPOOF_MAC,
+                ..base_spec
+            },
+            K53_ECHO_PAYLOAD,
+            &mut tx,
+        )
+        .unwrap_or(0);
+        assert_eq!(
+            dev.process_tx_frame(&tx[..n], &mut rx),
+            K53NetVerdict::DropSpoof
+        );
+
+        let n = k53_build_net_frame(
+            K53FrameSpec {
+                src_ip: K53_SPOOF_IP,
+                ..base_spec
+            },
+            K53_ECHO_PAYLOAD,
+            &mut tx,
+        )
+        .unwrap_or(0);
+        assert_eq!(
+            dev.process_tx_frame(&tx[..n], &mut rx),
+            K53NetVerdict::DropSpoof
+        );
+
+        for et in [K53_ETHERTYPE_VLAN, K53_ETHERTYPE_QINQ] {
+            let n = k53_build_net_frame(
+                K53FrameSpec {
+                    ethertype: et,
+                    ..base_spec
+                },
+                K53_ECHO_PAYLOAD,
+                &mut tx,
+            )
+            .unwrap_or(0);
+            assert_eq!(
+                dev.process_tx_frame(&tx[..n], &mut rx),
+                K53NetVerdict::DropVlan
+            );
+        }
+
+        let n = k53_build_net_frame(
+            K53FrameSpec {
+                dst_ip: K53_IMDS_IP,
+                ..base_spec
+            },
+            K53_ECHO_PAYLOAD,
+            &mut tx,
+        )
+        .unwrap_or(0);
+        assert_eq!(
+            dev.process_tx_frame(&tx[..n], &mut rx),
+            K53NetVerdict::DropSsrf
+        );
+
+        let n = k53_build_net_frame(
+            K53FrameSpec {
+                dst_port: 8080,
+                ..base_spec
+            },
+            K53_ECHO_PAYLOAD,
+            &mut tx,
+        )
+        .unwrap_or(0);
+        assert_eq!(
+            dev.process_tx_frame(&tx[..n], &mut rx),
+            K53NetVerdict::DropSsrf
+        );
+
+        let n = k53_build_net_frame(base_spec, K53_ECHO_PAYLOAD, &mut tx).unwrap_or(0);
+        tx[0] = 1;
+        assert_eq!(
+            dev.process_tx_frame(&tx[..n], &mut rx),
+            K53NetVerdict::DropMalformed
+        );
+        tx[0] = 0;
+
+        assert_eq!(
+            dev.process_tx_frame(&tx[..n], &mut rx),
+            K53NetVerdict::AdmitEcho(70)
+        );
+        assert_eq!(&rx[10..12], &1u16.to_le_bytes());
+        assert_eq!(&rx[12..18], &K53_GUEST_MAC);
+        assert_eq!(&rx[18..24], &K53_GW_MAC);
+        assert_eq!(&rx[38..42], &K53_ALLOW_DST_IP);
+        assert_eq!(&rx[42..46], &K53_GUEST_IP);
+        assert_eq!(&rx[46..48], &K53_ALLOW_DST_PORT.to_be_bytes());
+        assert_eq!(&rx[48..50], &K53_SRC_PORT.to_be_bytes());
+        assert_eq!(&rx[54..70], K53_ECHO_PAYLOAD);
+
+        assert_eq!(dev.spoof_drop_count(), 2);
+        assert_eq!(dev.vlan_drop_count(), 2);
+        assert_eq!(dev.ssrf_drop_count(), 2);
+        assert_eq!(dev.echo_bytes(), 16);
+
+        let mut buf = [0u8; 96];
+        let len = format_k53_line(
+            K53BootSummary {
+                dev_id: K53_VIRTIO_DEV_NET,
+                spoof_drop: 2,
+                vlan_drop: 1,
+                ssrf_drop: 1,
+                echo_bytes: 16,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K53_EXPECTED_LINE);
+        assert!(contains_k53_line(&buf[..len]));
+
+        let err_len = format_k53_line(
+            K53BootSummary {
+                dev_id: 0,
+                spoof_drop: 0,
+                vlan_drop: 0,
+                ssrf_drop: 0,
+                echo_bytes: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K53 net=0 spoof_drop=0 vlan_drop=0 ssrf_drop=0 echo=0\n"
         );
     }
 }

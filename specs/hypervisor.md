@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K52` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K53` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -63,8 +63,9 @@
 * **K50 VirtIO-fs chained FUSE test:** `EL2` emulates read-only `virtio-fs` (`DeviceID = 26`) with `vSPI 61`. It rejects path traversal, serves `16` bytes, denies writes with `EROFS`, and rejects replayed request IDs.
 * **K51 VirtIO-console multiport test:** `EL2` emulates multiport `virtio-console` (`DeviceID = 3`) with `vSPI 62`. It runs the control handshake, strips ANSI/BiDi/C0 bytes, rejects bad ports, and caps port floods.
 * **K52 VM snapshot and cold restore test:** `EL2` checkpoints `VMID 1`, seals portable state with `SHA-256`, and rejects a flipped bit. It restores into fresh `VMID 2` frames with `VMGENID` epoch bump and `vSPI 63`.
+* **K53 VirtIO-net L2/L3 airlock test:** `EL2` emulates `virtio-net` (`DeviceID = 1`) with `vSPI 64`. It drops spoofed MAC/IP, VLAN, and IMDS frames, and echoes `16` allowlisted UDP bytes.
 
-## K0–K52 Exit Criteria
+## K0–K53 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -122,4 +123,5 @@
 54. Read `Mandrh Substrate-K K50 fs=26 trav_rej=ok read=16 ro_deny=ok replay_rej=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 55. Read `Mandrh Substrate-K K51 con=3 ctrl=ok san_drop=3 port_rej=ok flood_cap=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 56. Read `Mandrh Substrate-K K52 snap_sha=ok tamper_rej=ok restore_vm=2 vmgen_irq=63` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-57. Keep primary gate `MN-3` at `planned`.
+57. Read `Mandrh Substrate-K K53 net=1 spoof_drop=2 vlan_drop=1 ssrf_drop=1 echo=16` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+58. Keep primary gate `MN-3` at `planned`.
