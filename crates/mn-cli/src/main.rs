@@ -71,7 +71,7 @@ use mn_vmm::{
     MIN_FIRECRACKER_VERSION, MicroVmLaunchSpec, PixmanWaylandCaps, VirtioTransport,
     cgroup_limits::run_cgroup_conformance,
     cloud_hypervisor::{CloudHypervisorVfioSpec, build_cloud_hypervisor_vfio_plan, parse_pci_bdf},
-    fc_launch::{run_fc_launch, run_fc_launch_conformance},
+    fc_launch::{GuestReadiness, run_fc_launch_conformance, run_fc_launch_with_readiness},
     firecracker::build_firecracker_config,
     gui_vfio::run_gui_vfio_conformance,
     membrane::run_membrane_conformance,
@@ -1700,8 +1700,16 @@ fn run_cli_compat(args: &[String]) -> (i32, String) {
             let execute = args.iter().any(|a| a == "--execute");
             let kernel = flag_value(args, "--kernel").map(Path::new);
             let rootfs = flag_value(args, "--rootfs").map(Path::new);
+            let require_mandrh = args.iter().any(|a| a == "--require-mandrh");
             let result = if execute {
-                run_fc_launch(true, kernel, rootfs)
+                let readiness = if require_mandrh {
+                    GuestReadiness::Mandrh
+                } else {
+                    GuestReadiness::Generic
+                };
+                run_fc_launch_with_readiness(true, kernel, rootfs, readiness)
+            } else if require_mandrh {
+                return (2, "ERR: --require-mandrh requires --execute".to_owned());
             } else {
                 Ok(run_fc_launch_conformance())
             };
@@ -1714,7 +1722,7 @@ fn run_cli_compat(args: &[String]) -> (i32, String) {
                         .map(|(major, minor, patch)| format!("{major}.{minor}.{patch}"));
                     let out = if json {
                         format!(
-                            "{{\"os_linux\":{},\"kvm_present\":{},\"userfaultfd_present\":{},\"firecracker_present\":{},\"firecracker_version_ok\":{},\"firecracker_version\":{},\"boot_ms\":{},\"launch_fail_closed\":{},\"launched\":{},\"guest_ready\":{},\"uffd_restore_ok\":{},\"backend\":\"{}\",\"mn1_kvm_ready\":{},\"all_passed\":{}}}",
+                            "{{\"os_linux\":{},\"kvm_present\":{},\"userfaultfd_present\":{},\"firecracker_present\":{},\"firecracker_version_ok\":{},\"firecracker_version\":{},\"boot_ms\":{},\"launch_fail_closed\":{},\"launched\":{},\"guest_ready\":{},\"mandrh_marker_required\":{require_mandrh},\"uffd_restore_ok\":{},\"backend\":\"{}\",\"mn1_kvm_ready\":{},\"all_passed\":{}}}",
                             report.os_linux,
                             report.kvm_present,
                             report.userfaultfd_present,
@@ -4401,7 +4409,7 @@ fn run_cli_compat(args: &[String]) -> (i32, String) {
         "--version" | "-V" | "version" => (0, format!("mn {}", env!("CARGO_PKG_VERSION"))),
         "help" | "-h" | "--help" => (
             0,
-            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | envelope-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | state-nv-live-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-call [--json] --socket <path> [--op <open|pull|input|takeover|resume|close>] [--seq <u32>] [--session <id>] [--url <url>] [--width <u16>] [--height <u16>] [--fps <u8>] [--guest-port <u32>] [--tier <measured|tee>] [--actor <agent|human>] [--kind <click|move|scroll|key|text|navigate>] [--payload <str>] [--accept] [--now-ns <u64>] | viewport-check [--json] | viewport-serve [--json] --socket <path> [--allowlist <hosts>] [--min-tier <measured|tee>] [--max-requests <N>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | uki-pe-assemble [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json] | swtpm-check [--json] | dm-live-check [--json] | prng-reseed-check [--json] | mesh-live-check [--json]>"
+            "Usage: mn <--version | status [--json] | doctor [--json] | abi-check [--json] | apic-check [--json] | arena-check [--json] | balloon-check [--json] | blk-check [--json] | cap-audit-check [--json] | cap-check [--json] | cert-check [--json] | cmdline-check [--json] | console-check [--json] | cpio-check [--json] | cpuid-check [--json] | crl-check [--json] | dmar-check [--json] | eat-check [--json] | enroll-check [--json] | envelope-check [--json] | erofs-check [--json] | fs-check [--json] | gpt-check [--json] | irq-check [--json] | net-check [--json] | nv-check [--json] | pci-check [--json] | qcache-check [--json] | quota-check [--json] | ratchet-check [--json] | ring-check [--json] | rng-check [--json] | sb-check [--json] | sim [--json] | init-sim [--json] | iommu-check [--json] | ipc-check [--json] | keywrap-check [--json] | attest-sim [--json] | audit-check [--json] | boot-check [--json] | breakglass-check [--json] | cgroup-check [--json] | gui-check [--json] | kv-check [--json] | lock-check [--path <file>] [--json] | luks-check [--json] | membrane-check [--json] | mesh-check [--json] | migration-check [--json] | mmio-check [--json] | msr-check [--json] | pair-check [--json] | pe-uki-check [--json] | policy-check [--json] | proxy-check [--json] | quote-check [--json] | ring0-sim [--json] | rpc-call [--json] --socket <path> [--op <status|uki-status|fork|commit|abort|attest|uki-bless>] [--seq <u32>] [--depth <u8>] [--dirty-ram <u32>] [--dirty-disk <u32>] [--promote] [--tier <measured|tee>] [--healthy <true|false>] [--schema-ok <true|false>] | rpc-serve [--json] --socket <path> [--max-requests <N>] | rpc-sim [--json] | scene-check [--json] | sched-check [--json] | seccomp-check [--json] | snap-check [--json] | sshsig-check [--json] | state-check [--json] | state-nv-live-check [--json] | sysctl-check [--json] | tcb-check [--json] | tile-check [--json] | timer-check [--json] | token-check [--json] | tpm-log-check [--json] | uart-check [--json] | uffd-check [--json] | vcpu-check [--json] | verity-check [--json] | vfio-plan [--json] [--bdf <BB:DD.F>] [--iommu-group <u16>] [--cid <u32>] | viewport-call [--json] --socket <path> [--op <open|pull|input|takeover|resume|close>] [--seq <u32>] [--session <id>] [--url <url>] [--width <u16>] [--height <u16>] [--fps <u8>] [--guest-port <u32>] [--tier <measured|tee>] [--actor <agent|human>] [--kind <click|move|scroll|key|text|navigate>] [--payload <str>] [--accept] [--now-ns <u64>] | viewport-check [--json] | viewport-serve [--json] --socket <path> [--allowlist <hosts>] [--min-tier <measured|tee>] [--max-requests <N>] | vmm-check [--json] | vmm-plan [--json] [--kernel <path>] [--rootfs <path>] [--vsock <path>] [--cid <u32>] | vring-check [--json] | vsock-check [--json] | watchdog-check [--json] | hw-probe [--json] | uki-plan [--path <file>] [--slot <SlotA|SlotB>] [--json] | uki-pe-assemble [--json] | flash --dry-run [--confirm-disk <path> --seed <file>] | vacuum-check [--json] | fc-launch [--json] [--execute [--require-mandrh]] [--kernel <path>] [--rootfs <path>] | tpm-live-check [--json] | swtpm-check [--json] | dm-live-check [--json] | prng-reseed-check [--json] | mesh-live-check [--json]>"
                 .to_owned(),
         ),
         other => (
@@ -4871,7 +4879,13 @@ mod tests {
         assert!(vac_o.contains("\"all_passed\":true"));
         assert!(vac_o.contains("\"path_injection_rejected\":true"));
 
+        for verb in ["run", "fc-launch"] {
+            let (code, output) = run_cli(&args(&[verb, "--require-mandrh"]));
+            assert_eq!(code, 2);
+            assert!(output.contains("requires --execute"));
+        }
         let (fc_c, fc_o) = run_cli(&args(&["fc-launch", "--json"]));
+        assert!(fc_o.contains("\"mandrh_marker_required\":false"));
         assert_eq!(fc_c, 0);
         assert!(fc_o.contains("\"all_passed\":true"));
         assert!(fc_o.contains("\"launched\":false"));

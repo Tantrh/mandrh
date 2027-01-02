@@ -328,7 +328,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn",
         "fc-launch",
         "mn-fc-launch",
-        "--execute,--json,--kernel,--rootfs",
+        "--execute,--json,--kernel,--require-mandrh,--rootfs",
         "Probe or launch Firecracker >= 1.19.0 with KVM and userfaultfd fail-closed guards.",
     ),
     (
@@ -608,7 +608,7 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn",
         "run",
         "mn-run",
-        "--execute,--json,--kernel,--rootfs",
+        "--execute,--json,--kernel,--require-mandrh,--rootfs",
         "Probe or launch a Firecracker guest. Stay fail-closed without Linux KVM.",
     ),
     (

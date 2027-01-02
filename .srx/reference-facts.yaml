@@ -47,7 +47,7 @@ cmd: mn|eat-check|mn-eat-check|shipped|--json|Check attestation claims in a Mand
 cmd: mn|enroll-check|mn-enroll-check|shipped|--json|Check the Mandrh pairing transcript and key confirmation. SPAKE2+ is planned for MN-2.
 cmd: mn|envelope-check|mn-envelope-check|shipped|--json|Check deterministic CBOR, the Mandrh envelope MAC, and external AAD binding.
 cmd: mn|erofs-check|mn-erofs-check|shipped|--json|Verify Linux EROFS superblock CRC32C, 4 KiB layout, and dm-verity pairing.
-cmd: mn|fc-launch|mn-fc-launch|shipped|--execute,--json,--kernel,--rootfs|Probe or launch Firecracker >= 1.19.0 with KVM and userfaultfd fail-closed guards.
+cmd: mn|fc-launch|mn-fc-launch|shipped|--execute,--json,--kernel,--require-mandrh,--rootfs|Probe or launch Firecracker >= 1.19.0 with KVM and userfaultfd fail-closed guards.
 cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit disk confirmation and seed policy (zero silent wipe).
 cmd: mn|fork|mn-fork|shipped|--json|Check speculative-branch readiness. Report live_guest_fork=false until a guest fork lands.
 cmd: mn|fs-check|mn-fs-check|shipped|--json|Verify VirtIO 1.2 virtio-fs FUSE jail, traversal bans, CoW budget, and VMGenID fencing.
@@ -87,7 +87,7 @@ cmd: mn|rng-check|mn-rng-check|shipped|--json|Verify VirtIO 1.2 virtio-rng VMGen
 cmd: mn|rpc-call|mn-rpc-call|shipped|--depth,--dirty-disk,--dirty-ram,--healthy,--json,--op,--promote,--schema-ok,--seq,--socket,--tier|Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.
 cmd: mn|rpc-serve|mn-rpc-serve|shipped|--json,--max-requests,--socket|Serve framed ADR-0033 Host RPC (0x0D90..=0x0D96) on an owner-only AF_UNIX socket.
 cmd: mn|rpc-sim|mn-rpc-sim|shipped|--json|Simulate ADR-0033 Host RPC opcodes 0x0D90..=0x0D96 and 1<<37 capability gating.
-cmd: mn|run|mn-run|shipped|--execute,--json,--kernel,--rootfs|Probe or launch a Firecracker guest. Stay fail-closed without Linux KVM.
+cmd: mn|run|mn-run|shipped|--execute,--json,--kernel,--require-mandrh,--rootfs|Probe or launch a Firecracker guest. Stay fail-closed without Linux KVM.
 cmd: mn|sb-check|mn-sb-check|shipped|--json|Verify UEFI 2.10 EFI_SIGNATURE_LIST PK/KEK/db/dbx parser, revocation override, and dbx monotonicity.
 cmd: mn|scene-check|mn-scene-check|shipped|--json|Verify zero-pixel intent scene graph bounds, bidi filter, and ARIA guards.
 cmd: mn|sched-check|mn-sched-check|shipped|--json|Verify #![no_std] Substrate-K IRQ remapping and quantum scheduler fairness.

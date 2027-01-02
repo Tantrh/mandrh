@@ -194,10 +194,11 @@ jobs:
       - name: Boot the guest with mn fc-launch
         shell: bash
         run: |
-          cargo run --quiet -p mn-cli -- fc-launch --execute --json \
+          cargo run --quiet -p mn-cli -- fc-launch --execute --require-mandrh --json \
             --kernel "$PWD/.mn-cache/guest/out/vmlinux" \
             --rootfs "$PWD/.mn-cache/guest/out/rootfs.erofs" | tee mn-guest-boot-receipt.json
           grep -F '"guest_ready":true' mn-guest-boot-receipt.json
+          grep -F '"mandrh_marker_required":true' mn-guest-boot-receipt.json
           cat mn-guest-boot-receipt.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show the serial console of a failed boot

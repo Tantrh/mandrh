@@ -16,13 +16,12 @@ use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 /// Seconds to wait for guest serial after Firecracker starts.
 const GUEST_READY_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_SERIAL_CAPTURE_BYTES: usize = 256 * 1024;
 static NEXT_SCRATCH_SEQ: AtomicU64 = AtomicU64::new(0);
 
 struct ScratchDirGuard {
@@ -354,57 +353,73 @@ pub fn guest_serial_ready(serial: &str) -> bool {
         || serial.contains("login:")
 }
 
-fn drain_pipe(pipe: Option<impl Read + Send + 'static>) -> Arc<Mutex<Vec<u8>>> {
-    let buf = Arc::new(Mutex::new(Vec::new()));
-    if let Some(mut reader) = pipe {
-        let out = Arc::clone(&buf);
-        thread::spawn(move || {
-            let mut chunk = [0_u8; 1024];
-            loop {
-                match reader.read(&mut chunk) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        if let Ok(mut guard) = out.lock() {
-                            if guard.len() < MAX_SERIAL_CAPTURE_BYTES {
-                                let room = MAX_SERIAL_CAPTURE_BYTES - guard.len();
-                                let take = n.min(room);
-                                guard.extend_from_slice(&chunk[..take]);
-                            }
-                        } else {
-                            break;
-                        }
-                    }
+/// Serial evidence required for a live launch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuestReadiness {
+    /// Accept any supported userspace token, including a login prompt.
+    Generic,
+    /// Require a complete line from the Mandrh guest's PID 1.
+    Mandrh,
+}
+
+const MANDRH_LF: &[u8] = b"\nmandrh-guest: ready\n";
+const MANDRH_CRLF: &[u8] = b"\nmandrh-guest: ready\r\n";
+
+/// Scan all serial bytes with bounded memory, including tokens spanning reads.
+fn scan_serial(mut reader: impl Read, readiness: GuestReadiness) -> io::Result<bool> {
+    // Retain the longest incomplete token, including its preceding newline.
+    const OVERLAP: usize = MANDRH_CRLF.len() - 1;
+    let mut buf = [0u8; 1024 + OVERLAP];
+    buf[0] = b'\n'; // The first byte is also at the beginning of a line.
+    let mut kept = 1;
+    loop {
+        let n = match reader.read(&mut buf[kept..]) {
+            Ok(0) => return Ok(false),
+            Ok(n) => n,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        };
+        let end = kept + n;
+        let bytes = &buf[..end];
+        let ready = match readiness {
+            GuestReadiness::Generic => guest_serial_ready(&String::from_utf8_lossy(bytes)),
+            GuestReadiness::Mandrh => [MANDRH_LF, MANDRH_CRLF]
+                .iter()
+                .any(|token| bytes.windows(token.len()).any(|w| w == *token)),
+        };
+        if ready {
+            return Ok(true);
+        }
+        kept = end.min(OVERLAP);
+        buf.copy_within(end - kept..end, 0);
+    }
+}
+
+fn wait_for_guest_ready(child: &mut Child, readiness: GuestReadiness, timeout: Duration) -> bool {
+    let Some(mut stdout) = child.stdout.take() else {
+        return false;
+    };
+    let deadline = Instant::now() + timeout;
+    let (tx, rx) = mpsc::sync_channel(1);
+    thread::spawn(move || {
+        if matches!(scan_serial(&mut stdout, readiness), Ok(true)) {
+            let _ = tx.send(());
+            // Keep the pipe open until the supervisor stops the VMM.
+            let _ = io::copy(&mut stdout, &mut io::sink());
+        }
+    });
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        match rx.recv_timeout(remaining.min(Duration::from_millis(50))) {
+            Ok(()) => return Instant::now() <= deadline && matches!(child.try_wait(), Ok(None)),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return false,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if !matches!(child.try_wait(), Ok(None)) {
+                    return false;
                 }
             }
-        });
-    }
-    buf
-}
-
-fn serial_text(buf: &Arc<Mutex<Vec<u8>>>) -> String {
-    buf.lock()
-        .ok()
-        .map(|guard| String::from_utf8_lossy(&guard).into_owned())
-        .unwrap_or_default()
-}
-
-fn wait_for_guest_ready(
-    child: &mut Child,
-    serial: &Arc<Mutex<Vec<u8>>>,
-    timeout: Duration,
-) -> bool {
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        if guest_serial_ready(&serial_text(serial)) {
-            return true;
-        }
-        match child.try_wait() {
-            Ok(Some(_)) => return guest_serial_ready(&serial_text(serial)),
-            Ok(None) => thread::sleep(Duration::from_millis(50)),
-            Err(_) => return false,
         }
     }
-    guest_serial_ready(&serial_text(serial))
+    false
 }
 
 /// Kills and reaps the VMM process on every exit path.
@@ -420,18 +435,20 @@ impl Drop for ChildGuard {
 /// Starts the VMM, waits for the guest-ready line, and stops the VMM.
 ///
 /// Returns the boot time. A timeout or an early exit is an error.
-fn supervise(mut command: Command, timeout: Duration) -> Result<Duration, FcLaunchError> {
+fn supervise(
+    mut command: Command,
+    timeout: Duration,
+    readiness: GuestReadiness,
+) -> Result<Duration, FcLaunchError> {
     let started = Instant::now();
     let child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|_| FcLaunchError::SpawnFailed)?;
     let mut guard = ChildGuard(child);
-    let serial = drain_pipe(guard.0.stdout.take());
-    let _stderr = drain_pipe(guard.0.stderr.take());
-    if wait_for_guest_ready(&mut guard.0, &serial, timeout) {
+    if wait_for_guest_ready(&mut guard.0, readiness, timeout) {
         Ok(started.elapsed())
     } else {
         Err(FcLaunchError::GuestNotReady)
@@ -509,6 +526,16 @@ pub fn run_fc_launch(
     kernel: Option<&Path>,
     rootfs: Option<&Path>,
 ) -> Result<FcLaunchReport, FcLaunchError> {
+    run_fc_launch_with_readiness(execute, kernel, rootfs, GuestReadiness::Generic)
+}
+
+/// Runs the same launch checks with an explicit serial evidence requirement.
+pub fn run_fc_launch_with_readiness(
+    execute: bool,
+    kernel: Option<&Path>,
+    rootfs: Option<&Path>,
+    readiness: GuestReadiness,
+) -> Result<FcLaunchReport, FcLaunchError> {
     let mut report = probe_fc_launch();
     if !execute {
         report.launch_fail_closed = !report.mn1_kvm_ready;
@@ -555,7 +582,7 @@ pub fn run_fc_launch(
         .arg(&api_sock)
         .arg("--config-file")
         .arg(&config_path);
-    let boot = supervise(firecracker, GUEST_READY_TIMEOUT)?;
+    let boot = supervise(firecracker, GUEST_READY_TIMEOUT, readiness)?;
     // The sockets live in the scratch directory.
     drop(dir);
 
@@ -667,21 +694,38 @@ mod tests {
     }
 
     #[test]
-    fn drain_pipe_caps_captured_bytes_and_drains_to_eof() {
-        let data = vec![b'A'; MAX_SERIAL_CAPTURE_BYTES + 4096];
-        let buf = drain_pipe(Some(io::Cursor::new(data)));
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < deadline {
-            if buf
-                .lock()
-                .is_ok_and(|g| g.len() == MAX_SERIAL_CAPTURE_BYTES)
-            {
-                return;
+    fn strict_serial_requires_a_complete_line_even_across_reads() -> io::Result<()> {
+        for serial in [
+            "mandrh-guest: ready\n",
+            "log\r\nmandrh-guest: ready\r\n",
+            "login:\nHello, world!\nmandrh-guest: ready\nmore",
+        ] {
+            for split in 0..=serial.len() {
+                let (a, b) = serial.as_bytes().split_at(split);
+                assert!(scan_serial(a.chain(b), GuestReadiness::Mandrh)?);
             }
-            thread::sleep(Duration::from_millis(10));
         }
-        let len = buf.lock().map(|g| g.len()).unwrap_or(0);
-        assert_eq!(len, MAX_SERIAL_CAPTURE_BYTES);
+        for serial in [
+            "Hello, world!\n",
+            "ubuntu login:",
+            "mandrh-guest: ready",
+            "mandrh-guest: ready\r",
+            "mandrh-guest: ready soon\n",
+            "log mandrh-guest: ready\n",
+        ] {
+            assert!(!scan_serial(serial.as_bytes(), GuestReadiness::Mandrh)?);
+        }
+        // A read boundary must never be mistaken for a line boundary.
+        let long_line = vec![b'x'; 270_000];
+        let late = long_line
+            .as_slice()
+            .chain("mandrh-guest: ready\n".as_bytes());
+        assert!(!scan_serial(late, GuestReadiness::Mandrh)?);
+        for token in ["Hello, world!", "login:"] {
+            let late = long_line.as_slice().chain(token.as_bytes());
+            assert!(scan_serial(late, GuestReadiness::Generic)?);
+        }
+        Ok(())
     }
 
     #[test]
@@ -705,6 +749,7 @@ mod tests {
         let boot = supervise(
             shell("sleep 0.2; echo 'mandrh-guest: ready'; exec sleep 30"),
             Duration::from_secs(10),
+            GuestReadiness::Mandrh,
         )?;
         assert!(boot >= Duration::from_millis(200), "{boot:?}");
         assert!(boot < Duration::from_secs(10), "{boot:?}");
@@ -716,18 +761,27 @@ mod tests {
     fn supervise_fails_closed_on_timeout_and_on_early_exit() {
         let started = Instant::now();
         assert_eq!(
-            supervise(shell("exec sleep 30"), Duration::from_millis(200)),
+            supervise(
+                shell("exec sleep 30"),
+                Duration::from_millis(200),
+                GuestReadiness::Generic
+            ),
             Err(FcLaunchError::GuestNotReady)
         );
         assert!(started.elapsed() < Duration::from_secs(10));
         assert_eq!(
-            supervise(shell("echo 'Kernel panic'"), Duration::from_secs(10)),
+            supervise(
+                shell("echo 'Kernel panic'"),
+                Duration::from_secs(10),
+                GuestReadiness::Mandrh
+            ),
             Err(FcLaunchError::GuestNotReady)
         );
         assert_eq!(
             supervise(
                 Command::new("/nonexistent/firecracker"),
-                Duration::from_secs(1)
+                Duration::from_secs(1),
+                GuestReadiness::Generic
             ),
             Err(FcLaunchError::SpawnFailed)
         );
@@ -743,5 +797,33 @@ mod tests {
         drop(guard);
         assert!(!alive()?.success());
         Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn mandrh_boot_rejects_generic_prompts_and_partial_lines() {
+        let output = "echo 'Hello, world!'; echo 'login:'; echo 'log mandrh-guest: ready'; echo 'mandrh-guest: ready soon'; printf 'mandrh-guest: ready'; exec sleep 30";
+        assert_eq!(
+            supervise(
+                shell(output),
+                Duration::from_millis(500),
+                GuestReadiness::Mandrh
+            ),
+            Err(FcLaunchError::GuestNotReady)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn mandrh_boot_accepts_a_late_marker() {
+        let output = "head -c 270000 /dev/zero; echo; echo 'mandrh-guest: ready'; exec sleep 30";
+        assert!(
+            supervise(
+                shell(output),
+                Duration::from_secs(3),
+                GuestReadiness::Mandrh
+            )
+            .is_ok()
+        );
     }
 }
