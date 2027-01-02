@@ -5,7 +5,7 @@ zone1_denylist: null
 theme_file: brand/themes/mandrh.toml
 theme_section: "[themes.mandrh-dark.chrome]"
 rim_rgb: [244, 114, 182]
-artwork_stops: ["#352B47", "#2A1C38", "#F9A8D4"]
+artwork_stops: ["#F472B6", "#19151B", "#312C34", "#59283D", "#45454D", "#823956", "#625D67", "#B14D72", "#837884", "#D16B91", "#A196A0", "#EB9CBD", "#F472B6", "#BCBAC0", "#EBE2E8"]
 cut_contour: "#EC008C"
 master:
   path: brand/masters/foundry-subject.png

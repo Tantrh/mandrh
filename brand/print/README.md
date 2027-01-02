@@ -13,9 +13,9 @@ This folder holds print-flattened Register A vector masters for Mandrh. Each sha
 <!-- srx:brand:start:inventory_print -->
 | Path | Bytes | SHA-256 |
 | :--- | ---: | :--- |
-| `brand/print/mark-dark.svg` | 975 | `f21212ff7d91` |
-| `brand/print/mark-light.svg` | 976 | `027c4544f7f6` |
-| `brand/print/sticker-diecut.svg` | 1244 | `5082ffe147b1` |
+| `brand/print/mark-dark.svg` | 9096 | `77327883ad3f` |
+| `brand/print/mark-light.svg` | 9097 | `e9926846613a` |
+| `brand/print/sticker-diecut.svg` | 9365 | `fe517383d9b1` |
 <!-- srx:brand:end:inventory_print -->
 
 ## Usage

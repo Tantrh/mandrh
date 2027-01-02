@@ -36,11 +36,11 @@ Mandrh derives its name and visual anchor from **Mount Mandara** (*Mandar Parvat
 | `brand/assets/favicon.ico` | 32x32 | 1766 | `ef9174dd6313` |
 | `brand/assets/foundry-hero.jpg` | 1344x756 | 78116 | `0825a85b70b5` |
 | `brand/assets/icon.jpg` | 512x512 | 38418 | `f6903b75ee2a` |
-| `brand/assets/lockup-dark.svg` | vector | 21843 | `353982c6ef78` |
-| `brand/assets/lockup-light.svg` | vector | 21844 | `89ab2d92b11f` |
-| `brand/assets/mark-light.svg` | vector | 1557 | `f73f2d4877ff` |
-| `brand/assets/mark.svg` | vector | 1557 | `9e34c2bc5c7c` |
-| `brand/assets/mono.svg` | vector | 983 | `16cc7157c6fb` |
+| `brand/assets/lockup-dark.svg` | vector | 112670 | `c361264ff6be` |
+| `brand/assets/lockup-light.svg` | vector | 112673 | `a155e1030bdb` |
+| `brand/assets/mark-light.svg` | vector | 92423 | `cd2725583b2e` |
+| `brand/assets/mark.svg` | vector | 92423 | `932d0cd159ae` |
+| `brand/assets/mono.svg` | vector | 9094 | `a19340edfaa5` |
 | `brand/assets/social-banner.jpg` | 1200x630 | 67714 | `6ba15e975278` |
 | `brand/assets/social-preview.png` | 1280x640 | 152196 | `6ad883592073` |
 <!-- srx:brand:end:inventory_assets -->
