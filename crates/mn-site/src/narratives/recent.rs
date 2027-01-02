@@ -553,4 +553,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 47 in Studio",
         "cargo xtask learn start 47-rally-stage-score"
     ),
+    rec!(
+        "pipe",
+        Flagship,
+        "Conduit Flow Circuit Guard",
+        "Hardware Isolation",
+        "Models plasma flow routing across straights, elbows, and crosses with saturating leak penalties.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Flow step", "Fail-closed port match at entry"),
+            ("Cross bonus", "Double-pass awards extra points"),
+            ("Aegis Freeze", "Pauses flow for emergency placement")
+        ],
+        "play/studio/",
+        "Check kata 48 in Studio",
+        "cargo xtask learn start 48-pipe-circuit-score"
+    ),
 ];

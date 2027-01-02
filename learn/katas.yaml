@@ -94,3 +94,5 @@ kata: 46-tap-rush-score|developer|beginner|rustc_test|main.rs|scores_tap_service
 hint: 46-tap-rush-score|Chain saturating_mul and saturating_add for served, caught, and tips.
 kata: 47-rally-stage-score|developer|beginner|rustc_test|main.rs|scores_rally_stage_flags_fuel_and_stuns|Score Rally Stage Finish|Score 100 per flag, 10 per fuel percent capped at 100, and 200 per stun using saturating arithmetic.
 hint: 47-rally-stage-score|Clamp fuel_left with .min(100) and chain saturating_mul and saturating_add.
+kata: 48-pipe-circuit-score|developer|beginner|rustc_test|main.rs|scores_pipe_circuit_segments_crosses_and_leaks|Score Pipe Circuit Flow|Score 100 per filled segment, 200 per cross bonus, minus 150 per leak using saturating arithmetic.
+hint: 48-pipe-circuit-score|Chain saturating_mul, saturating_add, and saturating_sub for segments, crosses, and leaks.

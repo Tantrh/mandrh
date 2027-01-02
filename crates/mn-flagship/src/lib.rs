@@ -33,6 +33,7 @@ pub mod maze;
 pub mod mesh;
 pub mod meteor;
 pub mod missile;
+pub mod pipe;
 pub mod protocol;
 pub mod raid;
 pub mod rally;
@@ -85,19 +86,20 @@ use maze::MazeGame;
 use mesh::all_meshes;
 use meteor::MeteorGame;
 use missile::MissileGame;
+use pipe::PipeGame;
 use protocol::{
     AudioCue, CMD_BUF_CAP, CmdOp, FLAGSHIP_ABI_VERSION, FLAGSHIP_MAGIC, FlagshipHeader,
     GAME_ID_BLITZ, GAME_ID_BOMBER, GAME_ID_BOWL, GAME_ID_BREAKER, GAME_ID_BURST, GAME_ID_CHEF,
     GAME_ID_CLIMB, GAME_ID_CROSS, GAME_ID_CUE, GAME_ID_CYCLE, GAME_ID_DASH, GAME_ID_DEFEND,
     GAME_ID_DIG, GAME_ID_DISC, GAME_ID_DIVE, GAME_ID_DOME, GAME_ID_FORT, GAME_ID_GREEN,
     GAME_ID_HELI, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH,
-    GAME_ID_LIFT, GAME_ID_LODE, GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_RAID,
-    GAME_ID_RALLY, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER, GAME_ID_SENTINEL,
-    GAME_ID_SERVE, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT, GAME_ID_TANK,
-    GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER,
-    HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE,
-    IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION,
-    OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_LIFT, GAME_ID_LODE, GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_PIPE,
+    GAME_ID_RAID, GAME_ID_RALLY, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER,
+    GAME_ID_SENTINEL, GAME_ID_SERVE, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT,
+    GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX,
+    HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
+    HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
+    OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use raid::RaidGame;
 use rally::RallyGame;
@@ -137,7 +139,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 47] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 48] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -1220,6 +1222,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 47] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_PIPE,
+        slug: "pipe",
+        title: "Summit Pipe",
+        genre: "Neon Pipe (3D)",
+        eyebrow: "TANTRH NEON PIPE QUARTET · NEON PIPE (3D)",
+        card_desc: "3D conduit routing grid with plasma fluid flow, cross-pipe bonuses, Aegis Freeze, and Fork-Undo.",
+        lead: "Route plasma through connected conduits, earn cross-pipe bonuses, and trigger Aegis Freeze or Fork-Undo.",
+        controls_hint: "Keys: A/D move X, 2 move Y, Space/1 place, 3 Aegis Freeze, U Fork-Undo, R Restart.",
+        hud_labels: ["Flow", "Placed", "Score", "Stage", "Aegis", "Undo", "State"],
+        hud_defaults: ["0/7", "0", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Place", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Place", 4),
+            ("[2] Row", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1393,6 +1417,7 @@ enum GameState {
     Chef(Box<ChefGame>),
     Serve(Box<ServeGame>),
     Rally(Box<RallyGame>),
+    Pipe(Box<PipeGame>),
 }
 
 impl GameState {
@@ -1445,6 +1470,7 @@ impl GameState {
             GAME_ID_CHEF => Ok(Self::Chef(Box::new(ChefGame::new(utc_day)))),
             GAME_ID_SERVE => Ok(Self::Serve(Box::new(ServeGame::new(utc_day)))),
             GAME_ID_RALLY => Ok(Self::Rally(Box::new(RallyGame::new(utc_day)))),
+            GAME_ID_PIPE => Ok(Self::Pipe(Box::new(PipeGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1611,6 +1637,7 @@ impl FlagshipEngine {
             GameState::Chef(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Serve(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Rally(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Pipe(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1729,6 +1756,7 @@ impl FlagshipEngine {
             GameState::Chef(g) => g.render(&mut ctx),
             GameState::Serve(g) => g.render(&mut ctx),
             GameState::Rally(g) => g.render(&mut ctx),
+            GameState::Pipe(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1809,7 +1837,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(48, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(49, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }
