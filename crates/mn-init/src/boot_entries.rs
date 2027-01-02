@@ -172,47 +172,50 @@ pub fn parse_uki_efi_filename(name: &str) -> Result<BootAssessmentEntry, BootEnt
     })
 }
 
-/// Selects the next bootable UKI entry, preferring live trial entries and falling back to blessed.
+// Group decimal digits, leaving other bytes as singletons. Compare significant
+// digit counts before the digits themselves so even 32-digit runs need no parser.
+fn version_parts(version: &str) -> impl Iterator<Item = (u8, usize, &[u8])> {
+    version
+        .as_bytes()
+        .chunk_by(|a, b| a.is_ascii_digit() && b.is_ascii_digit())
+        .map(|part| {
+            if part[0].is_ascii_digit() {
+                let zeros = part.iter().take_while(|&&b| b == b'0').count();
+                let digits = &part[zeros..];
+                (b'0', digits.len(), digits)
+            } else {
+                (part[0], 0, part)
+            }
+        })
+}
+
+/// Prefer live trials by remaining tries, then slot B. Blessed entries prefer slot A.
+/// Break ties by greatest version (numeric digit runs, then raw spelling).
+/// For identical versions, prefer fewer completed attempts.
 pub fn select_next_boot_entry(
     entries: &[BootAssessmentEntry],
 ) -> Result<BootAssessmentEntry, BootEntryError> {
-    let mut best_trial: Option<&BootAssessmentEntry> = None;
-    let mut best_blessed: Option<&BootAssessmentEntry> = None;
-
-    for entry in entries {
-        match entry.assessment {
-            BootAssessment::Trial { tries_left, .. } if tries_left > 0 => {
-                let replace = match best_trial {
-                    None => true,
-                    Some(prev) => {
-                        let prev_left = match prev.assessment {
-                            BootAssessment::Trial { tries_left, .. } => tries_left,
-                            BootAssessment::Blessed => 0,
-                        };
-                        (tries_left, entry.slot == UkSlot::SlotB)
-                            > (prev_left, prev.slot == UkSlot::SlotB)
-                    }
-                };
-                if replace {
-                    best_trial = Some(entry);
-                }
-            }
-            BootAssessment::Trial { .. } => {}
-            BootAssessment::Blessed => {
-                let replace = match best_blessed {
-                    None => true,
-                    Some(prev) => entry.slot == UkSlot::SlotA && prev.slot != UkSlot::SlotA,
-                };
-                if replace {
-                    best_blessed = Some(entry);
-                }
-            }
-        }
-    }
-
-    best_trial
-        .or(best_blessed)
-        .cloned()
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let (left, preferred, done) = match entry.assessment {
+                BootAssessment::Trial { tries_left: 0, .. } => return None,
+                BootAssessment::Trial {
+                    tries_left,
+                    tries_done,
+                } => (tries_left, entry.slot == UkSlot::SlotB, tries_done),
+                BootAssessment::Blessed => (0, entry.slot == UkSlot::SlotA, 0),
+            };
+            Some(((left, preferred), done, entry))
+        })
+        .max_by(|(priority_a, done_a, a), (priority_b, done_b, b)| {
+            priority_a
+                .cmp(priority_b)
+                .then_with(|| version_parts(&a.version).cmp(version_parts(&b.version)))
+                .then_with(|| a.version.cmp(&b.version))
+                .then_with(|| done_b.cmp(done_a))
+        })
+        .map(|(_, _, entry)| entry.clone())
         .ok_or(BootEntryError::NoBootableSlot)
 }
 
@@ -411,6 +414,37 @@ mod tests {
         assert!(report.bless_strips_trial_counter_ok);
         assert!(report.hardened_loader_conf_enforced);
         assert!(report.traversal_and_editor_yes_rejected);
+        Ok(())
+    }
+
+    #[test]
+    fn boot_selection_is_permutation_invariant() -> Result<(), BootEntryError> {
+        // Each row lists the winner first. Exercise both directory orders.
+        for (winner, other) in [
+            ("0.0.10-slota", "0.0.9-slota"),
+            ("0.0.10-slotb+2-1", "0.0.9-slotb+2-0"),
+            ("v2.10-slota", "v02.9-slota"),
+            ("v2-slota", "v02-slota"),
+            ("v1-slotb+2-0", "v1-slotb+2-1"),
+            (
+                "10000000000000000000000000000000-slota",
+                "9999999999999999999999999999999-slota",
+            ),
+            ("1-slota", "99-slotb"),
+            ("1-slotb+1-1", "99-slota+1-0"),
+            ("1-slota+2-1", "99-slotb+1-0"),
+            ("1-slota+1-1", "99-slota"),
+            ("1-slotb", "99-slotb+0-3"),
+        ] {
+            let expected = parse_uki_efi_filename(&format!("mandrh-{winner}.efi"))?;
+            let mut entries = [
+                expected.clone(),
+                parse_uki_efi_filename(&format!("mandrh-{other}.efi"))?,
+            ];
+            assert_eq!(select_next_boot_entry(&entries)?, expected);
+            entries.reverse();
+            assert_eq!(select_next_boot_entry(&entries)?, expected);
+        }
         Ok(())
     }
 }
