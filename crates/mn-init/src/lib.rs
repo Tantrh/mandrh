@@ -221,7 +221,7 @@ impl Pcr11Ratchet {
         self.finish_mount_with_tpm(&mut tpm, state_mount_ok)
     }
 
-    /// Extends `PCR11_LOCK_SEPARATOR` into `tpm` and locks `PCR 11` on all paths.
+    /// Requests the `PCR 11` lock on all paths. Stay in initramfs until the backend confirms it.
     pub fn finish_mount_with_tpm<B: TpmPcrBackend>(
         &mut self,
         tpm: &mut B,
@@ -232,9 +232,11 @@ impl Pcr11Ratchet {
             self.events_extended = self.events_extended.saturating_add(1);
         }
         tpm.lock_pcr11();
-        self.pcr11_locked = true;
+        self.pcr11_locked = tpm.is_pcr11_locked();
         self.pcr11_value = tpm.read_pcr11();
-        self.phase = if state_mount_ok && extend_ok {
+        self.phase = if !self.pcr11_locked {
+            BootPhase::Initramfs
+        } else if state_mount_ok && extend_ok {
             BootPhase::StateMounted
         } else {
             BootPhase::RecoveryLocked
@@ -679,6 +681,49 @@ mod tests {
         assert!(r.is_locked());
         assert!(r.start_srxd().is_err());
         assert_eq!(r.extend_event(b"late"), Err(InitError::Pcr11AlreadyLocked));
+    }
+
+    #[test]
+    fn pcr11_requires_lock_confirmation_before_workloads_or_recovery() {
+        #[derive(Default)]
+        struct UnconfirmedLock {
+            register: SoftwareTpmPcr11,
+            attempted: bool,
+        }
+
+        impl TpmPcrBackend for UnconfirmedLock {
+            fn read_pcr11(&self) -> [u8; 32] {
+                self.register.read_pcr11()
+            }
+
+            fn extend_pcr11(&mut self, event: &[u8]) -> Result<[u8; 32], InitError> {
+                self.register.extend_pcr11(event)
+            }
+
+            fn lock_pcr11(&mut self) {
+                self.attempted = true;
+            }
+
+            fn is_pcr11_locked(&self) -> bool {
+                self.register.is_pcr11_locked()
+            }
+        }
+
+        for mount_ok in [true, false] {
+            for extend_ok in [true, false] {
+                let mut tpm = UnconfirmedLock::default();
+                tpm.register.set_fail_next_extend(!extend_ok);
+                let mut ratchet = Pcr11Ratchet::new();
+                let phase = ratchet.finish_mount_with_tpm(&mut tpm, mount_ok);
+                assert!(tpm.attempted);
+                assert_eq!(phase, BootPhase::Initramfs);
+                assert!(!ratchet.is_locked());
+                assert!(ratchet.start_srxd().is_err());
+                assert_eq!(ratchet.enter_recovery(), Err(InitError::Pcr11NotLocked));
+                assert_eq!(ratchet.events_extended(), u32::from(extend_ok));
+                assert_eq!(ratchet.pcr11_value(), tpm.read_pcr11());
+            }
+        }
     }
 
     #[test]
