@@ -35,6 +35,7 @@ pub mod meteor;
 pub mod missile;
 pub mod pipe;
 pub mod protocol;
+pub mod push;
 pub mod raid;
 pub mod rally;
 pub mod ridge;
@@ -95,13 +96,14 @@ use protocol::{
     GAME_ID_DIG, GAME_ID_DISC, GAME_ID_DIVE, GAME_ID_DOME, GAME_ID_FORT, GAME_ID_GREEN,
     GAME_ID_HELI, GAME_ID_HOP, GAME_ID_INVADE, GAME_ID_JOUST, GAME_ID_LANDER, GAME_ID_LATCH,
     GAME_ID_LIFT, GAME_ID_LODE, GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_PIPE,
-    GAME_ID_RAID, GAME_ID_RALLY, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER,
-    GAME_ID_SENTINEL, GAME_ID_SERVE, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT,
-    GAME_ID_SWEEP, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER,
-    GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    GAME_ID_PUSH, GAME_ID_RAID, GAME_ID_RALLY, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL,
+    GAME_ID_ROVER, GAME_ID_SENTINEL, GAME_ID_SERVE, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK,
+    GAME_ID_SUMMIT, GAME_ID_SWEEP, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL,
+    GAME_ID_VIPER, GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
     HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
     MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
+use push::PushGame;
 use raid::RaidGame;
 use rally::RallyGame;
 use ridge::RidgeGame;
@@ -141,7 +143,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 49] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 50] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -1268,6 +1270,30 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 49] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_PUSH,
+        slug: "push",
+        title: "Summit Push",
+        genre: "Neon Push (3D)",
+        eyebrow: "TANTRH NEON PUSH QUARTET · NEON PUSH (3D)",
+        card_desc: "3D Sokoban warehouse crate-docking puzzle with Aegis Pull and Fork-Undo.",
+        lead: "Push crates onto dock pads, pull loose crates with Aegis Pull, or restore via Fork-Undo.",
+        controls_hint: "Keys: A/D X, 2 Y, Space/1 push, 3 Aegis Pull, U Fork-Undo, R Restart.",
+        hud_labels: [
+            "Docked", "Moves", "Score", "Floor", "Aegis", "Undo", "State",
+        ],
+        hud_defaults: ["0/2", "0", "0", "F1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Push", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Push", 4),
+            ("[2] Down", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1443,6 +1469,7 @@ enum GameState {
     Rally(Box<RallyGame>),
     Pipe(Box<PipeGame>),
     Sweep(Box<SweepGame>),
+    Push(Box<PushGame>),
 }
 
 impl GameState {
@@ -1497,6 +1524,7 @@ impl GameState {
             GAME_ID_RALLY => Ok(Self::Rally(Box::new(RallyGame::new(utc_day)))),
             GAME_ID_PIPE => Ok(Self::Pipe(Box::new(PipeGame::new(utc_day)))),
             GAME_ID_SWEEP => Ok(Self::Sweep(Box::new(SweepGame::new(utc_day)))),
+            GAME_ID_PUSH => Ok(Self::Push(Box::new(PushGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1665,6 +1693,7 @@ impl FlagshipEngine {
             GameState::Rally(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Pipe(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Sweep(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Push(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1785,6 +1814,7 @@ impl FlagshipEngine {
             GameState::Rally(g) => g.render(&mut ctx),
             GameState::Pipe(g) => g.render(&mut ctx),
             GameState::Sweep(g) => g.render(&mut ctx),
+            GameState::Push(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1865,7 +1895,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(50, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(51, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

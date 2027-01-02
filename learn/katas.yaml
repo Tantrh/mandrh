@@ -98,3 +98,5 @@ kata: 48-pipe-circuit-score|developer|beginner|rustc_test|main.rs|scores_pipe_ci
 hint: 48-pipe-circuit-score|Chain saturating_mul, saturating_add, and saturating_sub for segments, crosses, and leaks.
 kata: 49-sweep-sector-score|developer|beginner|rustc_test|main.rs|scores_sweep_sector_safe_cells_and_flags|Score Sweep Sector Defusal|Score 50 per safe revealed cell, 150 per flagged mine, minus 100 per false flag using saturating arithmetic.
 hint: 49-sweep-sector-score|Chain saturating_mul, saturating_add, and saturating_sub for safe_revealed, flagged_mines, and false_flags.
+kata: 50-warehouse-clear-score|developer|beginner|rustc_test|main.rs|scores_warehouse_clear_with_stage_and_undo_penalty|Score Warehouse Floor Clear|Return 0 if crates_docked == 0, else 250/crate + 150/stage - 100/undo using saturating arithmetic.
+hint: 50-warehouse-clear-score|Guard crates_docked == 0 early and chain saturating_mul, saturating_add, and saturating_sub.

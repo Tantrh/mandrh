@@ -597,4 +597,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 49 in Studio",
         "cargo xtask learn start 49-sweep-sector-score"
     ),
+    rec!(
+        "push",
+        Flagship,
+        "Warehouse Crate Dock Guard",
+        "Hardware Isolation",
+        "Models Sokoban warehouse crate docking with Aegis Pull, Fork-Undo, and saturating scoring.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Push step", "Fail-closed wall and crate bounds"),
+            ("Aegis Pull", "Docks one loose crate pad"),
+            ("Fork-Undo", "Restores prior floor snapshot")
+        ],
+        "play/studio/",
+        "Check kata 50 in Studio",
+        "cargo xtask learn start 50-warehouse-clear-score"
+    ),
 ];
