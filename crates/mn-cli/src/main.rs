@@ -5277,7 +5277,7 @@ mod tests {
             Err(err) => panic!("bind_unix_socket failed: {err:?}"),
         };
         let sock_str = sock.to_string_lossy().into_owned();
-        let server = std::thread::spawn(move || serve_unix_listener(listener, 6));
+        let server = std::thread::spawn(move || serve_unix_listener(listener, 8));
 
         let (c1, o1) = run_cli(&args(&[
             "rpc-call", "--socket", &sock_str, "--op", "status", "--json",
@@ -5327,8 +5327,25 @@ mod tests {
         assert!(o6.contains("\"pending_slot\":null"));
         assert!(o6.contains("\"pcr11_locked\":true"));
 
+        for (tier, expected_code) in [("a", 2), ("b", 0)] {
+            let (code, out) = run_cli(&args(&[
+                "rpc-call",
+                "--socket",
+                &sock_str,
+                "--op",
+                "fork-v2",
+                "--fork-tier",
+                tier,
+                "--json",
+            ]));
+            assert_eq!(code, expected_code, "{out}");
+            if tier == "b" {
+                assert!(out.contains("\"fork_tier\":1"), "{out}");
+            }
+        }
+
         let joined = server.join();
-        assert!(matches!(joined, Ok(Ok(5))), "{joined:?}");
+        assert!(matches!(joined, Ok(Ok(6))), "{joined:?}");
         let _ = std::fs::remove_file(&sock);
     }
 

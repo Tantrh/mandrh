@@ -188,15 +188,15 @@ pub enum HostRpcReply {
 /// Stateful host RPC dispatcher enforcing capability gating and fail-closed invariants.
 pub struct HostRpcRouter {
     pub peer_cap_flags: u64,
-    pub session: ForkWorldSession,
+    session: ForkWorldSession,
     pub ledger: PairedPeerLedger,
     pub pcr11: Pcr11Ratchet,
     pub ab_boot: AbBootManager,
     pub vm_boot_ms: u64,
     pub vm_uffd_fault_p99_us: u64,
     pub vm_oom_kills_total: u64,
-    pub prng_reseed_verified: bool,
-    pub vmgenid_guard: VmGenIdGuard,
+    wake_pending: bool,
+    vmgenid_guard: VmGenIdGuard,
     stderr_tail: Vec<u8>,
 }
 
@@ -212,16 +212,29 @@ impl HostRpcRouter {
             vm_boot_ms: 0,
             vm_uffd_fault_p99_us: 0,
             vm_oom_kills_total: 0,
-            prng_reseed_verified: false,
+            wake_pending: false,
             vmgenid_guard: VmGenIdGuard::new(1, RESEED_ALL_REQUIRED),
             stderr_tail: Vec::new(),
         }
     }
 
+    /// Returns the current session without exposing its tier for mutation.
+    pub fn session(&self) -> &ForkWorldSession {
+        &self.session
+    }
+
+    /// Reports whether a complete reseed is available for the next Tier A fork.
+    pub fn prng_reseed_verified(&self) -> bool {
+        self.wake_pending && self.vmgenid_guard.require_reseeded().is_ok()
+    }
+
     /// Re-arms the `VMGenID` multi-libc `PRNG` reseed barrier on a `TierA` fork wake.
     pub fn on_tier_a_fork_wake(&mut self, next_generation: u64) -> Result<(), HostRpcError> {
+        if self.session.tier != ForkTier::TierAQuiescedUffd {
+            return Err(HostRpcError::InvalidRequest);
+        }
         self.vmgenid_guard.on_fork_wake(next_generation)?;
-        self.prng_reseed_verified = false;
+        self.wake_pending = true;
         Ok(())
     }
 
@@ -231,10 +244,29 @@ impl HostRpcRouter {
         generation: u64,
         mask: u8,
     ) -> Result<bool, HostRpcError> {
+        if !self.wake_pending {
+            return Err(HostRpcError::Vmm(VmmError::VmGenIdNotAdvanced));
+        }
         self.vmgenid_guard
             .ack_barrier_for_generation(generation, mask)?;
-        self.prng_reseed_verified = self.vmgenid_guard.require_reseeded().is_ok();
-        Ok(self.prng_reseed_verified)
+        Ok(self.prng_reseed_verified())
+    }
+
+    fn admit_fork(
+        &mut self,
+        depth: u8,
+        dirty_ram_mib: u32,
+        dirty_disk_mib: u32,
+    ) -> Result<u8, HostRpcError> {
+        if self.session.tier == ForkTier::TierAQuiescedUffd && !self.prng_reseed_verified() {
+            return Err(HostRpcError::PrngReseedRequired);
+        }
+        self.session
+            .fork_branch(depth, dirty_ram_mib, dirty_disk_mib)?;
+        // A successful fork consumes its wake, even if the branch later aborts.
+        self.wake_pending = false;
+        self.session.emit_sealed_intent();
+        Ok(self.session.tracker.active_branches)
     }
 
     /// Stores the latest host `stderr` tail, capped to `4 KiB` (keeping trailing bytes).
@@ -261,14 +293,9 @@ impl HostRpcRouter {
                 depth,
                 dirty_ram_mib,
                 dirty_disk_mib,
-            } => {
-                self.session
-                    .fork_branch(depth, dirty_ram_mib, dirty_disk_mib)?;
-                self.session.emit_sealed_intent();
-                Ok(HostRpcReply::WorldForked {
-                    active_branches: self.session.tracker.active_branches,
-                })
-            }
+            } => Ok(HostRpcReply::WorldForked {
+                active_branches: self.admit_fork(depth, dirty_ram_mib, dirty_disk_mib)?,
+            }),
             HostRpcRequest::WorldCommit {
                 promote_winner,
                 patch,
@@ -337,7 +364,7 @@ impl HostRpcRouter {
                 vm_boot_ms: self.vm_boot_ms,
                 vm_uffd_fault_p99_us: self.vm_uffd_fault_p99_us,
                 vm_oom_kills_total: self.vm_oom_kills_total,
-                prng_reseed_verified: self.prng_reseed_verified,
+                prng_reseed_verified: self.prng_reseed_verified(),
                 stderr_tail: self.stderr_tail.clone(),
             }),
             HostRpcRequest::WorldForkV2 {
@@ -346,21 +373,15 @@ impl HostRpcRouter {
                 dirty_ram_mib,
                 dirty_disk_mib,
             } => {
-                if fork_tier > 1 {
+                let session_tier = match self.session.tier {
+                    ForkTier::TierAQuiescedUffd => 0,
+                    ForkTier::TierBStorageCow => 1,
+                };
+                if fork_tier != session_tier {
                     return Err(HostRpcError::InvalidRequest);
                 }
-                // DEF-MN-02: TierA memory fork fails closed unless host PRNG reseed is verified.
-                if fork_tier == 0
-                    && (!self.prng_reseed_verified
-                        || self.vmgenid_guard.require_reseeded().is_err())
-                {
-                    return Err(HostRpcError::PrngReseedRequired);
-                }
-                self.session
-                    .fork_branch(depth, dirty_ram_mib, dirty_disk_mib)?;
-                self.session.emit_sealed_intent();
                 Ok(HostRpcReply::WorldForkedV2 {
-                    active_branches: self.session.tracker.active_branches,
+                    active_branches: self.admit_fork(depth, dirty_ram_mib, dirty_disk_mib)?,
                     fork_tier,
                 })
             }
@@ -1110,7 +1131,7 @@ fn roundtrip_stream(
 fn verify_stream_frame_roundtrip() -> Result<bool, HostRpcError> {
     let mut router = HostRpcRouter::new(
         CAP_FLAG_MANDRH_HOST_V1,
-        ForkTier::TierAQuiescedUffd,
+        ForkTier::TierBStorageCow,
         BranchBudget::laptop_16gib_default(),
     );
     let peer_id = [0x11u8; 32];
@@ -1240,14 +1261,20 @@ pub fn run_rpc_conformance() -> Result<RpcConformanceReport, HostRpcError> {
     }
     ops_dispatched = ops_dispatched.saturating_add(1);
 
-    let fork_ok = matches!(
-        router.dispatch(HostRpcRequest::WorldFork {
-            depth: 1,
-            dirty_ram_mib: 512,
-            dirty_disk_mib: 256,
-        })?,
-        HostRpcReply::WorldForked { active_branches: 1 }
-    );
+    let legacy_fork = HostRpcRequest::WorldFork {
+        depth: 1,
+        dirty_ram_mib: 512,
+        dirty_disk_mib: 256,
+    };
+    let legacy_blocked =
+        router.dispatch(legacy_fork.clone()) == Err(HostRpcError::PrngReseedRequired);
+    router.on_tier_a_fork_wake(2)?;
+    router.ack_prng_reseed_barrier(2, RESEED_ALL_REQUIRED)?;
+    let fork_ok = legacy_blocked
+        && matches!(
+            router.dispatch(legacy_fork)?,
+            HostRpcReply::WorldForked { active_branches: 1 }
+        );
     ops_dispatched = ops_dispatched.saturating_add(1);
 
     let patch = IntentPatch {
@@ -1368,8 +1395,13 @@ pub fn run_rpc_conformance() -> Result<RpcConformanceReport, HostRpcError> {
         dirty_ram_mib: 64,
         dirty_disk_mib: 32,
     }) == Err(HostRpcError::PrngReseedRequired);
+    let mut tier_b = HostRpcRouter::new(
+        CAP_FLAG_MANDRH_HOST_V1,
+        ForkTier::TierBStorageCow,
+        BranchBudget::laptop_16gib_default(),
+    );
     let tier_b_ok = matches!(
-        router.dispatch(HostRpcRequest::WorldForkV2 {
+        tier_b.dispatch(HostRpcRequest::WorldForkV2 {
             fork_tier: 1,
             depth: 1,
             dirty_ram_mib: 64,
@@ -1380,11 +1412,12 @@ pub fn run_rpc_conformance() -> Result<RpcConformanceReport, HostRpcError> {
             fork_tier: 1,
         }
     );
-    let _ = router.dispatch(HostRpcRequest::WorldAbort {
+    let _ = tier_b.dispatch(HostRpcRequest::WorldAbort {
         dirty_ram_mib: 64,
         dirty_disk_mib: 32,
     })?;
-    router.prng_reseed_verified = true;
+    router.on_tier_a_fork_wake(3)?;
+    router.ack_prng_reseed_barrier(3, RESEED_ALL_REQUIRED)?;
     let tier_a_ok = matches!(
         router.dispatch(HostRpcRequest::WorldForkV2 {
             fork_tier: 0,
@@ -1514,9 +1547,10 @@ pub fn serve_unix_listener_with_peer(
 ) -> Result<usize, HostRpcError> {
     use std::time::Duration;
 
+    // This standalone listener has no guest wake source. Offer only storage snapshots.
     let mut router = HostRpcRouter::new(
         CAP_FLAG_MANDRH_HOST_V1,
-        ForkTier::TierAQuiescedUffd,
+        ForkTier::TierBStorageCow,
         BranchBudget::laptop_16gib_default(),
     );
     if let Some(peer_id) = registered_peer_id {
@@ -3062,6 +3096,87 @@ mod tests {
     }
 
     #[test]
+    fn fork_versions_share_one_wake_per_tier_a_branch() -> Result<(), HostRpcError> {
+        let legacy = HostRpcRequest::WorldFork {
+            depth: 1,
+            dirty_ram_mib: 64,
+            dirty_disk_mib: 32,
+        };
+        let v2 = HostRpcRequest::WorldForkV2 {
+            fork_tier: 0,
+            depth: 1,
+            dirty_ram_mib: 64,
+            dirty_disk_mib: 32,
+        };
+        for (first, second) in [(&legacy, &v2), (&v2, &legacy)] {
+            let mut router = HostRpcRouter::new(
+                CAP_FLAG_MANDRH_HOST_V1,
+                ForkTier::TierAQuiescedUffd,
+                BranchBudget::laptop_16gib_default(),
+            );
+            assert_eq!(
+                roundtrip_stream(&mut router, 1, first),
+                Err(HostRpcError::PrngReseedRequired)
+            );
+            assert!(
+                router
+                    .ack_prng_reseed_barrier(1, RESEED_ALL_REQUIRED)
+                    .is_err()
+            );
+            router.on_tier_a_fork_wake(2)?;
+            assert!(!router.ack_prng_reseed_barrier(2, mn_vmm::watchdog::RESEED_GLIBC)?);
+            assert_eq!(
+                roundtrip_stream(&mut router, 2, first),
+                Err(HostRpcError::PrngReseedRequired)
+            );
+            assert_eq!(router.session.tracker.active_branches, 0);
+            assert!(router.ack_prng_reseed_barrier(2, RESEED_ALL_REQUIRED)?);
+            roundtrip_stream(&mut router, 3, first)?;
+            router.dispatch(HostRpcRequest::WorldAbort {
+                dirty_ram_mib: 64,
+                dirty_disk_mib: 32,
+            })?;
+            assert!(
+                router
+                    .ack_prng_reseed_barrier(2, RESEED_ALL_REQUIRED)
+                    .is_err()
+            );
+            assert_eq!(
+                roundtrip_stream(&mut router, 4, second),
+                Err(HostRpcError::PrngReseedRequired)
+            );
+            router.on_tier_a_fork_wake(3)?;
+            assert!(router.ack_prng_reseed_barrier(3, RESEED_ALL_REQUIRED)?);
+            roundtrip_stream(&mut router, 5, second)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn fork_v2_cannot_override_the_session_tier() {
+        for (tier, fork_tier) in [
+            (ForkTier::TierAQuiescedUffd, 1),
+            (ForkTier::TierBStorageCow, 0),
+        ] {
+            let mut router = HostRpcRouter::new(
+                CAP_FLAG_MANDRH_HOST_V1,
+                tier,
+                BranchBudget::laptop_16gib_default(),
+            );
+            assert_eq!(
+                router.dispatch(HostRpcRequest::WorldForkV2 {
+                    fork_tier,
+                    depth: 1,
+                    dirty_ram_mib: 64,
+                    dirty_disk_mib: 32,
+                }),
+                Err(HostRpcError::InvalidRequest)
+            );
+            assert_eq!(router.session.tracker.active_branches, 0);
+        }
+    }
+
+    #[test]
     fn tier_a_fork_enforces_epoch_bound_multi_libc_prng_reseed_barrier() -> Result<(), HostRpcError>
     {
         use mn_vmm::watchdog::{RESEED_GLIBC, RESEED_MUSL, RESEED_OPENSSL_DRBG, RESEED_THREAD_RNG};
@@ -3115,7 +3230,7 @@ mod tests {
         ));
         // Second wake to generation 3 re-arms and blocks TierA again.
         router.on_tier_a_fork_wake(3)?;
-        assert!(!router.prng_reseed_verified);
+        assert!(!router.prng_reseed_verified());
         assert_eq!(
             router.dispatch(HostRpcRequest::WorldForkV2 {
                 fork_tier: 0,
