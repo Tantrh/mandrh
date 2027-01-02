@@ -85,12 +85,30 @@ fn is_kernel_version(value: &str) -> bool {
 
 fn is_pinned_image(value: &str) -> bool {
     value.split_once("@sha256:").is_some_and(|(name, digest)| {
-        name.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+        !name.contains("..")
+            && !name.contains("//")
+            && name.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
             && name
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"./_-".contains(&b))
             && is_lower_hex(digest, 64)
     })
+}
+
+fn is_safe_kernel_url(value: &str, tarball: &str) -> bool {
+    let Some(rest) = value.strip_prefix(KERNEL_URL_PREFIX) else {
+        return false;
+    };
+    if rest.is_empty()
+        || rest.starts_with('/')
+        || !value.ends_with(tarball)
+        || rest.contains("..")
+        || rest.contains("//")
+    {
+        return false;
+    }
+    rest.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'-' | b'_'))
 }
 
 fn is_snapshot(value: &str) -> bool {
@@ -165,9 +183,7 @@ pub fn parse_recipe(raw: &str) -> Result<Recipe, String> {
     take("schema_version", &|v| v == "1")?;
     let kernel_version = take("kernel_version", &is_kernel_version)?;
     let tarball = format!("/linux-{kernel_version}.tar.xz");
-    let kernel_url = take("kernel_url", &|v| {
-        v.starts_with(KERNEL_URL_PREFIX) && v.ends_with(&tarball) && !v.contains("..")
-    })?;
+    let kernel_url = take("kernel_url", &|v| is_safe_kernel_url(v, &tarball))?;
     let apt_packages = take("apt_packages", &|v| v.split(' ').all(is_package))?;
     let source_date_epoch = take("source_date_epoch", &is_digits)?
         .parse()
@@ -435,6 +451,56 @@ mod tests {
         assert!(recipe.builder_image.contains("@sha256:"));
         assert!(recipe.init_image.contains("@sha256:"));
         assert!(recipe.apt_packages.iter().any(|p| p == "erofs-utils"));
+        Ok(())
+    }
+
+    #[test]
+    fn recipe_rejects_url_smuggling_and_image_traversal() -> Result<(), String> {
+        let bad = [
+            (
+                "kernel_url",
+                "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.71.tar.xz?x=/linux-6.18.71.tar.xz",
+            ),
+            (
+                "kernel_url",
+                "https://cdn.kernel.org/pub/linux/kernel/v6.x/a#b/linux-6.18.71.tar.xz",
+            ),
+            (
+                "kernel_url",
+                "https://cdn.kernel.org/pub/linux/kernel/@evil/linux-6.18.71.tar.xz",
+            ),
+            (
+                "kernel_url",
+                "https://cdn.kernel.org/pub/linux/kernel/v6.x/a b/linux-6.18.71.tar.xz",
+            ),
+            (
+                "kernel_url",
+                "https://cdn.kernel.org/pub/linux/kernel/%2e%2e/linux-6.18.71.tar.xz",
+            ),
+            (
+                "kernel_url",
+                "https://cdn.kernel.org/pub/linux/kernel//v6.x/linux-6.18.71.tar.xz",
+            ),
+            (
+                "kernel_url",
+                "https://cdn.kernel.org/pub/linux/kernel/v6.x/\u{202E}/linux-6.18.71.tar.xz",
+            ),
+            (
+                "builder_image",
+                "docker.io/library/../debian@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979",
+            ),
+            (
+                "builder_image",
+                "docker.io//library/debian@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979",
+            ),
+        ];
+        for (key, value) in bad {
+            let err = parse_recipe(&mutate(key, value)?).err();
+            assert!(
+                err.as_deref().is_some_and(|e| e.contains(key)),
+                "{key}={value}: {err:?}"
+            );
+        }
         Ok(())
     }
 

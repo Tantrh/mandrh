@@ -19,6 +19,7 @@ const CACHE_DIR: &str = ".mn-cache/guest";
 const MANIFEST: &str = "manifest.sha256";
 const ARTIFACTS: [&str; 5] = [MANIFEST, "vmlinux", "rootfs.erofs", "kernel.config", "init"];
 const MAX_KERNEL_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_TARBALL_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_JOBS: usize = 16;
 
 /// The one host tool that the recipe calls.
@@ -34,7 +35,7 @@ impl Docker for DockerCli {
         // `run --detach` and `rm` print only the container name or ID.
         let quiet = matches!(args.first().map(String::as_str), Some("run" | "rm"));
         let mut command = Command::new("docker");
-        command.args(args);
+        command.args(args).stdin(std::process::Stdio::null());
         if quiet {
             command.stdout(std::process::Stdio::null());
         }
@@ -86,9 +87,19 @@ fn read(repo_root: &Path, rel: &str) -> Result<String, String> {
 }
 
 fn remove_if_present(path: &Path) -> Result<(), String> {
+    let safe = sanitize_terminal_text(&path.display().to_string());
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(format!("Failed inspecting '{safe}': {err}")),
+    };
+    if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+        return Err(format!(
+            "Refusing to remove symlink or non-regular file '{safe}'."
+        ));
+    }
     match fs::remove_file(path) {
         Err(err) if err.kind() != io::ErrorKind::NotFound => {
-            let safe = sanitize_terminal_text(&path.display().to_string());
             Err(format!("Failed removing '{safe}': {err}"))
         }
         _ => Ok(()),
@@ -122,9 +133,19 @@ fn verify_tarball(path: &Path, expected: &str) -> Result<(), String> {
 }
 
 fn host_path(path: &Path) -> Result<String, String> {
-    path.to_str()
-        .map(str::to_owned)
-        .ok_or_else(|| "Repository path is not valid UTF-8.".to_owned())
+    let text = path
+        .to_str()
+        .ok_or_else(|| "Repository path is not valid UTF-8.".to_owned())?;
+    if text.is_empty()
+        || text.starts_with('-')
+        || text
+            .chars()
+            .any(|c| c.is_control() || crate::terminal::is_invisible_or_bidi(c))
+    {
+        let safe = sanitize_terminal_text(text);
+        return Err(format!("Unsafe host path '{safe}'."));
+    }
+    Ok(text.to_owned())
 }
 
 fn owned(words: &[&str]) -> Vec<String> {
@@ -155,14 +176,29 @@ impl Build<'_> {
     }
 
     fn copy_in(&mut self, from: &Path, name: &str, to: &str) -> Result<(), String> {
+        let _ = fsio::open_regular_nofollow(from, Some(MAX_TARBALL_BYTES), "guest build input")?;
         let args = ["cp".to_owned(), host_path(from)?, format!("{name}:{to}")];
         self.docker.run(&args)
     }
 
     fn copy_out(&mut self, name: &str, from: &str, to: &Path) -> Result<(), String> {
+        if let Some(parent) = to.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fsio::ensure_safe_dir_nofollow(parent)?;
+        }
         remove_if_present(to)?;
         let args = ["cp".to_owned(), format!("{name}:{from}"), host_path(to)?];
-        self.docker.run(&args)
+        self.docker.run(&args)?;
+        let meta = fs::symlink_metadata(to).map_err(|e| {
+            let safe = sanitize_terminal_text(&to.display().to_string());
+            format!("Failed inspecting copied artifact '{safe}': {e}")
+        })?;
+        if fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file() {
+            let safe = sanitize_terminal_text(&to.display().to_string());
+            return Err(format!(
+                "Refusing symlink or non-regular copied artifact '{safe}'."
+            ));
+        }
+        Ok(())
     }
 
     /// Returns the cached kernel tarball, fetched with the pinned tools if it is absent.
@@ -186,6 +222,8 @@ impl Build<'_> {
             "5",
             "--proto",
             "=https",
+            "--proto-redir",
+            "=https",
             "--output",
             "/build/linux.tar.xz",
         ]);
@@ -196,6 +234,15 @@ impl Build<'_> {
         if let Err(err) = verify_tarball(&part, &self.recipe.kernel_sha256) {
             remove_if_present(&part)?;
             return Err(err);
+        }
+        fsio::verify_existing_real_dir(&dir)?;
+        if let Ok(meta) = fs::symlink_metadata(&cached)
+            && (fsio::is_symlink_or_reparse(&meta) || !meta.file_type().is_file())
+        {
+            let safe = sanitize_terminal_text(&cached.display().to_string());
+            return Err(format!(
+                "Refusing symlink or non-regular cached tarball '{safe}'."
+            ));
         }
         fs::rename(&part, &cached).map_err(|e| format!("Failed caching the tarball: {e}"))?;
         Ok(cached)
@@ -483,6 +530,7 @@ mod tests {
         assert!(!repo.path("out/init").exists());
         assert!(fake.position("network disconnect bridge") < fake.position(" tar "));
         assert!(fake.position("curl") < fake.position("network disconnect"));
+        assert_eq!(fake.count("--proto-redir =https"), 1);
         assert_eq!(
             fake.count("--network none docker.io/library/rust@sha256:"),
             1
@@ -589,6 +637,73 @@ mod tests {
         let err = build(&repo.0, &mut fake, 4, true).err().unwrap_or_default();
         assert!(err.contains("not reproducible: rootfs.erofs"), "{err}");
         assert!(!repo.path("out/manifest.sha256").exists());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_guards_reject_poisoned_inputs_outputs_and_cache() -> Result<(), String> {
+        use std::os::unix::fs::symlink;
+
+        assert!(host_path(Path::new("-flag")).is_err());
+        assert!(host_path(Path::new("/tmp/bad\u{202E}path")).is_err());
+
+        let repo = Repo::new()?;
+        let outside = repo.0.join("outside.txt");
+        fs::write(&outside, b"keep").map_err(|e| e.to_string())?;
+        let link = repo.0.join("link.txt");
+        symlink(&outside, &link).map_err(|e| e.to_string())?;
+        assert!(remove_if_present(&link).is_err());
+        assert_eq!(fs::read(&outside).map_err(|e| e.to_string())?, b"keep");
+
+        let init_path = repo.0.join(INIT_SOURCE);
+        fs::remove_file(&init_path).map_err(|e| e.to_string())?;
+        symlink(&outside, &init_path).map_err(|e| e.to_string())?;
+        let err = build(&repo.0, &mut Fake::new(&repo)?, 4, false)
+            .err()
+            .unwrap_or_default();
+        assert!(err.contains("symlink") || err.contains("regular"), "{err}");
+
+        struct SymlinkCopyOut {
+            target: PathBuf,
+        }
+        impl Docker for SymlinkCopyOut {
+            fn run(&mut self, args: &[String]) -> Result<(), String> {
+                if let [verb, _, to] = args
+                    && verb == "cp"
+                {
+                    symlink(&self.target, to).map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            }
+        }
+        let repo2 = Repo::new()?;
+        let out_file = repo2.path("out/artifact");
+        let mut docker = SymlinkCopyOut {
+            target: outside.clone(),
+        };
+        let mut b = Build {
+            repo_root: &repo2.0,
+            docker: &mut docker,
+            recipe: recipe::parse_recipe(&read(&repo2.0, RECIPE_PATH)?)?,
+            fragment: read(&repo2.0, FRAGMENT_PATH)?,
+            jobs: 1,
+        };
+        let err = b
+            .copy_out("mandrh-guest-test", "/out/init", &out_file)
+            .err()
+            .unwrap_or_default();
+        assert!(err.contains("symlink"), "{err}");
+        assert_eq!(fs::read(&outside).map_err(|e| e.to_string())?, b"keep");
+
+        let repo3 = Repo::new()?;
+        let dl = repo3.path("downloads");
+        fsio::ensure_safe_dir_nofollow(&dl)?;
+        symlink(&outside, dl.join("linux-6.18.71.tar.xz")).map_err(|e| e.to_string())?;
+        let err = build(&repo3.0, &mut Fake::new(&repo3)?, 4, false)
+            .err()
+            .unwrap_or_default();
+        assert!(err.contains("symlink") || err.contains("regular"), "{err}");
         Ok(())
     }
 }
