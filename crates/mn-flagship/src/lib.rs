@@ -48,6 +48,7 @@ pub mod slice;
 pub mod slide;
 pub mod stack;
 pub mod summit;
+pub mod sweep;
 pub mod tank;
 pub mod vault;
 pub mod vector;
@@ -96,10 +97,10 @@ use protocol::{
     GAME_ID_LIFT, GAME_ID_LODE, GAME_ID_MAZE, GAME_ID_METEOR, GAME_ID_MISSILE, GAME_ID_PIPE,
     GAME_ID_RAID, GAME_ID_RALLY, GAME_ID_RIDGE, GAME_ID_RINK, GAME_ID_ROLL, GAME_ID_ROVER,
     GAME_ID_SENTINEL, GAME_ID_SERVE, GAME_ID_SLICE, GAME_ID_SLIDE, GAME_ID_STACK, GAME_ID_SUMMIT,
-    GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER, GAME_ID_VORTEX,
-    HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VICTORY,
-    HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS, MeshId, OPT_CVD_SAFE,
-    OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    GAME_ID_SWEEP, GAME_ID_TANK, GAME_ID_VAULT, GAME_ID_VECTOR, GAME_ID_VIAL, GAME_ID_VIPER,
+    GAME_ID_VORTEX, HDR_FLAG_GAME_OVER, HDR_FLAG_OVERDRIVE, HDR_FLAG_REDUCED_MOTION,
+    HDR_FLAG_VICTORY, HDR_FLAG_XRAY, HEADER_SIZE, IN_ACT_XRAY, INPUT_BUF_LEN, MAX_AUDIO_EVENTS,
+    MeshId, OPT_CVD_SAFE, OPT_REDUCED_MOTION, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
 };
 use raid::RaidGame;
 use rally::RallyGame;
@@ -114,6 +115,7 @@ use slice::SliceGame;
 use slide::SlideGame;
 use stack::StackGame;
 use summit::SummitGame;
+use sweep::SweepGame;
 use tank::TankGame;
 use vault::VaultGame;
 use vector::VectorGame;
@@ -139,7 +141,7 @@ pub struct FlagshipMeta {
 
 /// Canonical catalog of all 34 Mandrh 3D WebGL2 Flagship games (Vyuha 34-Genre Suite).
 #[allow(clippy::large_const_arrays)]
-pub const FLAGSHIP_GAMES: [FlagshipMeta; 48] = [
+pub const FLAGSHIP_GAMES: [FlagshipMeta; 49] = [
     FlagshipMeta {
         id: GAME_ID_RIDGE,
         slug: "ridge",
@@ -1244,6 +1246,28 @@ pub const FLAGSHIP_GAMES: [FlagshipMeta; 48] = [
         ],
         drill_idx: 2,
     },
+    FlagshipMeta {
+        id: GAME_ID_SWEEP,
+        slug: "sweep",
+        title: "Summit Sweep",
+        genre: "Neon Sweep (3D)",
+        eyebrow: "TANTRH NEON SWEEP QUARTET · NEON SWEEP (3D)",
+        card_desc: "3D hazard-grid minesweeper defusal arcade with flood reveal, Aegis Probe, and Fork-Undo.",
+        lead: "Clear safe sectors without detonating mines, and trigger Aegis Probe or Fork-Undo.",
+        controls_hint: "Keys: A/D move X, 2 move Y, Space/1 reveal, 3 Aegis Probe, U Fork-Undo, R Restart.",
+        hud_labels: ["Safe", "Mines", "Score", "Stage", "Aegis", "Undo", "State"],
+        hud_defaults: ["0/29", "6", "0", "S1", "READY", "READY", "PLAY"],
+        buttons: [
+            ("Left [A]", 1),
+            ("Right [D]", 2),
+            ("[Space] Reveal", 64),
+            ("[3] Aegis", 16),
+            ("[U] Undo", 32),
+            ("[1] Reveal", 4),
+            ("[2] Row", 8),
+        ],
+        drill_idx: 2,
+    },
 ];
 
 pub(crate) fn push_cue(audio: &mut Vec<u8>, c: AudioCue) {
@@ -1418,6 +1442,7 @@ enum GameState {
     Serve(Box<ServeGame>),
     Rally(Box<RallyGame>),
     Pipe(Box<PipeGame>),
+    Sweep(Box<SweepGame>),
 }
 
 impl GameState {
@@ -1471,6 +1496,7 @@ impl GameState {
             GAME_ID_SERVE => Ok(Self::Serve(Box::new(ServeGame::new(utc_day)))),
             GAME_ID_RALLY => Ok(Self::Rally(Box::new(RallyGame::new(utc_day)))),
             GAME_ID_PIPE => Ok(Self::Pipe(Box::new(PipeGame::new(utc_day)))),
+            GAME_ID_SWEEP => Ok(Self::Sweep(Box::new(SweepGame::new(utc_day)))),
             _ => Err(RC_INVALID_GAME),
         }
     }
@@ -1638,6 +1664,7 @@ impl FlagshipEngine {
             GameState::Serve(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Rally(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
             GameState::Pipe(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
+            GameState::Sweep(g) => g.tick(inp, &mut self.audio, &mut self.pulse),
         }
         RC_OK
     }
@@ -1757,6 +1784,7 @@ impl FlagshipEngine {
             GameState::Serve(g) => g.render(&mut ctx),
             GameState::Rally(g) => g.render(&mut ctx),
             GameState::Pipe(g) => g.render(&mut ctx),
+            GameState::Sweep(g) => g.render(&mut ctx),
         };
         let hud = match hud_res {
             Ok(h) => h,
@@ -1837,7 +1865,7 @@ mod tests {
             Some(RC_INVALID_GAME)
         );
         assert_eq!(
-            FlagshipEngine::new(49, 20261227, 800, 450, 0).err(),
+            FlagshipEngine::new(50, 20261227, 800, 450, 0).err(),
             Some(RC_INVALID_GAME)
         );
     }

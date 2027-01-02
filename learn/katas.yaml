@@ -96,3 +96,5 @@ kata: 47-rally-stage-score|developer|beginner|rustc_test|main.rs|scores_rally_st
 hint: 47-rally-stage-score|Clamp fuel_left with .min(100) and chain saturating_mul and saturating_add.
 kata: 48-pipe-circuit-score|developer|beginner|rustc_test|main.rs|scores_pipe_circuit_segments_crosses_and_leaks|Score Pipe Circuit Flow|Score 100 per filled segment, 200 per cross bonus, minus 150 per leak using saturating arithmetic.
 hint: 48-pipe-circuit-score|Chain saturating_mul, saturating_add, and saturating_sub for segments, crosses, and leaks.
+kata: 49-sweep-sector-score|developer|beginner|rustc_test|main.rs|scores_sweep_sector_safe_cells_and_flags|Score Sweep Sector Defusal|Score 50 per safe revealed cell, 150 per flagged mine, minus 100 per false flag using saturating arithmetic.
+hint: 49-sweep-sector-score|Chain saturating_mul, saturating_add, and saturating_sub for safe_revealed, flagged_mines, and false_flags.

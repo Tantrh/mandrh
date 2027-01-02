@@ -575,4 +575,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 48 in Studio",
         "cargo xtask learn start 48-pipe-circuit-score"
     ),
+    rec!(
+        "sweep",
+        Flagship,
+        "Hazard Sector Defusal Guard",
+        "Hardware Isolation",
+        "Models hazard-grid sweeps with iterative flood reveals, safe Aegis Probe, and saturating scoring.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("Mine bounds", "Checked adjacent hazard counts"),
+            ("Flood reveal", "Iterative zero-count expansion"),
+            ("Aegis Probe", "Reveals one safe hidden sector")
+        ],
+        "play/studio/",
+        "Check kata 49 in Studio",
+        "cargo xtask learn start 49-sweep-sector-score"
+    ),
 ];
