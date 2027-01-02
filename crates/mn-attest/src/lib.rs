@@ -156,18 +156,18 @@ impl PairedPeerLedger {
         }
     }
 
-    /// Registers a paired peer with an initial minimum attestation tier.
+    /// Registers a peer or raises its minimum tier without changing its verification history.
     pub fn register_peer(&mut self, peer_iroh_node_id: [u8; 32], initial_min_tier: AttestTier) {
-        self.peers.insert(
-            peer_iroh_node_id,
-            PairedPeerRecord {
+        self.peers
+            .entry(peer_iroh_node_id)
+            .and_modify(|record| record.min_hw_tier = record.min_hw_tier.max(initial_min_tier))
+            .or_insert(PairedPeerRecord {
                 peer_iroh_node_id,
                 min_hw_tier: initial_min_tier,
                 last_mem_safety: MemSafety::None,
                 last_verified_digest: [0u8; 32],
                 verified_count: 0,
-            },
-        );
+            });
     }
 
     /// Verifies a peer quote and ratchets the peer's persisted `min_hw_tier` monotonically upward.
@@ -611,6 +611,36 @@ mod tests {
             verify_quote(&binding, &digest, strong, AttestTier::MeasuredBoot, true),
             Ok(AttestTier::ConfidentialRam)
         );
+    }
+
+    #[test]
+    fn repeated_registration_preserves_history_and_only_raises_the_floor() -> Result<(), AttestError>
+    {
+        let binding = sample_binding(11);
+        let peer = binding.peer_iroh_node_id;
+        let digest = compute_binding_digest(&binding);
+        let mut ledger = PairedPeerLedger::new();
+        ledger.register_peer(peer, AttestTier::None);
+        let measured = HardwareTrustAttrs {
+            attest: AttestTier::MeasuredBoot,
+            mem_safety: MemSafety::HardwareCap,
+        };
+        ledger.verify_and_ratchet(&binding, &digest, measured, true)?;
+        let mut expected = *ledger.record_for(&peer).ok_or(AttestError::UnknownPeer)?;
+
+        ledger.register_peer(peer, AttestTier::None);
+        assert_eq!(ledger.record_for(&peer), Some(&expected));
+        ledger.register_peer(peer, AttestTier::MeasuredBoot);
+        assert_eq!(ledger.record_for(&peer), Some(&expected));
+        ledger.register_peer(peer, AttestTier::ConfidentialRam);
+        expected.min_hw_tier = AttestTier::ConfidentialRam;
+        assert_eq!(ledger.record_for(&peer), Some(&expected));
+        assert_eq!(
+            ledger.verify_and_ratchet(&binding, &digest, measured, true),
+            Err(AttestError::TierDowngradeRejected)
+        );
+        assert_eq!(ledger.record_for(&peer), Some(&expected));
+        Ok(())
     }
 
     #[test]
