@@ -1415,6 +1415,45 @@ pub fn k40_vmgenid_for_epoch(epoch: u64) -> [u64; 2] {
     [u64::from_le_bytes(lo), u64::from_le_bytes(hi)]
 }
 
+/// A K40 audit starts only after the guest acknowledges the new generation.
+/// The ring is private so only the watchdog observation can complete the chain.
+pub struct K40Audit(CapAuditRing<2>);
+
+impl K40Audit {
+    const EPOCH: u32 = 2;
+
+    // K40 polls interrupt observations at each guest exit. Store the interrupt ID
+    // in the slot and the verified epoch in the generation. Neither guest reseeding
+    // nor a voluntary yield is part of this test.
+    fn event(timestamp_ns: u64, irq: u32) -> CapAuditEvent {
+        CapAuditEvent {
+            timestamp_ns,
+            domain_id: K8_VMID_A as u32,
+            op: AbiOp::EventPoll,
+            outcome: AuditOutcome::Allowed,
+            cap_slot: irq,
+            cap_gen: Self::EPOCH,
+        }
+    }
+
+    /// Bind the guest's acknowledged interrupt to the page read back by EL2.
+    pub fn observe_vmgen(timestamp_ns: u64, irq: u32, page: [u64; 2]) -> Option<Self> {
+        if irq != K40_VMGEN_VSPI || page != k40_vmgenid_for_epoch(u64::from(Self::EPOCH)) {
+            return None;
+        }
+        let mut ring = CapAuditRing::new().ok()?;
+        ring.append(Self::event(timestamp_ns, irq)).ok()?;
+        Some(Self(ring))
+    }
+
+    /// Complete the chain only for a physical timer preemption after the bump.
+    pub fn observe_watchdog(mut self, timestamp_ns: u64, irq: u32) -> bool {
+        irq == EL2_TIMER_PPI_INTID
+            && self.0.append(Self::event(timestamp_ns, irq)).is_ok()
+            && self.0.verify_chain() == Ok(2)
+    }
+}
+
 /// Frame addresses defining the K40 Stage-2 map with a read-only `VMGENID` page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct K40Stage2Spec {
@@ -10382,6 +10421,34 @@ mod tests {
             &buf[..err_len],
             b"Mandrh Substrate-K K39 smp_shoot=1 ro_is=err ipa_is=err no_leak=err\n"
         );
+    }
+
+    #[test]
+    fn k40_audit_records_interrupt_evidence_without_claiming_guest_reseed() {
+        for (ns, irq) in [(120, K40_VMGEN_VSPI), (170, EL2_TIMER_PPI_INTID)] {
+            let event = K40Audit::event(ns, irq);
+            assert_eq!(event.op, AbiOp::EventPoll);
+            assert_eq!(event.timestamp_ns, ns);
+            assert_eq!(event.cap_slot, irq);
+            assert_eq!(event.cap_gen, 2);
+        }
+    }
+
+    #[test]
+    fn k40_audit_requires_both_observed_transitions_in_order() {
+        let gen2 = k40_vmgenid_for_epoch(2);
+        let observe = |irq, page| K40Audit::observe_vmgen(120, irq, page);
+        assert!(observe(0, gen2).is_none());
+        assert!(observe(EL2_TIMER_PPI_INTID, gen2).is_none());
+        assert!(observe(K40_VMGEN_VSPI, k40_vmgenid_for_epoch(1)).is_none());
+
+        let complete = |ns, irq| {
+            observe(K40_VMGEN_VSPI, gen2).is_some_and(|audit| audit.observe_watchdog(ns, irq))
+        };
+        assert!(!complete(170, 0));
+        assert!(!complete(170, K40_VMGEN_VSPI));
+        assert!(!complete(119, EL2_TIMER_PPI_INTID));
+        assert!(complete(170, EL2_TIMER_PPI_INTID));
     }
 
     #[test]

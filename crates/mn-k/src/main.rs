@@ -16125,6 +16125,25 @@ mod bare {
         (smp_shoot, ro_is_ok, ipa_is_ok, no_leak_ok)
     }
 
+    fn k40_observation_ns() -> Option<u64> {
+        let ticks: u64;
+        let freq: u64;
+        // SAFETY: EL2 can read the physical counter and its 32-bit frequency at guest exit.
+        unsafe {
+            core::arch::asm!(
+                "isb",
+                "mrs {ticks}, cntpct_el0",
+                "mrs {freq}, cntfrq_el0",
+                ticks = out(reg) ticks,
+                freq = out(reg) freq,
+                options(nostack),
+            );
+        }
+        let seconds = ticks.checked_div(freq)?;
+        let ns = seconds.checked_mul(1_000_000_000)?;
+        ns.checked_add((ticks % freq) * 1_000_000_000 / freq)
+    }
+
     fn run_k40_vserr_vfiq_watchdog_vmgen_test() -> (u32, bool, u32, u32) {
         let base = (&raw const __heap_frames_start) as usize;
         let end = (&raw const __heap_frames_end) as usize;
@@ -16142,7 +16161,6 @@ mod bare {
         zero_scrub_frame(stack_pa);
 
         let gen1 = k40_vmgenid_for_epoch(1);
-        let gen2 = k40_vmgenid_for_epoch(2);
         // SAFETY: `vmgen_pa` is a freshly allocated, exclusively owned `4 KiB` RAM frame.
         unsafe {
             write_volatile(vmgen_pa as *mut u64, gen1[0]);
@@ -16237,11 +16255,25 @@ mod bare {
             lr0
         };
 
-        // SAFETY: Verify `vmgen_pa` holds `gen2` after Phase A exits.
-        let vmgen_mem_ok = unsafe {
-            read_volatile(vmgen_pa as *const u64) == gen2[0]
-                && read_volatile((vmgen_pa + 8) as *const u64) == gen2[1]
+        let guest_ok = K40_GUEST_OK.load(Ordering::SeqCst);
+        let guest_irq = K40_GUEST_VMGEN_IRQ.load(Ordering::SeqCst);
+        let audit = if guest_ok
+            && K40_VMGEN_BUMPED.load(Ordering::SeqCst)
+            && K40_VMGEN_RO_FAULT.load(Ordering::SeqCst)
+            && gich_lr_state(lr0_after) == 0
+        {
+            // SAFETY: The guest has exited and EL2 still owns the VMGENID frame.
+            let page = unsafe {
+                [
+                    read_volatile(vmgen_pa as *const u64),
+                    read_volatile((vmgen_pa + 8) as *const u64),
+                ]
+            };
+            k40_observation_ns().and_then(|ns| mn_k::K40Audit::observe_vmgen(ns, guest_irq, page))
+        } else {
+            None
         };
+        let vmgen_irq = if audit.is_some() { guest_irq } else { 0 };
 
         // Phase B: Evict an uncooperative `DAIF = 0x3C0` infinite-loop guest via `CNTHP` `PPI 26`.
         K12_PREEMPT_IRQ_SEEN.store(false, Ordering::SeqCst);
@@ -16299,37 +16331,16 @@ mod bare {
         K40_ACTIVE.store(false, Ordering::SeqCst);
         K40_VMGEN_PA.store(0, Ordering::Release);
 
-        let audit_ok = if let Ok(mut ring) = CapAuditRing::<8>::new() {
-            let e1 = ring
-                .append(CapAuditEvent {
-                    timestamp_ns: 40_000_000_000,
-                    domain_id: K8_VMID_A as u32,
-                    op: AbiOp::RngReseed,
-                    outcome: AuditOutcome::Allowed,
-                    cap_slot: 40,
-                    cap_gen: 2,
-                })
-                .is_ok();
-            let e2 = ring
-                .append(CapAuditEvent {
-                    timestamp_ns: 40_000_000_001,
-                    domain_id: K8_VMID_A as u32,
-                    op: AbiOp::Yield,
-                    outcome: AuditOutcome::DeniedQuarantined,
-                    cap_slot: 40,
-                    cap_gen: 2,
-                })
-                .is_ok();
-            e1 && e2 && ring.verify_chain() == Ok(2)
-        } else {
-            false
-        };
+        let timer_irq = K12_PREEMPT_IRQ_ID.load(Ordering::SeqCst);
+        let audit_ok = K12_PREEMPT_IRQ_SEEN.load(Ordering::SeqCst)
+            && audit
+                .zip(k40_observation_ns())
+                .is_some_and(|(ring, ns)| ring.observe_watchdog(ns, timer_irq));
 
         zero_scrub_frame(stack_pa);
         zero_scrub_frame(vmgen_pa);
         let freed_ok = alloc.free_frame(stack_pa) && alloc.free_frame(vmgen_pa);
 
-        let guest_ok = K40_GUEST_OK.load(Ordering::SeqCst);
         let vserr_ec = if guest_ok
             && K40_VSERROR_SEEN.load(Ordering::SeqCst)
             && K40_GUEST_SERR_EC.load(Ordering::SeqCst) == ESR_EC_SERROR
@@ -16339,26 +16350,7 @@ mod bare {
             0
         };
         let vfiq_ok = guest_ok && K40_VFIQ_SEEN.load(Ordering::SeqCst);
-        let wdog_irq = if K12_PREEMPT_IRQ_SEEN.load(Ordering::SeqCst)
-            && K12_PREEMPT_IRQ_ID.load(Ordering::SeqCst) == EL2_TIMER_PPI_INTID
-            && audit_ok
-            && freed_ok
-        {
-            EL2_TIMER_PPI_INTID
-        } else {
-            0
-        };
-        let vmgen_irq = if guest_ok
-            && K40_VMGEN_BUMPED.load(Ordering::SeqCst)
-            && K40_VMGEN_RO_FAULT.load(Ordering::SeqCst)
-            && vmgen_mem_ok
-            && gich_lr_state(lr0_after) == 0
-            && K40_GUEST_VMGEN_IRQ.load(Ordering::SeqCst) == K40_VMGEN_VSPI
-        {
-            K40_VMGEN_VSPI
-        } else {
-            0
-        };
+        let wdog_irq = if audit_ok && freed_ok { timer_irq } else { 0 };
         (vserr_ec, vfiq_ok, wdog_irq, vmgen_irq)
     }
 

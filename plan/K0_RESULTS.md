@@ -108,6 +108,7 @@ This receipt records the `K0`–`K48` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K38 maint_irq=25 prio_ord=ok eoi_refill=ok lr_drain=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K39 smp_shoot=2 ro_is=ok ipa_is=ok no_leak=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K40 vserr=47 vfiq=ok wdog=26 vmgen=55`.
+  The audit requires the guest to observe the new generation before watchdog eviction. K40 does not test guest `PRNG` reseeding.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K41 bpt=ok wpt=ok sstep=ok brk=65`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K42 trvm=ok tdz=64 tpc=ok tpu=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K43 twe=ok ttlb=ok tsw=ok tacr=ok`.
