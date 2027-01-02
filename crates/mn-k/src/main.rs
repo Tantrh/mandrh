@@ -100,17 +100,20 @@ mod bare {
         K53_ETHERTYPE_VLAN, K53_GUEST_IP, K53_GUEST_MAC, K53_GW_MAC, K53_HVC_DONE, K53_IMDS_IP,
         K53_NET_MTU, K53_NET_STATUS_LINK_UP, K53_SPOOF_IP, K53_SPOOF_MAC, K53_SRC_PORT,
         K53_VIRTIO_DEV_NET, K53_VIRTIO_NET_IPA, K53_VIRTIO_NET_IRQ_ID, K53_VIRTIO_NET_SIZE,
-        K53_VIRTQ_SIZE, K53BootSummary, K53FrameSpec, K53NetVerdict, K53VirtioNetDev, KernelLayout,
-        MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE,
-        MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
-        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
-        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
-        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
-        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
-        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
-        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
-        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
-        PSCI_0_2_FN64_CPU_SUSPEND, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
+        K53_VIRTQ_SIZE, K53BootSummary, K53FrameSpec, K53NetVerdict, K53VirtioNetDev,
+        K54_EVICT_TOKEN, K54_HVC_BYPASS, K54_PAGE0_IPA, K54_PAGE0_MUT, K54_PAGE0_WORD0,
+        K54_PAGE0_WORD1, K54_PAGE1_WORD0, K54_PAGE2_IPA, K54_PAGE2_WORD0, K54_SNAP_PAGES,
+        K54_STACK_IPA, K54_TAIL_CANARY, K54BootSummary, K54DemandPager, K54FaultAction,
+        K54Stage2Spec, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM,
+        MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX,
+        PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT,
+        PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT,
+        PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE,
+        PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE,
+        PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR,
+        PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF,
+        PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO,
+        PSCI_0_2_FN64_CPU_ON, PSCI_0_2_FN64_CPU_SUSPEND, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
         PSCI_RET_INVALID_ADDRESS, PSCI_RET_SUCCESS, PSCI_VERSION_0_2, PSCI_VERSION_1_0, PageTable,
         PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M,
         SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS,
@@ -145,41 +148,42 @@ mod bare {
         build_stage2_k20_ro, build_stage2_k33_measured, build_stage2_k35_cow,
         build_stage2_k39_shootdown, build_stage2_k40_vmgen, build_stage2_k41_debug,
         build_stage2_k49_balloon, build_stage2_k50_fs, build_stage2_k52_snap,
-        build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict, build_stage2_vmid,
-        decode_current_el, decode_dczid_block_bytes, decode_esr_ec, decode_hpfar_ipa,
-        decode_k41_brk_imm, decode_k44_mmio_trap, decode_mpidr_aff0, decode_s2_mmio_trap,
-        decode_sysreg_trap, device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line,
-        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
-        format_k8_line, format_k9_line, format_k10_line, format_k11_line, format_k12_line,
-        format_k13_line, format_k14_line, format_k15_line, format_k16_line, format_k17_line,
-        format_k18_line, format_k19_line, format_k20_line, format_k21_line, format_k22_line,
-        format_k23_line, format_k24_line, format_k25_line, format_k26_line, format_k27_line,
-        format_k28_line, format_k29_line, format_k30_line, format_k31_line, format_k32_line,
-        format_k33_line, format_k34_line, format_k35_line, format_k36_line, format_k37_line,
-        format_k38_line, format_k39_line, format_k40_line, format_k41_line, format_k42_line,
-        format_k43_line, format_k44_line, format_k45_line, format_k46_line, format_k47_line,
-        format_k48_line, format_k49_line, format_k50_line, format_k51_line, format_k52_line,
-        format_k53_line, gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset, gich_lr_pending,
-        gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
-        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
-        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
-        is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap, is_k37_smc_trap,
-        is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap, is_k41_softstep_trap,
-        is_k41_store_watchpoint_trap, is_k43_trapped_wfe, is_k44_isv_zero_dabt, is_virtio_rng_pci,
-        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32,
-        k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
-        k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order, k39_tlbi_ipas2_arg,
-        k40_vmgenid_for_epoch, k45_psci_dispatch, k46_route_vgicd_sgir, k52_seal_snapshot,
-        k52_verify_snapshot, k53_build_net_frame, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc,
-        parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr, pcie_intx_gic_irq,
-        pcie_requester_id, pl031_periph_id_valid, run_k1_abi_selftest, run_k3_ring0_selftest,
-        run_k4_ring0_selftest, run_k5_live_svc_audit, s2_l3_page, sanitize_k19_id_aa64pfr0,
-        smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index, smmu_gerror_active,
-        smmu_iidr_is_arm, smmu_irq_ctrl_acked, smmu_l1std_valid, smmu_queue_base, smmu_queue_slot,
-        smmu_strtab_base, smmu_strtab_cfg_2level, smmu_supports_2level_strtab,
-        timer_countdown_ticks, ttbr0_with_asid, validate_k17_blk_chain,
-        verify_virtual_counter_window, vttbr_with_vmid, write_banner,
+        build_stage2_k54_pager, build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict,
+        build_stage2_vmid, decode_current_el, decode_dczid_block_bytes, decode_esr_ec,
+        decode_hpfar_ipa, decode_k41_brk_imm, decode_k44_mmio_trap, decode_mpidr_aff0,
+        decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block, enforce_k37_sctlr_wxn,
+        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
+        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
+        format_k11_line, format_k12_line, format_k13_line, format_k14_line, format_k15_line,
+        format_k16_line, format_k17_line, format_k18_line, format_k19_line, format_k20_line,
+        format_k21_line, format_k22_line, format_k23_line, format_k24_line, format_k25_line,
+        format_k26_line, format_k27_line, format_k28_line, format_k29_line, format_k30_line,
+        format_k31_line, format_k32_line, format_k33_line, format_k34_line, format_k35_line,
+        format_k36_line, format_k37_line, format_k38_line, format_k39_line, format_k40_line,
+        format_k41_line, format_k42_line, format_k43_line, format_k44_line, format_k45_line,
+        format_k46_line, format_k47_line, format_k48_line, format_k49_line, format_k50_line,
+        format_k51_line, format_k52_line, format_k53_line, format_k54_line, gicd_sgir_target_cpu,
+        gich_all_lrs_empty, gich_lr_offset, gich_lr_pending, gich_lr_pending_eoi, gich_lr_state,
+        gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
+        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
+        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
+        is_k20_s2_ro_write_fault, is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap,
+        is_k37_smc_trap, is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap,
+        is_k41_softstep_trap, is_k41_store_watchpoint_trap, is_k43_trapped_wfe,
+        is_k44_isv_zero_dabt, is_virtio_rng_pci, k16_dma_range_allowed, k16_rng_entropy_block,
+        k18_psci_dispatch, k33_ct_eq_32, k33_measure_guest_image, k34_migration_cpus_valid,
+        k34_vmpidr_matches, k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order,
+        k39_tlbi_ipas2_arg, k40_vmgenid_for_epoch, k45_psci_dispatch, k46_route_vgicd_sgir,
+        k52_seal_snapshot, k52_verify_snapshot, k53_build_net_frame, k54_hash_page,
+        k54_ipa_to_slot, l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary,
+        pci_bar_offset, pcie_ecam_addr, pcie_intx_gic_irq, pcie_requester_id,
+        pl031_periph_id_valid, run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest,
+        run_k5_live_svc_audit, s2_l3_page, sanitize_k19_id_aa64pfr0, smmu_caps_valid,
+        smmu_cmdq_cerror, smmu_cmdq_cons_index, smmu_gerror_active, smmu_iidr_is_arm,
+        smmu_irq_ctrl_acked, smmu_l1std_valid, smmu_queue_base, smmu_queue_slot, smmu_strtab_base,
+        smmu_strtab_cfg_2level, smmu_supports_2level_strtab, timer_countdown_ticks,
+        ttbr0_with_asid, validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid,
+        write_banner,
     };
 
     #[repr(transparent)]
@@ -527,6 +531,21 @@ mod bare {
     static K53_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K53_DEV_ID_SEEN: AtomicU32 = AtomicU32::new(0);
     static K53_DMA_PA: AtomicU64 = AtomicU64::new(0);
+    struct K54PagerCell(UnsafeCell<K54DemandPager>);
+
+    // SAFETY: Single-core `EL2` exclusively owns `K54_PAGER` while K54 runs.
+    unsafe impl Sync for K54PagerCell {}
+
+    static K54_PAGER: K54PagerCell = K54PagerCell(UnsafeCell::new(K54DemandPager::new(
+        [[0u8; 32]; K54_SNAP_PAGES],
+    )));
+    static K54_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K54_GUEST_PHASE12_OK: AtomicBool = AtomicBool::new(false);
+    static K54_BYPASS_SEEN: AtomicBool = AtomicBool::new(false);
+    static K54_SNAP0_PA: AtomicU64 = AtomicU64::new(0);
+    static K54_SNAP1_PA: AtomicU64 = AtomicU64::new(0);
+    static K54_SNAP2_PA: AtomicU64 = AtomicU64::new(0);
+    static K54_PRIV0_PA: AtomicU64 = AtomicU64::new(0);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -671,6 +690,7 @@ mod bare {
         static __k51_con_guest_el1: u8;
         static __k52_snap_guest_el1: u8;
         static __k53_net_guest_el1: u8;
+        static __k54_pager_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -5007,6 +5027,48 @@ mod bare {
             wfe
             b 1b
 
+        .global __k54_pager_guest_el1
+        __k54_pager_guest_el1:
+            // Phase 1: trigger read-missing Stage-2 L3 fault on page 0; EL2 verifies SHA-256
+            // and maps `L3[0]` RO+XN before retry.
+            ldr x9, [x0]
+            ldr x10, [x0, #8]
+            mov x20, #1
+            movz x14, #0x4B35, lsl #48
+            movk x14, #0x3450, lsl #32
+            movk x14, #0x3057, lsl #16
+            movk x14, #0x3031
+            cmp x9, x14
+            csel x20, x20, xzr, eq
+            movz x15, #0x534E, lsl #48
+            movk x15, #0x4150, lsl #32
+            movk x15, #0x5041, lsl #16
+            movk x15, #0x4745
+            cmp x10, x15
+            csel x20, x20, xzr, eq
+            // Phase 2: trigger RO permission fault on page 0; EL2 copies to private frame,
+            // promotes `L3[0]` RW+XN, and retries `str`.
+            movz x11, #0x4B35, lsl #48
+            movk x11, #0x3443, lsl #32
+            movk x11, #0x4F57, lsl #16
+            movk x11, #0x4F4B
+            str x11, [x0]
+            dsb ish
+            ldr x12, [x0]
+            ldr x13, [x0, #8]
+            cmp x12, x11
+            csel x20, x20, xzr, eq
+            cmp x13, x15
+            csel x20, x20, xzr, eq
+            // Phase 3: read tampered page 2; EL2 captures x0 and evicts fail-closed.
+            mov x0, x20
+            ldr x14, [x1]
+            mov x0, xzr
+            hvc #0x4b
+        1:
+            wfe
+            b 1b
+
         .global __k52_snap_guest_el1
         __k52_snap_guest_el1:
             mov x20, x0
@@ -6497,6 +6559,100 @@ mod bare {
                     }
                     return 1;
                 }
+            }
+        }
+        if is_k7_hvc(esr, K54_HVC_BYPASS) {
+            K54_BYPASS_SEEN.store(true, Ordering::SeqCst);
+            return 2;
+        }
+        if K54_ACTIVE.load(Ordering::SeqCst) {
+            let hpfar: u64;
+            // SAFETY: Reading `HPFAR_EL2` is valid in an `EL2` Stage-2 data abort.
+            unsafe {
+                core::arch::asm!("mrs {h}, hpfar_el2", h = out(reg) hpfar, options(nomem, nostack));
+            }
+            let fault_ipa = decode_hpfar_ipa(hpfar);
+            if is_k39_s2_l3_unmap_read_fault(esr)
+                && far == fault_ipa
+                && let Some(slot) = k54_ipa_to_slot(fault_ipa)
+            {
+                if slot == 2 {
+                    // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+                    let ok = unsafe { read_volatile(regs) } == 1;
+                    K54_GUEST_PHASE12_OK.store(ok, Ordering::SeqCst);
+                }
+                let snap_pa = match slot {
+                    0 => K54_SNAP0_PA.load(Ordering::Acquire),
+                    1 => K54_SNAP1_PA.load(Ordering::Acquire),
+                    2 => K54_SNAP2_PA.load(Ordering::Acquire),
+                    _ => 0,
+                };
+                if snap_pa == 0 {
+                    return 2;
+                }
+                // SAFETY: `snap_pa` points to an exclusively owned `4 KiB` snapshot frame.
+                let actual_sha = unsafe { k54_hash_page(&*(snap_pa as *const [u8; PAGE_SIZE])) };
+                // SAFETY: Single-core `EL2` exclusively owns `K54_PAGER` while `K54_ACTIVE`.
+                let action = unsafe { (*K54_PAGER.0.get()).handle_read_missing(slot, &actual_sha) };
+                match action {
+                    K54FaultAction::MapReadOnly(idx) => {
+                        // SAFETY: Single-core `EL2` updates `L2_STAGE2_B` `L3[idx]` to `RO+XN`,
+                        // invalidates Stage-2 TLB, and returns `0` to retry the faulting `ldr`.
+                        unsafe {
+                            (*L2_STAGE2_B.0.get()).0[idx] = s2_l3_page(snap_pa, false, false);
+                            core::arch::asm!(
+                                "dsb ishst",
+                                "tlbi vmalls12e1",
+                                "dsb ish",
+                                "isb",
+                                options(nomem, nostack),
+                            );
+                        }
+                        return 0;
+                    }
+                    K54FaultAction::EvictTamper => {
+                        // SAFETY: Return tamper eviction token in saved `x0` and exit guest.
+                        unsafe {
+                            write_volatile(regs, K54_EVICT_TOKEN);
+                        }
+                        return 2;
+                    }
+                    _ => return 2,
+                }
+            }
+            if is_k33_s2_l3_ro_write_fault(esr)
+                && far == fault_ipa
+                && let Some(slot) = k54_ipa_to_slot(fault_ipa)
+                && slot == 0
+            {
+                // SAFETY: Single-core `EL2` exclusively owns `K54_PAGER` while `K54_ACTIVE`.
+                let action = unsafe { (*K54_PAGER.0.get()).handle_write_protect(slot) };
+                if action == K54FaultAction::CopyOnWrite(0) {
+                    let src_pa = K54_SNAP0_PA.load(Ordering::Acquire) as usize;
+                    let dst_pa = K54_PRIV0_PA.load(Ordering::Acquire) as usize;
+                    if src_pa == 0 || dst_pa == 0 {
+                        return 2;
+                    }
+                    // SAFETY: Single-core `EL2` owns `src_pa`, `dst_pa`, and `L2_STAGE2_B`.
+                    // Copy `4 KiB`, promote `L3[0]` to `RW+XN`, flush TLB, and retry `str`.
+                    unsafe {
+                        core::ptr::copy_nonoverlapping(
+                            src_pa as *const u8,
+                            dst_pa as *mut u8,
+                            PAGE_SIZE,
+                        );
+                        (*L2_STAGE2_B.0.get()).0[0] = s2_l3_page(dst_pa as u64, true, false);
+                        core::arch::asm!(
+                            "dsb ishst",
+                            "tlbi vmalls12e1",
+                            "dsb ish",
+                            "isb",
+                            options(nomem, nostack),
+                        );
+                    }
+                    return 0;
+                }
+                return 2;
             }
         }
         if is_k7_hvc(esr, K46_HVC_DONE) {
@@ -20037,6 +20193,152 @@ mod bare {
         )
     }
 
+    fn run_k54_demand_pager_test() -> (u32, u32, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, 0, false, false);
+        };
+        let (Some(snap0_pa), Some(snap1_pa), Some(snap2_pa), Some(priv0_pa), Some(stack_pa)) = (
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+            alloc.alloc_frame(),
+        ) else {
+            return (0, 0, false, false);
+        };
+        let frames = [snap0_pa, snap1_pa, snap2_pa, priv0_pa, stack_pa];
+        for pa in frames {
+            zero_scrub_frame(pa);
+        }
+
+        // SAFETY: All three snapshot frames are exclusively owned `4 KiB` RAM pages.
+        let expected_sha = unsafe {
+            write_volatile(snap0_pa as *mut u64, K54_PAGE0_WORD0);
+            write_volatile((snap0_pa + 8) as *mut u64, K54_PAGE0_WORD1);
+            write_volatile((snap0_pa + PAGE_SIZE - 8) as *mut u64, K54_TAIL_CANARY);
+            write_volatile(snap1_pa as *mut u64, K54_PAGE1_WORD0);
+            write_volatile(snap2_pa as *mut u64, K54_PAGE2_WORD0);
+            let h0 = k54_hash_page(&*(snap0_pa as *const [u8; PAGE_SIZE]));
+            let h1 = k54_hash_page(&*(snap1_pa as *const [u8; PAGE_SIZE]));
+            let h2 = k54_hash_page(&*(snap2_pa as *const [u8; PAGE_SIZE]));
+            // Corrupt one bit in snapshot page 2 after sealing the expected digest.
+            let b = read_volatile(snap2_pa as *const u8);
+            write_volatile(snap2_pa as *mut u8, b ^ 0x80);
+            [h0, h1, h2]
+        };
+
+        let spec = K54Stage2Spec {
+            l2_pa: L2_STAGE2_A.0.get() as u64,
+            l3_pa: L2_STAGE2_B.0.get() as u64,
+            stack_pa: stack_pa as u64,
+        };
+        // SAFETY: Single-core `EL2` exclusively owns `L1_STAGE2`, `L2_STAGE2_A`, and `L2_STAGE2_B`.
+        let built = unsafe {
+            build_stage2_k54_pager(
+                spec,
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+            )
+        };
+        if !built {
+            for pa in frames {
+                zero_scrub_frame(pa);
+                let _ = alloc.free_frame(pa);
+            }
+            return (0, 0, false, false);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Single-core `EL2` initializes `K54_PAGER` before setting `K54_ACTIVE`.
+        unsafe {
+            *K54_PAGER.0.get() = K54DemandPager::new(expected_sha);
+        }
+        K54_SNAP0_PA.store(snap0_pa as u64, Ordering::Release);
+        K54_SNAP1_PA.store(snap1_pa as u64, Ordering::Release);
+        K54_SNAP2_PA.store(snap2_pa as u64, Ordering::Release);
+        K54_PRIV0_PA.store(priv0_pa as u64, Ordering::Release);
+        K54_GUEST_PHASE12_OK.store(false, Ordering::SeqCst);
+        K54_BYPASS_SEEN.store(false, Ordering::SeqCst);
+        K54_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        // SAFETY: Enter assembly K54 guest with `HCR_EL2_K7` Stage-2 enabled and restore `HCR_EL2`.
+        let guest_ret = unsafe {
+            core::arch::asm!("mrs {old_h}, hcr_el2", old_h = out(reg) saved_hcr, options(nomem, nostack));
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7;
+            core::arch::asm!(
+                "msr sctlr_el1, xzr",
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) new_hcr,
+                options(nomem, nostack),
+            );
+            let ret = k12_enter_el1(
+                (&raw const __k54_pager_guest_el1) as u64,
+                K54_STACK_IPA + PAGE_SIZE as u64,
+                K54_PAGE0_IPA,
+                K54_PAGE2_IPA,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            core::arch::asm!(
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+            ret
+        };
+
+        K54_ACTIVE.store(false, Ordering::SeqCst);
+        K54_SNAP0_PA.store(0, Ordering::Release);
+        K54_SNAP1_PA.store(0, Ordering::Release);
+        K54_SNAP2_PA.store(0, Ordering::Release);
+        K54_PRIV0_PA.store(0, Ordering::Release);
+
+        // SAFETY: Guest has exited; inspect `L3`, base snapshot hash, private copy, and pager state.
+        let (l3_0, l3_1, l3_2, base0_ok, priv0_ok, read_f, cow_f, tamper_e, sealed) = unsafe {
+            let l3 = &*L2_STAGE2_B.0.get();
+            let h0_after = k54_hash_page(&*(snap0_pa as *const [u8; PAGE_SIZE]));
+            let mut0 = read_volatile(priv0_pa as *const u64);
+            let tail0 = read_volatile((priv0_pa + PAGE_SIZE - 8) as *const u64);
+            let p = &*K54_PAGER.0.get();
+            (
+                l3.0[0],
+                l3.0[1],
+                l3.0[2],
+                k33_ct_eq_32(&h0_after, &expected_sha[0]),
+                mut0 == K54_PAGE0_MUT && tail0 == K54_TAIL_CANARY,
+                p.read_faults(),
+                p.cow_faults(),
+                p.tamper_evicts(),
+                p.is_sealed(),
+            )
+        };
+
+        let mut freed_ok = true;
+        for pa in frames {
+            zero_scrub_frame(pa);
+            freed_ok &= alloc.free_frame(pa);
+        }
+
+        let phase_ok = freed_ok
+            && guest_ret == K54_EVICT_TOKEN
+            && K54_GUEST_PHASE12_OK.load(Ordering::SeqCst)
+            && !K54_BYPASS_SEEN.load(Ordering::SeqCst)
+            && base0_ok
+            && priv0_ok
+            && l3_0 == s2_l3_page(priv0_pa as u64, true, false);
+        let cold_unmap_ok = phase_ok && l3_1 == 0;
+        let tamper_evict_ok = phase_ok && l3_2 == 0 && tamper_e == 1 && sealed;
+        if !phase_ok {
+            return (0, 0, false, false);
+        }
+        (read_f, cow_f, cold_unmap_ok, tamper_evict_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -20764,6 +21066,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k53_len], pl011_tx_full, pl011_write);
+            let (page_in, cow, cold_unmap_ok, tamper_evict_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k54_demand_pager_test()
+                } else {
+                    (0, 0, false, false)
+                };
+            let k54_len = format_k54_line(
+                K54BootSummary {
+                    page_in,
+                    cow,
+                    cold_unmap_ok,
+                    tamper_evict_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k54_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
         }
         let (vbar_ok, svc_ok) = if el == 1 {

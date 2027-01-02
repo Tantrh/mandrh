@@ -766,6 +766,236 @@ pub fn contains_k47_line(haystack: &[u8]) -> bool {
         .any(|window| window == K47_EXPECTED_LINE)
 }
 
+/// Guest `IPA` of sealed snapshot page 0 (initially unmapped `L3[0] = 0`).
+pub const K54_PAGE0_IPA: u64 = 0x4020_0000;
+/// Guest `IPA` of cold unaccessed snapshot page 1 (stays unmapped `L3[1] = 0`).
+pub const K54_PAGE1_IPA: u64 = 0x4020_1000;
+/// Guest `IPA` of tampered snapshot page 2 (never mapped `L3[2] = 0`).
+pub const K54_PAGE2_IPA: u64 = 0x4020_2000;
+/// Guest `IPA` of the `RW+XN` `4 KiB` Stage-2 `L3[3]` stack page in K54.
+pub const K54_STACK_IPA: u64 = 0x4020_3000;
+/// Total snapshot page slots tracked by the K54 demand pager.
+pub const K54_SNAP_PAGES: usize = 3;
+/// Maximum private dirty CoW pages allowed before fail-closed eviction in K54.
+pub const K54_DIRTY_BUDGET: u32 = 1;
+/// Initial word 0 written to sealed snapshot page 0.
+pub const K54_PAGE0_WORD0: u64 = 0x4B35_3450_3057_3031;
+/// Initial word 1 written to sealed snapshot page 0.
+pub const K54_PAGE0_WORD1: u64 = 0x534E_4150_5041_4745;
+/// Private CoW mutation written to snapshot page 0 after `RO -> RW` split.
+pub const K54_PAGE0_MUT: u64 = 0x4B35_3443_4F57_4F4B;
+/// Initial word 0 written to cold unaccessed snapshot page 1.
+pub const K54_PAGE1_WORD0: u64 = 0x4B35_3443_4F4C_4431;
+/// Initial word 0 written to tampered snapshot page 2 before bit flip.
+pub const K54_PAGE2_WORD0: u64 = 0x4B35_3454_414D_5032;
+/// Tail canary at offset `PAGE_SIZE - 8` of snapshot page 0.
+pub const K54_TAIL_CANARY: u64 = 0x5546_4644_4B35_345A;
+/// Return token written to saved `x0` when `EL2` evicts the guest on tamper.
+pub const K54_EVICT_TOKEN: u64 = 0x4B35_3445_5649_4354;
+/// Defense-in-depth `HVC` immediate if a guest ever runs past a tampered load.
+pub const K54_HVC_BYPASS: u16 = 0x004B;
+/// Exact K54 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K54_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K54 page_in=1 cow=1 cold_unmap=ok tamper_evict=ok\n";
+
+/// Frame addresses defining the K54 demand-paged Stage-2 page table layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K54Stage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub stack_pa: u64,
+}
+
+/// Populates a Stage-2 map with `GICV`, `RO+X` code, unmapped `L3[0..3]`, and `RW+XN` `L3[3]`.
+pub fn build_stage2_k54_pager(
+    spec: K54Stage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    if [spec.l2_pa, spec.l3_pa, spec.stack_pa]
+        .iter()
+        .any(|&a| a == 0 || !a.is_multiple_of(PAGE_SIZE as u64))
+    {
+        return false;
+    }
+    if spec.l2_pa == spec.l3_pa || spec.stack_pa < win_start || spec.stack_pa >= win_end {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = s2_l2_block_ro(RAM_L2_BASE as u64, true);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[3] = s2_l3_page(spec.stack_pa, true, false);
+    true
+}
+
+/// Maps a page-aligned K54 snapshot guest `IPA` to its slot index (`0..3`).
+pub const fn k54_ipa_to_slot(ipa: u64) -> Option<usize> {
+    match ipa {
+        K54_PAGE0_IPA => Some(0),
+        K54_PAGE1_IPA => Some(1),
+        K54_PAGE2_IPA => Some(2),
+        _ => None,
+    }
+}
+
+/// Computes the `SHA-256` digest of one `4 KiB` snapshot page.
+pub fn k54_hash_page(page: &[u8; PAGE_SIZE]) -> [u8; 32] {
+    mn_abi::cap_audit::sha256_bytes(page)
+}
+
+/// Decision returned by [`K54DemandPager`] for one Stage-2 fault.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum K54FaultAction {
+    MapReadOnly(usize),
+    CopyOnWrite(usize),
+    EvictTamper,
+    EvictDenied,
+}
+
+/// Pure `#![no_std]` lazy Stage-2 demand pager with per-page `SHA-256` checks and CoW budget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K54DemandPager {
+    expected_sha: [[u8; 32]; K54_SNAP_PAGES],
+    ro_mapped_mask: u8,
+    cow_dirty_mask: u8,
+    read_faults: u32,
+    cow_faults: u32,
+    tamper_evicts: u32,
+    sealed: bool,
+}
+
+impl K54DemandPager {
+    /// Creates a new demand pager sealed to `expected_sha`.
+    pub const fn new(expected_sha: [[u8; 32]; K54_SNAP_PAGES]) -> Self {
+        Self {
+            expected_sha,
+            ro_mapped_mask: 0,
+            cow_dirty_mask: 0,
+            read_faults: 0,
+            cow_faults: 0,
+            tamper_evicts: 0,
+            sealed: false,
+        }
+    }
+
+    /// Handles a read-missing `L3` translation fault after hashing the backing frame.
+    pub fn handle_read_missing(&mut self, slot: usize, actual_sha: &[u8; 32]) -> K54FaultAction {
+        if self.sealed || slot >= K54_SNAP_PAGES {
+            return K54FaultAction::EvictDenied;
+        }
+        let bit = 1u8 << slot;
+        if (self.ro_mapped_mask & bit) != 0 {
+            return K54FaultAction::EvictDenied;
+        }
+        if !k33_ct_eq_32(&self.expected_sha[slot], actual_sha) {
+            self.sealed = true;
+            self.tamper_evicts = self.tamper_evicts.saturating_add(1);
+            return K54FaultAction::EvictTamper;
+        }
+        self.ro_mapped_mask |= bit;
+        self.read_faults = self.read_faults.saturating_add(1);
+        K54FaultAction::MapReadOnly(slot)
+    }
+
+    /// Handles a write-protect `L3` permission fault by promoting one private CoW copy.
+    pub fn handle_write_protect(&mut self, slot: usize) -> K54FaultAction {
+        if self.sealed || slot >= K54_SNAP_PAGES {
+            return K54FaultAction::EvictDenied;
+        }
+        let bit = 1u8 << slot;
+        if (self.ro_mapped_mask & bit) == 0 || (self.cow_dirty_mask & bit) != 0 {
+            return K54FaultAction::EvictDenied;
+        }
+        if self.cow_dirty_mask.count_ones() >= K54_DIRTY_BUDGET {
+            self.sealed = true;
+            return K54FaultAction::EvictDenied;
+        }
+        self.cow_dirty_mask |= bit;
+        self.cow_faults = self.cow_faults.saturating_add(1);
+        K54FaultAction::CopyOnWrite(slot)
+    }
+
+    /// Returns total verified read-missing page-ins.
+    pub const fn read_faults(&self) -> u32 {
+        self.read_faults
+    }
+
+    /// Returns total promoted private CoW pages.
+    pub const fn cow_faults(&self) -> u32 {
+        self.cow_faults
+    }
+
+    /// Returns total fail-closed tamper evictions.
+    pub const fn tamper_evicts(&self) -> u32 {
+        self.tamper_evicts
+    }
+
+    /// Returns the bitmask of slots mapped read-only on demand.
+    pub const fn ro_mapped_mask(&self) -> u8 {
+        self.ro_mapped_mask
+    }
+
+    /// Returns the bitmask of slots promoted to private CoW frames.
+    pub const fn cow_dirty_mask(&self) -> u8 {
+        self.cow_dirty_mask
+    }
+
+    /// Returns `true` after a tamper event or budget violation seals the pager.
+    pub const fn is_sealed(&self) -> bool {
+        self.sealed
+    }
+}
+
+/// Measured facts printed on the K54 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K54BootSummary {
+    pub page_in: u32,
+    pub cow: u32,
+    pub cold_unmap_ok: bool,
+    pub tamper_evict_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k54_line(summary: K54BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K54 page_in=");
+    push_decimal(buf, &mut pos, summary.page_in as usize);
+    push_bytes(buf, &mut pos, b" cow=");
+    push_decimal(buf, &mut pos, summary.cow as usize);
+    push_bytes(buf, &mut pos, b" cold_unmap=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.cold_unmap_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" tamper_evict=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.tamper_evict_ok {
+            b"ok"
+        } else {
+            b"err"
+        },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K54 verification line.
+pub fn contains_k54_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K54_EXPECTED_LINE.len())
+        .any(|window| window == K54_EXPECTED_LINE)
+}
+
 /// Unmapped Stage-2 IPA exposing the trapped K53 `VirtIO 1.2` `virtio-net` device.
 pub const K53_VIRTIO_NET_IPA: u64 = 0x0000_0000_8E00_0000;
 /// Register window size of the K53 `VirtIO-MMIO v2` `virtio-net` device (`0x100..=0x10B`).
@@ -13932,6 +14162,125 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K53 net=0 spoof_drop=0 vlan_drop=0 ssrf_drop=0 echo=0\n"
+        );
+    }
+
+    #[test]
+    fn k54_demand_pager_sha_cow_tamper_stage2_and_format_line() {
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let valid = K54Stage2Spec {
+            l2_pa: 0x400E_0000,
+            l3_pa: 0x400E_1000,
+            stack_pa: 0x400E_2000,
+        };
+        assert!(build_stage2_k54_pager(valid, &mut l1, &mut l2, &mut l3));
+        assert_eq!(l3.0[0], 0);
+        assert_eq!(l3.0[1], 0);
+        assert_eq!(l3.0[2], 0);
+        assert_eq!(l3.0[3], s2_l3_page(valid.stack_pa, true, false));
+        assert!(!build_stage2_k54_pager(
+            K54Stage2Spec {
+                l3_pa: valid.l2_pa,
+                ..valid
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+        assert!(!build_stage2_k54_pager(
+            K54Stage2Spec {
+                stack_pa: 0x4020_0000,
+                ..valid
+            },
+            &mut l1,
+            &mut l2,
+            &mut l3,
+        ));
+
+        assert_eq!(k54_ipa_to_slot(K54_PAGE0_IPA), Some(0));
+        assert_eq!(k54_ipa_to_slot(K54_PAGE1_IPA), Some(1));
+        assert_eq!(k54_ipa_to_slot(K54_PAGE2_IPA), Some(2));
+        assert_eq!(k54_ipa_to_slot(K54_STACK_IPA), None);
+        assert_eq!(k54_ipa_to_slot(K54_PAGE0_IPA + 8), None);
+
+        let p0 = [0x11u8; PAGE_SIZE];
+        let p1 = [0x22u8; PAGE_SIZE];
+        let mut p2 = [0x33u8; PAGE_SIZE];
+        let expected = [k54_hash_page(&p0), k54_hash_page(&p1), k54_hash_page(&p2)];
+        p2[0] ^= 0x80;
+        let bad2 = k54_hash_page(&p2);
+
+        let mut pager = K54DemandPager::new(expected);
+        assert_eq!(
+            pager.handle_read_missing(0, &expected[0]),
+            K54FaultAction::MapReadOnly(0)
+        );
+        assert_eq!(
+            pager.handle_read_missing(0, &expected[0]),
+            K54FaultAction::EvictDenied
+        );
+        assert_eq!(
+            pager.handle_write_protect(0),
+            K54FaultAction::CopyOnWrite(0)
+        );
+        assert_eq!(
+            pager.handle_read_missing(1, &expected[1]),
+            K54FaultAction::MapReadOnly(1)
+        );
+        assert_eq!(pager.handle_write_protect(1), K54FaultAction::EvictDenied);
+        assert!(pager.is_sealed());
+
+        let mut pager2 = K54DemandPager::new(expected);
+        assert_eq!(
+            pager2.handle_read_missing(0, &expected[0]),
+            K54FaultAction::MapReadOnly(0)
+        );
+        assert_eq!(
+            pager2.handle_write_protect(0),
+            K54FaultAction::CopyOnWrite(0)
+        );
+        assert_eq!(
+            pager2.handle_read_missing(2, &bad2),
+            K54FaultAction::EvictTamper
+        );
+        assert!(pager2.is_sealed());
+        assert_eq!(pager2.read_faults(), 1);
+        assert_eq!(pager2.cow_faults(), 1);
+        assert_eq!(pager2.tamper_evicts(), 1);
+        assert_eq!(pager2.ro_mapped_mask(), 0b001);
+        assert_eq!(pager2.cow_dirty_mask(), 0b001);
+        assert_eq!(
+            pager2.handle_read_missing(1, &expected[1]),
+            K54FaultAction::EvictDenied
+        );
+
+        let mut buf = [0u8; 96];
+        let len = format_k54_line(
+            K54BootSummary {
+                page_in: 1,
+                cow: 1,
+                cold_unmap_ok: true,
+                tamper_evict_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K54_EXPECTED_LINE);
+        assert!(contains_k54_line(&buf[..len]));
+
+        let err_len = format_k54_line(
+            K54BootSummary {
+                page_in: 0,
+                cow: 0,
+                cold_unmap_ok: false,
+                tamper_evict_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K54 page_in=0 cow=0 cold_unmap=err tamper_evict=err\n"
         );
     }
 }

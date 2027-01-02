@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K53` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K54` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -66,6 +66,7 @@ This receipt records the `K0`–`K53` boot results. Primary gate `MN-3` stays `p
 | `K51` | Trapped `VirtIO 1.2` `virtio-console` (`DeviceID = 3`, multiport): control handshake, `3`-sequence ANSI/BiDi/C0 sanitization, invalid-port rejection, per-port flood cap, and `vSPI 62` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K52` | Live `EL2` VM checkpoint, chained `SHA-256` Merkle seal, fail-closed tamper rejection, and cold restore into fresh `VMID 2` frames with `VMGENID` epoch bump (`vSPI 63`) on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K53` | Trapped `VirtIO 1.2` `virtio-net` (`DeviceID = 1`): L2/L3 egress airlock, MAC/IP spoof drop, VLAN drop, IMDS SSRF drop, `16`-byte UDP echo, and `vSPI 64` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K54` | Demand-paged lazy snapshot restore: Stage-2 `L3` read-missing `RO+XN` page-in with `SHA-256`, lazy `CoW` split, cold unmapped page, and fail-closed tamper eviction on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -127,6 +128,7 @@ This receipt records the `K0`–`K53` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K51 con=3 ctrl=ok san_drop=3 port_rej=ok flood_cap=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K52 snap_sha=ok tamper_rej=ok restore_vm=2 vmgen_irq=63`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K53 net=1 spoof_drop=2 vlan_drop=1 ssrf_drop=1 echo=16`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K54 page_in=1 cow=1 cold_unmap=ok tamper_evict=ok`.
 
 ## Reproduce Locally
 

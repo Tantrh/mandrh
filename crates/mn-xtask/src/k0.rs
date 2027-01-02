@@ -66,6 +66,7 @@ const K50_LINE: &str = "Mandrh Substrate-K K50 fs=26 trav_rej=ok read=16 ro_deny
 const K51_LINE: &str = "Mandrh Substrate-K K51 con=3 ctrl=ok san_drop=3 port_rej=ok flood_cap=ok";
 const K52_LINE: &str = "Mandrh Substrate-K K52 snap_sha=ok tamper_rej=ok restore_vm=2 vmgen_irq=63";
 const K53_LINE: &str = "Mandrh Substrate-K K53 net=1 spoof_drop=2 vlan_drop=1 ssrf_drop=1 echo=16";
+const K54_LINE: &str = "Mandrh Substrate-K K54 page_in=1 cow=1 cold_unmap=ok tamper_evict=ok";
 const QEMU_TIMEOUT: Duration = Duration::from_secs(8);
 const MAX_QEMU_CAPTURE_BYTES: usize = 1024 * 1024;
 
@@ -183,12 +184,13 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
         ("K51", K51_LINE),
         ("K52", K52_LINE),
         ("K53", K53_LINE),
+        ("K54", K54_LINE),
     ] {
         ensure_serial_contains(&serial_el2, expected, label)?;
     }
 
     println!(
-        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}', K17 verified '{K17_LINE}', K18 verified '{K18_LINE}', K19 verified '{K19_LINE}', K20 verified '{K20_LINE}', K21 verified '{K21_LINE}', K22 verified '{K22_LINE}', K23 verified '{K23_LINE}', K24 verified '{K24_LINE}', K25 verified '{K25_LINE}', K26 verified '{K26_LINE}', K27 verified '{K27_LINE}', K28 verified '{K28_LINE}', K29 verified '{K29_LINE}', K30 verified '{K30_LINE}', K31 verified '{K31_LINE}', K32 verified '{K32_LINE}', K33 verified '{K33_LINE}', K34 verified '{K34_LINE}', K35 verified '{K35_LINE}', K36 verified '{K36_LINE}', K37 verified '{K37_LINE}', K38 verified '{K38_LINE}', K39 verified '{K39_LINE}', K40 verified '{K40_LINE}', K41 verified '{K41_LINE}', K42 verified '{K42_LINE}', K43 verified '{K43_LINE}', K44 verified '{K44_LINE}', K45 verified '{K45_LINE}', K46 verified '{K46_LINE}', K47 verified '{K47_LINE}', K48 verified '{K48_LINE}', K49 verified '{K49_LINE}', K50 verified '{K50_LINE}', K51 verified '{K51_LINE}', K52 verified '{K52_LINE}', K53 verified '{K53_LINE}')."
+        "OK: k0 passed (mn-k ELF booted, UART banner '{BANNER}', K1 verified '{K1_LINE}', K2 verified '{K2_LINE}', K3 verified '{K3_LINE}', K4 verified '{K4_LINE}', K5 verified '{K5_LINE}', K6 verified '{K6_LINE}', K7 verified '{K7_LINE}', K8 verified '{K8_LINE}', K9 verified '{K9_LINE}', K10 verified '{K10_LINE}', K11 verified '{K11_LINE}', K12 verified '{K12_LINE}', K13 verified '{K13_LINE}', K14 verified '{K14_LINE}', K15 verified '{K15_LINE}', K16 verified '{K16_LINE}', K17 verified '{K17_LINE}', K18 verified '{K18_LINE}', K19 verified '{K19_LINE}', K20 verified '{K20_LINE}', K21 verified '{K21_LINE}', K22 verified '{K22_LINE}', K23 verified '{K23_LINE}', K24 verified '{K24_LINE}', K25 verified '{K25_LINE}', K26 verified '{K26_LINE}', K27 verified '{K27_LINE}', K28 verified '{K28_LINE}', K29 verified '{K29_LINE}', K30 verified '{K30_LINE}', K31 verified '{K31_LINE}', K32 verified '{K32_LINE}', K33 verified '{K33_LINE}', K34 verified '{K34_LINE}', K35 verified '{K35_LINE}', K36 verified '{K36_LINE}', K37 verified '{K37_LINE}', K38 verified '{K38_LINE}', K39 verified '{K39_LINE}', K40 verified '{K40_LINE}', K41 verified '{K41_LINE}', K42 verified '{K42_LINE}', K43 verified '{K43_LINE}', K44 verified '{K44_LINE}', K45 verified '{K45_LINE}', K46 verified '{K46_LINE}', K47 verified '{K47_LINE}', K48 verified '{K48_LINE}', K49 verified '{K49_LINE}', K50 verified '{K50_LINE}', K51 verified '{K51_LINE}', K52 verified '{K52_LINE}', K53 verified '{K53_LINE}', K54 verified '{K54_LINE}')."
     );
     Ok(())
 }
@@ -551,6 +553,10 @@ mod tests {
         assert_eq!(
             K53_LINE,
             "Mandrh Substrate-K K53 net=1 spoof_drop=2 vlan_drop=1 ssrf_drop=1 echo=16"
+        );
+        assert_eq!(
+            K54_LINE,
+            "Mandrh Substrate-K K54 page_in=1 cow=1 cold_unmap=ok tamper_evict=ok"
         );
     }
 
