@@ -3005,6 +3005,32 @@ pub fn contains_k35_line(haystack: &[u8]) -> bool {
 
 /// `GICv2` `SGI` INTID fired from `pCPU 0` to wake `pCPU 1` for K34 vCPU migration.
 pub const K34_IPI_SGI_ID: u32 = 3;
+
+/// Keep at least three quanta of guest work and allow 100 ms for delayed timer delivery.
+pub const fn k34_guest_work_ticks(freq: u64, quantum: u64) -> u64 {
+    let minimum = quantum.saturating_mul(3);
+    let window = freq.div_ceil(10);
+    if minimum > window { minimum } else { window }
+}
+
+/// Wait for both handoff signals. An abort or deadline must work without an interrupt.
+pub fn k34_wait_handoff(
+    deadline: u64,
+    mut sample: impl FnMut() -> (u64, bool, bool, bool),
+) -> bool {
+    // Bound the wait if the counter stops.
+    for _ in 0..64_000_000 {
+        let (now, aborted, ready, interrupt) = sample();
+        if aborted || now >= deadline {
+            return false;
+        }
+        if ready && interrupt {
+            return true;
+        }
+        core::hint::spin_loop();
+    }
+    false
+}
 /// `HVC` immediate emitted by the migrated K34 guest after resuming on `pCPU 1`.
 pub const K34_HVC_MIGRATED_DONE: u16 = 0x002F;
 /// Virtual `MPIDR_EL1` (`VMPIDR_EL2`) presenting `vCPU 0` across physical cores (`RES1[31]=1`).
@@ -10995,6 +11021,29 @@ mod tests {
             &buf[..err_len],
             b"Mandrh Substrate-K K33 meas_sha=err tamper=err code_ro=err rtc_irq=0\n"
         );
+    }
+
+    #[test]
+    fn k34_handoff_handles_delayed_timer_and_missing_interrupt() {
+        let quantum = u64::from(timer_countdown_ticks(62_500_000));
+        let window = k34_guest_work_ticks(62_500_000, quantum);
+        assert!(window > quantum * 4);
+        assert!(window < 62_500_000);
+        assert_eq!(k34_guest_work_ticks(1, u64::MAX), u64::MAX);
+        for (abort, ready, interrupt, expect, samples) in [
+            (true, false, false, false, 2),
+            (true, true, true, false, 2),
+            (false, true, false, false, 4),
+            (false, false, true, false, 4),
+            (false, true, true, true, 2),
+        ] {
+            let mut n = 0;
+            let ok = k34_wait_handoff(4, || {
+                n += 1;
+                (n, n >= 2 && abort, ready, n >= 2 && interrupt)
+            });
+            assert_eq!((ok, n), (expect, samples));
+        }
     }
 
     #[test]

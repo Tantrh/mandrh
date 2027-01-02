@@ -15141,20 +15141,21 @@ mod bare {
         }
 
         let deadline = start.saturating_add(freq.saturating_mul(2));
-        // SAFETY: Unmask `EL2` IRQs so `SGI #3` wakes `pCPU 1` from `wfi`.
+        let handoff;
+        // SAFETY: EL2 owns the timer and interrupt interface. Accept the SGI while
+        // polling because an abort or the deadline need not deliver an interrupt.
         unsafe {
             core::arch::asm!("msr daifclr, #2", "isb", options(nomem, nostack));
-            while !(K34_CPU1_SGI_SEEN.load(Ordering::SeqCst)
-                && K34_MIGRATE_READY.load(Ordering::Acquire))
-                && !K34_ABORT.load(Ordering::SeqCst)
-            {
+            handoff = mn_k::k34_wait_handoff(deadline, || {
                 let now: u64;
                 core::arch::asm!("mrs {n}, cntpct_el0", n = out(reg) now, options(nomem, nostack));
-                if now >= deadline {
-                    break;
-                }
-                core::arch::asm!("wfi", options(nomem, nostack));
-            }
+                (
+                    now,
+                    K34_ABORT.load(Ordering::SeqCst),
+                    K34_MIGRATE_READY.load(Ordering::Acquire),
+                    K34_CPU1_SGI_SEEN.load(Ordering::SeqCst),
+                )
+            });
             core::arch::asm!("msr daifset, #2", "isb", options(nomem, nostack));
             write_volatile(
                 (GICD_BASE + GICD_ICENABLER0) as *mut u32,
@@ -15166,7 +15167,8 @@ mod bare {
             core::arch::asm!("msr hcr_el2, {h}", "isb", h = in(reg) hcr, options(nomem, nostack));
         }
 
-        if !K34_ABORT.load(Ordering::SeqCst)
+        if handoff
+            && !K34_ABORT.load(Ordering::SeqCst)
             && K34_CPU1_SGI_SEEN.load(Ordering::SeqCst)
             && K34_MIGRATE_READY.load(Ordering::Acquire)
         {
@@ -15241,7 +15243,7 @@ mod bare {
             f
         };
         let quantum = u64::from(timer_countdown_ticks(freq));
-        let wait_ticks = quantum.saturating_mul(3);
+        let wait_ticks = mn_k::k34_guest_work_ticks(freq, quantum);
 
         // SAFETY: `pCPU 1` has not booted yet; `pCPU 0` exclusively initializes `K34_MIGRATE_CTX`.
         unsafe {
