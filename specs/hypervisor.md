@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K37` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K38` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -48,8 +48,9 @@
 * **K35 Stage-2 CoW fork_world test:** `EL2` maps a parent `4 KiB` frame read-only into `VMID 2`. On write fault, `EL2` copies the page, promotes `L3[0]` to `RW`, retries the store, enforces `K35_DIRTY_BUDGET`, checks parent `SHA-256`, and scrubs the branch frame.
 * **K36 lazy FP/SIMD isolation test:** `EL2` arms `CPTR_EL2.TFP` in assembly. An integer-only guest completes with zero traps. Two VMs trap on `FP/SIMD` access, swap `528`-byte `Q0..Q31` and `FPCR`/`FPSR` contexts in assembly, and verify zero cross-VM leakage.
 * **K37 EL2 security trap-and-enforce test:** `EL2` enables `HCR_EL2.TSC`, `MDCR_EL2.TPM`/`TPMCR`, `MDCR_EL2.TDA`, and `HCR_EL2.TVM`. It denies rogue `SMC #0`, zeroes `PMCCNTR_EL0` and `MDSCR_EL1` reads, and enforces `SCTLR_WXN` on guest `SCTLR_EL1` writes.
+* **K38 GICH maintenance interrupt and multi-LR priority test:** `EL2` loads `vSPI 52` (`LR0`, low priority) and `EOI`-marked `vSPI 53` (`LR1`, high priority) with `GICH_HCR.UIE`. Hardware `PPI 25` reports `GICH_MISR.EOI`, `GICH_MISR.U`, and `GICH_EISR0` bit `1`. `EL2` refills `vSPI 54` (`LR1`, medium priority), verifies guest delivery order `53`, `54`, `52`, and checks `GICH_ELRSR0` drain.
 
-## K0–K37 Exit Criteria
+## K0–K38 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -92,4 +93,5 @@
 39. Read `Mandrh Substrate-K K35 cow_fault=1 cow_rw=ok parent_sha=ok budget=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 40. Read `Mandrh Substrate-K K36 tfp_traps=3 fp_iso=ok zero_leak=ok lazy_skip=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 41. Read `Mandrh Substrate-K K37 smc_trap=ok pmu_trap=ok dbg_trap=ok tvm_wxn=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-42. Keep primary gate `MN-3` at `planned`.
+42. Read `Mandrh Substrate-K K38 maint_irq=25 prio_ord=ok eoi_refill=ok lr_drain=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+43. Keep primary gate `MN-3` at `planned`.

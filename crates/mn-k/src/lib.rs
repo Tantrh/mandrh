@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K37 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K38 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -162,6 +162,115 @@ pub const K36_EXPECTED_LINE: &[u8] =
 /// Exact K37 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K37_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K37 smc_trap=ok pmu_trap=ok dbg_trap=ok tvm_wxn=ok\n";
+
+/// Exact K38 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K38_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K38 maint_irq=25 prio_ord=ok eoi_refill=ok lr_drain=ok\n";
+
+/// ARMv8 `GICv2` virtual interface maintenance interrupt (`PPI 9`, INTID `25`).
+pub const GIC_MAINT_PPI_INTID: u32 = 25;
+/// `GICH_HCR.EN` bit enabling the virtual CPU interface.
+pub const GICH_HCR_EN: u32 = 1u32 << 0;
+/// `GICH_HCR.UIE` bit asserting `GICH_MISR.U` when one or zero list registers are valid.
+pub const GICH_HCR_UIE: u32 = 1u32 << 1;
+/// `GICH_MISR` offset (maintenance interrupt status register).
+pub const GICH_MISR: usize = 0x010;
+/// `GICH_MISR.EOI` bit set when an `EOI`-marked list register finishes deactivation.
+pub const GICH_MISR_EOI: u32 = 1u32 << 0;
+/// `GICH_MISR.U` bit set on list register underflow.
+pub const GICH_MISR_U: u32 = 1u32 << 1;
+/// `GICH_EISR0` offset (end-of-interrupt status register 0).
+pub const GICH_EISR0: usize = 0x020;
+/// `GICH_ELRSR0` offset (empty list register status register 0).
+pub const GICH_ELRSR0: usize = 0x030;
+/// `GICH_APR` offset (active priorities register).
+pub const GICH_APR: usize = 0x0F0;
+/// `GICH_LRn.EOI` bit asserting a maintenance interrupt upon guest `GICV_EOIR` (`HW == 0`).
+pub const GICH_LR_EOI_BIT: u32 = 1u32 << 19;
+/// Low-priority virtual SPI loaded in `GICH_LR0` in K38 (`priority = 0x18`, `EOI = 0`).
+pub const K38_VSPI_LOW: u32 = 52;
+/// High-priority virtual SPI loaded in `GICH_LR1` in K38 (`priority = 0x04`, `EOI = 1`).
+pub const K38_VSPI_HIGH: u32 = 53;
+/// Overflow virtual SPI refilled into `GICH_LR1` inside the `PPI 25` maintenance handler (`priority = 0x08`).
+pub const K38_VSPI_REFILL: u32 = 54;
+/// Highest priority value used in K38 (`GICv2` lower numeric value = higher priority).
+pub const K38_PRIO_HIGH: u32 = 0x04;
+/// Medium priority value assigned to the refilled overflow virtual SPI in K38.
+pub const K38_PRIO_MID: u32 = 0x08;
+/// Lowest priority value used in K38.
+pub const K38_PRIO_LOW: u32 = 0x18;
+/// `HVC` immediate emitted by the K38 guest after receiving three virtual IRQs.
+pub const K38_HVC_DONE: u16 = 0x0033;
+
+/// Returns the MMIO byte offset of `GICH_LRn`.
+pub const fn gich_lr_offset(index: usize) -> usize {
+    GICH_LR0 + index * 4
+}
+
+/// Encodes a pending virtual interrupt entry for `GICH_LRn` with `EOI` maintenance enabled.
+pub const fn gich_lr_pending_eoi(virtual_id: u32, priority5: u32) -> u32 {
+    gich_lr_pending(virtual_id, priority5) | GICH_LR_EOI_BIT
+}
+
+/// Packs three 8-bit virtual IRQ IDs in delivery order (`first << 16 | second << 8 | third`).
+pub const fn k38_pack_irq_order(first: u32, second: u32, third: u32) -> u64 {
+    ((first as u64 & 0xFF) << 16) | ((second as u64 & 0xFF) << 8) | (third as u64 & 0xFF)
+}
+
+/// Returns `true` when all `list_regs` bits in `elrsr0` report empty list registers.
+pub const fn gich_all_lrs_empty(elrsr0: u32, list_regs: u32) -> bool {
+    if list_regs == 0 {
+        return false;
+    }
+    if list_regs >= 32 {
+        return elrsr0 == u32::MAX;
+    }
+    let mask = (1u32 << list_regs) - 1;
+    (elrsr0 & mask) == mask
+}
+
+/// Measured facts printed on the K38 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K38BootSummary {
+    pub maint_irq: u32,
+    pub prio_ord_ok: bool,
+    pub eoi_refill_ok: bool,
+    pub lr_drain_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k38_line(summary: K38BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K38 maint_irq=");
+    push_decimal(buf, &mut pos, summary.maint_irq as usize);
+    push_bytes(buf, &mut pos, b" prio_ord=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.prio_ord_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" eoi_refill=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.eoi_refill_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" lr_drain=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.lr_drain_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K38 verification line.
+pub fn contains_k38_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K38_EXPECTED_LINE.len())
+        .any(|window| window == K38_EXPECTED_LINE)
+}
 
 /// `HCR_EL2.TSC` bit trapping `EL1` `SMC` instructions to `EL2` (`EC = 0x17`).
 pub const HCR_EL2_TSC: u64 = 1u64 << 19;
@@ -8558,6 +8667,60 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K37 smc_trap=err pmu_trap=err dbg_trap=err tvm_wxn=err\n"
+        );
+    }
+
+    #[test]
+    fn k38_gich_maint_multi_lr_and_format_line() {
+        assert_eq!(gich_lr_offset(0), GICH_LR0);
+        assert_eq!(gich_lr_offset(1), GICH_LR0 + 4);
+        assert_eq!(gich_lr_offset(3), GICH_LR0 + 12);
+
+        let lr_eoi = gich_lr_pending_eoi(K38_VSPI_HIGH, K38_PRIO_HIGH);
+        assert_eq!(gich_lr_state(lr_eoi), 0b01);
+        assert_ne!(lr_eoi & GICH_LR_EOI_BIT, 0);
+        assert_eq!(lr_eoi & 0x03FF, K38_VSPI_HIGH);
+        assert_eq!(
+            gich_lr_pending(K38_VSPI_LOW, K38_PRIO_LOW) & GICH_LR_EOI_BIT,
+            0
+        );
+
+        assert_eq!(
+            k38_pack_irq_order(K38_VSPI_HIGH, K38_VSPI_REFILL, K38_VSPI_LOW),
+            0x0035_3634
+        );
+
+        assert!(!gich_all_lrs_empty(0b1111, 0));
+        assert!(gich_all_lrs_empty(0b1111, 4));
+        assert!(!gich_all_lrs_empty(0b1101, 4));
+        assert!(gich_all_lrs_empty(u32::MAX, 32));
+        assert!(!gich_all_lrs_empty(0x7FFF_FFFF, 32));
+
+        let mut buf = [0u8; 96];
+        let len = format_k38_line(
+            K38BootSummary {
+                maint_irq: GIC_MAINT_PPI_INTID,
+                prio_ord_ok: true,
+                eoi_refill_ok: true,
+                lr_drain_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K38_EXPECTED_LINE);
+        assert!(contains_k38_line(&buf[..len]));
+
+        let err_len = format_k38_line(
+            K38BootSummary {
+                maint_irq: 0,
+                prio_ord_ok: false,
+                eoi_refill_ok: false,
+                lr_drain_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K38 maint_irq=0 prio_ord=err eoi_refill=err lr_drain=err\n"
         );
     }
 }
