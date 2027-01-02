@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K39 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, SMP-Stage2-TLB-Shootdown/TLBI-VMALLS12E1IS/TLBI-IPAS2E1IS/No-Stale-Access, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K40 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, SMP-Stage2-TLB-Shootdown/TLBI-VMALLS12E1IS/TLBI-IPAS2E1IS/No-Stale-Access, HCR-VSE-Virtual-SError/HCR-VF-Virtual-FIQ/CNTHP-Watchdog-Evict/VMGENID-RO-vSPI55, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -170,6 +170,126 @@ pub const K38_EXPECTED_LINE: &[u8] =
 /// Exact K39 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K39_EXPECTED_LINE: &[u8] =
     b"Mandrh Substrate-K K39 smp_shoot=2 ro_is=ok ipa_is=ok no_leak=ok\n";
+
+/// Exact K40 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K40_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K40 vserr=47 vfiq=ok wdog=26 vmgen=55\n";
+
+/// `HCR_EL2.FMO` bit routing physical FIQs to `EL2` and enabling `HCR_EL2.VF`.
+pub const HCR_EL2_FMO: u64 = 1u64 << 3;
+/// `HCR_EL2.AMO` bit routing physical SErrors to `EL2` and enabling `HCR_EL2.VSE`.
+pub const HCR_EL2_AMO: u64 = 1u64 << 5;
+/// `HCR_EL2.VF` bit asserting a pending virtual FIQ into `EL1`.
+pub const HCR_EL2_VF: u64 = 1u64 << 6;
+/// `HCR_EL2.VSE` bit asserting a pending virtual SError into `EL1`.
+pub const HCR_EL2_VSE: u64 = 1u64 << 8;
+/// ARMv8-A `ESR_EL1.EC` exception class for an SError interrupt (`0x2F = 47`).
+pub const ESR_EC_SERROR: u32 = 0x2F;
+/// Guest `RO+XN` `VMGENID` fork-epoch page `IPA` (`L3[0]`).
+pub const K40_VMGEN_IPA: u64 = 0x4020_0000;
+/// Guest `RW+XN` stack page `IPA` (`L3[1]`).
+pub const K40_STACK_IPA: u64 = 0x4020_1000;
+/// Virtual SPI injected through `GICH_LR0` when the `VMGENID` epoch bumps.
+pub const K40_VMGEN_VSPI: u32 = 55;
+/// `HVC` immediate emitted by K40 guest SError handler to clear `HCR_EL2.VSE`.
+pub const K40_HVC_CLEAR_VSE: u16 = 0x0035;
+/// `HVC` immediate emitted by K40 guest FIQ handler to clear `HCR_EL2.VF`.
+pub const K40_HVC_CLEAR_VF: u16 = 0x0036;
+/// `HVC` immediate emitted by K40 guest to request a `VMGENID` fork-epoch bump.
+pub const K40_HVC_VMGEN_BUMP: u16 = 0x0037;
+/// `HVC` immediate emitted by K40 guest after completing Phase A checks.
+pub const K40_HVC_DONE: u16 = 0x0038;
+/// Domain-separation tag hashed into the `128`-bit `VMGENID` fork-epoch identifier.
+pub const K40_VMGEN_DOMAIN_TAG: &[u8] = b"MN-K40-VMGENID-EPOCH";
+
+/// Derives a deterministic `128`-bit `VMGENID` for `epoch` using `SHA-256`.
+pub fn k40_vmgenid_for_epoch(epoch: u64) -> [u64; 2] {
+    let mut buf = [0u8; 28];
+    buf[..20].copy_from_slice(K40_VMGEN_DOMAIN_TAG);
+    buf[20..28].copy_from_slice(&epoch.to_le_bytes());
+    let digest = sha256_bytes(&buf);
+    let mut lo = [0u8; 8];
+    let mut hi = [0u8; 8];
+    lo.copy_from_slice(&digest[0..8]);
+    hi.copy_from_slice(&digest[8..16]);
+    [u64::from_le_bytes(lo), u64::from_le_bytes(hi)]
+}
+
+/// Frame addresses defining the K40 Stage-2 map with a read-only `VMGENID` page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K40Stage2Spec {
+    pub l2_pa: u64,
+    pub l3_pa: u64,
+    pub vmgen_pa: u64,
+    pub stack_pa: u64,
+}
+
+/// Populates a Stage-2 map with Device MMIO (`GICV`), `RO+X` code, `RO+XN` `VMGENID`, and `RW+XN` stack.
+pub fn build_stage2_k40_vmgen(
+    spec: K40Stage2Spec,
+    l1: &mut PageTable,
+    l2: &mut PageTable,
+    l3: &mut PageTable,
+) -> bool {
+    let win_start = RAM_L2_BASE as u64;
+    let win_end = (RAM_L2_BASE + RAM_L2_SIZE) as u64;
+    let addrs = [spec.l2_pa, spec.l3_pa, spec.vmgen_pa, spec.stack_pa];
+    if addrs
+        .iter()
+        .any(|&a| a == 0 || !a.is_multiple_of(PAGE_SIZE as u64))
+    {
+        return false;
+    }
+    if spec.l2_pa == spec.l3_pa || spec.vmgen_pa == spec.stack_pa {
+        return false;
+    }
+    if [spec.vmgen_pa, spec.stack_pa]
+        .iter()
+        .any(|&pa| pa < win_start || pa >= win_end)
+    {
+        return false;
+    }
+    *l1 = PageTable::EMPTY;
+    *l2 = PageTable::EMPTY;
+    *l3 = PageTable::EMPTY;
+    l1.0[0] = s2_l1_block(0, true, false);
+    l1.0[1] = table_desc(spec.l2_pa);
+    l2.0[0] = s2_l2_block_ro(RAM_L2_BASE as u64, true);
+    l2.0[1] = table_desc(spec.l3_pa);
+    l3.0[0] = s2_l3_page(spec.vmgen_pa, false, false);
+    l3.0[1] = s2_l3_page(spec.stack_pa, true, false);
+    true
+}
+
+/// Measured facts printed on the K40 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K40BootSummary {
+    pub vserr_ec: u32,
+    pub vfiq_ok: bool,
+    pub wdog_irq: u32,
+    pub vmgen_irq: u32,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k40_line(summary: K40BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K40 vserr=");
+    push_decimal(buf, &mut pos, summary.vserr_ec as usize);
+    push_bytes(buf, &mut pos, b" vfiq=");
+    push_bytes(buf, &mut pos, if summary.vfiq_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" wdog=");
+    push_decimal(buf, &mut pos, summary.wdog_irq as usize);
+    push_bytes(buf, &mut pos, b" vmgen=");
+    push_decimal(buf, &mut pos, summary.vmgen_irq as usize);
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K40 verification line.
+pub fn contains_k40_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K40_EXPECTED_LINE.len())
+        .any(|window| window == K40_EXPECTED_LINE)
+}
 
 /// Target guest `IPA` downgraded from `RW` to `RO` to unmapped during K39 shootdown (`L3[0]`).
 pub const K39_TARGET_IPA: u64 = 0x4020_0000;
@@ -8918,6 +9038,73 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K39 smp_shoot=1 ro_is=err ipa_is=err no_leak=err\n"
+        );
+    }
+
+    #[test]
+    fn k40_vserr_vfiq_wdog_vmgen_and_format_line() {
+        assert_eq!(ESR_EC_SERROR, 47);
+
+        let gen1 = k40_vmgenid_for_epoch(1);
+        let gen1_again = k40_vmgenid_for_epoch(1);
+        let gen2 = k40_vmgenid_for_epoch(2);
+        assert_eq!(gen1, gen1_again);
+        assert_ne!(gen1, gen2);
+        assert_ne!(gen1, [0, 0]);
+        assert_ne!(gen2, [0, 0]);
+
+        let mut l1 = PageTable::EMPTY;
+        let mut l2 = PageTable::EMPTY;
+        let mut l3 = PageTable::EMPTY;
+        let valid = K40Stage2Spec {
+            l2_pa: 0x4000_2000,
+            l3_pa: 0x4000_3000,
+            vmgen_pa: 0x4008_0000,
+            stack_pa: 0x4008_1000,
+        };
+        assert!(build_stage2_k40_vmgen(valid, &mut l1, &mut l2, &mut l3));
+        assert_ne!(l1.0[0], 0);
+        assert_ne!(l1.0[1], 0);
+        assert_ne!(l2.0[0], 0);
+        assert_ne!(l2.0[1], 0);
+        assert_ne!(l3.0[0], 0);
+        assert_ne!(l3.0[1], 0);
+
+        let mut alias = valid;
+        alias.stack_pa = alias.vmgen_pa;
+        assert!(!build_stage2_k40_vmgen(alias, &mut l1, &mut l2, &mut l3));
+
+        let mut misaligned = valid;
+        misaligned.vmgen_pa += 4;
+        assert!(!build_stage2_k40_vmgen(
+            misaligned, &mut l1, &mut l2, &mut l3
+        ));
+
+        let mut buf = [0u8; 96];
+        let len = format_k40_line(
+            K40BootSummary {
+                vserr_ec: ESR_EC_SERROR,
+                vfiq_ok: true,
+                wdog_irq: EL2_TIMER_PPI_INTID,
+                vmgen_irq: K40_VMGEN_VSPI,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K40_EXPECTED_LINE);
+        assert!(contains_k40_line(&buf[..len]));
+
+        let err_len = format_k40_line(
+            K40BootSummary {
+                vserr_ec: 0,
+                vfiq_ok: false,
+                wdog_irq: 0,
+                vmgen_irq: 0,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K40 vserr=0 vfiq=err wdog=0 vmgen=0\n"
         );
     }
 }
