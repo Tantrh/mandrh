@@ -16,7 +16,7 @@ Use this guide to make your first safe Mandrh pull request from a GitHub fork or
 * `crates/mn-init/`: Unconditional `PCR 11` ratchet and A/B rollback checks.
 * `crates/mn-cli/`: Host-OS lifecycle binary (`mn`).
 * `crates/mn-xtask/`: Zero-dependency docs, gates, refcheck, and kata runner.
-* `crates/mn-site/`: Zero-JS static generator for `mandrh.dev` and `gh-pages`.
+* `crates/mn-site/`: Static generator for `mandrh.dev` and `gh-pages`, with `0 B` JS outside the permitted script routes.
 
 ## First Pull Request Loop
 

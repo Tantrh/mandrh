@@ -6,7 +6,7 @@ This command is read-only. Do NOT edit files, create worktrees, or run `git comm
    - `crates/mn-abi/`, `crates/mn-sim/`, `crates/mn-vmm/`, `crates/mn-attest/`, `crates/mn-init/`: core `#![no_std]`-ready ABI, simulator, hypervisor policy, attestation, and boot ratchet crates.
    - `crates/mn-cli/`: host-OS lifecycle CLI (`mn help`, `mn doctor`, `mn run`, `mn fork`, `mn attest`, `mn uki plan`, `mn check list`).
    - `crates/mn-xtask/`: zero-dependency docs, refcheck, gates, and kata runner.
-   - `crates/mn-site/`: zero-JS static portal generator for `mandrh.dev` and `gh-pages`.
+   - `crates/mn-site/`: Static portal generator for `mandrh.dev` and `gh-pages`, with `0 B` JS outside the permitted script routes.
    - `learn/`: quickstart, role handbooks, troubleshooting cards, cookbooks, and katas.
 2. Run read-only checks to orient the contributor:
    ```sh

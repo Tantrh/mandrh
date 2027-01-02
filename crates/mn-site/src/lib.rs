@@ -427,6 +427,25 @@ pub const CF_HEADERS_ISLAND: &str = "\
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'
 ";
 
+/// Renders the complete Cloudflare Pages `_headers` file for the bundles that the build ships.
+///
+/// Only the permitted script routes in `design/portal.md` replace the site-wide policy.
+fn render_cf_headers(island: bool, arcade: bool, flagship: bool) -> String {
+    let studio = island.then_some("studio").into_iter();
+    let flagship_slugs = mn_flagship::FLAGSHIP_GAMES
+        .iter()
+        .filter(|_| flagship)
+        .map(|g| g.slug);
+    let arcade_slugs = ARCADE_GAMES.iter().filter(|_| arcade).map(|g| g.slug);
+    studio
+        .chain(flagship_slugs)
+        .chain(arcade_slugs)
+        .fold(CF_HEADERS.to_owned(), |headers, slug| {
+            let block = CF_HEADERS_ISLAND.replacen("/play/studio/*", &format!("/play/{slug}/*"), 1);
+            format!("{headers}\n{block}")
+        })
+}
+
 /// Normalized `_redirects` backup rules (edge Single Redirect Rules remain primary).
 pub const CF_REDIRECTS: &str = "\
 https://www.mandrh.dev/* https://mandrh.dev/:splat 301
@@ -2865,29 +2884,11 @@ pub fn build(opts: &BuildOptions) -> Result<(), SiteError> {
 
     match opts.target {
         SiteTarget::Website => {
-            let mut headers = CF_HEADERS.to_owned();
-            if island_wasm_bytes > 0 {
-                headers.push('\n');
-                headers.push_str(CF_HEADERS_ISLAND);
-            }
-            if flagship_wasm_bytes > 0 {
-                for game in &mn_flagship::FLAGSHIP_GAMES {
-                    let _ = write!(
-                        headers,
-                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'\n",
-                        game.slug
-                    );
-                }
-            }
-            if arcade_wasm_bytes > 0 {
-                for game in ARCADE_GAMES {
-                    let _ = write!(
-                        headers,
-                        "\n/play/{}/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'none'; connect-src 'self'; form-action 'none'; worker-src 'none'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'\n",
-                        game.slug
-                    );
-                }
-            }
+            let headers = render_cf_headers(
+                island_wasm_bytes > 0,
+                arcade_wasm_bytes > 0,
+                flagship_wasm_bytes > 0,
+            );
             fsio::write_regular_atomic_nofollow(&opts.out.join("_headers"), headers.as_bytes())?;
             fsio::write_regular_atomic_nofollow(
                 &opts.out.join("_redirects"),
@@ -3743,24 +3744,18 @@ pub fn verify_output_with_bundles(
         .map(|(b, w)| (b.as_str(), w.as_str()));
     verify_tree(out, out, island_sris, arcade_sris, flagship_sris)?;
     let headers_path = out.join("_headers");
-    if is_real_file_nofollow(&headers_path) {
-        let headers_text = read_utf8_capped(&headers_path, MAX_STAGED_ASSET_BYTES, "_headers")?;
-        let global_section = headers_text.split("\n/").next().unwrap_or("");
-        for req in [
-            "script-src 'none'",
-            "object-src 'none'",
-            "Referrer-Policy: strict-origin-when-cross-origin",
-            "Cache-Control: no-cache, must-revalidate",
-        ] {
-            if !global_section.contains(req) {
-                return Err(SiteError::SecurityViolation(format!(
-                    "_headers '/*' missing required directive '{req}'."
-                )));
-            }
-        }
-        if global_section.contains("script-src 'self'") {
+    if is_real_file_nofollow(&out.join(".nojekyll")) {
+        if fs::symlink_metadata(&headers_path).is_ok() {
             return Err(SiteError::SecurityViolation(
-                "_headers '/*' must not contain script-src 'self'.".to_owned(),
+                "_headers must not exist in the GitHub Pages mirror.".to_owned(),
+            ));
+        }
+    } else {
+        let headers_text = read_utf8_capped(&headers_path, MAX_STAGED_ASSET_BYTES, "_headers")?;
+        if headers_text != render_cf_headers(expect_island, expect_arcade, expect_flagship) {
+            return Err(SiteError::SecurityViolation(
+                "_headers does not match the generated policy for the permitted script routes."
+                    .to_owned(),
             ));
         }
     }
@@ -4563,6 +4558,126 @@ mod tests {
         })?;
         fs::write(out.join("assets/evil.js"), "console.log(1);")?;
         assert!(verify_output(&out).is_err());
+        let _ = fs::remove_dir_all(&out);
+        Ok(())
+    }
+
+    fn assert_headers_rejected(out: &Path, case: &str) {
+        match verify_output(out) {
+            Err(SiteError::SecurityViolation(msg)) if msg.starts_with("_headers") => {}
+            other => panic!("{case}: expected a _headers violation, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rendered_headers_permit_scripts_only_on_bundle_routes() {
+        assert_eq!(CF_HEADERS.matches("script-src").count(), 1);
+        assert!(
+            CF_HEADERS.starts_with(
+                "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none';"
+            )
+        );
+        for bits in 0u8..8 {
+            let (island, arcade, flagship) = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
+            let headers = render_cf_headers(island, arcade, flagship);
+            let changed: Vec<&str> = headers
+                .split("\n\n")
+                .filter(|block| block.contains("! Content-Security-Policy"))
+                .filter_map(|block| block.lines().next())
+                .collect();
+            let mut expected = Vec::new();
+            if island {
+                expected.push("/play/studio/*".to_owned());
+            }
+            if flagship {
+                expected.extend(
+                    mn_flagship::FLAGSHIP_GAMES
+                        .iter()
+                        .map(|g| format!("/play/{}/*", g.slug)),
+                );
+            }
+            if arcade {
+                expected.extend(ARCADE_GAMES.iter().map(|g| format!("/play/{}/*", g.slug)));
+            }
+            assert_eq!(changed, expected);
+            // Cloudflare Pages silently drops each rule after the first 100.
+            assert!(headers.split("\n\n").count() <= 100);
+        }
+    }
+
+    #[test]
+    fn verify_output_rejects_csp_changes_outside_permitted_script_routes() -> Result<(), SiteError>
+    {
+        let out = tmp_dir("csp-routes");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        build(&BuildOptions {
+            target: SiteTarget::Website,
+            repo,
+            out: out.clone(),
+            origin: "https://mandrh.dev".to_owned(),
+            base_path: "/".to_owned(),
+            git_sha: "csproutes1".to_owned(),
+            island_dir: None,
+            arcade_dir: None,
+            flagship_dir: None,
+            fonts_dir: None,
+        })?;
+        verify_output(&out)?;
+        let headers_path = out.join("_headers");
+        let clean = fs::read_to_string(&headers_path)?;
+        for (case, block) in [
+            (
+                "script permission on a docs route",
+                "/docs/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'self'\n",
+            ),
+            (
+                "policy removal without a replacement",
+                "/docs/*\n  ! Content-Security-Policy\n",
+            ),
+            (
+                "lowercase header name without indentation",
+                "/docs/*\n! content-security-policy\n",
+            ),
+            (
+                "absolute URL route",
+                "https://mandrh.dev/docs/*\n  ! Content-Security-Policy\n",
+            ),
+            (
+                "wildcard wider than the permitted game routes",
+                "/play/*\n  ! Content-Security-Policy\n",
+            ),
+            (
+                "permitted route without its bundle",
+                "/play/studio/*\n  ! Content-Security-Policy\n",
+            ),
+            (
+                "second global block",
+                "/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'self'\n",
+            ),
+        ] {
+            fs::write(&headers_path, format!("{clean}\n{block}"))?;
+            assert_headers_rejected(&out, case);
+        }
+        for (case, from, to) in [
+            (
+                "script element permission in the global block",
+                "script-src 'none'",
+                "script-src 'none'; script-src-elem 'self'",
+            ),
+            (
+                "report-only global policy",
+                "Content-Security-Policy:",
+                "Content-Security-Policy-Report-Only:",
+            ),
+            ("missing global block", "/*\n", "/docs/*\n"),
+        ] {
+            let changed = clean.replacen(from, to, 1);
+            assert_ne!(changed, clean, "case did not change _headers: {case}");
+            fs::write(&headers_path, changed)?;
+            assert_headers_rejected(&out, case);
+        }
+        fs::remove_file(&headers_path)?;
+        assert!(verify_output(&out).is_err(), "accepted: missing _headers");
         let _ = fs::remove_dir_all(&out);
         Ok(())
     }

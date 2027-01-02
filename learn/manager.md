@@ -17,6 +17,6 @@ Use this guide to track Mandrh delivery gates, legal boundaries, and static port
 ## Governance Guardrails
 
 * License: sole `Apache-2.0` (`LICENSE`) with DCO 1.1 (`Signed-off-by:`), zero relicensing CLA.
-* Static site: `mandrh.dev` and `gh-pages` keep `0 B` JS and `0 B` WASM under `script-src 'none'`.
+* Static site: `mandrh.dev` and `gh-pages` keep `0 B` JS and `0 B` WASM under `script-src 'none'`. The permitted script routes on `mandrh.dev` are the only exception.
 * No silent disk wipe: `mn flash` requires `--dry-run` or explicit confirmation plus `mandrh-seed.yaml`.
 * Reference facts stay golden-tested in `.srx/reference-facts.yaml` and verified offline by `cargo xtask docs check`.
