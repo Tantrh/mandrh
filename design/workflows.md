@@ -22,7 +22,7 @@ See [.agents/README.md](../.agents/README.md) for every front-door and its purpo
 
 ```mermaid
 flowchart LR
-  Plan["/brainstorm, /map, /hyperplan, /spec"] --> Build["/start, /ship"]
+  Plan["/brainstorm, /map, /hyperplan, /recast, /spec"] --> Build["/start, /ship"]
   Issue["/report, /triage, /fix"] --> Build
   Build --> Verify["/check, /review"]
   Verify --> Land["/land"]

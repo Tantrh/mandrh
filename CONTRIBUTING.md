@@ -16,7 +16,7 @@
 * `/start` ([.agents/doors/start.md](./.agents/doors/start.md)) — Open a detached worktree from `origin/main` and run baseline checks.
 * `/land` ([.agents/doors/land.md](./.agents/doors/land.md)) — Verify checks, add a DCO 1.1 trailer, fast-forward `main`, and push.
 
-See [.agents/README.md](./.agents/README.md) for all fifteen front-doors. Seven agent runtimes load them from projected skills and commands.
+See [.agents/README.md](./.agents/README.md) for all sixteen front-doors. Seven agent runtimes load them from projected skills and commands.
 Edit `.agents/` and run `cargo xtask agents render` after each agent-instruction change.
 
 ## Contribution Rules

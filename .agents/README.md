@@ -21,6 +21,7 @@ Land every finished change on `origin/main`.
 * `.agents/doors/hyperplan.md` (`/hyperplan`) — Parallel research and a cold-context plan audit.
 * `.agents/doors/spec.md` (`/spec`) — Specification, ADR, and ABI contract updates.
 * `.agents/doors/scout.md` (`/scout`) — Upstream project audit and dossier refresh.
+* `.agents/doors/recast.md` (`/recast`) — Room A study and Room B verification of a clean-room bundle.
 * `.agents/doors/ship.md` (`/ship`) — One plan item from design review to `origin/main`.
 * `.agents/doors/triage.md` (`/triage`) — Failure, plan, and GitHub issue triage.
 * `.agents/doors/fix.md` (`/fix`) — Issue intake, PR review, and Red-First fixes.

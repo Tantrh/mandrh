@@ -46,6 +46,6 @@ Open this repository in any supported agent runtime and use the canonical front-
 * `/start <slug>` ([.agents/doors/start.md](../.agents/doors/start.md)) — detached worktree setup from `origin/main`.
 * `/land` ([.agents/doors/land.md](../.agents/doors/land.md)) — checks, DCO 1.1 commit as `sarvex`, fast-forward `main`, and push.
 
-See [.agents/README.md](../.agents/README.md) for all fifteen front-doors and supported runtimes.
+See [.agents/README.md](../.agents/README.md) for all sixteen front-doors and supported runtimes.
 Trust the repository folder so Grok loads project rules, skills, and commands.
 Edit `.agents/` and run `cargo xtask agents render` after each agent-instruction change.
