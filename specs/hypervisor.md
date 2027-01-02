@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K42` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K43` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -53,8 +53,9 @@
 * **K40 virtual SError, virtual FIQ, watchdog, and VMGENID test:** `EL2` injects `HCR_EL2.VF` and `HCR_EL2.VSE` (`ESR_EL1.EC = 47`) independently into Guest `EL1`. `EL2` bumps a read-only `4 KiB` Stage-2 `L3` `VMGENID` page with `vSPI 55`, traps a hostile write, and evicts a `DAIF = 0x3C0` guest via `CNTHP` `PPI 26` with a `CapAuditRing` chain proof.
 * **K41 EL2 hardware debug and introspection test:** `EL2` enables `MDCR_EL2.TDE` against an `EL1` guest with zero debug vectors. It verifies `DBGBVR0_EL1` breakpoint retry, `DBGWVR0_EL1` store-only watchpoint read bypass and store retry, `MDSCR_EL1.SS` single-step after one instruction, and `BRK #65` step-over.
 * **K42 EL2 memory and cache trap test:** `EL2` enables `HCR_EL2.TRVM`, `HCR_EL2.TDZ`, `HCR_EL2.TPC`, and `HCR_EL2.TPU`. It returns a shadow `TTBR0_EL1` value, emulates `64`-byte `DC ZVA`, downgrades `DC CIVAC` to `DC CVAC`, and re-issues `IC IALLU`.
+* **K43 EL2 HCR_EL2 trap matrix test:** `EL2` enables `HCR_EL2.TWE`, `HCR_EL2.TTLB`, `HCR_EL2.TSW`, and `HCR_EL2.TACR`. It traps `WFE`, emulates `TLBI VMALLE1` and `TLBI VAE1`, denies `DC CISW`, and virtualizes `ACTLR_EL1` as RAZ/WI.
 
-## K0–K42 Exit Criteria
+## K0–K43 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -102,4 +103,5 @@
 44. Read `Mandrh Substrate-K K40 vserr=47 vfiq=ok wdog=26 vmgen=55` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 45. Read `Mandrh Substrate-K K41 bpt=ok wpt=ok sstep=ok brk=65` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 46. Read `Mandrh Substrate-K K42 trvm=ok tdz=64 tpc=ok tpu=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-47. Keep primary gate `MN-3` at `planned`.
+47. Read `Mandrh Substrate-K K43 twe=ok ttlb=ok tsw=ok tacr=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+48. Keep primary gate `MN-3` at `planned`.

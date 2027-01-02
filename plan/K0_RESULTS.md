@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K42` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K43` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -55,6 +55,7 @@ This receipt records the `K0`–`K42` boot results. Primary gate `MN-3` stays `p
 | `K40` | Virtual SError (`HCR_EL2.VSE`, `ESR_EL1.EC = 47`), Virtual FIQ (`HCR_EL2.VF`), `CNTHP` `PPI 26` watchdog eviction of a `DAIF = 0x3C0` guest with `CapAuditRing` chain proof, and read-only `VMGENID` epoch bump with `vSPI 55` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K41` | `EL2` hardware debug routing (`MDCR_EL2.TDE`): instruction breakpoint (`DBGBVR0_EL1`), store-only watchpoint (`DBGWVR0_EL1`), single-step (`MDSCR_EL1.SS`), and `BRK #65` trap on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K42` | `EL2` memory and cache traps: `HCR_EL2.TRVM` shadow `TTBR0_EL1`, `HCR_EL2.TDZ` `DC ZVA` `64`-byte emulation, `HCR_EL2.TPC` `DC CIVAC` downgrade, and `HCR_EL2.TPU` `IC IALLU` trap on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K43` | `EL2` `HCR_EL2` trap matrix: `TWE` `WFE` trap, `TTLB` `TLBI VMALLE1`/`VAE1` emulation, `TSW` `DC CISW` denial, and `TACR` `ACTLR_EL1` RAZ/WI virtualization on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -104,6 +105,7 @@ This receipt records the `K0`–`K42` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K40 vserr=47 vfiq=ok wdog=26 vmgen=55`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K41 bpt=ok wpt=ok sstep=ok brk=65`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K42 trvm=ok tdz=64 tpc=ok tpu=ok`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K43 twe=ok ttlb=ok tsw=ok tacr=ok`.
 
 ## Reproduce Locally
 

@@ -180,6 +180,62 @@ pub const K41_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K41 bpt=ok wpt=ok sste
 /// Exact K42 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K42_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K42 trvm=ok tdz=64 tpc=ok tpu=ok\n";
 
+/// Exact K43 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K43_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K43 twe=ok ttlb=ok tsw=ok tacr=ok\n";
+
+/// `HCR_EL2.TWE` bit trapping `WFE` instructions executed at `EL0`/`EL1` to `EL2`.
+pub const HCR_EL2_TWE: u64 = 1u64 << 14;
+/// `HCR_EL2.TACR` bit trapping accesses to `ACTLR_EL1` to `EL2`.
+pub const HCR_EL2_TACR: u64 = 1u64 << 21;
+/// `HCR_EL2.TSW` bit trapping Set/Way data cache maintenance (`DC *SW`) to `EL2`.
+pub const HCR_EL2_TSW: u64 = 1u64 << 22;
+/// `HCR_EL2.TTLB` bit trapping `TLBI` maintenance instructions at `EL1` to `EL2`.
+pub const HCR_EL2_TTLB: u64 = 1u64 << 25;
+/// Guest `ACTLR_EL1` write probe token dropped (WI) by `EL2`.
+pub const K43_ACTLR_PROBE: u64 = 0xDEAD_BEEF;
+/// Guest `DC CISW` operand token trapped and denied by `EL2`.
+pub const K43_DC_CISW_ARG: u64 = 0x40;
+/// Guest `TLBI VAE1` operand token trapped and emulated by `EL2`.
+pub const K43_TLBI_VA_ARG: u64 = 0x0004_0200;
+/// `HVC` immediate emitted by K43 guest after completing all four `HCR_EL2` trap probes.
+pub const K43_HVC_DONE: u16 = 0x003C;
+
+/// Returns `true` when `esr` reports a trapped `WFE` instruction (`EC = 0x01`, `TI = 1`).
+pub const fn is_k43_trapped_wfe(esr: u64) -> bool {
+    decode_esr_ec(esr) == ESR_EC_WFX && (decode_esr_iss(esr) & 0x03) == 1
+}
+
+/// Measured facts printed on the K43 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K43BootSummary {
+    pub twe_ok: bool,
+    pub ttlb_ok: bool,
+    pub tsw_ok: bool,
+    pub tacr_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k43_line(summary: K43BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K43 twe=");
+    push_bytes(buf, &mut pos, if summary.twe_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" ttlb=");
+    push_bytes(buf, &mut pos, if summary.ttlb_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" tsw=");
+    push_bytes(buf, &mut pos, if summary.tsw_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" tacr=");
+    push_bytes(buf, &mut pos, if summary.tacr_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K43 verification line.
+pub fn contains_k43_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K43_EXPECTED_LINE.len())
+        .any(|window| window == K43_EXPECTED_LINE)
+}
+
 /// `HCR_EL2.TPC` (`TPCP`) bit trapping Point-of-Coherency cache maintenance (`DC CIVAC`, `DC CVAC`).
 pub const HCR_EL2_TPC: u64 = 1u64 << 23;
 /// `HCR_EL2.TPU` bit trapping Point-of-Unification cache maintenance (`IC IALLU`, `DC CVAU`).
@@ -3030,6 +3086,56 @@ impl SysRegTrap {
             && self.crn == 7
             && self.crm == 5
             && self.op2 == 0
+    }
+
+    /// Returns `true` when the trapped instruction is `MSR ACTLR_EL1, <Xt>`.
+    pub const fn is_actlr_el1_write(&self) -> bool {
+        !self.is_read
+            && self.op0 == 3
+            && self.op1 == 0
+            && self.crn == 1
+            && self.crm == 0
+            && self.op2 == 1
+    }
+
+    /// Returns `true` when the trapped instruction is `MRS <Xt>, ACTLR_EL1`.
+    pub const fn is_actlr_el1_read(&self) -> bool {
+        self.is_read
+            && self.op0 == 3
+            && self.op1 == 0
+            && self.crn == 1
+            && self.crm == 0
+            && self.op2 == 1
+    }
+
+    /// Returns `true` when the trapped instruction is `DC CISW, <Xt>`.
+    pub const fn is_dc_cisw(&self) -> bool {
+        !self.is_read
+            && self.op0 == 1
+            && self.op1 == 0
+            && self.crn == 7
+            && self.crm == 14
+            && self.op2 == 2
+    }
+
+    /// Returns `true` when the trapped instruction is `TLBI VMALLE1`.
+    pub const fn is_tlbi_vmalle1(&self) -> bool {
+        !self.is_read
+            && self.op0 == 1
+            && self.op1 == 0
+            && self.crn == 8
+            && self.crm == 7
+            && self.op2 == 0
+    }
+
+    /// Returns `true` when the trapped instruction is `TLBI VAE1, <Xt>`.
+    pub const fn is_tlbi_vae1(&self) -> bool {
+        !self.is_read
+            && self.op0 == 1
+            && self.op1 == 0
+            && self.crn == 8
+            && self.crm == 7
+            && self.op2 == 1
     }
 }
 
@@ -9500,6 +9606,88 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K42 trvm=err tdz=0 tpc=err tpu=err\n"
+        );
+    }
+
+    #[test]
+    fn k43_twe_ttlb_tsw_tacr_and_format_line() {
+        assert_eq!(HCR_EL2_TWE, 1u64 << 14);
+        assert_eq!(HCR_EL2_TACR, 1u64 << 21);
+        assert_eq!(HCR_EL2_TSW, 1u64 << 22);
+        assert_eq!(HCR_EL2_TTLB, 1u64 << 25);
+
+        let wfe_esr = ((ESR_EC_WFX as u64) << 26) | 1;
+        let wfi_esr = (ESR_EC_WFX as u64) << 26;
+        assert!(is_k43_trapped_wfe(wfe_esr));
+        assert!(!is_k43_trapped_wfe(wfi_esr));
+        assert!(!is_k43_trapped_wfe(((ESR_EC_HVC64 as u64) << 26) | 1));
+
+        let mk_sys = |op0: u64, op1: u64, crn: u64, crm: u64, op2: u64, rt: u64, is_rd: u64| {
+            ((ESR_EC_SYS64 as u64) << 26)
+                | (op0 << 20)
+                | (op2 << 17)
+                | (op1 << 14)
+                | (crn << 10)
+                | (rt << 5)
+                | (crm << 1)
+                | is_rd
+        };
+        let Some(actlr_wr) = decode_sysreg_trap(mk_sys(3, 0, 1, 0, 1, 10, 0)) else {
+            panic!("actlr_el1 write must decode");
+        };
+        assert!(actlr_wr.is_actlr_el1_write());
+        assert!(!actlr_wr.is_actlr_el1_read());
+
+        let Some(actlr_rd) = decode_sysreg_trap(mk_sys(3, 0, 1, 0, 1, 11, 1)) else {
+            panic!("actlr_el1 read must decode");
+        };
+        assert!(actlr_rd.is_actlr_el1_read());
+        assert!(!actlr_rd.is_actlr_el1_write());
+
+        let Some(cisw) = decode_sysreg_trap(mk_sys(1, 0, 7, 14, 2, 12, 0)) else {
+            panic!("dc cisw must decode");
+        };
+        assert!(cisw.is_dc_cisw());
+        assert!(!cisw.is_tlbi_vmalle1());
+
+        let Some(vmalle1) = decode_sysreg_trap(mk_sys(1, 0, 8, 7, 0, 31, 0)) else {
+            panic!("tlbi vmalle1 must decode");
+        };
+        assert!(vmalle1.is_tlbi_vmalle1());
+        assert!(!vmalle1.is_tlbi_vae1());
+
+        let Some(vae1) = decode_sysreg_trap(mk_sys(1, 0, 8, 7, 1, 13, 0)) else {
+            panic!("tlbi vae1 must decode");
+        };
+        assert!(vae1.is_tlbi_vae1());
+        assert!(!vae1.is_tlbi_vmalle1());
+        assert!(!vae1.is_dc_cisw());
+
+        let mut buf = [0u8; 96];
+        let len = format_k43_line(
+            K43BootSummary {
+                twe_ok: true,
+                ttlb_ok: true,
+                tsw_ok: true,
+                tacr_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K43_EXPECTED_LINE);
+        assert!(contains_k43_line(&buf[..len]));
+
+        let err_len = format_k43_line(
+            K43BootSummary {
+                twe_ok: false,
+                ttlb_ok: false,
+                tsw_ok: false,
+                tacr_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K43 twe=err ttlb=err tsw=err tacr=err\n"
         );
     }
 }

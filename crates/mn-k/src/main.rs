@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K42 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K43 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -26,66 +26,67 @@ mod bare {
         GICD_ITARGETSR26, GICD_ITARGETSR27, GICD_SGIR, GICH_APR, GICH_BASE, GICH_EISR0,
         GICH_ELRSR0, GICH_HCR, GICH_HCR_EN, GICH_HCR_UIE, GICH_LR0, GICH_MISR, GICH_MISR_EOI,
         GICH_MISR_U, GICH_VTR, GICV2M_BASE, GICV2M_MSI_SETSPI_NS, GICV2M_MSI_TYPER, HCR_EL2_AMO,
-        HCR_EL2_FMO, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TDZ, HCR_EL2_TID3, HCR_EL2_TPC, HCR_EL2_TPU,
-        HCR_EL2_TRVM, HCR_EL2_TSC, HCR_EL2_TVM, HCR_EL2_TWI, HCR_EL2_VF, HCR_EL2_VI, HCR_EL2_VSE,
-        K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
-        K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
-        K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
-        K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
-        K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT,
-        K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A,
-        K8_VMID_B, K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI,
-        K10_VDEV_ACK, K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary,
-        K11_CNTVOFF, K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary,
-        K12_HVC_IPC_RECV, K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT,
-        K13_VM1_MAGIC, K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA,
-        K14_VGIC_SPI_ID, K14BootSummary, K14GuestTableAddrs, K15_VIRTIO_IRQ_ID,
-        K15_VIRTIO_MMIO_IPA, K15_VIRTIO_MMIO_SIZE, K15BootSummary, K15GuestMapSpec,
-        K15VirtioMmioDev, K16_RNG_REQ_LEN, K16_RNG_SEED, K16_VIRTIO_MMIO_IPA, K16_VIRTIO_MMIO_SIZE,
-        K16_VIRTQ_SIZE, K16BootSummary, K16VirtioRngDev, K17_BLK_SECTOR_SIZE, K17_VIRTIO_BLK_IPA,
-        K17_VIRTIO_BLK_IRQ_ID, K17_VIRTIO_BLK_SIZE, K17BootSummary, K17VirtioBlkDev, K18_HVC_PSCI,
-        K18_VUART_EXPECTED_TX, K18_VUART_IPA, K18_VUART_SIZE, K18BootSummary, K18PsciAction,
-        K18VirtualUart, K19_VGICD_IPA, K19_VGICD_SIZE, K19_VMPIDR_VALUE, K19_VPIDR_VALUE,
-        K19_VSGI_ID, K19BootSummary, K19VirtualGicd, K20BootSummary, K21BootSummary,
-        K22BootSummary, K23_RNG_DMA_LEN, K23_VIRTQ_SIZE, K23BootSummary, K24_GUEST_CFG_OFFSET,
-        K24_PCIE_INTX_BIT, K24_PCIE_INTX_SPI, K24BootSummary, K24GuestCfg, K25_CRASH_EXIT_CODE,
-        K25_CRASH_IPA, K25_GUEST_CFG_OFFSET, K25_HVC_IPC_RECV, K25_HVC_IPC_SEND, K25BootSummary,
-        K25GuestCfg, K26_FAULT_DMA_LEN, K26_RO_SENTINEL, K26BootSummary, K26SmmuL3Spec,
-        K27BootSummary, K28_MSI_IOVA, K28_MSIX_ICFGR_EDGE_BIT, K28_MSIX_SPI, K28_MSIX_SPI_BIT,
-        K28BootSummary, K28SmmuMsiSpec, K29_HVC_APP_READY, K29_HVC_EXIT, K29_HVC_IPC_RECV,
-        K29_HVC_IPC_SEND, K29_IPI_SGI_ID, K29_SMMU_VMID, K29BootSummary, K30_S1_BUF_IOVA,
-        K30_S1_RING_IOVA, K30_S1_UNMAPPED_IOVA, K30_SMMU_ASID, K30BootSummary, K30SmmuS1Spec,
-        K31_L1STD_SPAN_64, K31_S1_BUF2_IOVA, K31_SMMU_ASID_B, K31_STRTAB_LOG2SIZE, K31BootSummary,
-        K31SmmuS1Spec, K32_HVC_VM_DONE, K32_MAX_TICKS, K32BootSummary, K32VCpuCtx,
-        K33_GUEST_CODE_IPA, K33_GUEST_RO_PROBE_OFFSET, K33_GUEST_STACK_IPA, K33_GUEST_WITNESS,
-        K33_HVC_MEASURED_OK, K33_MAX_IMAGE_BYTES, K33_MIN_VALID_EPOCH, K33BootSummary,
-        K33Stage2Spec, K34_HVC_MIGRATED_DONE, K34_IPI_SGI_ID, K34_VMPIDR_VCPU0, K34BootSummary,
-        K35_BASE_WORD0, K35_BASE_WORD1, K35_BRANCH_MUTATION, K35_BUDGET_DENIED_TOKEN,
-        K35_BUDGET_IPA, K35_COW_IPA, K35_DIRTY_BUDGET, K35_HVC_PARENT_OK, K35_STACK_IPA,
-        K35_TAIL_MARKER, K35BootSummary, K35CowStage2Spec, K36_HVC_DONE, K36_INT_EXPECT,
-        K36_VM_A_Q_BASE, K36_VM_B_Q_BASE, K36BootSummary, K36FpCtx, K37_HVC_DONE,
-        K37_SMC_DENIED_RET, K37BootSummary, K38_HVC_DONE, K38_PRIO_HIGH, K38_PRIO_LOW,
-        K38_PRIO_MID, K38_VSPI_HIGH, K38_VSPI_LOW, K38_VSPI_REFILL, K38BootSummary, K39_HVC_DONE,
-        K39_PHASE1_MAGIC, K39_STACK_IPA, K39_SYNC_IPA, K39_TARGET_IPA, K39BootSummary,
-        K39Stage2Spec, K40_HVC_CLEAR_VF, K40_HVC_CLEAR_VSE, K40_HVC_DONE, K40_HVC_VMGEN_BUMP,
-        K40_STACK_IPA, K40_VMGEN_IPA, K40_VMGEN_VSPI, K40BootSummary, K40Stage2Spec,
-        K41_HVC_ARM_SSTEP, K41_HVC_DONE, K41_STACK_IPA, K41_WATCH_INIT, K41_WATCH_IPA,
-        K41_WATCH_MAGIC, K41BootSummary, K41Stage2Spec, K42_DATA_IPA, K42_HVC_DONE,
-        K42_SHADOW_TTBR0, K42_STACK_IPA, K42_TAIL_CANARY, K42BootSummary, KernelLayout,
-        MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE,
-        MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
-        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
-        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
-        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
-        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
-        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
-        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
-        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
-        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PciMsixCap,
-        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
-        SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
-        SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
-        SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
+        HCR_EL2_FMO, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TACR, HCR_EL2_TDZ, HCR_EL2_TID3, HCR_EL2_TPC,
+        HCR_EL2_TPU, HCR_EL2_TRVM, HCR_EL2_TSC, HCR_EL2_TSW, HCR_EL2_TTLB, HCR_EL2_TVM,
+        HCR_EL2_TWE, HCR_EL2_TWI, HCR_EL2_VF, HCR_EL2_VI, HCR_EL2_VSE, K0_BANNER, K1BootSummary,
+        K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC,
+        K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL,
+        K5_DOM_A_SECRET, K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary,
+        K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC, K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND,
+        K6BootSummary, K6IpcState, K7_HVC_EXIT, K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary,
+        K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A, K8_VMID_B, K8BootSummary, K9_IPI_TOKEN,
+        K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI, K10_VDEV_ACK, K10_VDEV_CMD,
+        K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary, K11_CNTVOFF, K11_HVC_CAP_CHECK,
+        K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary, K12_HVC_IPC_RECV, K12_HVC_IPC_SEND,
+        K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT, K13_VM1_MAGIC, K13_VM2_MAGIC,
+        K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA, K14_VGIC_SPI_ID,
+        K14BootSummary, K14GuestTableAddrs, K15_VIRTIO_IRQ_ID, K15_VIRTIO_MMIO_IPA,
+        K15_VIRTIO_MMIO_SIZE, K15BootSummary, K15GuestMapSpec, K15VirtioMmioDev, K16_RNG_REQ_LEN,
+        K16_RNG_SEED, K16_VIRTIO_MMIO_IPA, K16_VIRTIO_MMIO_SIZE, K16_VIRTQ_SIZE, K16BootSummary,
+        K16VirtioRngDev, K17_BLK_SECTOR_SIZE, K17_VIRTIO_BLK_IPA, K17_VIRTIO_BLK_IRQ_ID,
+        K17_VIRTIO_BLK_SIZE, K17BootSummary, K17VirtioBlkDev, K18_HVC_PSCI, K18_VUART_EXPECTED_TX,
+        K18_VUART_IPA, K18_VUART_SIZE, K18BootSummary, K18PsciAction, K18VirtualUart,
+        K19_VGICD_IPA, K19_VGICD_SIZE, K19_VMPIDR_VALUE, K19_VPIDR_VALUE, K19_VSGI_ID,
+        K19BootSummary, K19VirtualGicd, K20BootSummary, K21BootSummary, K22BootSummary,
+        K23_RNG_DMA_LEN, K23_VIRTQ_SIZE, K23BootSummary, K24_GUEST_CFG_OFFSET, K24_PCIE_INTX_BIT,
+        K24_PCIE_INTX_SPI, K24BootSummary, K24GuestCfg, K25_CRASH_EXIT_CODE, K25_CRASH_IPA,
+        K25_GUEST_CFG_OFFSET, K25_HVC_IPC_RECV, K25_HVC_IPC_SEND, K25BootSummary, K25GuestCfg,
+        K26_FAULT_DMA_LEN, K26_RO_SENTINEL, K26BootSummary, K26SmmuL3Spec, K27BootSummary,
+        K28_MSI_IOVA, K28_MSIX_ICFGR_EDGE_BIT, K28_MSIX_SPI, K28_MSIX_SPI_BIT, K28BootSummary,
+        K28SmmuMsiSpec, K29_HVC_APP_READY, K29_HVC_EXIT, K29_HVC_IPC_RECV, K29_HVC_IPC_SEND,
+        K29_IPI_SGI_ID, K29_SMMU_VMID, K29BootSummary, K30_S1_BUF_IOVA, K30_S1_RING_IOVA,
+        K30_S1_UNMAPPED_IOVA, K30_SMMU_ASID, K30BootSummary, K30SmmuS1Spec, K31_L1STD_SPAN_64,
+        K31_S1_BUF2_IOVA, K31_SMMU_ASID_B, K31_STRTAB_LOG2SIZE, K31BootSummary, K31SmmuS1Spec,
+        K32_HVC_VM_DONE, K32_MAX_TICKS, K32BootSummary, K32VCpuCtx, K33_GUEST_CODE_IPA,
+        K33_GUEST_RO_PROBE_OFFSET, K33_GUEST_STACK_IPA, K33_GUEST_WITNESS, K33_HVC_MEASURED_OK,
+        K33_MAX_IMAGE_BYTES, K33_MIN_VALID_EPOCH, K33BootSummary, K33Stage2Spec,
+        K34_HVC_MIGRATED_DONE, K34_IPI_SGI_ID, K34_VMPIDR_VCPU0, K34BootSummary, K35_BASE_WORD0,
+        K35_BASE_WORD1, K35_BRANCH_MUTATION, K35_BUDGET_DENIED_TOKEN, K35_BUDGET_IPA, K35_COW_IPA,
+        K35_DIRTY_BUDGET, K35_HVC_PARENT_OK, K35_STACK_IPA, K35_TAIL_MARKER, K35BootSummary,
+        K35CowStage2Spec, K36_HVC_DONE, K36_INT_EXPECT, K36_VM_A_Q_BASE, K36_VM_B_Q_BASE,
+        K36BootSummary, K36FpCtx, K37_HVC_DONE, K37_SMC_DENIED_RET, K37BootSummary, K38_HVC_DONE,
+        K38_PRIO_HIGH, K38_PRIO_LOW, K38_PRIO_MID, K38_VSPI_HIGH, K38_VSPI_LOW, K38_VSPI_REFILL,
+        K38BootSummary, K39_HVC_DONE, K39_PHASE1_MAGIC, K39_STACK_IPA, K39_SYNC_IPA,
+        K39_TARGET_IPA, K39BootSummary, K39Stage2Spec, K40_HVC_CLEAR_VF, K40_HVC_CLEAR_VSE,
+        K40_HVC_DONE, K40_HVC_VMGEN_BUMP, K40_STACK_IPA, K40_VMGEN_IPA, K40_VMGEN_VSPI,
+        K40BootSummary, K40Stage2Spec, K41_HVC_ARM_SSTEP, K41_HVC_DONE, K41_STACK_IPA,
+        K41_WATCH_INIT, K41_WATCH_IPA, K41_WATCH_MAGIC, K41BootSummary, K41Stage2Spec,
+        K42_DATA_IPA, K42_HVC_DONE, K42_SHADOW_TTBR0, K42_STACK_IPA, K42_TAIL_CANARY,
+        K42BootSummary, K43_ACTLR_PROBE, K43_DC_CISW_ARG, K43_HVC_DONE, K43_TLBI_VA_ARG,
+        K43BootSummary, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM,
+        MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX,
+        PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT,
+        PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT,
+        PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE,
+        PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE,
+        PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR,
+        PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF,
+        PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO,
+        PSCI_0_2_FN64_CPU_ON, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable,
+        PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M,
+        SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS,
+        SMMU_CMDQ_PROD, SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT,
+        SMMU_CR0, SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
         SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
         SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION, SMMU_EVT_F_TRANSLATION, SMMU_GBPA,
         SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR, SMMU_GERROR_CMDQ_ERR,
@@ -122,14 +123,14 @@ mod bare {
         format_k25_line, format_k26_line, format_k27_line, format_k28_line, format_k29_line,
         format_k30_line, format_k31_line, format_k32_line, format_k33_line, format_k34_line,
         format_k35_line, format_k36_line, format_k37_line, format_k38_line, format_k39_line,
-        format_k40_line, format_k41_line, format_k42_line, gicd_sgir_target_cpu,
+        format_k40_line, format_k41_line, format_k42_line, format_k43_line, gicd_sgir_target_cpu,
         gich_all_lrs_empty, gich_lr_offset, gich_lr_pending, gich_lr_pending_eoi, gich_lr_state,
         gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
         is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
         is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
         is_k20_s2_ro_write_fault, is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap,
         is_k37_smc_trap, is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap,
-        is_k41_softstep_trap, is_k41_store_watchpoint_trap, is_virtio_rng_pci,
+        is_k41_softstep_trap, is_k41_store_watchpoint_trap, is_k43_trapped_wfe, is_virtio_rng_pci,
         k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32,
         k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
         k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order, k39_tlbi_ipas2_arg,
@@ -375,6 +376,14 @@ mod bare {
     static K42_TPC_TRAPPED: AtomicBool = AtomicBool::new(false);
     static K42_TPU_TRAPPED: AtomicBool = AtomicBool::new(false);
     static K42_GUEST_OK: AtomicBool = AtomicBool::new(false);
+    static K43_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K43_TWE_COUNT: AtomicU32 = AtomicU32::new(0);
+    static K43_TTLB_VMALL_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K43_TTLB_VA_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K43_TSW_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K43_TACR_WR_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K43_TACR_RD_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K43_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -499,6 +508,7 @@ mod bare {
         static __k41_sstep_insn: u8;
         static __k41_sstep_after: u8;
         static __k42_cache_traps_guest_el1: u8;
+        static __k43_hcr_traps_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4303,6 +4313,38 @@ mod bare {
         1:
             wfe
             b 1b
+
+        .global __k43_hcr_traps_guest_el1
+        __k43_hcr_traps_guest_el1:
+            mov x19, #1
+            // Probe 1 (`HCR_EL2.TWE`): `sevl` + `wfe` clears the event register so the second `wfe` traps.
+            sevl
+            wfe
+            wfe
+            // Probe 2 (`HCR_EL2.TACR`): write probe (WI) then read back (RAZ = 0).
+            movz x10, #0xBEEF
+            movk x10, #0xDEAD, lsl #16
+            msr actlr_el1, x10
+            mov x11, #-1
+            mrs x11, actlr_el1
+            cbz x11, 2f
+            mov x19, #0
+        2:
+            // Probe 3 (`HCR_EL2.TSW`): destructive set/way cache op trapped and denied.
+            mov x12, #0x40
+            dc cisw, x12
+            // Probe 4 (`HCR_EL2.TTLB`): `TLBI VMALLE1` and `TLBI VAE1` trapped and emulated.
+            tlbi vmalle1
+            movz x13, #0x0200
+            movk x13, #0x0004, lsl #16
+            tlbi vae1, x13
+            dsb ish
+            isb
+            mov x0, x19
+            hvc #0x3c
+        1:
+            wfe
+            b 1b
         "#
     );
 
@@ -5696,6 +5738,88 @@ mod bare {
                 }
                 K42_TPU_TRAPPED.store(true, Ordering::SeqCst);
                 return 1;
+            }
+        }
+        if is_k7_hvc(esr, K43_HVC_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let flag = unsafe { read_volatile(regs) };
+            K43_GUEST_OK.store(flag == 1, Ordering::SeqCst);
+            return 2;
+        }
+        if K43_ACTIVE.load(Ordering::SeqCst) {
+            if is_k43_trapped_wfe(esr) {
+                K43_TWE_COUNT.fetch_add(1, Ordering::SeqCst);
+                return 1;
+            }
+            if let Some(sys) = decode_sysreg_trap(esr) {
+                if sys.is_actlr_el1_write() {
+                    let val = if usize::from(sys.rt) < 20 {
+                        // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                        unsafe { read_volatile(regs.add(usize::from(sys.rt))) }
+                    } else {
+                        0
+                    };
+                    if val == K43_ACTLR_PROBE {
+                        K43_TACR_WR_TRAPPED.store(true, Ordering::SeqCst);
+                    }
+                    return 1;
+                }
+                if sys.is_actlr_el1_read() {
+                    if usize::from(sys.rt) < 20 {
+                        // SAFETY: Return RAZ (`0`) for virtualized `ACTLR_EL1` reads.
+                        unsafe {
+                            write_volatile(regs.add(usize::from(sys.rt)), 0);
+                        }
+                    }
+                    K43_TACR_RD_TRAPPED.store(true, Ordering::SeqCst);
+                    return 1;
+                }
+                if sys.is_dc_cisw() {
+                    let arg = if usize::from(sys.rt) < 20 {
+                        // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                        unsafe { read_volatile(regs.add(usize::from(sys.rt))) }
+                    } else {
+                        0
+                    };
+                    if arg == K43_DC_CISW_ARG {
+                        // SAFETY: Deny destructive set/way cache maintenance; emit barrier only.
+                        unsafe {
+                            core::arch::asm!("dsb ish", options(nomem, nostack));
+                        }
+                        K43_TSW_TRAPPED.store(true, Ordering::SeqCst);
+                    }
+                    return 1;
+                }
+                if sys.is_tlbi_vmalle1() {
+                    // SAFETY: Emulate `TLBI VMALLE1` safely at `EL2` without indexing `regs`.
+                    unsafe {
+                        core::arch::asm!("tlbi vmalle1", "dsb ish", "isb", options(nomem, nostack),);
+                    }
+                    K43_TTLB_VMALL_TRAPPED.store(true, Ordering::SeqCst);
+                    return 1;
+                }
+                if sys.is_tlbi_vae1() {
+                    let va = if usize::from(sys.rt) < 20 {
+                        // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                        unsafe { read_volatile(regs.add(usize::from(sys.rt))) }
+                    } else {
+                        0
+                    };
+                    if va == K43_TLBI_VA_ARG {
+                        // SAFETY: Emulate `TLBI VAE1` for the guest token operand at `EL2`.
+                        unsafe {
+                            core::arch::asm!(
+                                "tlbi vae1, {va}",
+                                "dsb ish",
+                                "isb",
+                                va = in(reg) va,
+                                options(nomem, nostack),
+                            );
+                        }
+                        K43_TTLB_VA_TRAPPED.store(true, Ordering::SeqCst);
+                    }
+                    return 1;
+                }
             }
         }
         if K39_ACTIVE.load(Ordering::SeqCst) {
@@ -15668,6 +15792,83 @@ mod bare {
         (trvm_ok, tdz_bytes, tpc_ok, tpu_ok)
     }
 
+    fn run_k43_hcr_trap_matrix_test() -> (bool, bool, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, false, false, false);
+        };
+        let Some(stack_pa) = alloc.alloc_frame() else {
+            return (false, false, false, false);
+        };
+        zero_scrub_frame(stack_pa);
+
+        // SAFETY: Single-core `EL2` reuses `L1_STAGE2` identity map for `VMID 1` in K43.
+        let built = unsafe { build_stage2_identity(&mut *L1_STAGE2.0.get()) };
+        if !built {
+            zero_scrub_frame(stack_pa);
+            let _ = alloc.free_frame(stack_pa);
+            return (false, false, false, false);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        K43_TWE_COUNT.store(0, Ordering::SeqCst);
+        K43_TTLB_VMALL_TRAPPED.store(false, Ordering::SeqCst);
+        K43_TTLB_VA_TRAPPED.store(false, Ordering::SeqCst);
+        K43_TSW_TRAPPED.store(false, Ordering::SeqCst);
+        K43_TACR_WR_TRAPPED.store(false, Ordering::SeqCst);
+        K43_TACR_RD_TRAPPED.store(false, Ordering::SeqCst);
+        K43_GUEST_OK.store(false, Ordering::SeqCst);
+        K43_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        // SAFETY: Enable `HCR_EL2.(TWE | TACR | TSW | TTLB)`, enter K43 guest, then restore `HCR_EL2`.
+        unsafe {
+            core::arch::asm!("mrs {old_h}, hcr_el2", old_h = out(reg) saved_hcr, options(nomem, nostack));
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI))
+                | HCR_EL2_K7
+                | HCR_EL2_TWE
+                | HCR_EL2_TACR
+                | HCR_EL2_TSW
+                | HCR_EL2_TTLB;
+            core::arch::asm!(
+                "msr sctlr_el1, xzr",
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) new_hcr,
+                options(nomem, nostack),
+            );
+            let _ = k12_enter_el1(
+                (&raw const __k43_hcr_traps_guest_el1) as u64,
+                (stack_pa + PAGE_SIZE) as u64,
+                0,
+                0,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            core::arch::asm!(
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        K43_ACTIVE.store(false, Ordering::SeqCst);
+        zero_scrub_frame(stack_pa);
+        let freed_ok = alloc.free_frame(stack_pa);
+
+        let guest_ok = K43_GUEST_OK.load(Ordering::SeqCst) && freed_ok;
+        let twe_ok = guest_ok && K43_TWE_COUNT.load(Ordering::SeqCst) >= 1;
+        let ttlb_ok = guest_ok
+            && K43_TTLB_VMALL_TRAPPED.load(Ordering::SeqCst)
+            && K43_TTLB_VA_TRAPPED.load(Ordering::SeqCst);
+        let tsw_ok = guest_ok && K43_TSW_TRAPPED.load(Ordering::SeqCst);
+        let tacr_ok = guest_ok
+            && K43_TACR_WR_TRAPPED.load(Ordering::SeqCst)
+            && K43_TACR_RD_TRAPPED.load(Ordering::SeqCst);
+        (twe_ok, ttlb_ok, tsw_ok, tacr_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -16225,6 +16426,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k42_len], pl011_tx_full, pl011_write);
+            let (twe_ok, ttlb_ok, tsw_ok, tacr_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k43_hcr_trap_matrix_test()
+                } else {
+                    (false, false, false, false)
+                };
+            let k43_len = format_k43_line(
+                K43BootSummary {
+                    twe_ok,
+                    ttlb_ok,
+                    tsw_ok,
+                    tacr_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k43_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.
