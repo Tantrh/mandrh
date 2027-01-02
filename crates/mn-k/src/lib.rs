@@ -631,6 +631,23 @@ pub struct K46BootSummary {
     pub bad_tgt_rej: bool,
 }
 
+impl K46BootSummary {
+    /// Retain the guest observations even when a separate relay or teardown check fails.
+    pub const fn from_relay(
+        relay_ok: bool,
+        ipi_0to1: u32,
+        ipi_1to0: u32,
+        bad_tgt_rej: bool,
+    ) -> Self {
+        Self {
+            smp_vgic: if relay_ok { 2 } else { 1 },
+            ipi_0to1,
+            ipi_1to0,
+            bad_tgt_rej,
+        }
+    }
+}
+
 /// Formats `summary` into `buf` without heap allocation and returns the byte length written.
 pub fn format_k46_line(summary: K46BootSummary, buf: &mut [u8; 96]) -> usize {
     let mut pos = 0usize;
@@ -11026,6 +11043,29 @@ mod tests {
             &buf[..err_len],
             b"Mandrh Substrate-K K45 psci=err standby=0 pwrdn=err bad_ep=err\n"
         );
+    }
+
+    #[test]
+    fn k46_timeout_preserves_each_observed_event() {
+        let partial = K46BootSummary::from_relay(false, 6, 0, true);
+        assert_eq!(partial.smp_vgic, 1);
+        assert_eq!(partial.ipi_0to1, 6);
+        assert_eq!(partial.ipi_1to0, 0);
+        assert!(partial.bad_tgt_rej);
+
+        let mut line = [0u8; 96];
+        for missing in [
+            partial,
+            K46BootSummary::from_relay(false, 6, 7, true),
+            K46BootSummary::from_relay(true, 0, 7, true),
+            K46BootSummary::from_relay(true, 6, 0, true),
+            K46BootSummary::from_relay(true, 6, 7, false),
+        ] {
+            let len = format_k46_line(missing, &mut line);
+            assert!(!contains_k46_line(&line[..len]));
+        }
+        let len = format_k46_line(K46BootSummary::from_relay(true, 6, 7, true), &mut line);
+        assert!(contains_k46_line(&line[..len]));
     }
 
     #[test]

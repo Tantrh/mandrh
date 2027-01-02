@@ -4608,6 +4608,28 @@ mod bare {
             wfe
             b 1b
 
+        // Allow 500 ms for the other vCPU to run on a busy host. The IRQ
+        // handler writes x5 and clobbers x10/x11. Bound a stopped clock too.
+        .macro K46_WAIT_VSGI
+            mrs x14, cntfrq_el0
+            lsr x14, x14, #1
+            isb
+            mrs x15, cntvct_el0
+            mov x12, #0x1000000
+        1:
+            cbnz x5, 2f
+            isb
+            mrs x16, cntvct_el0
+            sub x16, x16, x15
+            cmp x16, x14
+            b.hs 2f
+            subs x12, x12, #1
+            b.ne 1b
+        2:
+            msr daifset, #2
+            isb
+        .endm
+
         .global __k46_vcpu1_el1
         __k46_vcpu1_el1:
             mov x19, #1
@@ -4627,15 +4649,7 @@ mod bare {
             msr daifclr, #2
             isb
             hvc #0x3f
-            movz x12, #0x0000
-            movk x12, #0x0200, lsl #16
-        1:
-            cbnz x5, 2f
-            subs x12, x12, #1
-            b.ne 1b
-        2:
-            msr daifset, #2
-            isb
+            K46_WAIT_VSGI
             cmp x5, #6
             csel x19, x19, xzr, eq
             // Send `vSGI #7` back to `vCPU 0` via trapped `vGICD_SGIR`.
@@ -4671,15 +4685,7 @@ mod bare {
             movz w13, #6
             movk w13, #2, lsl #16
             str w13, [x0]
-            movz x12, #0x0000
-            movk x12, #0x0200, lsl #16
-        1:
-            cbnz x5, 2f
-            subs x12, x12, #1
-            b.ne 1b
-        2:
-            msr daifset, #2
-            isb
+            K46_WAIT_VSGI
             cmp x5, #7
             csel x19, x19, xzr, eq
             // Probe invalid target `vCPU 3` (`target_mask = 0x08`, `vSGI #8`).
@@ -17046,23 +17052,23 @@ mod bare {
         psci_el2_cpu_off();
     }
 
-    fn run_k46_smp_vgicd_sgi_test() -> (u32, u32, u32, bool) {
+    fn run_k46_smp_vgicd_sgi_test() -> K46BootSummary {
         let base = (&raw const __heap_frames_start) as usize;
         let end = (&raw const __heap_frames_end) as usize;
         let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
-            return (1, 0, 0, false);
+            return K46BootSummary::from_relay(false, 0, 0, false);
         };
         let Some(stack0_pa) = alloc.alloc_frame() else {
-            return (1, 0, 0, false);
+            return K46BootSummary::from_relay(false, 0, 0, false);
         };
         let Some(stack1_pa) = alloc.alloc_frame() else {
             let _ = alloc.free_frame(stack0_pa);
-            return (1, 0, 0, false);
+            return K46BootSummary::from_relay(false, 0, 0, false);
         };
         let Some(cpu1_el2_stack_pa) = alloc.alloc_frame() else {
             let _ = alloc.free_frame(stack1_pa);
             let _ = alloc.free_frame(stack0_pa);
-            return (1, 0, 0, false);
+            return K46BootSummary::from_relay(false, 0, 0, false);
         };
         zero_scrub_frame(stack0_pa);
         zero_scrub_frame(stack1_pa);
@@ -17077,7 +17083,7 @@ mod bare {
             let _ = alloc.free_frame(cpu1_el2_stack_pa);
             let _ = alloc.free_frame(stack1_pa);
             let _ = alloc.free_frame(stack0_pa);
-            return (1, 0, 0, false);
+            return K46BootSummary::from_relay(false, 0, 0, false);
         }
         install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
 
@@ -17205,19 +17211,12 @@ mod bare {
             && K46_VCPU1_OK.load(Ordering::SeqCst)
             && K46_SGI_0TO1_FWD.load(Ordering::SeqCst)
             && K46_SGI_1TO0_FWD.load(Ordering::SeqCst);
-        let smp_vgic = if all_ok { 2 } else { 1 };
-        let ipi_0to1 = if all_ok {
-            K46_VCPU1_GOT_VSGI.load(Ordering::SeqCst)
-        } else {
-            0
-        };
-        let ipi_1to0 = if all_ok {
-            K46_VCPU0_GOT_VSGI.load(Ordering::SeqCst)
-        } else {
-            0
-        };
-        let bad_tgt_rej = all_ok && K46_BAD_TGT_REJ.load(Ordering::SeqCst);
-        (smp_vgic, ipi_0to1, ipi_1to0, bad_tgt_rej)
+        K46BootSummary::from_relay(
+            all_ok,
+            K46_VCPU1_GOT_VSGI.load(Ordering::SeqCst),
+            K46_VCPU0_GOT_VSGI.load(Ordering::SeqCst),
+            K46_BAD_TGT_REJ.load(Ordering::SeqCst),
+        )
     }
 
     fn k47_save_vgic() -> K47VgicCtx {
@@ -18431,21 +18430,12 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k45_len], pl011_tx_full, pl011_write);
-            let (smp_vgic, ipi_0to1, ipi_1to0, bad_tgt_rej) =
-                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
-                    run_k46_smp_vgicd_sgi_test()
-                } else {
-                    (1, 0, 0, false)
-                };
-            let k46_len = format_k46_line(
-                K46BootSummary {
-                    smp_vgic,
-                    ipi_0to1,
-                    ipi_1to0,
-                    bad_tgt_rej,
-                },
-                &mut line,
-            );
+            let k46 = if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                run_k46_smp_vgicd_sgi_test()
+            } else {
+                K46BootSummary::from_relay(false, 0, 0, false)
+            };
+            let k46_len = format_k46_line(k46, &mut line);
             write_banner(&line[..k46_len], pl011_tx_full, pl011_write);
             let (act_save, vm2_iso, apr_mask, vmcr_ok) =
                 if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
