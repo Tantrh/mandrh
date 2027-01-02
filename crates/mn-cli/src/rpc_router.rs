@@ -313,7 +313,9 @@ impl HostRpcRouter {
                 dirty_ram_mib,
                 dirty_disk_mib,
             } => {
-                self.session.abort_branch(dirty_ram_mib, dirty_disk_mib);
+                if !self.session.abort_branch(dirty_ram_mib, dirty_disk_mib) {
+                    return Err(VmmError::UnknownBranchAllocation.into());
+                }
                 Ok(HostRpcReply::WorldAborted {
                     active_branches: self.session.tracker.active_branches,
                 })
@@ -2542,6 +2544,36 @@ mod tests {
         assert!(report.attest_tlv_roundtrip_ok);
         assert!(report.uki_bless_guard_ok);
         assert!(report.stream_frame_roundtrip_ok);
+        Ok(())
+    }
+
+    #[test]
+    fn budget_abort_rejects_mismatched_sizes_and_preserves_the_branch() -> Result<(), HostRpcError>
+    {
+        let mut router = HostRpcRouter::new(
+            CAP_FLAG_MANDRH_HOST_V1,
+            ForkTier::TierBStorageCow,
+            BranchBudget::laptop_16gib_default(),
+        );
+        router.dispatch(HostRpcRequest::WorldFork {
+            depth: 1,
+            dirty_ram_mib: 128,
+            dirty_disk_mib: 64,
+        })?;
+        assert_eq!(
+            router.dispatch(HostRpcRequest::WorldAbort {
+                dirty_ram_mib: 128,
+                dirty_disk_mib: 65,
+            }),
+            Err(HostRpcError::Vmm(VmmError::UnknownBranchAllocation))
+        );
+        assert_eq!(
+            router.dispatch(HostRpcRequest::WorldAbort {
+                dirty_ram_mib: 128,
+                dirty_disk_mib: 64,
+            })?,
+            HostRpcReply::WorldAborted { active_branches: 0 }
+        );
         Ok(())
     }
 

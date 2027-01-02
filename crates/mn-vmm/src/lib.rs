@@ -113,6 +113,7 @@ pub struct BranchBudgetTracker {
     pub dirty_ram_mib: u32,
     pub dirty_disk_mib: u32,
     pub wall_ms: u64,
+    allocations: [Option<(u32, u32)>; BranchBudget::HARD_MAX_BRANCHES as usize],
 }
 
 /// Typed errors emitted by `fork_world()`, launch policy, and `IntentPatch` replay.
@@ -133,6 +134,7 @@ pub enum VmmError {
     PrngReseedRequired,
     InvalidWatchdogTimeout,
     DuplicateBranchId,
+    UnknownBranchAllocation,
     ForkNetworkForbidden,
 }
 
@@ -271,6 +273,7 @@ impl BranchBudgetTracker {
             dirty_ram_mib: 0,
             dirty_disk_mib: 0,
             wall_ms: 0,
+            allocations: [None; BranchBudget::HARD_MAX_BRANCHES as usize],
         }
     }
 
@@ -280,19 +283,29 @@ impl BranchBudgetTracker {
         dirty_ram_mib: u32,
         dirty_disk_mib: u32,
     ) -> Result<(), VmmError> {
-        let next_branches = self.active_branches.saturating_add(1);
-        if next_branches > self.budget.max_branches {
+        if !self.budget.validate() {
+            return Err(VmmError::BudgetExceeded("invalid_budget"));
+        }
+        if self.active_branches >= self.budget.max_branches {
             return Err(VmmError::BudgetExceeded("max_branches"));
         }
-        let next_ram = self.dirty_ram_mib.saturating_add(dirty_ram_mib);
-        if next_ram > self.budget.max_dirty_ram_mib {
-            return Err(VmmError::BudgetExceeded("max_dirty_ram_mib"));
-        }
-        let next_disk = self.dirty_disk_mib.saturating_add(dirty_disk_mib);
-        if next_disk > self.budget.max_dirty_disk_mib {
-            return Err(VmmError::BudgetExceeded("max_dirty_disk_mib"));
-        }
-        self.active_branches = next_branches;
+        let next_ram = self
+            .dirty_ram_mib
+            .checked_add(dirty_ram_mib)
+            .filter(|&value| value <= self.budget.max_dirty_ram_mib)
+            .ok_or(VmmError::BudgetExceeded("max_dirty_ram_mib"))?;
+        let next_disk = self
+            .dirty_disk_mib
+            .checked_add(dirty_disk_mib)
+            .filter(|&value| value <= self.budget.max_dirty_disk_mib)
+            .ok_or(VmmError::BudgetExceeded("max_dirty_disk_mib"))?;
+        let slot = self
+            .allocations
+            .iter_mut()
+            .find(|slot| slot.is_none())
+            .ok_or(VmmError::BudgetExceeded("max_branches"))?;
+        *slot = Some((dirty_ram_mib, dirty_disk_mib));
+        self.active_branches += 1;
         self.dirty_ram_mib = next_ram;
         self.dirty_disk_mib = next_disk;
         Ok(())
@@ -309,39 +322,57 @@ impl BranchBudgetTracker {
 
     /// Accumulates decoded tokens and fails closed on budget overflow.
     pub fn record_tokens(&mut self, tokens: u64) -> Result<(), VmmError> {
-        let next = self.decode_tokens.saturating_add(tokens);
-        if next > self.budget.max_decode_tokens {
-            return Err(VmmError::BudgetExceeded("max_decode_tokens"));
-        }
+        let next = self
+            .decode_tokens
+            .checked_add(tokens)
+            .filter(|&value| value <= self.budget.max_decode_tokens)
+            .ok_or(VmmError::BudgetExceeded("max_decode_tokens"))?;
         self.decode_tokens = next;
         Ok(())
     }
 
     /// Accumulates inference cost in micro-USD and fails closed on budget overflow.
     pub fn record_usd_micros(&mut self, micros: u64) -> Result<(), VmmError> {
-        let next = self.usd_micros.saturating_add(micros);
-        if next > self.budget.max_usd_micros {
-            return Err(VmmError::BudgetExceeded("max_usd_micros"));
-        }
+        let next = self
+            .usd_micros
+            .checked_add(micros)
+            .filter(|&value| value <= self.budget.max_usd_micros)
+            .ok_or(VmmError::BudgetExceeded("max_usd_micros"))?;
         self.usd_micros = next;
         Ok(())
     }
 
     /// Accumulates wall-clock runtime and fails closed on budget overflow.
     pub fn record_wall_ms(&mut self, elapsed_ms: u64) -> Result<(), VmmError> {
-        let next = self.wall_ms.saturating_add(elapsed_ms);
-        if next > self.budget.max_wall_ms {
-            return Err(VmmError::BudgetExceeded("max_wall_ms"));
-        }
+        let next = self
+            .wall_ms
+            .checked_add(elapsed_ms)
+            .filter(|&value| value <= self.budget.max_wall_ms)
+            .ok_or(VmmError::BudgetExceeded("max_wall_ms"))?;
         self.wall_ms = next;
         Ok(())
     }
 
-    /// Releases a branch and reclaims its dirty RAM/disk accounting.
-    pub fn release_branch(&mut self, dirty_ram_mib: u32, dirty_disk_mib: u32) {
-        self.active_branches = self.active_branches.saturating_sub(1);
-        self.dirty_ram_mib = self.dirty_ram_mib.saturating_sub(dirty_ram_mib);
-        self.dirty_disk_mib = self.dirty_disk_mib.saturating_sub(dirty_disk_mib);
+    /// Releases one matching reservation. The current abort frame carries sizes only.
+    pub fn release_branch(&mut self, dirty_ram_mib: u32, dirty_disk_mib: u32) -> bool {
+        let Some(slot) = self
+            .allocations
+            .iter_mut()
+            .find(|slot| **slot == Some((dirty_ram_mib, dirty_disk_mib)))
+        else {
+            return false;
+        };
+        if self.active_branches == 0
+            || self.dirty_ram_mib < dirty_ram_mib
+            || self.dirty_disk_mib < dirty_disk_mib
+        {
+            return false;
+        }
+        *slot = None;
+        self.active_branches -= 1;
+        self.dirty_ram_mib -= dirty_ram_mib;
+        self.dirty_disk_mib -= dirty_disk_mib;
+        true
     }
 }
 
@@ -380,8 +411,10 @@ impl ForkWorldSession {
         dirty_ram_mib: u32,
         dirty_disk_mib: u32,
     ) -> Result<(), VmmError> {
-        self.tracker.record_depth(depth)?;
-        self.tracker.admit_branch(dirty_ram_mib, dirty_disk_mib)?;
+        let mut next = self.tracker;
+        next.record_depth(depth)?;
+        next.admit_branch(dirty_ram_mib, dirty_disk_mib)?;
+        self.tracker = next;
         self.membrane.reseal();
         Ok(())
     }
@@ -438,10 +471,13 @@ impl ForkWorldSession {
     }
 
     /// Aborts a branch, clears pending intents, re-seals the membrane, and reclaims usage.
-    pub fn abort_branch(&mut self, dirty_ram_mib: u32, dirty_disk_mib: u32) {
-        self.tracker.release_branch(dirty_ram_mib, dirty_disk_mib);
+    pub fn abort_branch(&mut self, dirty_ram_mib: u32, dirty_disk_mib: u32) -> bool {
+        if !self.tracker.release_branch(dirty_ram_mib, dirty_disk_mib) {
+            return false;
+        }
         self.pending = PendingProposal::Empty;
         self.membrane.reseal();
+        true
     }
 }
 
@@ -592,6 +628,93 @@ mod tests {
             })
             .validate()
         );
+    }
+
+    #[test]
+    fn budget_rejects_invalid_limits_and_honors_the_ceiling() -> Result<(), VmmError> {
+        let mut budget = BranchBudget::laptop_16gib_default();
+        for limit in [0, 5, u8::MAX] {
+            budget.max_branches = limit;
+            let mut tracker = BranchBudgetTracker::new(budget);
+            let before = tracker;
+            assert!(tracker.admit_branch(1, 1).is_err());
+            assert_eq!(tracker, before);
+        }
+        budget.max_branches = BranchBudget::HARD_MAX_BRANCHES;
+        let mut tracker = BranchBudgetTracker::new(budget);
+        for _ in 0..BranchBudget::HARD_MAX_BRANCHES {
+            tracker.admit_branch(1, 1)?;
+        }
+        let full = tracker;
+        assert!(tracker.admit_branch(1, 1).is_err());
+        assert_eq!(tracker, full);
+        tracker.release_branch(1, 1);
+        tracker.admit_branch(1, 1)?;
+        assert_eq!(tracker, full);
+        budget.max_wall_ms = 0;
+        assert!(BranchBudgetTracker::new(budget).admit_branch(1, 1).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn budget_rejects_resource_and_counter_overflow() -> Result<(), VmmError> {
+        let mut tracker = BranchBudgetTracker::new(BranchBudget {
+            max_branches: 2,
+            max_dirty_ram_mib: u32::MAX,
+            max_dirty_disk_mib: u32::MAX,
+            max_wall_ms: u64::MAX,
+            max_decode_tokens: u64::MAX,
+            max_usd_micros: u64::MAX,
+            ..BranchBudget::laptop_16gib_default()
+        });
+        tracker.admit_branch(u32::MAX, u32::MAX)?;
+        tracker.record_tokens(u64::MAX)?;
+        tracker.record_usd_micros(u64::MAX)?;
+        tracker.record_wall_ms(u64::MAX)?;
+        let before = tracker;
+        assert!(tracker.admit_branch(1, 0).is_err());
+        assert!(tracker.admit_branch(0, 1).is_err());
+        assert!(tracker.record_tokens(1).is_err());
+        assert!(tracker.record_usd_micros(1).is_err());
+        assert!(tracker.record_wall_ms(1).is_err());
+        assert_eq!(tracker, before);
+        Ok(())
+    }
+
+    #[test]
+    fn budget_rejected_fork_preserves_depth_and_counters() -> Result<(), VmmError> {
+        let mut session = ForkWorldSession::new(
+            ForkTier::TierAQuiescedUffd,
+            BranchBudget {
+                max_depth: 2,
+                ..BranchBudget::laptop_16gib_default()
+            },
+        );
+        session.fork_branch(1, 20, 5)?;
+        let before = session.tracker;
+        assert!(session.fork_branch(2, 1, 1).is_err());
+        assert_eq!(session.tracker, before);
+        Ok(())
+    }
+
+    #[test]
+    fn budget_releases_only_one_matching_allocation() -> Result<(), VmmError> {
+        let mut tracker = BranchBudgetTracker::new(BranchBudget {
+            max_branches: 2,
+            ..BranchBudget::laptop_16gib_default()
+        });
+        tracker.admit_branch(10, 20)?;
+        tracker.admit_branch(30, 40)?;
+        let before = tracker;
+        tracker.release_branch(10, 40);
+        assert_eq!(tracker, before);
+        tracker.release_branch(10, 20);
+        tracker.release_branch(10, 20);
+        assert_eq!(tracker.active_branches, 1);
+        assert_eq!((tracker.dirty_ram_mib, tracker.dirty_disk_mib), (30, 40));
+        tracker.release_branch(30, 40);
+        assert_eq!(tracker.active_branches, 0);
+        Ok(())
     }
 
     #[test]

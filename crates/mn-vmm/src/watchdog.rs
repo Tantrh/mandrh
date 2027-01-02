@@ -184,12 +184,12 @@ impl UffdWatchdog {
             let stalled_ms = now_ms.saturating_sub(branch.last_fault_ack_ms);
             if stalled_ms >= self.stall_timeout_ms {
                 branch.reaped = true;
-                tracker.release_branch(branch.dirty_ram_mib, branch.cow_upper_mib);
+                let released = tracker.release_branch(branch.dirty_ram_mib, branch.cow_upper_mib);
                 reaped.push(ReapedBranch {
                     branch_id: branch.branch_id,
                     stalled_ms,
-                    reclaimed_ram_mib: branch.dirty_ram_mib,
-                    reclaimed_cow_mib: branch.cow_upper_mib,
+                    reclaimed_ram_mib: if released { branch.dirty_ram_mib } else { 0 },
+                    reclaimed_cow_mib: if released { branch.cow_upper_mib } else { 0 },
                 });
             }
         }
@@ -389,6 +389,11 @@ mod tests {
         assert_eq!(tracker.active_branches, 0);
         assert_eq!(tracker.dirty_ram_mib, 0);
         assert_eq!(tracker.dirty_disk_mib, 0);
+        dog.register_branch(8, 200, 256, 128)?;
+        let unmatched = dog.poll_and_reap(1_200, &mut tracker);
+        assert_eq!(unmatched.len(), 1);
+        assert_eq!(unmatched[0].reclaimed_ram_mib, 0);
+        assert_eq!(unmatched[0].reclaimed_cow_mib, 0);
         assert!(run_watchdog_conformance().all_passed);
         Ok(())
     }
