@@ -222,6 +222,14 @@ impl IpcMessage {
         cap_count: 0,
     };
 
+    /// Reclaim all grants that have not passed to a receiver. A revoked
+    /// parent may have invalidated some of the handles already.
+    fn discard_grants(&self, kernel: &mut SimKernel) {
+        for cap in self.transferred_caps.iter().flatten() {
+            let _ = kernel.revoke(*cap);
+        }
+    }
+
     /// Returns the active payload slice of this message.
     pub fn payload(&self) -> &[u8] {
         &self.payload[..self.payload_len]
@@ -455,6 +463,36 @@ impl CapIpcRouter {
             .ok_or(IpcError::UnknownEndpoint)
     }
 
+    /// Check both the requested right and the live endpoint's delegation tree.
+    fn authorize_endpoint(
+        &self,
+        endpoint: EndpointId,
+        cap: CapHandle,
+        required: u32,
+    ) -> Result<usize, IpcError> {
+        let idx = self.find_endpoint_index(endpoint)?;
+        let slot = &self.endpoints[idx];
+        let root = slot.root_cap.ok_or(IpcError::EndpointRevoked)?;
+        if slot.revoked || self.kernel.check(root, 0).is_err() {
+            return Err(IpcError::EndpointRevoked);
+        }
+        self.kernel.check(cap, required)?;
+
+        // Grant links point to live parents. Revocation removes all children
+        // before a parent slot can be reused. Never accept the internal root.
+        let mut current = cap.slot;
+        for _ in 0..self.kernel.slots.len() {
+            let Some(parent) = self.kernel.slots[current as usize].parent else {
+                break;
+            };
+            if parent == root.slot {
+                return Ok(idx);
+            }
+            current = parent;
+        }
+        Err(IpcError::Abi(SimError::InvalidHandle))
+    }
+
     /// Sends a bounded message with optional attenuated capability transfers.
     pub fn send(
         &mut self,
@@ -463,17 +501,7 @@ impl CapIpcRouter {
         payload: &[u8],
         transfer_caps: &[(CapHandle, u32)],
     ) -> Result<usize, IpcError> {
-        let idx = self.find_endpoint_index(endpoint)?;
-        if self.endpoints[idx].revoked {
-            return Err(IpcError::EndpointRevoked);
-        }
-        let root_cap = self.endpoints[idx]
-            .root_cap
-            .ok_or(IpcError::EndpointRevoked)?;
-        if self.kernel.check(root_cap, 0).is_err() {
-            return Err(IpcError::EndpointRevoked);
-        }
-        self.kernel.check(sender_cap, RIGHT_WRITE)?;
+        let idx = self.authorize_endpoint(endpoint, sender_cap, RIGHT_WRITE)?;
         if payload.len() > MAX_MSG_BYTES {
             return Err(IpcError::MessageTooLarge);
         }
@@ -520,17 +548,7 @@ impl CapIpcRouter {
         endpoint: EndpointId,
         receiver_cap: CapHandle,
     ) -> Result<IpcMessage, IpcError> {
-        let idx = self.find_endpoint_index(endpoint)?;
-        if self.endpoints[idx].revoked {
-            return Err(IpcError::EndpointRevoked);
-        }
-        let root_cap = self.endpoints[idx]
-            .root_cap
-            .ok_or(IpcError::EndpointRevoked)?;
-        if self.kernel.check(root_cap, 0).is_err() {
-            return Err(IpcError::EndpointRevoked);
-        }
-        self.kernel.check(receiver_cap, RIGHT_READ)?;
+        let idx = self.authorize_endpoint(endpoint, receiver_cap, RIGHT_READ)?;
 
         let slot = &mut self.endpoints[idx];
         if slot.len == 0 {
@@ -543,6 +561,7 @@ impl CapIpcRouter {
 
         for cap in msg.transferred_caps.into_iter().flatten() {
             if self.kernel.check(cap, 0).is_err() {
+                msg.discard_grants(&mut self.kernel);
                 return Err(IpcError::RevokedCapabilityInFlight);
             }
         }
@@ -574,6 +593,9 @@ impl CapIpcRouter {
             self.kernel.revoke(root_cap)?;
         }
         self.endpoints[idx].revoked = true;
+        for msg in &self.endpoints[idx].queue {
+            msg.discard_grants(&mut self.kernel);
+        }
         self.endpoints[idx].clear_queue();
         Ok(())
     }
@@ -680,6 +702,66 @@ pub fn run_mn0_ipc_conformance() -> Result<Mn0IpcReport, IpcError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn endpoint_authority_follows_grants_and_preserves_fifo_on_denial() -> Result<(), IpcError> {
+        let mut router = CapIpcRouter::new();
+        let (a, tx_a, rx_a) = router.create_endpoint()?;
+        let (b, tx_b, rx_b) = router.create_endpoint()?;
+        let unrelated = router.mint_root_cap(RIGHT_READ | RIGHT_WRITE)?;
+        router.send(a, tx_a, b"first", &[])?;
+        assert!(router.recv(a, rx_b).is_err());
+        assert!(router.recv(a, unrelated).is_err());
+        assert!(router.send(a, tx_b, b"x", &[]).is_err());
+        assert!(router.send(a, unrelated, b"x", &[]).is_err());
+        assert_eq!(router.queue_depth(a)?, 1);
+        assert_eq!(router.recv(a, rx_a)?.payload(), b"first");
+
+        router.send(b, tx_b, b"delegate", &[(tx_a, RIGHT_WRITE)])?;
+        let delegated =
+            router.recv(b, rx_b)?.transferred_caps[0].ok_or(IpcError::RevokedCapabilityInFlight)?;
+        assert!(router.send(b, delegated, b"x", &[]).is_err());
+        router.send(a, delegated, b"valid", &[])?;
+        router.revoke_cap(tx_a)?;
+        let replacement = router.mint_root_cap(RIGHT_WRITE)?;
+        assert_eq!(replacement.slot, tx_a.slot);
+        for stale in [tx_a, delegated, replacement] {
+            assert!(router.send(a, stale, b"x", &[]).is_err());
+        }
+        assert_eq!(router.recv(a, rx_a)?.payload(), b"valid");
+        Ok(())
+    }
+
+    #[test]
+    fn discarded_messages_release_only_undelivered_grants() -> Result<(), IpcError> {
+        let mut router = CapIpcRouter::new();
+        let (ep, tx, rx) = router.create_endpoint()?;
+        let parent = router.mint_root_cap(RIGHT_READ | RIGHT_DELEGATE)?;
+        let revoked = router.mint_root_cap(RIGHT_READ | RIGHT_DELEGATE)?;
+        router.send(ep, tx, b"delivered", &[(parent, RIGHT_READ)])?;
+        let delivered =
+            router.recv(ep, rx)?.transferred_caps[0].ok_or(IpcError::RevokedCapabilityInFlight)?;
+        router.send(
+            ep,
+            tx,
+            b"invalid",
+            &[(revoked, RIGHT_READ), (parent, RIGHT_READ)],
+        )?;
+        router.send(ep, tx, b"pending", &[(parent, RIGHT_READ)])?;
+        router.revoke_cap(revoked)?;
+        let live_count = |r: &CapIpcRouter| r.kernel().slots.iter().filter(|s| s.occupied).count();
+        assert_eq!(
+            router.recv(ep, rx),
+            Err(IpcError::RevokedCapabilityInFlight)
+        );
+        assert_eq!(router.queue_depth(ep)?, 1);
+        assert_eq!(live_count(&router), 6);
+        router.revoke_endpoint(ep)?;
+        assert_eq!(live_count(&router), 2);
+        router.kernel().check(parent, RIGHT_READ)?;
+        router.kernel().check(delivered, RIGHT_READ)?;
+        Ok(())
+    }
 
     fn hex_nibble(b: u8) -> u8 {
         match b {
