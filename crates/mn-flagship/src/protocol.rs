@@ -118,6 +118,8 @@ pub const GAME_ID_PUSH: u32 = 50;
 pub const GAME_ID_FLIP: u32 = 51;
 /// `Summit Lock` (3D Neon Lock 4-ring coupled tumbler dial puzzle).
 pub const GAME_ID_LOCK: u32 = 52;
+/// `Summit Beam` (3D Neon Beam 6x6 laser-mirror routing puzzle).
+pub const GAME_ID_BEAM: u32 = 53;
 
 /// Size of the fixed input buffer exposed by `flagship_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;

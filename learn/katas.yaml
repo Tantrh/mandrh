@@ -104,3 +104,5 @@ kata: 51-relay-matrix-score|developer|beginner|rustc_test|main.rs|scores_cleared
 hint: 51-relay-matrix-score|Guard lit_remaining > 0 early and chain saturating_add, saturating_sub, and saturating_mul.
 kata: 52-tumbler-unlock-score|developer|beginner|rustc_test|main.rs|scores_unlocked_tumbler_with_par_and_undo_penalty|Score Tumbler Vault Unlock|Return 0 if aligned < 4, else 400 + 50 per move under par - 100 if undo_used using saturating math.
 hint: 52-tumbler-unlock-score|Guard aligned < 4 early and chain saturating_add, saturating_sub, and saturating_mul.
+kata: 53-beam-receptor-score|developer|beginner|rustc_test|main.rs|scores_beam_receptor_with_par_and_undo_penalty|Score Beam Receptor Lock|Return 0 if !target_hit, else 400 + 50 per move under par - 100 if undo_used using saturating math.
+hint: 53-beam-receptor-score|Guard !target_hit early and chain saturating_add, saturating_sub, and saturating_mul.

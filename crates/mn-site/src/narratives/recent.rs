@@ -663,4 +663,26 @@ pub(super) const FLAGSHIP_RECENT: &[GameNarrativeRecord] = &[
         "Check kata 52 in Studio",
         "cargo xtask learn start 52-tumbler-unlock-score"
     ),
+    rec!(
+        "beam",
+        Flagship,
+        "Beam Receptor Routing Guard",
+        "Hardware Isolation",
+        "Scores locked 6x6 optical benches with Aegis Align, Fork-Undo, and saturating math.",
+        "MN-P01",
+        "architecture",
+        "hypervisor",
+        "0001-two-ring-abi",
+        "crates/mn-vmm/src/lib.rs",
+        "https://arxiv.org/abs/2605.18991",
+        "OS Containment (2026)",
+        [
+            ("XOR reflect", "Fail-closed cardinal beam turns"),
+            ("Aegis Align", "Locks one mirror onto beam"),
+            ("Fork-Undo", "Restores prior bench snapshot")
+        ],
+        "play/studio/",
+        "Check kata 53 in Studio",
+        "cargo xtask learn start 53-beam-receptor-score"
+    ),
 ];
