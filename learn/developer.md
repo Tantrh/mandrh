@@ -13,6 +13,11 @@ Use this guide when you modify Mandrh runtime crates, CLI commands, automation, 
 * `crates/mn-xtask` and `crates/mn-site` remain excluded from the root workspace so automation stays fast and standalone.
 * Zero Python, Bash, or PowerShell scripts belong under build automation. Use `cargo xtask`.
 
+## Operator CLI
+
+Use `mn help` for daily verbs. Use `mn check <name>` for one compatibility suite.
+Keep old verbs such as `mn membrane-check` for scripts and receipts.
+
 ## Common Verification Commands
 
 ```sh

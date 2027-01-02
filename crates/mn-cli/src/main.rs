@@ -1,5 +1,7 @@
 //! Mandrh host-OS lifecycle CLI (`mn`).
 
+mod operator;
+
 use mn_abi::{
     AbiOp, AttestTier, BranchBudget, HardwareTrustAttrs, IntentPatch, MemSafety,
     cap_audit::run_cap_audit_conformance, cap_ring::run_cap_ring_conformance,
@@ -646,6 +648,10 @@ fn resolve_allowed_signers_path(
 }
 
 pub fn run_cli(args: &[String]) -> (i32, String) {
+    operator::dispatch(args, run_cli_compat)
+}
+
+fn run_cli_compat(args: &[String]) -> (i32, String) {
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     let json = args.iter().any(|a| a == "--json");
     match cmd {
@@ -4391,7 +4397,7 @@ pub fn run_cli(args: &[String]) -> (i32, String) {
         other => (
             2,
             format!(
-                "ERR: unknown mn subcommand '{}'.",
+                "ERR: unknown mn subcommand '{}'. Run `mn help`.",
                 mn_cli::terminal::sanitize_terminal_text(other)
             ),
         ),
@@ -5885,5 +5891,66 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
         Ok(())
+    }
+
+    #[test]
+    fn operator_help_lists_daily_verbs() {
+        let (code, out) = run_cli(&args(&["help"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("mn <status|doctor|run|fork|attest|uki|check|help>"));
+        assert!(out.contains("mn help --all"));
+        assert!(!out.contains("abi-check"));
+    }
+
+    #[test]
+    fn operator_help_all_keeps_compatibility_verbs() {
+        let (code, out) = run_cli(&args(&["help", "--all"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("abi-check"));
+        assert!(out.contains("fc-launch"));
+    }
+
+    #[test]
+    fn operator_run_aliases_fc_launch() {
+        let (code, out) = run_cli(&args(&["run", "--json"]));
+        let (compat_code, compat_out) = run_cli(&args(&["fc-launch", "--json"]));
+        assert_eq!(code, compat_code);
+        assert_eq!(out, compat_out);
+    }
+
+    #[test]
+    fn operator_fork_reports_model_or_hardware_ready() {
+        let (code, out) = run_cli(&args(&["fork", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"membrane_ok\":true"));
+        assert!(out.contains("\"live_guest_fork\":false"));
+        assert!(out.contains("\"all_passed\":true"));
+    }
+
+    #[test]
+    fn operator_attest_reports_quote_state() {
+        let (code, out) = run_cli(&args(&["attest", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"attest_sim_ok\":true"));
+        assert!(out.contains("\"all_passed\":true"));
+    }
+
+    #[test]
+    fn operator_uki_plan_aliases_uki_plan() {
+        let (code, out) = run_cli(&args(&["uki", "plan", "--json"]));
+        let (compat_code, compat_out) = run_cli(&args(&["uki-plan", "--json"]));
+        assert_eq!(code, compat_code);
+        assert_eq!(out, compat_out);
+        assert_eq!(code, 0);
+    }
+
+    #[test]
+    fn operator_check_runs_named_suite() {
+        let (code, out) = run_cli(&args(&["check", "membrane", "--json"]));
+        assert_eq!(code, 0);
+        assert!(out.contains("\"all_passed\":true"));
+        let (list_code, list_out) = run_cli(&args(&["check", "list", "--json"]));
+        assert_eq!(list_code, 0);
+        assert!(list_out.contains("\"membrane-check\""));
     }
 }

@@ -158,6 +158,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "attest",
+        "mn-attest",
+        "--json",
+        "Check modelled quote binding and the live mesh probe. Report hardware quote state.",
+    ),
+    (
+        "mn",
         "attest-sim",
         "mn-attest-sim",
         "--json",
@@ -225,6 +232,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-cgroup-check",
         "--json",
         "Verify Linux cgroup v2 BranchBudget derivation, zero-swap, and bounded controller limits.",
+    ),
+    (
+        "mn",
+        "check",
+        "mn-check",
+        "--json",
+        "List compatibility checks or run one named suite.",
     ),
     (
         "mn",
@@ -326,6 +340,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "fork",
+        "mn-fork",
+        "--json",
+        "Check speculative-branch readiness. Report live_guest_fork=false until a guest fork lands.",
+    ),
+    (
+        "mn",
         "fs-check",
         "mn-fs-check",
         "--json",
@@ -344,6 +365,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-gui-check",
         "--json",
         "Verify 1-app-per-XWayland pixman caps and pinned VFIO GPU FLR isolation.",
+    ),
+    (
+        "mn",
+        "help",
+        "mn-help",
+        "--all",
+        "Print operator verbs. Pass --all to list compatibility verbs.",
     ),
     (
         "mn",
@@ -578,6 +606,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "mn",
+        "run",
+        "mn-run",
+        "--execute,--json,--kernel,--rootfs",
+        "Probe or launch a Firecracker guest. Stay fail-closed without Linux KVM.",
+    ),
+    (
+        "mn",
         "sb-check",
         "mn-sb-check",
         "--json",
@@ -715,6 +750,13 @@ pub const CMD_ROWS: &[(&str, &str, &str, &str, &str)] = &[
         "mn-uffd-check",
         "--json",
         "Verify userfaultfd lazy CoW snapshot paging, dirty RAM budget, and VMGenID reseed barrier.",
+    ),
+    (
+        "mn",
+        "uki",
+        "mn-uki",
+        "--json",
+        "Plan, assemble, or dry-run flash a UKI through operator actions.",
     ),
     (
         "mn",

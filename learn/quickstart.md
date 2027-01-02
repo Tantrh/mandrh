@@ -7,16 +7,22 @@
 
 Run your first local Mandrh checks in under five minutes.
 All commands run offline with stable Rust `1.92.0+` and zero Docker or SSH setup.
+Start with `mn help` for the operator verbs.
 
-## 1. Run `mn doctor` and `mn sim`
+## 1. Run the operator commands
 
 ```sh
+cargo run -p mn-cli -- help
 cargo run -p mn-cli -- doctor --json
-cargo run -p mn-cli -- sim --json
 cargo run -p mn-cli -- status --json
+cargo run -p mn-cli -- run --json
+cargo run -p mn-cli -- fork --json
+cargo run -p mn-cli -- attest --json
 ```
 
 Expected output reports `"ok":true`, `"all_passed":true`, and `"abi_ops":12`.
+`mn help` lists the daily verbs. `mn help --all` lists compatibility verbs.
+`mn run` stays fail-closed without Linux KVM. `mn fork` reports `live_guest_fork=false` until a guest fork lands.
 
 ## 2. Run the `MN-0` Gate and Repository Checks
 

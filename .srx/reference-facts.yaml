@@ -23,6 +23,7 @@ cmd: cargo|xtask uki-plan|cargo-xtask-uki-plan|shipped|--json|Print pure-Rust us
 cmd: mn|abi-check|mn-abi-check|shipped|--json|Verify #![no_std] zero-alloc canonical wire codecs for CapHandle, BranchBudget, IntentPatch, and HardwareTrustAttrs.
 cmd: mn|apic-check|mn-apic-check|shipped|--json|Verify #![no_std] zero-alloc Substrate-K x2APIC TSC-deadline timer, EOI state, and quarantine.
 cmd: mn|arena-check|mn-arena-check|shipped|--json|Verify #![no_std] Substrate-K physical frame arena quotas, zero-scrub, and domain reclaim.
+cmd: mn|attest|mn-attest|shipped|--json|Check modelled quote binding and the live mesh probe. Report hardware quote state.
 cmd: mn|attest-sim|mn-attest-sim|shipped|--json|Simulate BLAKE3 MN-ATTEST-V1 quotes, peer ratchet, and EXT_TAG_MANDRH_ATTEST.
 cmd: mn|audit-check|mn-audit-check|shipped|--json|Verify frozen user_version=1 JCS audit hash chain and tamper detection.
 cmd: mn|balloon-check|mn-balloon-check|shipped|--json|Verify VirtIO 1.2 virtio-balloon safe RAM floor, deflate guards, and VMGenID hint fencing.
@@ -33,6 +34,7 @@ cmd: mn|cap-audit-check|mn-cap-audit-check|shipped|--json|Verify #![no_std] zero
 cmd: mn|cap-check|mn-cap-check|shipped|--json|Verify #![no_std] zero-alloc MNCT generational capability table, attenuation, and cascade revoke.
 cmd: mn|cert-check|mn-cert-check|shipped|--json|Check path length and revocation in the Mandrh certificate chain model.
 cmd: mn|cgroup-check|mn-cgroup-check|shipped|--json|Verify Linux cgroup v2 BranchBudget derivation, zero-swap, and bounded controller limits.
+cmd: mn|check|mn-check|shipped|--json|List compatibility checks or run one named suite.
 cmd: mn|cmdline-check|mn-cmdline-check|shipped|--json|Verify hardened Linux UKI kernel command-line flags, escape bans, and anti-override policy.
 cmd: mn|console-check|mn-console-check|shipped|--json|Verify VirtIO 1.2 virtio-console control codec, ANSI/BiDi sanitizer, flood limits, and VMGenID fencing.
 cmd: mn|cpio-check|mn-cpio-check|shipped|--json|Verify pure-Rust SVR4 newc CPIO initramfs codec, root-only policy, and trailing-garbage guards.
@@ -47,9 +49,11 @@ cmd: mn|envelope-check|mn-envelope-check|shipped|--json|Check deterministic CBOR
 cmd: mn|erofs-check|mn-erofs-check|shipped|--json|Verify Linux EROFS superblock CRC32C, 4 KiB layout, and dm-verity pairing.
 cmd: mn|fc-launch|mn-fc-launch|shipped|--execute,--json,--kernel,--rootfs|Probe or launch Firecracker >= 1.19.0 with KVM and userfaultfd fail-closed guards.
 cmd: mn|flash|mn-flash|shipped|--confirm-disk,--dry-run,--seed|Validate explicit disk confirmation and seed policy (zero silent wipe).
+cmd: mn|fork|mn-fork|shipped|--json|Check speculative-branch readiness. Report live_guest_fork=false until a guest fork lands.
 cmd: mn|fs-check|mn-fs-check|shipped|--json|Verify VirtIO 1.2 virtio-fs FUSE jail, traversal bans, CoW budget, and VMGenID fencing.
 cmd: mn|gpt-check|mn-gpt-check|shipped|--json|Verify protective MBR, UEFI GPT CRC32 headers, and Mandrh A/B zero-swap disk layout.
 cmd: mn|gui-check|mn-gui-check|shipped|--json|Verify 1-app-per-XWayland pixman caps and pinned VFIO GPU FLR isolation.
+cmd: mn|help|mn-help|shipped|--all|Print operator verbs. Pass --all to list compatibility verbs.
 cmd: mn|hw-probe|mn-hw-probe|shipped|--json|Probe host KVM, TPM, and UKI tooling readiness for MN-1/MN-2/MN-3.
 cmd: mn|init-sim|mn-init-sim|shipped|--json|Simulate PCR 11 lock, rollback detection, A/B switch, and breakglass TTL.
 cmd: mn|iommu-check|mn-iommu-check|shipped|--json|Verify #![no_std] Substrate-K IOMMU DMA translation, PASID isolation, and IOTLB flush guards.
@@ -83,6 +87,7 @@ cmd: mn|rng-check|mn-rng-check|shipped|--json|Verify VirtIO 1.2 virtio-rng VMGen
 cmd: mn|rpc-call|mn-rpc-call|shipped|--depth,--dirty-disk,--dirty-ram,--healthy,--json,--op,--promote,--schema-ok,--seq,--socket,--tier|Send a framed ADR-0033 Host RPC request over a local AF_UNIX socket.
 cmd: mn|rpc-serve|mn-rpc-serve|shipped|--json,--max-requests,--socket|Serve framed ADR-0033 Host RPC (0x0D90..=0x0D96) on an owner-only AF_UNIX socket.
 cmd: mn|rpc-sim|mn-rpc-sim|shipped|--json|Simulate ADR-0033 Host RPC opcodes 0x0D90..=0x0D96 and 1<<37 capability gating.
+cmd: mn|run|mn-run|shipped|--execute,--json,--kernel,--rootfs|Probe or launch a Firecracker guest. Stay fail-closed without Linux KVM.
 cmd: mn|sb-check|mn-sb-check|shipped|--json|Verify UEFI 2.10 EFI_SIGNATURE_LIST PK/KEK/db/dbx parser, revocation override, and dbx monotonicity.
 cmd: mn|scene-check|mn-scene-check|shipped|--json|Verify zero-pixel intent scene graph bounds, bidi filter, and ARIA guards.
 cmd: mn|sched-check|mn-sched-check|shipped|--json|Verify #![no_std] Substrate-K IRQ remapping and quantum scheduler fairness.
@@ -103,6 +108,7 @@ cmd: mn|tpm-live-check|mn-tpm-live-check|shipped|--json|Probe host TPM tools and
 cmd: mn|tpm-log-check|mn-tpm-log-check|shipped|--json|Verify TCG TPM 2.0 event-log SHA-256 replay, separators, and PCR 11 lock ordering.
 cmd: mn|uart-check|mn-uart-check|shipped|--json|Verify #![no_std] Substrate-K 16550A UART console sanitizer, DLAB guard, and flood throttle.
 cmd: mn|uffd-check|mn-uffd-check|shipped|--json|Verify userfaultfd lazy CoW snapshot paging, dirty RAM budget, and VMGenID reseed barrier.
+cmd: mn|uki|mn-uki|shipped|--json|Plan, assemble, or dry-run flash a UKI through operator actions.
 cmd: mn|uki-pe-assemble|mn-uki-pe-assemble|shipped|--json|Assemble an unsigned PE32+ UKI into gitignored .mn-cache/ and sign only when sbsign and operator keys exist.
 cmd: mn|uki-plan|mn-uki-plan|shipped|--json,--path,--slot|Parse .srx/uki-recipe.yaml and print zero-Python UKI assembly plan.
 cmd: mn|vacuum-check|mn-vacuum-check|shipped|--json|Run live SQLite VACUUM INTO Slot-A snapshot, restore, and tamper rejection.
