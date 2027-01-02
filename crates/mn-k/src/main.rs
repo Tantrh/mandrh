@@ -288,6 +288,7 @@ mod bare {
     static K32_CUR_VCPU: AtomicU32 = AtomicU32::new(0);
     static K32_DONE_MASK: AtomicU32 = AtomicU32::new(0);
     static K32_TICK_COUNTS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
+    static K32_EXTENSIONS: [AtomicU32; 2] = [AtomicU32::new(0), AtomicU32::new(0)];
     static K32_SWITCHES: AtomicU32 = AtomicU32::new(0);
     static K32_TOTAL_TICKS: AtomicU32 = AtomicU32::new(0);
     static K32_QUANTUM_TICKS: AtomicU64 = AtomicU64::new(0);
@@ -3264,6 +3265,7 @@ mod bare {
             str x12, [x20]
             dsb ish
             mov x19, xzr
+        103:
             mrs x27, cntpct_el0
         101:
             add x19, x19, #1
@@ -3271,6 +3273,8 @@ mod bare {
             sub x9, x9, x27
             cmp x9, x28
             b.lo 101b
+            hvc #0x320
+            cbnz x9, 103b
             // Verify all VM A registers, `VBAR_EL1`, stack canary, and private secret survived preemption.
             mov x0, #1
             movz x10, #0x4156, lsl #48
@@ -3345,6 +3349,7 @@ mod bare {
             // Probe `K8_PRIVATE_IPA`; `VMID 2` must trap Stage-2 fault and skip this load.
             ldr x10, [x20]
             mov x19, xzr
+        104:
             mrs x27, cntpct_el0
         102:
             add x19, x19, #1
@@ -3352,6 +3357,8 @@ mod bare {
             sub x9, x9, x27
             cmp x9, x28
             b.lo 102b
+            hvc #0x320
+            cbnz x9, 104b
             // Verify all VM B registers, `VBAR_EL1`, and stack canary survived preemption.
             mov x0, #1
             movz x10, #0x4256, lsl #48
@@ -14301,6 +14308,22 @@ mod bare {
             }
             return 0;
         }
+        // This K32-only poll precedes the destructive stack and memory checks.
+        // Keep the timer armed. A voluntary exit never counts as a tick.
+        if is_k7_hvc(esr, 0x320) {
+            let extend = mn_k::k32_needs_tick(
+                K32_TICK_COUNTS[cur].load(Ordering::SeqCst),
+                K32_EXTENSIONS[cur].load(Ordering::SeqCst),
+            );
+            if extend {
+                K32_EXTENSIONS[cur].fetch_add(1, Ordering::SeqCst);
+            }
+            // SAFETY: EL2 owns this stopped guest context. Only x9 carries the poll result.
+            unsafe {
+                (*K32_VCPUS[cur].0.get()).gprs[9] = u64::from(extend);
+            }
+            return 0;
+        }
         if is_k7_hvc(esr, K32_HVC_VM_DONE) {
             // SAFETY: Single-core `EL2` exclusively owns `K32_VCPUS[cur]` inside the sync handler.
             let (ctx_ok, progress, secret_ok) = unsafe {
@@ -14393,6 +14416,8 @@ mod bare {
         K32_DONE_MASK.store(0, Ordering::SeqCst);
         K32_TICK_COUNTS[0].store(0, Ordering::SeqCst);
         K32_TICK_COUNTS[1].store(0, Ordering::SeqCst);
+        K32_EXTENSIONS[0].store(0, Ordering::SeqCst);
+        K32_EXTENSIONS[1].store(0, Ordering::SeqCst);
         K32_SWITCHES.store(0, Ordering::SeqCst);
         K32_TOTAL_TICKS.store(0, Ordering::SeqCst);
         K32_QUANTUM_TICKS.store(quantum, Ordering::SeqCst);

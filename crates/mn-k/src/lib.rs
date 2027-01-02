@@ -2319,6 +2319,11 @@ pub fn contains_k33_line(haystack: &[u8]) -> bool {
 pub const K32_HVC_VM_DONE: u16 = 0x002D;
 /// Safety ceiling on total `CNTHP` `PPI 26` ticks processed during K32 scheduling.
 pub const K32_MAX_TICKS: u32 = 64;
+
+/// Allow up to three extra intervals while the first real timer tick is pending.
+pub const fn k32_needs_tick(ticks: u32, extensions: u32) -> bool {
+    ticks == 0 && extensions < 3
+}
 /// Base canary seed loaded into `x21..x26` inside K32 VM A (`VMID 1`).
 pub const K32_VM_A_SEED: u64 = 0x4156_0001_0000_0000;
 /// Base canary seed loaded into `x21..x26` inside K32 VM B (`VMID 2`).
@@ -9842,6 +9847,15 @@ mod tests {
             &buf[..err_len],
             b"Mandrh Substrate-K K31 strtab=err tlbi_va=0 asid_sw=0 s1_dma2=0\n"
         );
+    }
+
+    #[test]
+    fn k32_elapsed_time_does_not_prove_preemption() {
+        assert!(k32_needs_tick(0, 0));
+        assert!(k32_needs_tick(0, 2));
+        assert!(!k32_needs_tick(0, 3));
+        assert!(!k32_needs_tick(1, 0));
+        assert!(!k32_needs_tick(u32::MAX, 1));
     }
 
     #[test]
