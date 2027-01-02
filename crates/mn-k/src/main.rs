@@ -1,4 +1,4 @@
-//! `Substrate-K` K0–K41 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
+//! `Substrate-K` K0–K42 boot kernel. On `aarch64-unknown-none` this is the QEMU entry.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
@@ -26,19 +26,20 @@ mod bare {
         GICD_ITARGETSR26, GICD_ITARGETSR27, GICD_SGIR, GICH_APR, GICH_BASE, GICH_EISR0,
         GICH_ELRSR0, GICH_HCR, GICH_HCR_EN, GICH_HCR_UIE, GICH_LR0, GICH_MISR, GICH_MISR_EOI,
         GICH_MISR_U, GICH_VTR, GICV2M_BASE, GICV2M_MSI_SETSPI_NS, GICV2M_MSI_TYPER, HCR_EL2_AMO,
-        HCR_EL2_FMO, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TID3, HCR_EL2_TSC, HCR_EL2_TVM, HCR_EL2_TWI,
-        HCR_EL2_VF, HCR_EL2_VI, HCR_EL2_VSE, K0_BANNER, K1BootSummary, K2BootSummary,
-        K3_RO_SENTINEL_VALUE, K3BootSummary, K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING,
-        K4_SVC_EXIT, K4BootSummary, K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET,
-        K5_DOM_B_ARG, K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED,
-        K6_IPC_MSG_MAGIC, K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState,
-        K7_HVC_EXIT, K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA,
-        K8_VMID_A, K8_VMID_B, K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary,
-        K10_HVC_VIRQ_EOI, K10_VDEV_ACK, K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC,
-        K10BootSummary, K11_CNTVOFF, K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA,
-        K11BootSummary, K12_HVC_IPC_RECV, K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER,
-        K13_HVC_EXIT, K13_VM1_MAGIC, K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA,
-        K14_UNMAPPED_IPA, K14_VGIC_SPI_ID, K14BootSummary, K14GuestTableAddrs, K15_VIRTIO_IRQ_ID,
+        HCR_EL2_FMO, HCR_EL2_IMO, HCR_EL2_K7, HCR_EL2_TDZ, HCR_EL2_TID3, HCR_EL2_TPC, HCR_EL2_TPU,
+        HCR_EL2_TRVM, HCR_EL2_TSC, HCR_EL2_TVM, HCR_EL2_TWI, HCR_EL2_VF, HCR_EL2_VI, HCR_EL2_VSE,
+        K0_BANNER, K1BootSummary, K2BootSummary, K3_RO_SENTINEL_VALUE, K3BootSummary,
+        K4_EL0_ARG_MAGIC, K4_EL0_REPLY_MAGIC, K4_SVC_CAP_PING, K4_SVC_EXIT, K4BootSummary,
+        K5_ASID_DOM_A, K5_ASID_DOM_B, K5_ASID_KERNEL, K5_DOM_A_SECRET, K5_DOM_B_ARG,
+        K5_SVC_AUDIT_REPLY, K5_SVC_CAP_AUDIT, K5BootSummary, K6_IPC_ERR_DENIED, K6_IPC_MSG_MAGIC,
+        K6_IPC_OK, K6_SVC_IPC_RECV, K6_SVC_IPC_SEND, K6BootSummary, K6IpcState, K7_HVC_EXIT,
+        K7_HVC_PING, K7_UNMAPPED_IPA, K7BootSummary, K8_HVC_PING, K8_PRIVATE_IPA, K8_VMID_A,
+        K8_VMID_B, K8BootSummary, K9_IPI_TOKEN, K9_LOCK_ITERS, K9BootSummary, K10_HVC_VIRQ_EOI,
+        K10_VDEV_ACK, K10_VDEV_CMD, K10_VDEV_MMIO_IPA, K10_VIRQ_ACK_MAGIC, K10BootSummary,
+        K11_CNTVOFF, K11_HVC_CAP_CHECK, K11_HVC_CAP_REPLY, K11_S2_NX_IPA, K11BootSummary,
+        K12_HVC_IPC_RECV, K12_HVC_IPC_SEND, K12BootSummary, K13_HVC_BARRIER, K13_HVC_EXIT,
+        K13_VM1_MAGIC, K13_VM2_MAGIC, K13BootSummary, K14_ALIAS_VA, K14_FAULT_VA, K14_UNMAPPED_IPA,
+        K14_VGIC_SPI_ID, K14BootSummary, K14GuestTableAddrs, K15_VIRTIO_IRQ_ID,
         K15_VIRTIO_MMIO_IPA, K15_VIRTIO_MMIO_SIZE, K15BootSummary, K15GuestMapSpec,
         K15VirtioMmioDev, K16_RNG_REQ_LEN, K16_RNG_SEED, K16_VIRTIO_MMIO_IPA, K16_VIRTIO_MMIO_SIZE,
         K16_VIRTQ_SIZE, K16BootSummary, K16VirtioRngDev, K17_BLK_SECTOR_SIZE, K17_VIRTIO_BLK_IPA,
@@ -69,26 +70,28 @@ mod bare {
         K39Stage2Spec, K40_HVC_CLEAR_VF, K40_HVC_CLEAR_VSE, K40_HVC_DONE, K40_HVC_VMGEN_BUMP,
         K40_STACK_IPA, K40_VMGEN_IPA, K40_VMGEN_VSPI, K40BootSummary, K40Stage2Spec,
         K41_HVC_ARM_SSTEP, K41_HVC_DONE, K41_STACK_IPA, K41_WATCH_INIT, K41_WATCH_IPA,
-        K41_WATCH_MAGIC, K41BootSummary, K41Stage2Spec, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA,
-        MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS,
-        PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT,
-        PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST,
-        PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT,
-        PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR,
-        PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ,
-        PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR,
-        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
-        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
-        PSCI_VERSION_0_2, PageTable, PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE,
-        SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL,
-        SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD, SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT,
-        SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0, SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK,
-        SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE, SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT,
-        SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT, SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION,
-        SMMU_EVT_F_TRANSLATION, SMMU_GBPA, SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR,
-        SMMU_GERROR_CMDQ_ERR, SMMU_GERROR_ICFGR_EDGE_BIT, SMMU_GERROR_IRQ, SMMU_GERROR_IRQ_BIT,
-        SMMU_GERRORN, SMMU_IDR0, SMMU_IDR5, SMMU_IIDR, SMMU_IRQ_CTRL, SMMU_IRQ_CTRL_MASK,
-        SMMU_IRQ_CTRLACK, SMMU_QUEUE_LOG2SIZE, SMMU_STE_ABORT_W0, SMMU_STE_COUNT, SMMU_STRTAB_BASE,
+        K41_WATCH_MAGIC, K41BootSummary, K41Stage2Spec, K42_DATA_IPA, K42_HVC_DONE,
+        K42_SHADOW_TTBR0, K42_STACK_IPA, K42_TAIL_CANARY, K42BootSummary, KernelLayout,
+        MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE,
+        MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR,
+        PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT,
+        PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT,
+        PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE,
+        PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0,
+        PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR,
+        PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF,
+        PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON,
+        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_VERSION_0_2, PageTable, PciMsixCap,
+        PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN,
+        SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
+        SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
+        SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
+        SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
+        SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION, SMMU_EVT_F_TRANSLATION, SMMU_GBPA,
+        SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR, SMMU_GERROR_CMDQ_ERR,
+        SMMU_GERROR_ICFGR_EDGE_BIT, SMMU_GERROR_IRQ, SMMU_GERROR_IRQ_BIT, SMMU_GERRORN, SMMU_IDR0,
+        SMMU_IDR5, SMMU_IIDR, SMMU_IRQ_CTRL, SMMU_IRQ_CTRL_MASK, SMMU_IRQ_CTRLACK,
+        SMMU_QUEUE_LOG2SIZE, SMMU_STE_ABORT_W0, SMMU_STE_COUNT, SMMU_STRTAB_BASE,
         SMMU_STRTAB_BASE_CFG, SMMU_STRTAB_LOG2SIZE, SMMU_STRTAB_SPLIT_6, SPSR_D_BIT,
         SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF,
         SPSR_EL2_EL1H_DEBUG_UNMASKED, SPSR_SS_BIT, SmmuCd, SmmuCmd, SmmuEvent, SmmuSte,
@@ -108,17 +111,18 @@ mod bare {
         build_stage2_identity, build_stage2_k11, build_stage2_k14, build_stage2_k20_ro,
         build_stage2_k33_measured, build_stage2_k35_cow, build_stage2_k39_shootdown,
         build_stage2_k40_vmgen, build_stage2_k41_debug, build_stage2_smmu_l3_msi,
-        build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el, decode_esr_ec,
-        decode_hpfar_ipa, decode_k41_brk_imm, decode_mpidr_aff0, decode_s2_mmio_trap,
-        decode_sysreg_trap, device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line,
-        format_k3_line, format_k4_line, format_k5_line, format_k6_line, format_k7_line,
-        format_k8_line, format_k9_line, format_k10_line, format_k11_line, format_k12_line,
-        format_k13_line, format_k14_line, format_k15_line, format_k16_line, format_k17_line,
-        format_k18_line, format_k19_line, format_k20_line, format_k21_line, format_k22_line,
-        format_k23_line, format_k24_line, format_k25_line, format_k26_line, format_k27_line,
-        format_k28_line, format_k29_line, format_k30_line, format_k31_line, format_k32_line,
-        format_k33_line, format_k34_line, format_k35_line, format_k36_line, format_k37_line,
-        format_k38_line, format_k39_line, format_k40_line, format_k41_line, gicd_sgir_target_cpu,
+        build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el,
+        decode_dczid_block_bytes, decode_esr_ec, decode_hpfar_ipa, decode_k41_brk_imm,
+        decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block,
+        enforce_k37_sctlr_wxn, format_k1_line, format_k2_line, format_k3_line, format_k4_line,
+        format_k5_line, format_k6_line, format_k7_line, format_k8_line, format_k9_line,
+        format_k10_line, format_k11_line, format_k12_line, format_k13_line, format_k14_line,
+        format_k15_line, format_k16_line, format_k17_line, format_k18_line, format_k19_line,
+        format_k20_line, format_k21_line, format_k22_line, format_k23_line, format_k24_line,
+        format_k25_line, format_k26_line, format_k27_line, format_k28_line, format_k29_line,
+        format_k30_line, format_k31_line, format_k32_line, format_k33_line, format_k34_line,
+        format_k35_line, format_k36_line, format_k37_line, format_k38_line, format_k39_line,
+        format_k40_line, format_k41_line, format_k42_line, gicd_sgir_target_cpu,
         gich_all_lrs_empty, gich_lr_offset, gich_lr_pending, gich_lr_pending_eoi, gich_lr_state,
         gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
         is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
@@ -363,6 +367,14 @@ mod bare {
     static K41_SSTEP_PC_OK: AtomicBool = AtomicBool::new(false);
     static K41_BRK_IMM_SEEN: AtomicU32 = AtomicU32::new(0);
     static K41_GUEST_OK: AtomicBool = AtomicBool::new(false);
+    static K42_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K42_DATA_PA: AtomicU64 = AtomicU64::new(0);
+    static K42_DCZVA_BYTES: AtomicU32 = AtomicU32::new(0);
+    static K42_TRVM_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K42_TDZ_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K42_TPC_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K42_TPU_TRAPPED: AtomicBool = AtomicBool::new(false);
+    static K42_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -486,6 +498,7 @@ mod bare {
         static __k41_bpt_target: u8;
         static __k41_sstep_insn: u8;
         static __k41_sstep_after: u8;
+        static __k42_cache_traps_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4251,6 +4264,45 @@ mod bare {
         1:
             wfe
             b 1b
+
+        .global __k42_cache_traps_guest_el1
+        __k42_cache_traps_guest_el1:
+            mov x19, #1
+            movz x14, #0x4000
+            movk x14, #0x4020, lsl #16
+            movz x15, #0x4C42
+            movk x15, #0x4149, lsl #16
+            movk x15, #0x3254, lsl #32
+            movk x15, #0x4B34, lsl #48
+            // Probe 1 (`HCR_EL2.TRVM`): read `TTBR0_EL1` and confirm shadow value.
+            mov x10, xzr
+            mrs x10, ttbr0_el1
+            cmp x10, x14
+            csel x19, x19, xzr, eq
+            // Probe 2 (`HCR_EL2.TDZ`): `DC ZVA` zeroes `block_bytes` and preserves tail canary.
+            dc zva, x0
+            dsb sy
+            ldr x11, [x0]
+            sub x12, x1, #8
+            ldr x12, [x0, x12]
+            orr x11, x11, x12
+            cmp x11, xzr
+            csel x19, x19, xzr, eq
+            ldr x13, [x0, x1]
+            cmp x13, x15
+            csel x19, x19, xzr, eq
+            // Probe 3 (`HCR_EL2.TPC`): `DC CIVAC` trapped and downgraded to `DC CVAC`.
+            dc civac, x0
+            dsb sy
+            // Probe 4 (`HCR_EL2.TPU`): `IC IALLU` trapped and re-issued by `EL2`.
+            ic iallu
+            dsb ish
+            isb
+            mov x0, x19
+            hvc #0x3b
+        1:
+            wfe
+            b 1b
         "#
     );
 
@@ -5574,6 +5626,75 @@ mod bare {
             }
             if let Some(imm) = decode_k41_brk_imm(esr) {
                 K41_BRK_IMM_SEEN.store(u32::from(imm), Ordering::SeqCst);
+                return 1;
+            }
+        }
+        if is_k7_hvc(esr, K42_HVC_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let flag = unsafe { read_volatile(regs) };
+            K42_GUEST_OK.store(flag == 1, Ordering::SeqCst);
+            return 2;
+        }
+        if K42_ACTIVE.load(Ordering::SeqCst)
+            && let Some(sys) = decode_sysreg_trap(esr)
+        {
+            if sys.is_ttbr0_el1_read() {
+                if usize::from(sys.rt) < 20 {
+                    // SAFETY: Return virtualized `TTBR0_EL1` shadow token through saved guest reg.
+                    unsafe {
+                        write_volatile(regs.add(usize::from(sys.rt)), K42_SHADOW_TTBR0);
+                    }
+                }
+                K42_TRVM_TRAPPED.store(true, Ordering::SeqCst);
+                return 1;
+            }
+            if sys.is_dc_zva() {
+                let va = if usize::from(sys.rt) < 20 {
+                    // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                    unsafe { read_volatile(regs.add(usize::from(sys.rt))) }
+                } else {
+                    0
+                };
+                let data_pa = K42_DATA_PA.load(Ordering::Acquire) as usize;
+                let blk = K42_DCZVA_BYTES.load(Ordering::Acquire) as usize;
+                if va == K42_DATA_IPA && data_pa != 0 && (4..=256).contains(&blk) {
+                    // SAFETY: `data_pa` is an owned `4 KiB` RAM frame mapped in `EL2` Stage-1.
+                    unsafe {
+                        core::ptr::write_bytes(data_pa as *mut u8, 0, blk);
+                        core::arch::asm!("dsb ishst", options(nomem, nostack));
+                    }
+                    K42_TDZ_TRAPPED.store(true, Ordering::SeqCst);
+                }
+                return 1;
+            }
+            if sys.is_dc_civac() {
+                let va = if usize::from(sys.rt) < 20 {
+                    // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                    unsafe { read_volatile(regs.add(usize::from(sys.rt))) }
+                } else {
+                    0
+                };
+                let data_pa = K42_DATA_PA.load(Ordering::Acquire) as usize;
+                if va == K42_DATA_IPA && data_pa != 0 {
+                    // SAFETY: Downgrade guest `DC CIVAC` to clean-only `DC CVAC` on owned frame.
+                    unsafe {
+                        core::arch::asm!(
+                            "dc cvac, {pa}",
+                            "dsb ish",
+                            pa = in(reg) data_pa,
+                            options(nomem, nostack),
+                        );
+                    }
+                    K42_TPC_TRAPPED.store(true, Ordering::SeqCst);
+                }
+                return 1;
+            }
+            if sys.is_ic_iallu() {
+                // SAFETY: `IC IALLU` is a safe instruction-cache maintenance operation at `EL2`.
+                unsafe {
+                    core::arch::asm!("ic iallu", "dsb ish", "isb", options(nomem, nostack));
+                }
+                K42_TPU_TRAPPED.store(true, Ordering::SeqCst);
                 return 1;
             }
         }
@@ -15425,6 +15546,128 @@ mod bare {
         (bpt_ok, wpt_ok, sstep_ok, brk_imm)
     }
 
+    fn run_k42_cache_mem_traps_test() -> (bool, usize, bool, bool) {
+        let dczid: u64;
+        // SAFETY: Reading `DCZID_EL0` is non-faulting at `EL2`.
+        unsafe {
+            core::arch::asm!("mrs {d}, dczid_el0", d = out(reg) dczid, options(nomem, nostack));
+        }
+        let Some(block_bytes) = decode_dczid_block_bytes(dczid) else {
+            return (false, 0, false, false);
+        };
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (false, 0, false, false);
+        };
+        let Some(data_pa) = alloc.alloc_frame() else {
+            return (false, 0, false, false);
+        };
+        let Some(stack_pa) = alloc.alloc_frame() else {
+            let _ = alloc.free_frame(data_pa);
+            return (false, 0, false, false);
+        };
+        zero_scrub_frame(data_pa);
+        zero_scrub_frame(stack_pa);
+        // SAFETY: `data_pa` is a freshly allocated, exclusively owned `4 KiB` RAM frame.
+        unsafe {
+            core::ptr::write_bytes(data_pa as *mut u8, 0xA5, block_bytes);
+            write_volatile((data_pa + block_bytes) as *mut u64, K42_TAIL_CANARY);
+        }
+
+        let spec = K41Stage2Spec {
+            l2_pa: L2_STAGE2_A.0.get() as u64,
+            l3_pa: L2_STAGE2_B.0.get() as u64,
+            watch_pa: data_pa as u64,
+            stack_pa: stack_pa as u64,
+        };
+        // SAFETY: Single-core `EL2` reuses `build_stage2_k41_debug` for `VMID 1` in K42.
+        let built = unsafe {
+            build_stage2_k41_debug(
+                spec,
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+            )
+        };
+        if !built {
+            zero_scrub_frame(stack_pa);
+            zero_scrub_frame(data_pa);
+            let _ = alloc.free_frame(stack_pa);
+            let _ = alloc.free_frame(data_pa);
+            return (false, 0, false, false);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        K42_DATA_PA.store(data_pa as u64, Ordering::Release);
+        K42_DCZVA_BYTES.store(block_bytes as u32, Ordering::Release);
+        K42_TRVM_TRAPPED.store(false, Ordering::SeqCst);
+        K42_TDZ_TRAPPED.store(false, Ordering::SeqCst);
+        K42_TPC_TRAPPED.store(false, Ordering::SeqCst);
+        K42_TPU_TRAPPED.store(false, Ordering::SeqCst);
+        K42_GUEST_OK.store(false, Ordering::SeqCst);
+        K42_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        // SAFETY: Enable `HCR_EL2.(TRVM | TDZ | TPC | TPU)`, enter K42 guest with real
+        // `TTBR0_EL1 = 0`, then restore `HCR_EL2`.
+        unsafe {
+            core::arch::asm!("mrs {old_h}, hcr_el2", old_h = out(reg) saved_hcr, options(nomem, nostack));
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI))
+                | HCR_EL2_K7
+                | HCR_EL2_TRVM
+                | HCR_EL2_TDZ
+                | HCR_EL2_TPC
+                | HCR_EL2_TPU;
+            core::arch::asm!(
+                "msr sctlr_el1, xzr",
+                "msr ttbr0_el1, xzr",
+                "msr hcr_el2, {h}",
+                "isb",
+                h = in(reg) new_hcr,
+                options(nomem, nostack),
+            );
+            let _ = k12_enter_el1(
+                (&raw const __k42_cache_traps_guest_el1) as u64,
+                K42_STACK_IPA + PAGE_SIZE as u64,
+                K42_DATA_IPA,
+                block_bytes as u64,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            core::arch::asm!(
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+        }
+
+        K42_ACTIVE.store(false, Ordering::SeqCst);
+        K42_DATA_PA.store(0, Ordering::Release);
+
+        // SAFETY: Guest has exited; verify exact `block_bytes` zeroed and canary intact.
+        let zero_span_ok = unsafe {
+            let bytes = core::slice::from_raw_parts(data_pa as *const u8, block_bytes);
+            let tail = read_volatile((data_pa + block_bytes) as *const u64);
+            bytes.iter().all(|&b| b == 0) && tail == K42_TAIL_CANARY
+        };
+
+        zero_scrub_frame(stack_pa);
+        zero_scrub_frame(data_pa);
+        let freed_ok = alloc.free_frame(stack_pa) && alloc.free_frame(data_pa);
+
+        let guest_ok = K42_GUEST_OK.load(Ordering::SeqCst) && freed_ok;
+        let trvm_ok = guest_ok && K42_TRVM_TRAPPED.load(Ordering::SeqCst);
+        let tdz_bytes = if guest_ok && K42_TDZ_TRAPPED.load(Ordering::SeqCst) && zero_span_ok {
+            block_bytes
+        } else {
+            0
+        };
+        let tpc_ok = guest_ok && K42_TPC_TRAPPED.load(Ordering::SeqCst);
+        let tpu_ok = guest_ok && K42_TPU_TRAPPED.load(Ordering::SeqCst);
+        (trvm_ok, tdz_bytes, tpc_ok, tpu_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -15966,6 +16209,22 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k41_len], pl011_tx_full, pl011_write);
+            let (trvm_ok, tdz_bytes, tpc_ok, tpu_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k42_cache_mem_traps_test()
+                } else {
+                    (false, 0, false, false)
+                };
+            let k42_len = format_k42_line(
+                K42BootSummary {
+                    trvm_ok,
+                    tdz_bytes,
+                    tpc_ok,
+                    tpu_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k42_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
             loop {
                 // SAFETY: `wfe` is a wait-for-event hint with no memory operands.

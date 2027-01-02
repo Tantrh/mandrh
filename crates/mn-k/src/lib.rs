@@ -1,4 +1,4 @@
-//! Host-testable `Substrate-K` K0–K41 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, SMP-Stage2-TLB-Shootdown/TLBI-VMALLS12E1IS/TLBI-IPAS2E1IS/No-Stale-Access, HCR-VSE-Virtual-SError/HCR-VF-Virtual-FIQ/CNTHP-Watchdog-Evict/VMGENID-RO-vSPI55, MDCR-TDE-Debug-Routing/HW-Breakpoint/Store-Watchpoint/Single-Step/BRK-Trap, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
+//! Host-testable `Substrate-K` K0–K42 contracts: PL011 UART, EL1/EL0, ASID, IPC, Stage-2, VMID, SMP, vMMIO/vIRQ, S2-XN/TWI/vCNT/EL2-cap, EL2-MMU/CNTHP/VM-IPC, SMP-EL2, S1+S2/HPFAR/vGIC, EL0-in-VM/VirtIO-MMIO, Virtqueue-DMA, VirtIO-Blk, FDT/PSCI/vUART, VPIDR/TID3/vGICD, vTimer/S2-RO/PSCI-Reset, SMMUv3, PCIe/SMMU-S2, PCIe-DMA/SMMU-Fault, Driver-VM-VFIO/PCIe-INTx, Driver-VM-Recovery/SMMU-Rebind, SMMU-L3-4KiB/F-Permission, SMMU-IRQ-Preempt, PCIe-MSIX/GICv2M/SMMU-Sync-IRQ, SMP-Driver-App-VM/Cross-Core-CapRing-SGI/BAR-Isolation, SMMU-S1-CD-ASID/GERROR-SPI109-Recovery, SMMU-2Lvl-STRTAB/TLBI-NH-VA/ASID-Switch, EL2-Preempt-Sched/Full-vCPU-Ctx/VMID-Iso, Measured-Boot-SHA256/Tamper-Reject/S2-L3-RO/PL031-RTC-SPI34, SMP-EL2-vCPU-Migration/SGI3-Handoff/VMPIDR-Consistency, Stage2-CoW-Fork/Fault-Retry/Dirty-Budget/SHA256-Rollback, CPTR-EL2-TFP-Lazy-FP-SIMD/Q0-Q31-Zero-Leak/Int-Bypass, HCR-TSC-SMC-Trap/MDCR-TPM-TDA-Lockdown/HCR-TVM-WXN-Enforce, GICH-Maint-PPI25/Multi-LR-Prio/EOI-Underflow-Refill/ELRSR-Drain, SMP-Stage2-TLB-Shootdown/TLBI-VMALLS12E1IS/TLBI-IPAS2E1IS/No-Stale-Access, HCR-VSE-Virtual-SError/HCR-VF-Virtual-FIQ/CNTHP-Watchdog-Evict/VMGENID-RO-vSPI55, MDCR-TDE-Debug-Routing/HW-Breakpoint/Store-Watchpoint/Single-Step/BRK-Trap, HCR-TRVM-TTBR0-Shadow/HCR-TDZ-DC-ZVA-Emul/HCR-TPC-CIVAC/HCR-TPU-IC-IALLU, `mn-abi`, MMU, `GICv2`, and Ring-0 checks.
 //!
 //! The bare-metal binary lives in `src/main.rs`. This library stays `#![no_std]`
 //! and free of `unsafe` code so the same checks run on host and on `aarch64-unknown-none`.
@@ -176,6 +176,71 @@ pub const K40_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K40 vserr=47 vfiq=ok w
 
 /// Exact K41 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
 pub const K41_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K41 bpt=ok wpt=ok sstep=ok brk=65\n";
+
+/// Exact K42 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K42_EXPECTED_LINE: &[u8] = b"Mandrh Substrate-K K42 trvm=ok tdz=64 tpc=ok tpu=ok\n";
+
+/// `HCR_EL2.TPC` (`TPCP`) bit trapping Point-of-Coherency cache maintenance (`DC CIVAC`, `DC CVAC`).
+pub const HCR_EL2_TPC: u64 = 1u64 << 23;
+/// `HCR_EL2.TPU` bit trapping Point-of-Unification cache maintenance (`IC IALLU`, `DC CVAU`).
+pub const HCR_EL2_TPU: u64 = 1u64 << 24;
+/// `HCR_EL2.TDZ` bit trapping `DC ZVA` data cache zero by virtual address.
+pub const HCR_EL2_TDZ: u64 = 1u64 << 28;
+/// `HCR_EL2.TRVM` bit trapping reads of `EL1` virtual-memory control registers (`TTBR0_EL1`).
+pub const HCR_EL2_TRVM: u64 = 1u64 << 30;
+/// Guest `RW+XN` cache-test data frame `IPA` (`L3[0]`).
+pub const K42_DATA_IPA: u64 = 0x4020_0000;
+/// Guest `RW+XN` stack frame `IPA` (`L3[1]`).
+pub const K42_STACK_IPA: u64 = 0x4020_1000;
+/// Virtualized `TTBR0_EL1` shadow value returned to K42 guest on `HCR_EL2.TRVM` read trap.
+pub const K42_SHADOW_TTBR0: u64 = 0x0000_0000_4020_4000;
+/// Tail sentinel written at `data_pa + block_bytes` proving exact `DC ZVA` zeroing span.
+pub const K42_TAIL_CANARY: u64 = 0x4B34_3254_4149_4C42;
+/// `HVC` immediate emitted by K42 guest after completing all four memory/cache trap probes.
+pub const K42_HVC_DONE: u16 = 0x003B;
+
+/// Decodes the `DC ZVA` zero-block size in bytes from `DCZID_EL0` (`None` if prohibited or oversized).
+pub const fn decode_dczid_block_bytes(dczid: u64) -> Option<usize> {
+    if (dczid & (1u64 << 4)) != 0 {
+        return None;
+    }
+    let bs = (dczid & 0xF) as u32;
+    if bs > 6 {
+        return None;
+    }
+    Some(4usize << bs)
+}
+
+/// Measured facts printed on the K42 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K42BootSummary {
+    pub trvm_ok: bool,
+    pub tdz_bytes: usize,
+    pub tpc_ok: bool,
+    pub tpu_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k42_line(summary: K42BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K42 trvm=");
+    push_bytes(buf, &mut pos, if summary.trvm_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" tdz=");
+    push_decimal(buf, &mut pos, summary.tdz_bytes);
+    push_bytes(buf, &mut pos, b" tpc=");
+    push_bytes(buf, &mut pos, if summary.tpc_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" tpu=");
+    push_bytes(buf, &mut pos, if summary.tpu_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K42 verification line.
+pub fn contains_k42_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K42_EXPECTED_LINE.len())
+        .any(|window| window == K42_EXPECTED_LINE)
+}
 
 /// `MDCR_EL2.TDE` bit routing lower-EL hardware debug exceptions directly to `EL2`.
 pub const MDCR_EL2_TDE: u64 = 1u64 << 8;
@@ -2924,6 +2989,46 @@ impl SysRegTrap {
             && self.op1 == 0
             && self.crn == 1
             && self.crm == 0
+            && self.op2 == 0
+    }
+
+    /// Returns `true` when the trapped instruction is `MRS <Xt>, TTBR0_EL1`.
+    pub const fn is_ttbr0_el1_read(&self) -> bool {
+        self.is_read
+            && self.op0 == 3
+            && self.op1 == 0
+            && self.crn == 2
+            && self.crm == 0
+            && self.op2 == 0
+    }
+
+    /// Returns `true` when the trapped instruction is `DC ZVA, <Xt>`.
+    pub const fn is_dc_zva(&self) -> bool {
+        !self.is_read
+            && self.op0 == 1
+            && self.op1 == 3
+            && self.crn == 7
+            && self.crm == 4
+            && self.op2 == 1
+    }
+
+    /// Returns `true` when the trapped instruction is `DC CIVAC, <Xt>`.
+    pub const fn is_dc_civac(&self) -> bool {
+        !self.is_read
+            && self.op0 == 1
+            && self.op1 == 3
+            && self.crn == 7
+            && self.crm == 14
+            && self.op2 == 1
+    }
+
+    /// Returns `true` when the trapped instruction is `IC IALLU`.
+    pub const fn is_ic_iallu(&self) -> bool {
+        !self.is_read
+            && self.op0 == 1
+            && self.op1 == 0
+            && self.crn == 7
+            && self.crm == 5
             && self.op2 == 0
     }
 }
@@ -9320,6 +9425,81 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K41 bpt=err wpt=err sstep=err brk=0\n"
+        );
+    }
+
+    #[test]
+    fn k42_trvm_tdz_tpc_tpu_and_format_line() {
+        assert_eq!(HCR_EL2_TPC, 1u64 << 23);
+        assert_eq!(HCR_EL2_TPU, 1u64 << 24);
+        assert_eq!(HCR_EL2_TDZ, 1u64 << 28);
+        assert_eq!(HCR_EL2_TRVM, 1u64 << 30);
+        assert_eq!(decode_dczid_block_bytes(0x4), Some(64));
+        assert_eq!(decode_dczid_block_bytes(0x14), None);
+        assert_eq!(decode_dczid_block_bytes(0x7), None);
+
+        let mk_sys = |op0: u64, op1: u64, crn: u64, crm: u64, op2: u64, rt: u64, is_rd: u64| {
+            ((ESR_EC_SYS64 as u64) << 26)
+                | (op0 << 20)
+                | (op2 << 17)
+                | (op1 << 14)
+                | (crn << 10)
+                | (rt << 5)
+                | (crm << 1)
+                | is_rd
+        };
+        let Some(ttbr_rd) = decode_sysreg_trap(mk_sys(3, 0, 2, 0, 0, 10, 1)) else {
+            panic!("ttbr0_el1 read must decode");
+        };
+        assert!(ttbr_rd.is_ttbr0_el1_read());
+        let Some(ttbr_wr) = decode_sysreg_trap(mk_sys(3, 0, 2, 0, 0, 10, 0)) else {
+            panic!("ttbr0_el1 write must decode");
+        };
+        assert!(!ttbr_wr.is_ttbr0_el1_read());
+
+        let Some(zva) = decode_sysreg_trap(mk_sys(1, 3, 7, 4, 1, 0, 0)) else {
+            panic!("dc zva must decode");
+        };
+        assert!(zva.is_dc_zva());
+        assert!(!zva.is_dc_civac());
+
+        let Some(civac) = decode_sysreg_trap(mk_sys(1, 3, 7, 14, 1, 0, 0)) else {
+            panic!("dc civac must decode");
+        };
+        assert!(civac.is_dc_civac());
+        assert!(!civac.is_dc_zva());
+
+        let Some(ic) = decode_sysreg_trap(mk_sys(1, 0, 7, 5, 0, 31, 0)) else {
+            panic!("ic iallu must decode");
+        };
+        assert!(ic.is_ic_iallu());
+        assert!(!ic.is_dc_civac());
+
+        let mut buf = [0u8; 96];
+        let len = format_k42_line(
+            K42BootSummary {
+                trvm_ok: true,
+                tdz_bytes: 64,
+                tpc_ok: true,
+                tpu_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K42_EXPECTED_LINE);
+        assert!(contains_k42_line(&buf[..len]));
+
+        let err_len = format_k42_line(
+            K42BootSummary {
+                trvm_ok: false,
+                tdz_bytes: 0,
+                tpc_ok: false,
+                tpu_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K42 trvm=err tdz=0 tpc=err tpu=err\n"
         );
     }
 }
