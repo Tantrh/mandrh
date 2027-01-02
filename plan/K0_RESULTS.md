@@ -6,7 +6,7 @@
 * **Standard:** ASD-STE100 Issue 9
 * **Date:** `2026-12-29`
 
-This receipt records the `K0`–`K50` boot results. Primary gate `MN-3` stays `planned`.
+This receipt records the `K0`–`K51` boot results. Primary gate `MN-3` stays `planned`.
 
 ## Gate Results
 
@@ -63,6 +63,7 @@ This receipt records the `K0`–`K50` boot results. Primary gate `MN-3` stays `p
 | `K48` | Trapped `VirtIO 1.2` `virtio-vsock` (`DeviceID = 19`): `CID` anti-spoofing `RST`, `16`-byte `REQUEST`/`RESPONSE`/`RW` echo, credit-overflow `RST`, and `vSPI 59` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K49` | Trapped `VirtIO 1.2` `virtio-balloon` (`DeviceID = 5`): Stage-2 `L3[0]` reclaim fault, rogue `.text` PFN rejection, zero-scrubbed deflate remap, and `vSPI 60` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `K50` | Trapped `VirtIO 1.2` `virtio-fs` (`DeviceID = 26`): chained `FUSE` 7.31 descriptors, traversal `EACCES`, `16`-byte read, read-only `EROFS`, replay `EINVAL`, and `vSPI 61` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
+| `K51` | Trapped `VirtIO 1.2` `virtio-console` (`DeviceID = 3`, multiport): control handshake, `3`-sequence ANSI/BiDi/C0 sanitization, invalid-port rejection, per-port flood cap, and `vSPI 62` on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` | **Booted** | `cargo xtask k0` |
 | `MN-3` | Bare-metal Type-1 hypervisor with driver VMs and hardware `IOMMU` | **Planned** | `plan/MN3_SUBGATE_RESULTS.md` |
 
 ## Measured Output
@@ -121,6 +122,7 @@ This receipt records the `K0`–`K50` boot results. Primary gate `MN-3` stays `p
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K48 vsock=19 cid_spoof=rst stream=16 credit_rej=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K49 balloon=5 inflate_flt=ok rogue_pfn=rej deflate_zero=ok`.
 * QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K50 fs=26 trav_rej=ok read=16 ro_deny=ok replay_rej=ok`.
+* QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` serial contains `Mandrh Substrate-K K51 con=3 ctrl=ok san_drop=3 port_rej=ok flood_cap=ok`.
 
 ## Reproduce Locally
 

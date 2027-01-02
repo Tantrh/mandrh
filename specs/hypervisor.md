@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Active (`K0`–`K50` boot verified on QEMU; `MN-3` remains planned)
+* **Status:** Active (`K0`–`K51` boot verified on QEMU; `MN-3` remains planned)
 * **Standard:** ASD-STE100 Issue 9
 
 * **Implementation language:** Strictly `#![no_std]` stable Rust (zero `Shulni` Ring-0 host kernel, preserving Sharbh `ADR-0009` Decision #1).
@@ -61,8 +61,9 @@
 * **K48 VirtIO-vsock stream socket test:** `EL2` emulates `virtio-vsock` (`DeviceID = 19`) over split virtqueues with `vSPI 59`. It resets spoofed CIDs, echoes `16` stream bytes, and resets credit-window overflows.
 * **K49 VirtIO-balloon Stage-2 reclaim test:** `EL2` emulates `virtio-balloon` (`DeviceID = 5`) over split virtqueues with `vSPI 60`. It unmaps `L3[0]` on inflate, rejects rogue PFNs, and zero-scrubs `L3[0]` before deflate remap.
 * **K50 VirtIO-fs chained FUSE test:** `EL2` emulates read-only `virtio-fs` (`DeviceID = 26`) with `vSPI 61`. It rejects path traversal, serves `16` bytes, denies writes with `EROFS`, and rejects replayed request IDs.
+* **K51 VirtIO-console multiport test:** `EL2` emulates multiport `virtio-console` (`DeviceID = 3`) with `vSPI 62`. It runs the control handshake, strips ANSI/BiDi/C0 bytes, rejects bad ports, and caps port floods.
 
-## K0–K50 Exit Criteria
+## K0–K51 Exit Criteria
 
 1. Build `crates/mn-k` for `aarch64-unknown-none` with stable Rust.
 2. Boot the ELF with `qemu-system-aarch64 -machine virt -smp 2`.
@@ -118,4 +119,5 @@
 52. Read `Mandrh Substrate-K K48 vsock=19 cid_spoof=rst stream=16 credit_rej=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 53. Read `Mandrh Substrate-K K49 balloon=5 inflate_flt=ok rogue_pfn=rej deflate_zero=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
 54. Read `Mandrh Substrate-K K50 fs=26 trav_rej=ok read=16 ro_deny=ok replay_rej=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
-55. Keep primary gate `MN-3` at `planned`.
+55. Read `Mandrh Substrate-K K51 con=3 ctrl=ok san_drop=3 port_rej=ok flood_cap=ok` with `-device virtio-rng-pci,disable-legacy=on,iommu_platform=on`.
+56. Keep primary gate `MN-3` at `planned`.

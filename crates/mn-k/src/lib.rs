@@ -766,6 +766,414 @@ pub fn contains_k47_line(haystack: &[u8]) -> bool {
         .any(|window| window == K47_EXPECTED_LINE)
 }
 
+/// Unmapped Stage-2 IPA exposing the trapped K51 `VirtIO 1.2` `virtio-console` device.
+pub const K51_VIRTIO_CON_IPA: u64 = 0x0000_0000_8D00_0000;
+/// Register window size of the K51 `VirtIO-MMIO v2` `virtio-console` device (`0x100..=0x10F`).
+pub const K51_VIRTIO_CON_SIZE: u64 = 0x110;
+/// `VirtIO` console device ID (`virtio-console`, `DeviceID` offset `0x08`).
+pub const K51_VIRTIO_DEV_CONSOLE: u32 = 3;
+/// Virtual SPI interrupt ID injected through `GICH_LR0` on K51 `QueueNotify`.
+pub const K51_VIRTIO_CON_IRQ_ID: u32 = 62;
+/// Descriptor ring depth for each K51 `virtio-console` queue (`Q0..=Q3`).
+pub const K51_VIRTQ_SIZE: u16 = 4;
+/// Maximum number of multiport channels advertised by K51 (`max_nr_ports = 2`).
+pub const K51_MAX_PORTS: u32 = 2;
+/// Per-port TX byte quota enforced by K51 to cap floods.
+pub const K51_PORT_BYTE_QUOTA: u32 = 32;
+/// Byte length of `virtio_console_control`.
+pub const K51_CTRL_HDR_LEN: usize = 8;
+/// Control event: guest driver is ready (`VIRTIO_CONSOLE_DEVICE_READY`).
+pub const VIRTIO_CON_DEVICE_READY: u16 = 0;
+/// Control event: add a console port (`VIRTIO_CONSOLE_PORT_ADD`).
+pub const VIRTIO_CON_PORT_ADD: u16 = 1;
+/// Control event: remove or reject a console port (`VIRTIO_CONSOLE_PORT_REMOVE`).
+pub const VIRTIO_CON_PORT_REMOVE: u16 = 2;
+/// Control event: open a console port (`VIRTIO_CONSOLE_PORT_OPEN`).
+pub const VIRTIO_CON_PORT_OPEN: u16 = 6;
+/// Dirty probe containing CSI (`\x1B[31m`), BiDi RLO (`\xE2\x80\xAE`), and BEL (`\x07`).
+pub const K51_DIRTY_PAYLOAD: &[u8] = b"OK\x1B[31m-\xE2\x80\xAEK51\x07";
+/// Expected sanitized output from [`K51_DIRTY_PAYLOAD`].
+pub const K51_CLEAN_PAYLOAD: &[u8] = b"OK-K51";
+/// Oversized burst length exceeding [`K51_PORT_BYTE_QUOTA`] after [`K51_CLEAN_PAYLOAD`].
+pub const K51_FLOOD_LEN: usize = 48;
+/// `HVC` immediate emitted by the K51 guest after completing all `virtio-console` probes.
+pub const K51_HVC_DONE: u16 = 0x0047;
+/// Exact K51 verification line expected on QEMU `virt,virtualization=on,iommu=smmuv3 -smp 2` with `virtio-rng-pci`.
+pub const K51_EXPECTED_LINE: &[u8] =
+    b"Mandrh Substrate-K K51 con=3 ctrl=ok san_drop=3 port_rej=ok flood_cap=ok\n";
+
+/// OASIS `VirtIO 1.2` Section 5.3.6 `virtio_console_control` (`8` bytes little-endian).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VirtioConsoleCtrl {
+    pub id: u32,
+    pub event: u16,
+    pub value: u16,
+}
+
+impl VirtioConsoleCtrl {
+    /// Encodes the control message into its 8-byte little-endian wire layout.
+    pub const fn encode(&self) -> [u8; K51_CTRL_HDR_LEN] {
+        let id = self.id.to_le_bytes();
+        let event = self.event.to_le_bytes();
+        let value = self.value.to_le_bytes();
+        [
+            id[0], id[1], id[2], id[3], event[0], event[1], value[0], value[1],
+        ]
+    }
+
+    /// Decodes an 8-byte little-endian buffer into a `VirtioConsoleCtrl`.
+    pub const fn decode(b: &[u8; K51_CTRL_HDR_LEN]) -> Self {
+        Self {
+            id: u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+            event: u16::from_le_bytes([b[4], b[5]]),
+            value: u16::from_le_bytes([b[6], b[7]]),
+        }
+    }
+}
+
+/// Strips ANSI CSI/OSC, UTF-8 BiDi overrides, and C0/DEL control bytes; returns `(written, dropped)`.
+pub fn k51_sanitize_console_bytes(input: &[u8], out: &mut [u8; 64]) -> (usize, u32) {
+    let mut i = 0usize;
+    let mut w = 0usize;
+    let mut dropped = 0u32;
+    while i < input.len() {
+        let b = input[i];
+        if b == 0x1B {
+            dropped = dropped.saturating_add(1);
+            if i + 1 < input.len() && input[i + 1] == b'[' {
+                i += 2;
+                while i < input.len() && !(0x40..=0x7E).contains(&input[i]) {
+                    i += 1;
+                }
+                if i < input.len() {
+                    i += 1;
+                }
+            } else if i + 1 < input.len() && input[i + 1] == b']' {
+                i += 2;
+                while i < input.len() {
+                    if input[i] == 0x07 {
+                        i += 1;
+                        break;
+                    }
+                    if input[i] == 0x1B && i + 1 < input.len() && input[i + 1] == b'\\' {
+                        i += 2;
+                        break;
+                    }
+                    i += 1;
+                }
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if b == 0xE2 && i + 2 < input.len() {
+            let b1 = input[i + 1];
+            let b2 = input[i + 2];
+            if (b1 == 0x80 && (0xAA..=0xAE).contains(&b2))
+                || (b1 == 0x81 && (0xA6..=0xA9).contains(&b2))
+            {
+                dropped = dropped.saturating_add(1);
+                i += 3;
+                continue;
+            }
+        }
+        if (b < 0x20 && b != b'\n' && b != b'\t') || b == 0x7F {
+            dropped = dropped.saturating_add(1);
+            i += 1;
+            continue;
+        }
+        if w < out.len() {
+            out[w] = b;
+            w += 1;
+        }
+        i += 1;
+    }
+    (w, dropped)
+}
+
+/// Pure `#![no_std]` multiport `VirtIO 1.2` `virtio-console` (`DeviceID = 3`) state machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K51VirtioConsoleDev {
+    dma_ipa_base: u64,
+    dma_size: u64,
+    queue_sel: usize,
+    queues: [K48QueueState; 4],
+    status: u32,
+    interrupt_status: u32,
+    device_ready: bool,
+    port0_open: bool,
+    port0_bytes_used: u32,
+    ctrl_ok_count: u32,
+    san_drop_count: u32,
+    bad_port_rej_count: u32,
+    flood_cap_count: u32,
+}
+
+impl K51VirtioConsoleDev {
+    /// Constructs a reset `virtio-console` device bounded to `[dma_ipa_base, dma_ipa_base + dma_size)`.
+    pub const fn new(dma_ipa_base: u64, dma_size: u64) -> Self {
+        Self {
+            dma_ipa_base,
+            dma_size,
+            queue_sel: 0,
+            queues: [K48QueueState::EMPTY; 4],
+            status: 0,
+            interrupt_status: 0,
+            device_ready: false,
+            port0_open: false,
+            port0_bytes_used: 0,
+            ctrl_ok_count: 0,
+            san_drop_count: 0,
+            bad_port_rej_count: 0,
+            flood_cap_count: 0,
+        }
+    }
+
+    /// Reads a 32-bit `VirtIO-MMIO v2` register or console config word (`cols`/`rows`, `max_nr_ports`).
+    pub const fn mmio_read32(&self, offset: u64) -> Option<u32> {
+        match offset {
+            0x000 => Some(K15_VIRTIO_MAGIC),
+            0x004 => Some(K15_VIRTIO_VERSION),
+            0x008 => Some(K51_VIRTIO_DEV_CONSOLE),
+            0x00C => Some(0x554D_4551),
+            0x034 => Some(K51_VIRTQ_SIZE as u32),
+            0x044 => Some(self.queues[self.queue_sel].queue_ready),
+            0x060 => Some(self.interrupt_status),
+            0x070 => Some(self.status),
+            0x100 => Some(0x0018_0050),
+            0x104 => Some(K51_MAX_PORTS),
+            0x108 => Some(0),
+            _ => None,
+        }
+    }
+
+    /// Writes a 32-bit `VirtIO-MMIO v2` register; returns `Some(Some(tx_q))` on ready TX notify.
+    pub fn mmio_write32(&mut self, offset: u64, val: u32) -> Option<Option<usize>> {
+        match offset {
+            0x028 | 0x108 => Some(None),
+            0x030 => {
+                if val > 3 {
+                    return None;
+                }
+                self.queue_sel = val as usize;
+                Some(None)
+            }
+            0x038 => {
+                if val == 0 || val > u32::from(K51_VIRTQ_SIZE) {
+                    return None;
+                }
+                self.queues[self.queue_sel].queue_num = val;
+                Some(None)
+            }
+            0x044 => {
+                self.queues[self.queue_sel].queue_ready = val & 1;
+                Some(None)
+            }
+            0x050 => {
+                if val == 1
+                    && self.status == K15_VIRTIO_STATUS_READY
+                    && self.queues[0].queue_ready == 1
+                    && self.queues[1].queue_ready == 1
+                {
+                    Some(Some(1))
+                } else if val == 3
+                    && self.status == K15_VIRTIO_STATUS_READY
+                    && self.queues[2].queue_ready == 1
+                    && self.queues[3].queue_ready == 1
+                {
+                    Some(Some(3))
+                } else {
+                    Some(None)
+                }
+            }
+            0x064 => {
+                self.interrupt_status &= !val;
+                Some(None)
+            }
+            0x070 => {
+                if val == 0 {
+                    *self = Self::new(self.dma_ipa_base, self.dma_size);
+                } else {
+                    self.status = val;
+                }
+                Some(None)
+            }
+            0x080 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(None)
+            }
+            0x084 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.desc_ipa = (q.desc_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(None)
+            }
+            0x090 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(None)
+            }
+            0x094 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.avail_ipa = (q.avail_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(None)
+            }
+            0x0A0 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0xFFFF_FFFF_0000_0000) | u64::from(val);
+                Some(None)
+            }
+            0x0A4 => {
+                let q = &mut self.queues[self.queue_sel];
+                q.used_ipa = (q.used_ipa & 0x0000_0000_FFFF_FFFF) | (u64::from(val) << 32);
+                Some(None)
+            }
+            _ => None,
+        }
+    }
+
+    /// Processes a multiport control message on `ctrl_tx` (`Q3`).
+    pub fn process_ctrl(&mut self, req: VirtioConsoleCtrl) -> VirtioConsoleCtrl {
+        if req.event == VIRTIO_CON_DEVICE_READY && req.value == 1 {
+            self.device_ready = true;
+            self.ctrl_ok_count = self.ctrl_ok_count.saturating_add(1);
+            return VirtioConsoleCtrl {
+                id: 0,
+                event: VIRTIO_CON_PORT_ADD,
+                value: 1,
+            };
+        }
+        if req.event == VIRTIO_CON_PORT_OPEN
+            && self.device_ready
+            && req.id < K51_MAX_PORTS
+            && req.value == 1
+        {
+            if req.id == 0 {
+                self.port0_open = true;
+            }
+            self.ctrl_ok_count = self.ctrl_ok_count.saturating_add(1);
+            return VirtioConsoleCtrl {
+                id: req.id,
+                event: VIRTIO_CON_PORT_OPEN,
+                value: 1,
+            };
+        }
+        self.bad_port_rej_count = self.bad_port_rej_count.saturating_add(1);
+        VirtioConsoleCtrl {
+            id: req.id,
+            event: VIRTIO_CON_PORT_REMOVE,
+            value: 0,
+        }
+    }
+
+    /// Sanitizes and enforces the per-port byte quota on port 0 TX data.
+    pub fn process_port0_tx(&mut self, input: &[u8], out: &mut [u8; 64]) -> usize {
+        if !self.port0_open {
+            self.bad_port_rej_count = self.bad_port_rej_count.saturating_add(1);
+            return 0;
+        }
+        if self.port0_bytes_used.saturating_add(input.len() as u32) > K51_PORT_BYTE_QUOTA {
+            self.flood_cap_count = self.flood_cap_count.saturating_add(1);
+            return 0;
+        }
+        let (written, dropped) = k51_sanitize_console_bytes(input, out);
+        self.port0_bytes_used = self.port0_bytes_used.saturating_add(written as u32);
+        self.san_drop_count = self.san_drop_count.saturating_add(dropped);
+        written
+    }
+
+    /// Translates a guest DMA `IPA` range inside the configured aperture to a host `PA`.
+    pub const fn dma_ipa_to_pa(&self, ipa: u64, len: u32, dma_pa: u64) -> Option<u64> {
+        if !k16_dma_range_allowed(ipa, len, self.dma_ipa_base, self.dma_size) {
+            return None;
+        }
+        Some(dma_pa + (ipa - self.dma_ipa_base))
+    }
+
+    /// Returns register state for queue `idx` (`0..4`).
+    pub const fn queue(&self, idx: usize) -> Option<K48QueueState> {
+        if idx < 4 {
+            Some(self.queues[idx])
+        } else {
+            None
+        }
+    }
+
+    /// Advances `last_avail_idx` for queue `idx` by 1 modulo `u16`.
+    pub fn advance_avail(&mut self, idx: usize) {
+        if idx < 4 {
+            self.queues[idx].last_avail_idx = self.queues[idx].last_avail_idx.wrapping_add(1);
+        }
+    }
+
+    /// Latches the `Used Buffer Notification` interrupt bit.
+    pub fn raise_irq(&mut self) {
+        self.interrupt_status |= 1;
+    }
+
+    /// Returns the number of successful control handshakes.
+    pub const fn ctrl_ok_count(&self) -> u32 {
+        self.ctrl_ok_count
+    }
+
+    /// Returns total stripped ANSI/BiDi/control sequences.
+    pub const fn san_drop_count(&self) -> u32 {
+        self.san_drop_count
+    }
+
+    /// Returns the number of rejected invalid-port requests.
+    pub const fn bad_port_rej_count(&self) -> u32 {
+        self.bad_port_rej_count
+    }
+
+    /// Returns the number of flood-cap rejections.
+    pub const fn flood_cap_count(&self) -> u32 {
+        self.flood_cap_count
+    }
+}
+
+/// Measured facts printed on the K51 serial verification line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct K51BootSummary {
+    pub dev_id: u32,
+    pub ctrl_ok: bool,
+    pub san_drop: u32,
+    pub port_rej_ok: bool,
+    pub flood_cap_ok: bool,
+}
+
+/// Formats `summary` into `buf` without heap allocation and returns the byte length written.
+pub fn format_k51_line(summary: K51BootSummary, buf: &mut [u8; 96]) -> usize {
+    let mut pos = 0usize;
+    push_bytes(buf, &mut pos, b"Mandrh Substrate-K K51 con=");
+    push_decimal(buf, &mut pos, summary.dev_id as usize);
+    push_bytes(buf, &mut pos, b" ctrl=");
+    push_bytes(buf, &mut pos, if summary.ctrl_ok { b"ok" } else { b"err" });
+    push_bytes(buf, &mut pos, b" san_drop=");
+    push_decimal(buf, &mut pos, summary.san_drop as usize);
+    push_bytes(buf, &mut pos, b" port_rej=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.port_rej_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b" flood_cap=");
+    push_bytes(
+        buf,
+        &mut pos,
+        if summary.flood_cap_ok { b"ok" } else { b"err" },
+    );
+    push_bytes(buf, &mut pos, b"\n");
+    pos
+}
+
+/// Returns `true` when `haystack` contains the expected K51 verification line.
+pub fn contains_k51_line(haystack: &[u8]) -> bool {
+    haystack
+        .windows(K51_EXPECTED_LINE.len())
+        .any(|window| window == K51_EXPECTED_LINE)
+}
+
 /// Unmapped Stage-2 IPA exposing the trapped K50 `VirtIO 1.2` `virtio-fs` device.
 pub const K50_VIRTIO_FS_IPA: u64 = 0x0000_0000_8C00_0000;
 /// Register window size of the K50 `VirtIO-MMIO v2` `virtio-fs` device (`0x100..=0x127`).
@@ -12545,6 +12953,95 @@ mod tests {
         assert_eq!(
             &buf[..err_len],
             b"Mandrh Substrate-K K50 fs=0 trav_rej=err read=0 ro_deny=err replay_rej=err\n"
+        );
+    }
+
+    #[test]
+    fn k51_virtio_console_multiport_sanitize_port_flood_and_format_line() {
+        let ctrl = VirtioConsoleCtrl {
+            id: 0,
+            event: VIRTIO_CON_DEVICE_READY,
+            value: 1,
+        };
+        assert_eq!(VirtioConsoleCtrl::decode(&ctrl.encode()), ctrl);
+
+        let mut clean = [0u8; 64];
+        let (n_osc, d_osc) =
+            k51_sanitize_console_bytes(b"A\x1B]0;title\x07B\x1B]2;x\x1B\\C", &mut clean);
+        assert_eq!(&clean[..n_osc], b"ABC");
+        assert_eq!(d_osc, 2);
+
+        let mut dev = K51VirtioConsoleDev::new(K50_DMA_IPA, PAGE_SIZE as u64);
+        assert_eq!(dev.mmio_read32(0x008), Some(K51_VIRTIO_DEV_CONSOLE));
+        assert_eq!(dev.mmio_read32(0x100), Some(0x0018_0050));
+        assert_eq!(dev.mmio_read32(0x104), Some(K51_MAX_PORTS));
+        assert_eq!(dev.mmio_write32(0x070, K15_VIRTIO_STATUS_READY), Some(None));
+        for q in 0u32..4 {
+            assert_eq!(dev.mmio_write32(0x030, q), Some(None));
+            assert_eq!(dev.mmio_write32(0x038, 4), Some(None));
+            assert_eq!(dev.mmio_write32(0x044, 1), Some(None));
+        }
+        assert_eq!(dev.mmio_write32(0x050, 3), Some(Some(3)));
+        assert_eq!(dev.mmio_write32(0x050, 1), Some(Some(1)));
+
+        let r0 = dev.process_ctrl(ctrl);
+        assert_eq!(
+            r0,
+            VirtioConsoleCtrl {
+                id: 0,
+                event: VIRTIO_CON_PORT_ADD,
+                value: 1
+            }
+        );
+        let r1 = dev.process_ctrl(VirtioConsoleCtrl {
+            id: 0,
+            event: VIRTIO_CON_PORT_OPEN,
+            value: 1,
+        });
+        assert_eq!(r1.event, VIRTIO_CON_PORT_OPEN);
+        let r2 = dev.process_ctrl(VirtioConsoleCtrl {
+            id: 9,
+            event: VIRTIO_CON_PORT_OPEN,
+            value: 1,
+        });
+        assert_eq!(r2.event, VIRTIO_CON_PORT_REMOVE);
+        assert_eq!(dev.bad_port_rej_count(), 1);
+
+        let w = dev.process_port0_tx(K51_DIRTY_PAYLOAD, &mut clean);
+        assert_eq!(&clean[..w], K51_CLEAN_PAYLOAD);
+        assert_eq!(dev.san_drop_count(), 3);
+
+        let f = dev.process_port0_tx(&[b'X'; K51_FLOOD_LEN], &mut clean);
+        assert_eq!(f, 0);
+        assert_eq!(dev.flood_cap_count(), 1);
+
+        let mut buf = [0u8; 96];
+        let len = format_k51_line(
+            K51BootSummary {
+                dev_id: K51_VIRTIO_DEV_CONSOLE,
+                ctrl_ok: true,
+                san_drop: 3,
+                port_rej_ok: true,
+                flood_cap_ok: true,
+            },
+            &mut buf,
+        );
+        assert_eq!(&buf[..len], K51_EXPECTED_LINE);
+        assert!(contains_k51_line(&buf[..len]));
+
+        let err_len = format_k51_line(
+            K51BootSummary {
+                dev_id: 0,
+                ctrl_ok: false,
+                san_drop: 0,
+                port_rej_ok: false,
+                flood_cap_ok: false,
+            },
+            &mut buf,
+        );
+        assert_eq!(
+            &buf[..err_len],
+            b"Mandrh Substrate-K K51 con=0 ctrl=err san_drop=0 port_rej=err flood_cap=err\n"
         );
     }
 }

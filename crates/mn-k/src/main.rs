@@ -91,21 +91,25 @@ mod bare {
         K50_FUSE_OUT_HDR_LEN, K50_HVC_DONE, K50_RO_FILE_DATA, K50_RO_FILE_NAME, K50_RO_NODEID,
         K50_ROOT_NODEID, K50_STACK_IPA, K50_TRAV_FILE_NAME, K50_VIRTIO_DEV_FS, K50_VIRTIO_FS_IPA,
         K50_VIRTIO_FS_IRQ_ID, K50_VIRTIO_FS_SIZE, K50_VIRTQ_SIZE, K50BootSummary, K50Stage2Spec,
-        K50VirtioFsDev, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE, MDCR_EL2_TPM,
-        MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE, PCI_CAP_ID_MSIX,
-        PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT, PCI_CMD_INTX_DISABLE_BIT,
-        PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST, PCI_MSIX_CTRL_ENABLE_BIT,
-        PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT, PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE,
-        PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR, PL011_FR_TXFF, PL031_BASE,
-        PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ, PL031_RTC_IRQ_BIT, PL031_RTCDR,
-        PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR, PSCI_0_2_FN_CPU_OFF,
-        PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION, PSCI_0_2_FN64_AFFINITY_INFO,
-        PSCI_0_2_FN64_CPU_ON, PSCI_0_2_FN64_CPU_SUSPEND, PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF,
-        PSCI_RET_INVALID_ADDRESS, PSCI_RET_SUCCESS, PSCI_VERSION_0_2, PSCI_VERSION_1_0, PageTable,
-        PciMsixCap, PhysFrameAllocator, RAM_L2_BASE, RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M,
-        SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE, SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS,
-        SMMU_CMDQ_PROD, SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT,
-        SMMU_CR0, SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
+        K50VirtioFsDev, K51_CLEAN_PAYLOAD, K51_CTRL_HDR_LEN, K51_DIRTY_PAYLOAD, K51_FLOOD_LEN,
+        K51_HVC_DONE, K51_MAX_PORTS, K51_VIRTIO_CON_IPA, K51_VIRTIO_CON_IRQ_ID,
+        K51_VIRTIO_CON_SIZE, K51_VIRTIO_DEV_CONSOLE, K51_VIRTQ_SIZE, K51BootSummary,
+        K51VirtioConsoleDev, KernelLayout, MAIR_EL1_VALUE, MDCR_EL2_TDA, MDCR_EL2_TDE,
+        MDCR_EL2_TPM, MDCR_EL2_TPMCR, MDSCR_EL1_KDE, MDSCR_EL1_MDE, MDSCR_EL1_SS, PAGE_SIZE,
+        PCI_CAP_ID_MSIX, PCI_CAP_ID_VNDR, PCI_CAP_PTR_OFFSET, PCI_CMD_BME_BIT,
+        PCI_CMD_INTX_DISABLE_BIT, PCI_CMD_MEM_BIT, PCI_CMD_OFFSET, PCI_DEV_GPEX_HOST,
+        PCI_MSIX_CTRL_ENABLE_BIT, PCI_MSIX_CTRL_FMASK_BIT, PCI_STATUS_CAP_LIST_BIT,
+        PCI_VENDOR_REDHAT, PCIE_MMIO_BAR_BASE, PCIE_MSIX_BAR_BASE, PL011_BASE, PL011_DR, PL011_FR,
+        PL011_FR_TXFF, PL031_BASE, PL031_PERIPH_ID0, PL031_RTC_ICFGR_EDGE_BIT, PL031_RTC_IRQ,
+        PL031_RTC_IRQ_BIT, PL031_RTCDR, PL031_RTCICR, PL031_RTCIMSC, PL031_RTCMIS, PL031_RTCMR,
+        PSCI_0_2_FN_CPU_OFF, PSCI_0_2_FN_SYSTEM_OFF, PSCI_0_2_FN_VERSION,
+        PSCI_0_2_FN64_AFFINITY_INFO, PSCI_0_2_FN64_CPU_ON, PSCI_0_2_FN64_CPU_SUSPEND,
+        PSCI_1_0_FN_FEATURES, PSCI_AFFINITY_OFF, PSCI_RET_INVALID_ADDRESS, PSCI_RET_SUCCESS,
+        PSCI_VERSION_0_2, PSCI_VERSION_1_0, PageTable, PciMsixCap, PhysFrameAllocator, RAM_L2_BASE,
+        RAM_L2_SIZE, SCTLR_C, SCTLR_I, SCTLR_M, SCTLR_WXN, SGI_IPI_INTID, SMMU_BASE,
+        SMMU_CERROR_ILL, SMMU_CMDQ_BASE, SMMU_CMDQ_CONS, SMMU_CMDQ_PROD,
+        SMMU_CMDQ_SYNC_ICFGR_EDGE_BIT, SMMU_CMDQ_SYNC_IRQ, SMMU_CMDQ_SYNC_IRQ_BIT, SMMU_CR0,
+        SMMU_CR0_ENABLE_MASK, SMMU_CR0ACK, SMMU_CR1, SMMU_CR1_ISH_WB, SMMU_EVENTQ_BASE,
         SMMU_EVENTQ_CONS, SMMU_EVENTQ_ICFGR_EDGE_BIT, SMMU_EVENTQ_IRQ, SMMU_EVENTQ_IRQ_BIT,
         SMMU_EVENTQ_PROD, SMMU_EVT_F_PERMISSION, SMMU_EVT_F_TRANSLATION, SMMU_GBPA,
         SMMU_GBPA_ABORT, SMMU_GBPA_UPDATE, SMMU_GERROR, SMMU_GERROR_CMDQ_ERR,
@@ -116,7 +120,8 @@ mod bare {
         SPSR_EL0T_DAIF_MASKED, SPSR_EL0T_IRQ_ENABLED, SPSR_EL2_EL1H_DAIF,
         SPSR_EL2_EL1H_DEBUG_UNMASKED, SPSR_SS_BIT, SmmuCd, SmmuCmd, SmmuEvent, SmmuSte,
         TCR_EL1_VALUE, TCR_EL2_VALUE, TIMER_PPI_INTID, TtasLock, VIRTIO_BLK_S_OK, VIRTIO_BLK_T_IN,
-        VIRTIO_BLK_T_OUT, VIRTIO_F_ACCESS_PLATFORM_WORD1_BIT, VIRTIO_F_VERSION_1_WORD1_BIT,
+        VIRTIO_BLK_T_OUT, VIRTIO_CON_DEVICE_READY, VIRTIO_CON_PORT_ADD, VIRTIO_CON_PORT_OPEN,
+        VIRTIO_CON_PORT_REMOVE, VIRTIO_F_ACCESS_PLATFORM_WORD1_BIT, VIRTIO_F_VERSION_1_WORD1_BIT,
         VIRTIO_PCI_CAP_NOTIFY_CFG, VIRTIO_PCI_COMMON_DF, VIRTIO_PCI_COMMON_DFSELECT,
         VIRTIO_PCI_COMMON_GF, VIRTIO_PCI_COMMON_GFSELECT, VIRTIO_PCI_COMMON_Q_AVAILHI,
         VIRTIO_PCI_COMMON_Q_AVAILLO, VIRTIO_PCI_COMMON_Q_DESCHI, VIRTIO_PCI_COMMON_Q_DESCLO,
@@ -126,47 +131,48 @@ mod bare {
         VIRTIO_STATUS_DRIVER_OK, VIRTIO_STATUS_FEATURES_OK, VIRTIO_VSOCK_OP_REQUEST,
         VIRTIO_VSOCK_OP_RESPONSE, VIRTIO_VSOCK_OP_RST, VIRTIO_VSOCK_OP_RW,
         VIRTIO_VSOCK_TYPE_STREAM, VIRTQ_DESC_F_NEXT, VIRTQ_DESC_F_WRITE, VTCR_EL2_K7,
-        VTIMER_PPI_INTID, VirtioBlkReqHeader, VirtioPciCaps, VirtioVsockHdr, VirtqDesc,
-        VirtqUsedElem, build_domain_tables, build_k14_guest_s1_tables, build_k15_guest_s1_tables,
-        build_k18_guest_dtb, build_stage1_el2_tables, build_stage1_smmu_dma_iova,
-        build_stage1_smmu_dma_iova_pair, build_stage1_tables, build_stage2_app_no_pcie,
-        build_stage2_identity, build_stage2_k11, build_stage2_k14, build_stage2_k20_ro,
-        build_stage2_k33_measured, build_stage2_k35_cow, build_stage2_k39_shootdown,
-        build_stage2_k40_vmgen, build_stage2_k41_debug, build_stage2_k49_balloon,
-        build_stage2_k50_fs, build_stage2_smmu_l3_msi, build_stage2_smmu_l3_strict,
-        build_stage2_vmid, decode_current_el, decode_dczid_block_bytes, decode_esr_ec,
-        decode_hpfar_ipa, decode_k41_brk_imm, decode_k44_mmio_trap, decode_mpidr_aff0,
-        decode_s2_mmio_trap, decode_sysreg_trap, device_l1_block, enforce_k37_sctlr_wxn,
-        format_k1_line, format_k2_line, format_k3_line, format_k4_line, format_k5_line,
-        format_k6_line, format_k7_line, format_k8_line, format_k9_line, format_k10_line,
-        format_k11_line, format_k12_line, format_k13_line, format_k14_line, format_k15_line,
-        format_k16_line, format_k17_line, format_k18_line, format_k19_line, format_k20_line,
-        format_k21_line, format_k22_line, format_k23_line, format_k24_line, format_k25_line,
-        format_k26_line, format_k27_line, format_k28_line, format_k29_line, format_k30_line,
-        format_k31_line, format_k32_line, format_k33_line, format_k34_line, format_k35_line,
-        format_k36_line, format_k37_line, format_k38_line, format_k39_line, format_k40_line,
-        format_k41_line, format_k42_line, format_k43_line, format_k44_line, format_k45_line,
-        format_k46_line, format_k47_line, format_k48_line, format_k49_line, format_k50_line,
-        gicd_sgir_target_cpu, gich_all_lrs_empty, gich_lr_offset, gich_lr_pending,
-        gich_lr_pending_eoi, gich_lr_state, gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid,
-        is_expected_k1_svc, is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault,
-        is_expected_k6_el0_uxn_fault, is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort,
-        is_k11_s2_xn_fault, is_k11_trapped_wfi, is_k20_s2_ro_write_fault,
-        is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap, is_k37_smc_trap,
-        is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap, is_k41_softstep_trap,
-        is_k41_store_watchpoint_trap, is_k43_trapped_wfe, is_k44_isv_zero_dabt, is_virtio_rng_pci,
-        k16_dma_range_allowed, k16_rng_entropy_block, k18_psci_dispatch, k33_ct_eq_32,
-        k33_measure_guest_image, k34_migration_cpus_valid, k34_vmpidr_matches,
-        k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order, k39_tlbi_ipas2_arg,
-        k40_vmgenid_for_epoch, k45_psci_dispatch, k46_route_vgicd_sgir, l3_el0_code_desc,
-        l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset, pcie_ecam_addr,
-        pcie_intx_gic_irq, pcie_requester_id, pl031_periph_id_valid, run_k1_abi_selftest,
-        run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit, s2_l3_page,
-        sanitize_k19_id_aa64pfr0, smmu_caps_valid, smmu_cmdq_cerror, smmu_cmdq_cons_index,
-        smmu_gerror_active, smmu_iidr_is_arm, smmu_irq_ctrl_acked, smmu_l1std_valid,
-        smmu_queue_base, smmu_queue_slot, smmu_strtab_base, smmu_strtab_cfg_2level,
-        smmu_supports_2level_strtab, timer_countdown_ticks, ttbr0_with_asid,
-        validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid, write_banner,
+        VTIMER_PPI_INTID, VirtioBlkReqHeader, VirtioConsoleCtrl, VirtioPciCaps, VirtioVsockHdr,
+        VirtqDesc, VirtqUsedElem, build_domain_tables, build_k14_guest_s1_tables,
+        build_k15_guest_s1_tables, build_k18_guest_dtb, build_stage1_el2_tables,
+        build_stage1_smmu_dma_iova, build_stage1_smmu_dma_iova_pair, build_stage1_tables,
+        build_stage2_app_no_pcie, build_stage2_identity, build_stage2_k11, build_stage2_k14,
+        build_stage2_k20_ro, build_stage2_k33_measured, build_stage2_k35_cow,
+        build_stage2_k39_shootdown, build_stage2_k40_vmgen, build_stage2_k41_debug,
+        build_stage2_k49_balloon, build_stage2_k50_fs, build_stage2_smmu_l3_msi,
+        build_stage2_smmu_l3_strict, build_stage2_vmid, decode_current_el,
+        decode_dczid_block_bytes, decode_esr_ec, decode_hpfar_ipa, decode_k41_brk_imm,
+        decode_k44_mmio_trap, decode_mpidr_aff0, decode_s2_mmio_trap, decode_sysreg_trap,
+        device_l1_block, enforce_k37_sctlr_wxn, format_k1_line, format_k2_line, format_k3_line,
+        format_k4_line, format_k5_line, format_k6_line, format_k7_line, format_k8_line,
+        format_k9_line, format_k10_line, format_k11_line, format_k12_line, format_k13_line,
+        format_k14_line, format_k15_line, format_k16_line, format_k17_line, format_k18_line,
+        format_k19_line, format_k20_line, format_k21_line, format_k22_line, format_k23_line,
+        format_k24_line, format_k25_line, format_k26_line, format_k27_line, format_k28_line,
+        format_k29_line, format_k30_line, format_k31_line, format_k32_line, format_k33_line,
+        format_k34_line, format_k35_line, format_k36_line, format_k37_line, format_k38_line,
+        format_k39_line, format_k40_line, format_k41_line, format_k42_line, format_k43_line,
+        format_k44_line, format_k45_line, format_k46_line, format_k47_line, format_k48_line,
+        format_k49_line, format_k50_line, format_k51_line, gicd_sgir_target_cpu,
+        gich_all_lrs_empty, gich_lr_offset, gich_lr_pending, gich_lr_pending_eoi, gich_lr_state,
+        gich_vtr_list_regs, gicv2m_base_spi, gicv2m_spi_valid, is_expected_k1_svc,
+        is_expected_k3_ro_write_fault, is_expected_k4_el0_iso_fault, is_expected_k6_el0_uxn_fault,
+        is_k4_el0_svc, is_k7_hvc, is_k7_s2_data_abort, is_k11_s2_xn_fault, is_k11_trapped_wfi,
+        is_k20_s2_ro_write_fault, is_k33_s2_l3_ro_write_fault, is_k36_fp_simd_trap,
+        is_k37_smc_trap, is_k39_s2_l3_unmap_read_fault, is_k41_breakpoint_trap,
+        is_k41_softstep_trap, is_k41_store_watchpoint_trap, is_k43_trapped_wfe,
+        is_k44_isv_zero_dabt, is_virtio_rng_pci, k16_dma_range_allowed, k16_rng_entropy_block,
+        k18_psci_dispatch, k33_ct_eq_32, k33_measure_guest_image, k34_migration_cpus_valid,
+        k34_vmpidr_matches, k35_cow_budget_allows, k36_fp_lanes_match, k38_pack_irq_order,
+        k39_tlbi_ipas2_arg, k40_vmgenid_for_epoch, k45_psci_dispatch, k46_route_vgicd_sgir,
+        l3_el0_code_desc, l3_el0_data_desc, l3_page_desc, parse_k18_fdt_summary, pci_bar_offset,
+        pcie_ecam_addr, pcie_intx_gic_irq, pcie_requester_id, pl031_periph_id_valid,
+        run_k1_abi_selftest, run_k3_ring0_selftest, run_k4_ring0_selftest, run_k5_live_svc_audit,
+        s2_l3_page, sanitize_k19_id_aa64pfr0, smmu_caps_valid, smmu_cmdq_cerror,
+        smmu_cmdq_cons_index, smmu_gerror_active, smmu_iidr_is_arm, smmu_irq_ctrl_acked,
+        smmu_l1std_valid, smmu_queue_base, smmu_queue_slot, smmu_strtab_base,
+        smmu_strtab_cfg_2level, smmu_supports_2level_strtab, timer_countdown_ticks,
+        ttbr0_with_asid, validate_k17_blk_chain, verify_virtual_counter_window, vttbr_with_vmid,
+        write_banner,
     };
 
     #[repr(transparent)]
@@ -490,6 +496,16 @@ mod bare {
     static K50_GUEST_OK: AtomicBool = AtomicBool::new(false);
     static K50_DEV_ID_SEEN: AtomicU32 = AtomicU32::new(0);
     static K50_DMA_PA: AtomicU64 = AtomicU64::new(0);
+    struct K51ConCell(UnsafeCell<K51VirtioConsoleDev>);
+
+    // SAFETY: Single-core `EL2` exclusively owns `K51_CON` while K51 runs.
+    unsafe impl Sync for K51ConCell {}
+
+    static K51_CON: K51ConCell = K51ConCell(UnsafeCell::new(K51VirtioConsoleDev::new(0, 0)));
+    static K51_ACTIVE: AtomicBool = AtomicBool::new(false);
+    static K51_GUEST_OK: AtomicBool = AtomicBool::new(false);
+    static K51_DEV_ID_SEEN: AtomicU32 = AtomicU32::new(0);
+    static K51_DMA_PA: AtomicU64 = AtomicU64::new(0);
     static K20_S2_RO_FAULT_SEEN: AtomicBool = AtomicBool::new(false);
     static K20_PSCI_RESET_SEEN: AtomicBool = AtomicBool::new(false);
 
@@ -631,6 +647,7 @@ mod bare {
         static __k49_balloon_guest_el1: u8;
         fn k49_probe_read_u64(addr: u64) -> u64;
         static __k50_fs_guest_el1: u8;
+        static __k51_con_guest_el1: u8;
         static __text_start: u8;
         static __text_end: u8;
         static __rodata_end: u8;
@@ -4932,6 +4949,22 @@ mod bare {
         1:
             wfe
             b 1b
+
+        .global __k51_con_guest_el1
+        __k51_con_guest_el1:
+            // Enable `GICV` virtual CPU interface (`0x0804_0000`).
+            movz x9, #0x0804, lsl #16
+            mov w10, #0xFF
+            str w10, [x9, #0x04]
+            mov w10, #1
+            str w10, [x9, #0x00]
+            dsb sy
+            isb
+            bl k51_guest_el1_main
+            hvc #0x47
+        1:
+            wfe
+            b 1b
         "#
     );
 
@@ -6229,6 +6262,48 @@ mod bare {
                         K50_DEV_ID_SEEN.store(word, Ordering::SeqCst);
                     }
                     // SAFETY: Return virtualized `virtio-fs` MMIO register in saved guest reg.
+                    unsafe {
+                        write_volatile(regs.add(usize::from(trap.srt)), u64::from(word));
+                    }
+                    return 1;
+                }
+            }
+        }
+        if is_k7_hvc(esr, K51_HVC_DONE) {
+            // SAFETY: `__k7_sync_el1` saves guest `x0` at `regs`.
+            let flag = unsafe { read_volatile(regs) };
+            K51_GUEST_OK.store(flag == 1, Ordering::SeqCst);
+            return 2;
+        }
+        if K51_ACTIVE.load(Ordering::SeqCst)
+            && (K51_VIRTIO_CON_IPA..(K51_VIRTIO_CON_IPA + K51_VIRTIO_CON_SIZE)).contains(&far)
+            && let Some(trap) = decode_s2_mmio_trap(esr)
+            && trap.access_bytes == 4
+            && usize::from(trap.srt) < 20
+        {
+            let offset = far - K51_VIRTIO_CON_IPA;
+            if trap.is_write {
+                // SAFETY: `__k7_sync_el1` saves guest `x0..x19` at `regs`.
+                let val = unsafe { read_volatile(regs.add(usize::from(trap.srt))) as u32 };
+                // SAFETY: Single-core `EL2` exclusively owns `K51_CON` while `K51_ACTIVE`.
+                let notify = unsafe { (*K51_CON.0.get()).mmio_write32(offset, val) };
+                if let Some(Some(q_idx)) = notify {
+                    // SAFETY: Single-core `EL2` exclusively owns `K51_CON` while `K51_ACTIVE`.
+                    unsafe {
+                        k51_service_console_queue(&mut *K51_CON.0.get(), q_idx);
+                    }
+                }
+                if notify.is_some() {
+                    return 1;
+                }
+            } else {
+                // SAFETY: Single-core `EL2` exclusively owns `K51_CON` while `K51_ACTIVE`.
+                let val = unsafe { (*K51_CON.0.get()).mmio_read32(offset) };
+                if let Some(word) = val {
+                    if offset == 0x008 {
+                        K51_DEV_ID_SEEN.store(word, Ordering::SeqCst);
+                    }
+                    // SAFETY: Return virtualized `virtio-console` MMIO register in saved guest reg.
                     unsafe {
                         write_volatile(regs.add(usize::from(trap.srt)), u64::from(word));
                     }
@@ -18732,6 +18807,386 @@ mod bare {
         (dev_id, trav_rej_ok, out_read, ro_deny_ok, replay_rej_ok)
     }
 
+    fn k51_ctrl_exchange(
+        mmio: u64,
+        dma_ipa: u64,
+        slot: u16,
+        req: VirtioConsoleCtrl,
+    ) -> (u64, VirtioConsoleCtrl) {
+        let tx_buf = dma_ipa + 0x400 + u64::from(slot) * 0x40;
+        let rx_buf = dma_ipa + 0x500 + u64::from(slot) * 0x40;
+        k48_write_bytes_volatile(tx_buf, &req.encode());
+        k48_write_desc(
+            dma_ipa + 0x200,
+            slot,
+            rx_buf,
+            K51_CTRL_HDR_LEN as u32,
+            VIRTQ_DESC_F_WRITE,
+        );
+        k48_push_avail(dma_ipa + 0x240, slot, slot);
+        k48_write_desc(dma_ipa + 0x300, slot, tx_buf, K51_CTRL_HDR_LEN as u32, 0);
+        k48_push_avail(dma_ipa + 0x340, slot, slot);
+        // SAFETY: `k48_mmio_wr` keeps `SRT = 2`, and `k48_poll_virq` handles one vIRQ cleanly.
+        let irq = unsafe {
+            k48_mmio_wr(mmio, 0x050, 3);
+            let got = k48_poll_virq();
+            k48_mmio_wr(mmio, 0x064, 1);
+            got
+        };
+        let mut raw = [0u8; K51_CTRL_HDR_LEN];
+        k48_read_bytes_volatile(rx_buf, &mut raw);
+        (irq, VirtioConsoleCtrl::decode(&raw))
+    }
+
+    fn k51_data_exchange(
+        mmio: u64,
+        dma_ipa: u64,
+        slot: u16,
+        payload: &[u8],
+    ) -> (u64, u32, [u8; 64]) {
+        let tx_buf = dma_ipa + 0x600 + u64::from(slot) * 0x40;
+        let rx_buf = dma_ipa + 0x700 + u64::from(slot) * 0x40;
+        k48_write_bytes_volatile(tx_buf, payload);
+        k48_write_desc(dma_ipa, slot, rx_buf, 64, VIRTQ_DESC_F_WRITE);
+        k48_push_avail(dma_ipa + 0x040, slot, slot);
+        k48_write_desc(dma_ipa + 0x100, slot, tx_buf, payload.len() as u32, 0);
+        k48_push_avail(dma_ipa + 0x140, slot, slot);
+        // SAFETY: `k48_mmio_wr` keeps `SRT = 2`, and `k48_poll_virq` handles one vIRQ cleanly.
+        let irq = unsafe {
+            k48_mmio_wr(mmio, 0x050, 1);
+            let got = k48_poll_virq();
+            k48_mmio_wr(mmio, 0x064, 1);
+            got
+        };
+        let used_len_addr = dma_ipa + 0x080 + 4 + u64::from(slot % K51_VIRTQ_SIZE) * 8 + 4;
+        // SAFETY: `used_len_addr` resides inside the guest DMA page (`Q0` used ring).
+        let used_len = unsafe { read_volatile(used_len_addr as *const u32) };
+        let mut out = [0u8; 64];
+        let copy_len = (used_len as usize).min(64);
+        if copy_len > 0 {
+            k48_read_bytes_volatile(rx_buf, &mut out[..copy_len]);
+        }
+        (irq, used_len, out)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn k51_guest_el1_main(mmio: u64, dma_ipa: u64) -> u64 {
+        // SAFETY: `k48_mmio_rd`/`k48_mmio_wr` keep `SRT` in `0..=2` inside saved `regs`.
+        unsafe {
+            if k48_mmio_rd(mmio, 0x000) != 0x7472_6976
+                || k48_mmio_rd(mmio, 0x004) != 2
+                || k48_mmio_rd(mmio, 0x008) != K51_VIRTIO_DEV_CONSOLE
+                || k48_mmio_rd(mmio, 0x100) != 0x0018_0050
+                || k48_mmio_rd(mmio, 0x104) != K51_MAX_PORTS
+            {
+                return 0;
+            }
+            k48_mmio_wr(mmio, 0x070, 0x0F);
+            for q in 0u32..4 {
+                let off = u64::from(q) * 0x100;
+                k48_mmio_wr(mmio, 0x030, q);
+                k48_mmio_wr(mmio, 0x038, u32::from(K51_VIRTQ_SIZE));
+                k48_mmio_wr(mmio, 0x080, (dma_ipa + off) as u32);
+                k48_mmio_wr(mmio, 0x084, ((dma_ipa + off) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x090, (dma_ipa + off + 0x40) as u32);
+                k48_mmio_wr(mmio, 0x094, ((dma_ipa + off + 0x40) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x0A0, (dma_ipa + off + 0x80) as u32);
+                k48_mmio_wr(mmio, 0x0A4, ((dma_ipa + off + 0x80) >> 32) as u32);
+                k48_mmio_wr(mmio, 0x044, 1);
+            }
+        }
+
+        let want_irq = u64::from(K51_VIRTIO_CON_IRQ_ID);
+        let (irq0, r0) = k51_ctrl_exchange(
+            mmio,
+            dma_ipa,
+            0,
+            VirtioConsoleCtrl {
+                id: 0,
+                event: VIRTIO_CON_DEVICE_READY,
+                value: 1,
+            },
+        );
+        let (irq1, r1) = k51_ctrl_exchange(
+            mmio,
+            dma_ipa,
+            1,
+            VirtioConsoleCtrl {
+                id: 0,
+                event: VIRTIO_CON_PORT_OPEN,
+                value: 1,
+            },
+        );
+        let p1_ok = irq0 == want_irq
+            && r0.event == VIRTIO_CON_PORT_ADD
+            && r0.value == 1
+            && irq1 == want_irq
+            && r1.event == VIRTIO_CON_PORT_OPEN
+            && r1.value == 1;
+
+        let (irq2, r2) = k51_ctrl_exchange(
+            mmio,
+            dma_ipa,
+            2,
+            VirtioConsoleCtrl {
+                id: 9,
+                event: VIRTIO_CON_PORT_OPEN,
+                value: 1,
+            },
+        );
+        let p2_ok =
+            irq2 == want_irq && r2.id == 9 && r2.event == VIRTIO_CON_PORT_REMOVE && r2.value == 0;
+
+        let (irq3, len3, out3) = k51_data_exchange(mmio, dma_ipa, 0, K51_DIRTY_PAYLOAD);
+        let p3_ok = irq3 == want_irq
+            && len3 == K51_CLEAN_PAYLOAD.len() as u32
+            && &out3[..6] == K51_CLEAN_PAYLOAD;
+
+        let flood = [b'X'; K51_FLOOD_LEN];
+        let (irq4, len4, _) = k51_data_exchange(mmio, dma_ipa, 1, &flood);
+        let p4_ok = irq4 == want_irq && len4 == 0;
+
+        u64::from(p1_ok && p2_ok && p3_ok && p4_ok)
+    }
+
+    fn k51_service_console_queue(dev: &mut K51VirtioConsoleDev, tx_q_idx: usize) {
+        let dma_pa = K51_DMA_PA.load(Ordering::Acquire);
+        if dma_pa == 0 {
+            return;
+        }
+        let rx_q_idx = match tx_q_idx {
+            1 => 0,
+            3 => 2,
+            _ => return,
+        };
+        let (Some(rx_q), Some(tx_q)) = (dev.queue(rx_q_idx), dev.queue(tx_q_idx)) else {
+            return;
+        };
+        let (
+            Some(tx_desc_pa),
+            Some(tx_avail_pa),
+            Some(tx_used_pa),
+            Some(rx_desc_pa),
+            Some(rx_avail_pa),
+            Some(rx_used_pa),
+        ) = (
+            dev.dma_ipa_to_pa(tx_q.desc_ipa, 64, dma_pa),
+            dev.dma_ipa_to_pa(tx_q.avail_ipa, 12, dma_pa),
+            dev.dma_ipa_to_pa(tx_q.used_ipa, 36, dma_pa),
+            dev.dma_ipa_to_pa(rx_q.desc_ipa, 64, dma_pa),
+            dev.dma_ipa_to_pa(rx_q.avail_ipa, 12, dma_pa),
+            dev.dma_ipa_to_pa(rx_q.used_ipa, 36, dma_pa),
+        )
+        else {
+            return;
+        };
+        // SAFETY: Queue ring pointers were validated and translated inside owned `dma_pa`.
+        let (tx_idx, rx_idx) = unsafe {
+            (
+                read_volatile((tx_avail_pa + 2) as *const u16),
+                read_volatile((rx_avail_pa + 2) as *const u16),
+            )
+        };
+        if tx_idx == tx_q.last_avail_idx || rx_idx == rx_q.last_avail_idx {
+            return;
+        }
+        let tx_slot_addr = tx_avail_pa + 4 + u64::from(tx_q.last_avail_idx % K51_VIRTQ_SIZE) * 2;
+        let rx_slot_addr = rx_avail_pa + 4 + u64::from(rx_q.last_avail_idx % K51_VIRTQ_SIZE) * 2;
+        // SAFETY: Slot indices reside inside validated `avail` rings.
+        let (tx_head, rx_head) = unsafe {
+            (
+                read_volatile(tx_slot_addr as *const u16),
+                read_volatile(rx_slot_addr as *const u16),
+            )
+        };
+        if tx_head >= K51_VIRTQ_SIZE || rx_head >= K51_VIRTQ_SIZE {
+            return;
+        }
+        let tx_desc = tx_desc_pa + u64::from(tx_head) * 16;
+        let rx_desc = rx_desc_pa + u64::from(rx_head) * 16;
+        // SAFETY: Descriptor entries reside inside validated `desc` tables.
+        let (tx_ipa, tx_len, rx_ipa, rx_len) = unsafe {
+            (
+                read_volatile(tx_desc as *const u64),
+                read_volatile((tx_desc + 8) as *const u32),
+                read_volatile(rx_desc as *const u64),
+                read_volatile((rx_desc + 8) as *const u32),
+            )
+        };
+        let (Some(tx_pa), Some(rx_pa)) = (
+            dev.dma_ipa_to_pa(tx_ipa, tx_len, dma_pa),
+            dev.dma_ipa_to_pa(rx_ipa, rx_len, dma_pa),
+        ) else {
+            return;
+        };
+        let rx_written = if tx_q_idx == 3 {
+            if tx_len < K51_CTRL_HDR_LEN as u32 || rx_len < K51_CTRL_HDR_LEN as u32 {
+                return;
+            }
+            let mut raw = [0u8; K51_CTRL_HDR_LEN];
+            k48_read_bytes_volatile(tx_pa, &mut raw);
+            let reply = dev.process_ctrl(VirtioConsoleCtrl::decode(&raw));
+            k48_write_bytes_volatile(rx_pa, &reply.encode());
+            K51_CTRL_HDR_LEN
+        } else {
+            let in_len = (tx_len as usize).min(64);
+            let mut in_buf = [0u8; 64];
+            k48_read_bytes_volatile(tx_pa, &mut in_buf[..in_len]);
+            let mut clean = [0u8; 64];
+            let written = dev.process_port0_tx(&in_buf[..in_len], &mut clean);
+            if written > 0 && written <= rx_len as usize {
+                k48_write_bytes_volatile(rx_pa, &clean[..written]);
+            }
+            written
+        };
+        let tx_used_slot = tx_used_pa + 4 + u64::from(tx_q.last_avail_idx % K51_VIRTQ_SIZE) * 8;
+        let rx_used_slot = rx_used_pa + 4 + u64::from(rx_q.last_avail_idx % K51_VIRTQ_SIZE) * 8;
+        // SAFETY: Used ring entries and `GICH_LR0` are validated/mapped addresses.
+        unsafe {
+            write_volatile(tx_used_slot as *mut u32, u32::from(tx_head));
+            write_volatile((tx_used_slot + 4) as *mut u32, 0);
+            write_volatile(rx_used_slot as *mut u32, u32::from(rx_head));
+            write_volatile((rx_used_slot + 4) as *mut u32, rx_written as u32);
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            write_volatile(
+                (tx_used_pa + 2) as *mut u16,
+                tx_q.last_avail_idx.wrapping_add(1),
+            );
+            write_volatile(
+                (rx_used_pa + 2) as *mut u16,
+                rx_q.last_avail_idx.wrapping_add(1),
+            );
+            core::arch::asm!("dsb sy", options(nomem, nostack));
+            write_volatile(
+                (GICH_BASE + GICH_LR0) as *mut u32,
+                gich_lr_pending(K51_VIRTIO_CON_IRQ_ID, 0x10),
+            );
+        }
+        dev.advance_avail(tx_q_idx);
+        dev.advance_avail(rx_q_idx);
+        dev.raise_irq();
+    }
+
+    fn run_k51_virtio_console_test() -> (u32, bool, u32, bool, bool) {
+        let base = (&raw const __heap_frames_start) as usize;
+        let end = (&raw const __heap_frames_end) as usize;
+        let Some(mut alloc) = PhysFrameAllocator::new(base, end) else {
+            return (0, false, 0, false, false);
+        };
+        let (Some(stack_pa), Some(dma_pa)) = (alloc.alloc_frame(), alloc.alloc_frame()) else {
+            return (0, false, 0, false, false);
+        };
+        zero_scrub_frame(stack_pa);
+        zero_scrub_frame(dma_pa);
+
+        let spec = K50Stage2Spec {
+            l2_pa: L2_STAGE2_A.0.get() as u64,
+            l3_pa: L2_STAGE2_B.0.get() as u64,
+            stack_pa: stack_pa as u64,
+            dma_pa: dma_pa as u64,
+        };
+        // SAFETY: Single-core `EL2` exclusively owns `L1_STAGE2`, `L2_STAGE2_A`, and `L2_STAGE2_B`.
+        let built = unsafe {
+            build_stage2_k50_fs(
+                spec,
+                &mut *L1_STAGE2.0.get(),
+                &mut *L2_STAGE2_A.0.get(),
+                &mut *L2_STAGE2_B.0.get(),
+            )
+        };
+        if !built {
+            zero_scrub_frame(dma_pa);
+            zero_scrub_frame(stack_pa);
+            let _ = alloc.free_frame(dma_pa);
+            let _ = alloc.free_frame(stack_pa);
+            return (0, false, 0, false, false);
+        }
+        install_vttbr(vttbr_with_vmid(L1_STAGE2.0.get() as u64, K8_VMID_A));
+
+        // SAFETY: Single-core `EL2` initializes `K51_CON` before enabling `K51_ACTIVE`.
+        unsafe {
+            *K51_CON.0.get() = K51VirtioConsoleDev::new(K50_DMA_IPA, PAGE_SIZE as u64);
+        }
+        K51_DMA_PA.store(dma_pa as u64, Ordering::Release);
+        K51_GUEST_OK.store(false, Ordering::SeqCst);
+        K51_DEV_ID_SEEN.store(0, Ordering::SeqCst);
+        K51_ACTIVE.store(true, Ordering::SeqCst);
+
+        let saved_hcr: u64;
+        let saved_cpacr: u64;
+        // SAFETY: Enable `GICH`, `CPACR_EL1.FPEN = 0b11` (Rust guest uses NEON/FP), clear
+        // `CPTR_EL2`, activate `HCR_EL2_K7 | HCR_EL2_IMO`, run K51 guest, then restore.
+        unsafe {
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, GICH_HCR_EN);
+            core::arch::asm!(
+                "mrs {old_h}, hcr_el2",
+                "mrs {old_c}, cpacr_el1",
+                old_h = out(reg) saved_hcr,
+                old_c = out(reg) saved_cpacr,
+                options(nomem, nostack),
+            );
+            let new_hcr = (saved_hcr & !(HCR_EL2_VI | HCR_EL2_TWI)) | HCR_EL2_K7 | HCR_EL2_IMO;
+            core::arch::asm!(
+                "msr vbar_el1, {vbar}",
+                "msr sctlr_el1, xzr",
+                "msr cptr_el2, xzr",
+                "msr cpacr_el1, {fpen}",
+                "msr hcr_el2, {h}",
+                "isb",
+                vbar = in(reg) (&raw const __k14_guest_vectors) as u64,
+                fpen = in(reg) CPACR_EL1_FPEN_FULL,
+                h = in(reg) new_hcr,
+                options(nomem, nostack),
+            );
+            let _ = k12_enter_el1(
+                (&raw const __k51_con_guest_el1) as u64,
+                K50_STACK_IPA + PAGE_SIZE as u64,
+                K51_VIRTIO_CON_IPA,
+                K50_DMA_IPA,
+                SPSR_EL2_EL1H_DAIF,
+            );
+            core::arch::asm!(
+                "msr cpacr_el1, {old_c}",
+                "msr hcr_el2, {old_h}",
+                "isb",
+                old_c = in(reg) saved_cpacr,
+                old_h = in(reg) saved_hcr,
+                options(nomem, nostack),
+            );
+            write_volatile((GICH_BASE + GICH_HCR) as *mut u32, 0);
+            write_volatile((GICH_BASE + GICH_LR0) as *mut u32, 0);
+        }
+
+        K51_ACTIVE.store(false, Ordering::SeqCst);
+        K51_DMA_PA.store(0, Ordering::Release);
+        // SAFETY: Single-core `EL2` reads final `K51_CON` counters after guest exit.
+        let (ctrl_cnt, san_drop, port_rej, flood_cnt) = unsafe {
+            let dev = &*K51_CON.0.get();
+            (
+                dev.ctrl_ok_count(),
+                dev.san_drop_count(),
+                dev.bad_port_rej_count(),
+                dev.flood_cap_count(),
+            )
+        };
+        zero_scrub_frame(dma_pa);
+        zero_scrub_frame(stack_pa);
+        let freed_ok = alloc.free_frame(dma_pa) && alloc.free_frame(stack_pa);
+
+        let guest_ok = K51_GUEST_OK.load(Ordering::SeqCst) && freed_ok;
+        let dev_id = if guest_ok {
+            K51_DEV_ID_SEEN.load(Ordering::SeqCst)
+        } else {
+            0
+        };
+        let ctrl_ok = guest_ok && ctrl_cnt == 2;
+        let out_drop = if guest_ok { san_drop } else { 0 };
+        let port_rej_ok = guest_ok && port_rej == 1;
+        let flood_cap_ok = guest_ok && flood_cnt == 1;
+        (dev_id, ctrl_ok, out_drop, port_rej_ok, flood_cap_ok)
+    }
+
     /// Rust entry after the assembly stub initializes the stack and zeroes `.bss`.
     #[unsafe(no_mangle)]
     pub extern "C" fn kmain() -> ! {
@@ -19409,6 +19864,23 @@ mod bare {
                 &mut line,
             );
             write_banner(&line[..k50_len], pl011_tx_full, pl011_write);
+            let (dev_id, ctrl_ok, san_drop, port_rej_ok, flood_cap_ok) =
+                if el2_mmu_on && stage2_on && hvc_ok && s2_fault_ok {
+                    run_k51_virtio_console_test()
+                } else {
+                    (0, false, 0, false, false)
+                };
+            let k51_len = format_k51_line(
+                K51BootSummary {
+                    dev_id,
+                    ctrl_ok,
+                    san_drop,
+                    port_rej_ok,
+                    flood_cap_ok,
+                },
+                &mut line,
+            );
+            write_banner(&line[..k51_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
         }
         let (vbar_ok, svc_ok) = if el == 1 {
