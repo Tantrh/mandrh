@@ -9748,6 +9748,28 @@ mod bare {
         caps.is_complete().then_some(caps)
     }
 
+    /// # Safety
+    /// The caller owns an initialized, mapped split ring with one outstanding RNG request.
+    unsafe fn rng_dma_used(ring_pa: usize) -> bool {
+        // SAFETY: EL2 can read the physical counter. The used index is 16-bit aligned.
+        // Order the notification before polling, and all device writes before reading the data.
+        unsafe {
+            let hz: u64;
+            core::arch::asm!("dsb sy", "mrs {hz}, cntfrq_el0", hz = out(reg) hz, options(nostack));
+            let ready = mn_k::wait_rng_used(
+                hz,
+                || {
+                    let now: u64;
+                    core::arch::asm!("isb", "mrs {now}, cntpct_el0", now = out(reg) now, options(nostack));
+                    now
+                },
+                || read_volatile((ring_pa + 0x202) as *const u16),
+            );
+            core::arch::asm!("dmb oshld", options(nostack));
+            ready
+        }
+    }
+
     fn run_k23_pcie_smmu_dma_test() -> (u32, u8, u32, bool) {
         let mut rng_dev: Option<(u8, u32)> = None;
         for dev in 0u8..32u8 {
@@ -10064,14 +10086,7 @@ mod bare {
                         core::arch::asm!("dsb sy", options(nomem, nostack));
                         write_volatile(notify_addr as *mut u16, 0);
 
-                        let mut spins = 0u32;
-                        let mut used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                        while used_idx < 1 && spins < 2_000_000 {
-                            core::arch::asm!("dsb ish", options(nomem, nostack));
-                            core::hint::spin_loop();
-                            used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                            spins += 1;
-                        }
+                        let ready = rng_dma_used(ring_pa);
                         let used = read_volatile((ring_pa + 0x204) as *const VirtqUsedElem);
                         let mut nonzero = false;
                         for idx in 0..(K23_RNG_DMA_LEN as usize) {
@@ -10080,7 +10095,7 @@ mod bare {
                             }
                         }
                         let ev_before = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
-                        used_idx >= 1
+                        ready
                             && used.id == 0
                             && used.len == K23_RNG_DMA_LEN
                             && nonzero
@@ -11431,14 +11446,7 @@ mod bare {
                     core::arch::asm!("dsb sy", options(nomem, nostack));
                     write_volatile(notify_addr as *mut u16, 0);
 
-                    let mut spins = 0u32;
-                    let mut used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                    while used_idx < 1 && spins < 2_000_000 {
-                        core::arch::asm!("dsb ish", options(nomem, nostack));
-                        core::hint::spin_loop();
-                        used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                        spins += 1;
-                    }
+                    let ready = rng_dma_used(ring_pa);
                     let used = read_volatile((ring_pa + 0x204) as *const VirtqUsedElem);
                     let mut nonzero = false;
                     for idx in 0..(K23_RNG_DMA_LEN as usize) {
@@ -11447,7 +11455,7 @@ mod bare {
                         }
                     }
                     let ev_before = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
-                    used_idx >= 1
+                    ready
                         && used.id == 0
                         && used.len == K23_RNG_DMA_LEN
                         && nonzero
@@ -13477,14 +13485,7 @@ mod bare {
                     core::arch::asm!("dsb sy", options(nomem, nostack));
                     write_volatile(notify_addr as *mut u16, 0);
 
-                    let mut spins = 0u32;
-                    let mut used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                    while used_idx < 1 && spins < 2_000_000 {
-                        core::arch::asm!("dsb ish", options(nomem, nostack));
-                        core::hint::spin_loop();
-                        used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                        spins += 1;
-                    }
+                    let ready = rng_dma_used(ring_pa);
                     let used = read_volatile((ring_pa + 0x204) as *const VirtqUsedElem);
                     let mut nonzero = false;
                     for idx in 0..(K23_RNG_DMA_LEN as usize) {
@@ -13493,7 +13494,7 @@ mod bare {
                         }
                     }
                     let ev_before = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
-                    used_idx >= 1
+                    ready
                         && used.id == 0
                         && used.len == K23_RNG_DMA_LEN
                         && nonzero
@@ -13998,14 +13999,7 @@ mod bare {
                     core::arch::asm!("dsb sy", options(nomem, nostack));
                     write_volatile(notify_addr as *mut u16, 0);
 
-                    let mut spins = 0u32;
-                    let mut used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                    while used_idx < 1 && spins < 2_000_000 {
-                        core::arch::asm!("dsb ish", options(nomem, nostack));
-                        core::hint::spin_loop();
-                        used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                        spins += 1;
-                    }
+                    let ready = rng_dma_used(ring_pa);
                     let used = read_volatile((ring_pa + 0x204) as *const VirtqUsedElem);
                     let mut nonzero = false;
                     for idx in 0..(K23_RNG_DMA_LEN as usize) {
@@ -14014,7 +14008,7 @@ mod bare {
                         }
                     }
                     let ev_before = read_volatile((SMMU_BASE + SMMU_EVENTQ_PROD) as *const u32);
-                    used_idx >= 1
+                    ready
                         && used.id == 0
                         && used.len == K23_RNG_DMA_LEN
                         && nonzero
@@ -14150,14 +14144,7 @@ mod bare {
                         core::arch::asm!("dsb sy", options(nomem, nostack));
                         write_volatile(notify_addr as *mut u16, 0);
 
-                        let mut spins = 0u32;
-                        let mut used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                        while used_idx < 1 && spins < 2_000_000 {
-                            core::arch::asm!("dsb ish", options(nomem, nostack));
-                            core::hint::spin_loop();
-                            used_idx = read_volatile((ring_pa + 0x202) as *const u16);
-                            spins += 1;
-                        }
+                        let ready = rng_dma_used(ring_pa);
                         let used = read_volatile((ring_pa + 0x204) as *const VirtqUsedElem);
                         let mut buf2_nonzero = false;
                         let mut buf1_zero = true;
@@ -14174,7 +14161,7 @@ mod bare {
                         let gn = read_volatile((SMMU_BASE + SMMU_GERRORN) as *const u32);
                         write_volatile((common_base + VIRTIO_PCI_COMMON_STATUS) as *mut u8, 0);
                         core::arch::asm!("dsb sy", options(nomem, nostack));
-                        used_idx >= 1
+                        ready
                             && used.id == 0
                             && used.len == K23_RNG_DMA_LEN
                             && buf2_nonzero

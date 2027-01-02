@@ -3375,6 +3375,32 @@ pub const K23_RNG_DMA_LEN: u32 = 32;
 /// Queue depth programmed for QEMU's `virtio-rng-pci` (`max_q = 8`).
 pub const K23_VIRTQ_SIZE: u16 = 8;
 
+/// Wait up to 500 ms for a single request on a newly initialized RNG queue.
+/// A stopped counter must not trap EL2 in an unbounded loop.
+pub fn wait_rng_used(
+    counter_hz: u64,
+    mut read_counter: impl FnMut() -> u64,
+    mut read_used: impl FnMut() -> u16,
+) -> bool {
+    if counter_hz == 0 {
+        return false;
+    }
+    let start = read_counter();
+    let timeout = counter_hz.div_ceil(2);
+    for _ in 0..16_777_216 {
+        match read_used() {
+            1 => return true,
+            0 => {}
+            _ => return false,
+        }
+        if read_counter().wrapping_sub(start) >= timeout {
+            break;
+        }
+        core::hint::spin_loop();
+    }
+    false
+}
+
 /// Returns the PCI header offset for `bar` (`0..6`).
 pub const fn pci_bar_offset(bar: u8) -> Option<usize> {
     if bar < 6 {
@@ -9120,6 +9146,37 @@ mod tests {
             &buf[..err_len],
             b"Mandrh Substrate-K K22 pcie=0 sid=0 bme=on s2_ste=err cmdq=0\n"
         );
+    }
+
+    #[test]
+    fn rng_dma_wait_handles_late_completion_and_deadline() {
+        let mut polls = 0;
+        let mut tick = u64::MAX - 4;
+        assert!(wait_rng_used(
+            62_500_000,
+            || {
+                tick = tick.wrapping_add(1);
+                tick
+            },
+            || {
+                polls += 1;
+                u16::from(polls == 2_000_002)
+            }
+        ));
+        assert_eq!(polls, 2_000_002);
+
+        let mut tick = 0;
+        assert!(!wait_rng_used(
+            1_000,
+            || {
+                tick += 100;
+                tick
+            },
+            || 0
+        ));
+        assert_eq!(tick, 600);
+        assert!(!wait_rng_used(0, || 0, || 1));
+        assert!(!wait_rng_used(1_000, || 0, || 2));
     }
 
     #[test]
