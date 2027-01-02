@@ -15389,21 +15389,40 @@ mod bare {
             }
         }
 
-        let mut done_spins = 0u32;
-        while psci_ret == 0 && !K34_CPU1_DONE.load(Ordering::SeqCst) && done_spins < 20_000_000 {
-            core::hint::spin_loop();
-            done_spins += 1;
-        }
-        let mut off_polls = 0u32;
-        let mut cpu1_off = psci_ret != 0;
-        while psci_ret == 0 && off_polls < 100_000 {
-            if psci_el2_affinity_info(1) == PSCI_AFFINITY_OFF {
-                cpu1_off = true;
-                break;
+        let cpu1_off = if psci_ret == 0 {
+            let now: u64;
+            // SAFETY: Reading `CNTPCT_EL0` is non-faulting at `EL2`.
+            unsafe {
+                core::arch::asm!("mrs {n}, cntpct_el0", n = out(reg) now, options(nomem, nostack));
             }
-            core::hint::spin_loop();
-            off_polls += 1;
-        }
+            let done_deadline = now.saturating_add(freq.saturating_mul(2));
+            let _ = mn_k::k34_wait_handoff(done_deadline, || {
+                let cur: u64;
+                // SAFETY: Reading `CNTPCT_EL0` is non-faulting at `EL2`.
+                unsafe {
+                    core::arch::asm!("mrs {n}, cntpct_el0", n = out(reg) cur, options(nomem, nostack));
+                }
+                let done = K34_CPU1_DONE.load(Ordering::SeqCst);
+                (cur, false, done, done)
+            });
+            let off_now: u64;
+            // SAFETY: Reading `CNTPCT_EL0` is non-faulting at `EL2`.
+            unsafe {
+                core::arch::asm!("mrs {n}, cntpct_el0", n = out(reg) off_now, options(nomem, nostack));
+            }
+            let off_deadline = off_now.saturating_add(freq);
+            mn_k::k34_wait_handoff(off_deadline, || {
+                let cur: u64;
+                // SAFETY: Reading `CNTPCT_EL0` is non-faulting at `EL2`.
+                unsafe {
+                    core::arch::asm!("mrs {n}, cntpct_el0", n = out(reg) cur, options(nomem, nostack));
+                }
+                let is_off = psci_el2_affinity_info(1) == PSCI_AFFINITY_OFF;
+                (cur, false, is_off, is_off)
+            })
+        } else {
+            true
+        };
 
         let freed_ok = if cpu1_off {
             zero_scrub_frame(guest_stack_pa);
