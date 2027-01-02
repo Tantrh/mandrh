@@ -7891,7 +7891,7 @@ mod bare {
         ret
     }
 
-    fn psci_el2_system_off() {
+    fn psci_el2_system_off() -> ! {
         // SAFETY: QEMU `virt,virtualization=on` uses `smc #0` for PSCI 0.2 `SYSTEM_OFF` from `EL2`.
         unsafe {
             core::arch::asm!(
@@ -7899,6 +7899,12 @@ mod bare {
                 in("x0") PSCI_0_2_FN_SYSTEM_OFF,
                 options(nomem, nostack),
             );
+        }
+        loop {
+            // SAFETY: Park the primary CPU if PSCI returns from SYSTEM_OFF.
+            unsafe {
+                core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
+            }
         }
     }
 
@@ -15972,30 +15978,36 @@ mod bare {
             core::hint::spin_loop();
             done_spins += 1;
         }
-        let mut off_spins = 0u32;
-        let mut cpu1_off = false;
-        while psci_ret == 0 && off_spins < 20_000_000 {
-            if psci_el2_affinity_info(1) == PSCI_AFFINITY_OFF {
-                cpu1_off = true;
-                break;
-            }
-            core::hint::spin_loop();
-            off_spins += 1;
-        }
-        K39_ACTIVE.store(false, Ordering::SeqCst);
+        let Some((final_word, freed_ok)) = mn_k::k39_after_cpu_off(
+            psci_ret,
+            20_000_000,
+            || psci_el2_affinity_info(1),
+            || {
+                K39_ACTIVE.store(false, Ordering::SeqCst);
 
-        // SAFETY: `pCPU 1` is powered off before reading and scrubbing the shared frames.
-        let final_word = unsafe { read_volatile(target_pa as *const u64) };
-        zero_scrub_frame(cpu1_el2_stack_pa);
-        zero_scrub_frame(sync_pa);
-        zero_scrub_frame(stack_pa);
-        zero_scrub_frame(target_pa);
-        let freed_ok = alloc.free_frame(cpu1_el2_stack_pa)
-            && alloc.free_frame(sync_pa)
-            && alloc.free_frame(stack_pa)
-            && alloc.free_frame(target_pa);
+                // SAFETY: `pCPU 1` is powered off before reading and scrubbing the shared frames.
+                let final_word = unsafe { read_volatile(target_pa as *const u64) };
+                zero_scrub_frame(cpu1_el2_stack_pa);
+                zero_scrub_frame(sync_pa);
+                zero_scrub_frame(stack_pa);
+                zero_scrub_frame(target_pa);
+                let freed_ok = alloc.free_frame(cpu1_el2_stack_pa)
+                    && alloc.free_frame(sync_pa)
+                    && alloc.free_frame(stack_pa)
+                    && alloc.free_frame(target_pa);
+                (final_word, freed_ok)
+            },
+        ) else {
+            // Later tests rebuild the allocator and Stage-2 tables over the same memory.
+            write_banner(
+                b"Mandrh Substrate-K K39 cpu1_off=err\n",
+                pl011_tx_full,
+                pl011_write,
+            );
+            psci_el2_system_off();
+        };
 
-        let online_ok = booted_ok && K39_CPU1_DONE.load(Ordering::SeqCst) && cpu1_off;
+        let online_ok = booted_ok && K39_CPU1_DONE.load(Ordering::SeqCst);
         let smp_shoot = if online_ok { 2 } else { 1 };
         let no_trap =
             !K39_UNEXPECTED_TRAP.load(Ordering::SeqCst) && K39_CPU1_GUEST_OK.load(Ordering::SeqCst);
@@ -17988,12 +18000,6 @@ mod bare {
             );
             write_banner(&line[..k47_len], pl011_tx_full, pl011_write);
             psci_el2_system_off();
-            loop {
-                // SAFETY: `wfe` is a wait-for-event hint with no memory operands.
-                unsafe {
-                    core::arch::asm!("wfe", options(nomem, nostack, preserves_flags));
-                }
-            }
         }
         let (vbar_ok, svc_ok) = if el == 1 {
             let vbar = install_vectors_and_verify();

@@ -1153,6 +1153,25 @@ pub const fn is_k39_s2_l3_unmap_read_fault(esr: u64) -> bool {
         && (decode_esr_iss(esr) & ESR_DABT_DFSC_MASK) == ESR_DABT_DFSC_TRANS_L3
 }
 
+/// Polls the secondary CPU and returns the K39 cleanup result when it is off.
+pub fn k39_after_cpu_off<T>(
+    cpu_on_result: i64,
+    max_polls: u32,
+    mut affinity_info: impl FnMut() -> i64,
+    reclaim: impl FnOnce() -> T,
+) -> Option<T> {
+    if cpu_on_result != 0 {
+        return None;
+    }
+    for _ in 0..max_polls {
+        if affinity_info() == PSCI_AFFINITY_OFF {
+            return Some(reclaim());
+        }
+        core::hint::spin_loop();
+    }
+    None
+}
+
 /// Measured facts printed on the K39 serial verification line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct K39BootSummary {
@@ -9837,6 +9856,39 @@ mod tests {
             &buf[..err_len],
             b"Mandrh Substrate-K K38 maint_irq=0 prio_ord=err eoi_refill=err lr_drain=err\n"
         );
+    }
+
+    #[test]
+    fn k39_reclaims_only_after_confirmed_shutdown() {
+        for (start, affinity, expected_polls) in [(0, 0, 3), (0, 2, 3), (0, -1, 3), (-4, 1, 0)] {
+            let mut polls = 0;
+            let mut reclaimed = false;
+            let result = k39_after_cpu_off(
+                start,
+                3,
+                || {
+                    polls += 1;
+                    affinity
+                },
+                || reclaimed = true,
+            );
+            assert_eq!(result, None);
+            assert_eq!(polls, expected_polls);
+            assert!(!reclaimed);
+        }
+
+        let mut polls = 0;
+        let result = k39_after_cpu_off(
+            0,
+            3,
+            || {
+                polls += 1;
+                if polls == 3 { PSCI_AFFINITY_OFF } else { 0 }
+            },
+            || 42,
+        );
+        assert_eq!(result, Some(42));
+        assert_eq!(polls, 3);
     }
 
     #[test]
