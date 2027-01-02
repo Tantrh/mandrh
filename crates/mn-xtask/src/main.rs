@@ -1110,7 +1110,7 @@ fn check_site(repo_root: &Path) -> Result<(), String> {
     for rel in [
         "crates/mn-site/Cargo.toml",
         "crates/mn-site/assets/base.css",
-        "crates/mn-site/src/nx.rs",
+        "crates/mn-site/src/nx/mod.rs",
         "brand/assets/mark.svg",
         "brand/themes/mandrh.toml",
     ] {

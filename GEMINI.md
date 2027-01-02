@@ -23,7 +23,7 @@
 * **Host-side `KV-Cache` isolation:** Key `PagedKvPool` slabs by `BLAKE3(model_sha256 || kv_quant || backend_abi || label_root || HMAC(lineage_or_tenant_key, token_ids))`. Suppress `cache_hit` and `prefill_ms` for untrusted guests.
 * **Hardened zero-SSH boot:** Extend and lock `TPM PCR 11` unconditionally on both mount success and mount error. Protect `STATE` with `dm-crypt` plus `dm-integrity` bound to a `TPM` NV monotonic counter. Ban LAN and IPv6 maintenance listeners.
 * **No Python image scripts:** Drive pinned C `Interop` tools (`mkfs.erofs`, `veritysetup`, PE/COFF packer, `sbsign`) strictly from pure-Rust `crates/mn-xtask`. Never add `ukify`, `mkosi`, `.sh`, `.bash`, or `.ps1` build scripts.
-* **Site parity:** Keep `crates/mn-site/assets/nx.css` and `crates/mn-site/src/nx.rs` byte-identical to `Tantrh/sharbh`. Ship `0 B` JS and `0 B` WASM on `https://mandrh.dev/`.
+* **Site parity:** Keep `crates/mn-site/src/nx/` as a mirror of the `pn-web` kit in `Tantrh/prangri`. Ship `0 B` JS and `0 B` WASM on `https://mandrh.dev/`.
 
 ## 3. Writing Standard (ASD-STE100 Issue 9)
 
